@@ -41,3 +41,6 @@
 - Видео для Instagram: videos/<имя>.mp4 в ветке, raw.githubusercontent.com → create_video_post, thumb_offset 300.
 - Windsor create_video_post может отвалиться по таймауту 60 с — не повторять, проверить через get_data (кэш обновляется не сразу).
 - Сборка: lib_head.html + lib_extra.js + epNN/scenes.js + lib_tail.html (assemble.py), тайминги mktl.py, звук mux.sh.
+
+## Стратегия
+- 29.11: старт серии «Claude и реальный мир» (лес/LoRa, машина/OBD, самолёты/ADS-B, ТВ). Темп 3 ролика в день. Ждём первые цифры, затем решаем.
