@@ -113,8 +113,8 @@ window.setup=function(tl){
   const S=(i,off=0)=>tl.lines[i].t0+(i>0?0.15:0)+off, END=i=>tl.lines[i].t1;
   // ---- L0 forest, zero signal, radio replies (pre-drawn for the cover) ----
   const o0=END(0);
-  T('Ноль сети. Claude отвечает',CX,330,90,-1,-0.6,{out:o0});
-  P(`M${CX-340} 362 Q ${CX} 385 ${CX+340} 356`,-1,-0.6,{stroke:YEL,strokeWidth:16,roughness:1.5},o0);
+  T('Нет сети. Claude отвечает',CX,330,90,-1,-0.6,{out:o0});
+  P(`M${CX-290} 362 Q ${CX} 385 ${CX+290} 356`,-1,-0.6,{stroke:YEL,strokeWidth:16,roughness:1.5},o0);
   pine(170,1180,1.25,-1,-0.6,o0); pine(330,1120,0.9,-1,-0.6,o0); pine(740,1170,1.15,-1,-0.6,o0);
   L(90,1185,830,1185,-1,-0.6,{stroke:'#2f6b3a',strokeWidth:6,roughness:2},o0);
   phoneNoSignal(270,830,1.1,-1,-0.6,o0);
