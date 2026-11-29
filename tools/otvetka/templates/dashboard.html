@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block body %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+  <h2>Кабинет</h2>
+  <span class="pill">Тариф «{{ plan.name }}» · ответов за 30 дней: {{ usage }}{% if plan.replies < 10**8 %} из {{ plan.replies }}{% endif %}</span>
+</div>
+<div class="grid g3">
+  <div class="card"><b>Каналы</b>
+    {% for c in chans %}<p><span class="pill {{ 'ig' if c.kind=='instagram' else 'tg' }}">{{ 'Instagram' if c.kind=='instagram' else 'Telegram' }}</span> {{ c.name }}
+      <form method="post" action="/app/channel/{{ c.id }}/delete" style="display:inline" onsubmit="return confirm('Отключить канал и его автоматизации?')"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost small">Отключить</button></form></p>
+    {% else %}<p class="muted">Пока ничего не подключено.</p>{% endfor %}
+    <p><a class="btn small" href="/connect/instagram">+ Instagram</a>{% if not ig_ready %} <span class="hint">скоро</span>{% endif %}</p>
+    <form method="post" action="/connect/telegram"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Telegram-бот</label><input name="token" placeholder="Токен от @BotFather" autocomplete="off">
+      <p><button class="btn small">+ Telegram</button></p></form>
+  </div>
+  <div class="card" style="grid-column:span 2;min-width:0">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b>Автоматизации</b>{% if chans %}<a class="btn small" href="/app/automation/new">+ Новая</a>{% endif %}</div>
+    <div style="overflow-x:auto"><table>
+      <tr><th>Название</th><th>Канал</th><th>Слова</th><th>Сработала</th><th></th></tr>
+      {% for a in autos %}<tr><td><a href="/app/automation/{{ a.id }}">{{ a.title }}</a> {% if a.active %}<span class="pill on">вкл</span>{% else %}<span class="pill">выкл</span>{% endif %}</td>
+        <td>{{ a.chan }}</td><td class="muted">{{ a.keywords }}</td><td>{{ a.hits }}</td>
+        <td><form method="post" action="/app/automation/{{ a.id }}/delete" onsubmit="return confirm('Удалить?')"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost small">Удалить</button></form></td></tr>
+      {% else %}<tr><td colspan="5" class="muted">Подключи канал и создай первую автоматизацию.</td></tr>{% endfor %}
+    </table></div>
+  </div>
+</div>
+{% endblock %}

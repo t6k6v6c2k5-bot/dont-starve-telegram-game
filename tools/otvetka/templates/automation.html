@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block body %}
+<div class="card" style="max-width:720px;margin:20px auto">
+  <h2 style="margin-top:0">{{ 'Автоматизация' if a else 'Новая автоматизация' }}</h2>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Название</label><input name="title" value="{{ a.title if a else '' }}" placeholder="Гайд под рилсом про Claude">
+    <label>Канал</label><select name="channel_id">{% for c in chans %}<option value="{{ c.id }}" {% if a and a.channel_id==c.id %}selected{% endif %}>{{ 'Instagram' if c.kind=='instagram' else 'Telegram' }} {{ c.name }}</option>{% endfor %}</select>
+    <label>Ключевые слова</label><input name="keywords" value="{{ a.keywords if a else '' }}" placeholder="клод, claude, гайд" required>
+    <div class="hint">Через запятую. Регистр не важен, слово может быть частью комментария.</div>
+    <label>Под каким постом (Instagram)</label>
+    <select name="media_id"><option value="">Под любым постом и рилсом</option>
+      <option value="start" {% if a and a.media_id=='start' %}selected{% endif %}>Telegram: также на /start</option>
+      {% for m in media %}<option value="{{ m.id }}" {% if a and a.media_id==m.id %}selected{% endif %}>{{ (m.caption or 'Без подписи')[:60] }}</option>{% endfor %}</select>
+    <label>Ответ в личные сообщения</label><textarea name="dm_text" rows="5" required placeholder="Привет! Держи ссылку 👇 https://…">{{ a.dm_text if a else '' }}</textarea>
+    <label>Публичные ответы под комментарием (Instagram)</label><textarea name="public_replies" rows="3" placeholder="Отправил в Директ 👌&#10;Лови в сообщениях 📩">{{ a.public_replies if a else 'Отправил в Директ 👌\nЛови в сообщениях 📩\nУже в Директе, проверь 🙂' }}</textarea>
+    <div class="hint">По одному на строку, выбирается случайный — так меньше похоже на спам.</div>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active" style="width:auto" {% if not a or a.active %}checked{% endif %}> Включена</label>
+    <p><button class="btn">Сохранить</button> <a class="btn ghost" href="/app">Отмена</a></p>
+  </form>
+</div>
+{% endblock %}

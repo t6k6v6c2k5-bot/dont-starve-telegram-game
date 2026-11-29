@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block body %}
+<div class="card" style="max-width:420px;margin:40px auto">
+  <h2 style="margin-top:0">{{ 'Регистрация' if mode=='signup' else 'Вход' }}</h2>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Почта</label><input name="email" type="email" required autocomplete="email">
+    <label>Пароль</label><input name="password" type="password" required minlength="8" autocomplete="{{ 'new-password' if mode=='signup' else 'current-password' }}">
+    <p><button class="btn" style="width:100%">{{ 'Создать аккаунт' if mode=='signup' else 'Войти' }}</button></p>
+  </form>
+  <p class="muted">{% if mode=='signup' %}Уже есть аккаунт? <a href="/login">Войти</a>{% else %}Нет аккаунта? <a href="/signup">Зарегистрироваться</a>{% endif %}</p>
+</div>
+{% endblock %}
