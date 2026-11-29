@@ -15,4 +15,4 @@
 11. Проект отправляет анонимные названия и ID в общий кэш; отключить: export STV_NO_CONTRIBUTE=1
 12. Репозиторий: https://github.com/Hybirdss/smartest-tv (бесплатно, MIT). Проект маленький — на Samsung/Roku/Android его ещё мало проверяли.
 
-Больше разборов — скоро в нашем Telegram.
+Больше разборов — в Telegram: t.me/ya_promptik
