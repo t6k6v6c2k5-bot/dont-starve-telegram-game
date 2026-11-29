@@ -1,0 +1,84 @@
+<b>🖨 Claude чертит деталь и печатает на 3D-принтере</b>
+
+<b>Что получится</b>
+Описываешь словами: «крючок, ширина 20 мм, дырка под шуруп 5 мм». Claude чертит модель, показывает картинку и сохраняет файл для печати. С принтером — ещё и нарезает (слайсит) и отправляет на печать.
+
+<b>Сложность · время · цена</b>
+Путь A — лёгкая, 30 мин, бесплатно. Пути B/C — средняя, 1–2 часа, нужен свой принтер.
+
+<b>Что нужно</b>
+• OpenSCAD — бесплатная программа, где модель пишется кодом: <code>openscad.org/downloads.html</code>
+• Штангенциркуль: размеры Claude берёт с твоих слов.
+• Для B/C: принтер в той же Wi-Fi сети и слайсер (программа, которая режет модель на слои).
+
+<b>Шаг 0:</b> {BASE} — нужны Claude Desktop, uv и Node.js.
+
+<b>Путь A. Только чертёж — начни с этого</b>
+1. Установи OpenSCAD как обычную программу.
+2. В конфиг Claude внутрь <code>mcpServers</code> добавь:
+<pre>"openscad": {
+  "command": "uvx",
+  "args": ["openscad-mcp"]
+}</pre>
+3. Перезапусти Claude.
+✅ В инструментах появился openscad.
+Напиши: «Начерти кубик 20 мм со скруглёнными краями и покажи картинку». Потом: «Сохрани STL в папку Загрузки». Файл открываешь в своём слайсере и печатаешь сам.
+
+<b>Путь B. Bambu Lab</b>
+1. На экране принтера: Настройки → Сеть (WLAN) → включи <b>LAN Only Mode</b>, затем <b>Developer Mode</b>. Перепиши IP и Access Code (код доступа). Серийный номер — в Настройки → Device Info.
+2. Поставь Bambu Studio (<code>bambulab.com/en/download/studio</code>).
+3. Добавь в конфиг рядом с openscad, через запятую:
+<pre>"bambu-printer": {
+  "command": "npx",
+  "args": ["-y", "bambu-printer-mcp"],
+  "env": {
+    "PRINTER_HOST": "192.168.1.100",
+    "BAMBU_SERIAL": "твой серийник",
+    "BAMBU_TOKEN": "код доступа",
+    "BAMBU_MODEL": "p1s",
+    "SLICER_TYPE": "bambustudio"
+  }
+}</pre>
+<code>BAMBU_MODEL</code> — точно твоя модель: p1s, p1p, p2s, x1c, x1e, a1, a1mini, h2d, h2s… Неверная модель опасна для принтера.
+Без JSON: в Releases репозитория есть файл <code>bambu-printer-mcp.mcpb</code> — двойной клик, и Claude сам спросит IP, серийник, код и модель.
+
+<b>Путь C. OctoPrint / Klipper / Prusa</b>
+Поставь PrusaSlicer. В конфиг:
+<pre>"3dprint": {
+  "command": "npx",
+  "args": ["-y", "mcp-3d-printer-server"],
+  "env": {
+    "PRINTER_TYPE": "octoprint",
+    "PRINTER_HOST": "192.168.1.100",
+    "PRINTER_PORT": "80",
+    "API_KEY": "твой ключ",
+    "SLICER_TYPE": "prusaslicer"
+  }
+}</pre>
+• OctoPrint: ключ в Settings → Application Keys.
+• Klipper: <code>"klipper"</code>, порт <code>7125</code>, ключ — только если Moonraker его требует.
+• Prusa: <code>"prusa"</code>, IP принтера, ключ PrusaLink.
+
+<b>Проверка</b>
+Перезапусти Claude и спроси: «Какой статус принтера?»
+✅ Claude показал температуру или состояние. Потом: «Начерти крючок… покажи картинку, нарежь PLA и отправь на печать».
+
+<blockquote>⚠️ Серверы сами не переспрашивают «точно печатать?». Твоё «Разрешить» в Claude и есть команда. Сначала смотри картинку, убери старую деталь со стола, только потом разрешай. Не включай «разрешать всегда» для печати.</blockquote>
+
+<b>Если не работает</b>
+1. «OpenSCAD not found» → добавь <code>"env": {"OPENSCAD_PATH": "путь к openscad"}</code>. На Windows каждую <code>\</code> пиши дважды.
+2. Bambu отказывает в печати (ошибка HMS 0500-0500-0001-0007) → не включён LAN Only или Developer Mode.
+3. Не находит слайсер → добавь <code>SLICER_PATH</code> с путём к программе (смотри README).
+4. Код доступа обновился на экране → впиши новый в конфиг.
+
+<b>Честно об ограничениях</b>
+• Простые детали (крючки, заглушки, кронштейны) — хорошо. Точные посадки — почти всегда со второй попытки. На отверстия закладывай зазор 0,2–0,3 мм.
+• В LAN Only не работает приложение Bambu Handy.
+• OctoPrint/Klipper/Prusa проверены в основном отзывами, Bambu — лучше всего.
+• Код и ключи — только в конфиг, не в чат.
+• Проекты молодые: если команда не работает — смотри README.
+
+<b>Ссылки</b>
+<a href="https://github.com/RobertCoop/openscad-mcp">RobertCoop/openscad-mcp</a>
+<a href="https://github.com/DMontgomery40/bambu-printer-mcp">DMontgomery40/bambu-printer-mcp</a>
+<a href="https://github.com/DMontgomery40/mcp-3D-printer-server">DMontgomery40/mcp-3D-printer-server</a>

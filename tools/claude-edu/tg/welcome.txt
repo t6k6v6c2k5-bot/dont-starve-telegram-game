@@ -1,13 +1,15 @@
 <b>Привет! Я Промптик ✏️</b>
 
-Рисую, как Claude и ИИ делают настоящие вещи в реальном мире. Здесь — пошаговые инструкции ко всем роликам из Instagram <a href="https://instagram.com/ya.promptik">@ya.promptik</a>, честно и с ограничениями.
+Рисую, как Claude и ИИ делают настоящие вещи в реальном мире. Здесь — пошаговые инструкции ко всем роликам из Instagram <a href="https://instagram.com/ya.promptik">@ya.promptik</a>, понятные даже новичку.
+
+🧰 <b>Начни здесь:</b> <a href="https://t.me/ya_promptik/11">Шаг 0 — подготовка компьютера</a>
 
 <b>Инструкции:</b>
-🧰 <a href="https://t.me/ya_promptik/10">Подборка: все 5 в одном посте</a>
-🌲 <a href="https://t.me/ya_promptik/3">Claude в лесу без связи</a>
-🚗 <a href="https://t.me/ya_promptik/4">Claude читает ошибки машины</a>
-✈️ <a href="https://t.me/ya_promptik/5">Какие самолёты над домом</a>
-📺 <a href="https://t.me/ya_promptik/6">Claude вместо пульта</a>
-🖨 <a href="https://t.me/ya_promptik/9">Claude чертит деталь для 3D-принтера</a>
+🌲 <a href="https://t.me/ya_promptik/12">Claude в лесу без связи</a>
+🚗 <a href="https://t.me/ya_promptik/13">Claude читает ошибки машины</a>
+✈️ <a href="https://t.me/ya_promptik/14">Какие самолёты летят над домом</a>
+📺 <a href="https://t.me/ya_promptik/15">Claude включает телевизор</a>
+🖨 <a href="https://t.me/ya_promptik/16">Claude чертит деталь и печатает</a>
+🧰 <a href="https://t.me/ya_promptik/10">Подборка: все 5 в одном ролике</a>
 
 Новые разборы выходят каждый день. Включи уведомления 🔔

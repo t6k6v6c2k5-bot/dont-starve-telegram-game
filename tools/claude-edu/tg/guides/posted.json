@@ -1,0 +1,8 @@
+{
+ "base": 11,
+ "forest": 12,
+ "car": 13,
+ "planes": 14,
+ "tv": 15,
+ "printer": 16
+}
