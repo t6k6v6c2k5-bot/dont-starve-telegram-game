@@ -69,3 +69,6 @@ Claude Desktop: Настройки → Developer → Edit Config:
 
 ## ep06 — 3D-принтер (OpenSCAD)
 Все инструкции: t.me/ya_promptik/9
+
+## ep07 — подборка 5 вещей
+Все инструкции: t.me/ya_promptik/10
