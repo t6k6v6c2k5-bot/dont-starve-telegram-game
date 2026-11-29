@@ -7,5 +7,6 @@
 🚗 <a href="https://t.me/ya_promptik/4">Claude читает ошибки машины</a>
 ✈️ <a href="https://t.me/ya_promptik/5">Какие самолёты над домом</a>
 📺 <a href="https://t.me/ya_promptik/6">Claude вместо пульта</a>
+🖨 <a href="https://t.me/ya_promptik/9">Claude чертит деталь для 3D-принтера</a>
 
 Новые разборы выходят каждый день. Включи уведомления 🔔

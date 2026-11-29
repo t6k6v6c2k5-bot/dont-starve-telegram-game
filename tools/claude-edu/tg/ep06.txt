@@ -1,0 +1,17 @@
+<b>🖨 Claude чертит деталь и отправляет на твой 3D-принтер</b>
+
+1. Поставь OpenSCAD, uv, Node.js и слайсер (Bambu Studio / PrusaSlicer / OrcaSlicer).
+2. Чертёж: <code>claude mcp add openscad -- uvx openscad-mcp</code>
+3. Bambu Lab: включи LAN Only + Developer Mode, подключи <code>npx -y bambu-printer-mcp</code> (IP, серийник, код доступа, модель).
+4. Prusa / Klipper / OctoPrint: <code>npx -y mcp-3d-printer-server</code>
+5. Пиши: «Крючок для полотенца, отверстие 5 мм — начерти, покажи и напечатай».
+
+Репозитории:
+github.com/RobertCoop/openscad-mcp
+github.com/DMontgomery40/bambu-printer-mcp
+github.com/DMontgomery40/mcp-3D-printer-server
+Всё в одном: github.com/codeofaxel/Kiln
+
+Честно: нужен свой принтер и комп рядом. Размеры — штангенциркулем, первая деталь часто не садится. Серверы сами не переспрашивают — разрешай печать только после проверки стола. В LAN Only не работает Bambu Handy.
+
+#3dпечать #инструкция

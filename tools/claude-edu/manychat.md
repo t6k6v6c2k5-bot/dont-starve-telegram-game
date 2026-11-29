@@ -66,3 +66,6 @@ Claude Desktop: Настройки → Developer → Edit Config:
 6) Пиши Claude: «Включи на Ютубе музыку для учёбы», «Сделай потише», «Выключи ТВ».
 Работают только зарубежные сервисы, Кинопоиска/ivi/Okko нет. Проект: github.com/Hybirdss/smartest-tv (бесплатно).
 Все инструкции и новые разборы: t.me/ya_promptik/6
+
+## ep06 — 3D-принтер (OpenSCAD)
+Все инструкции: t.me/ya_promptik/9
