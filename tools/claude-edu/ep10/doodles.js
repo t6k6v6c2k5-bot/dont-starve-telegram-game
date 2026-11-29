@@ -63,12 +63,17 @@ function blockTree(x,y,sz,t0,t1,out){const tr={top:'#c8925f',left:'#7a5230',righ
 function craftTable(x,y,sz,t0,t1,out){cube(x,y,sz,t0,t1,out,{top:'#b07a4c',left:'#8b5e3c',right:'#6e4a2f'});
   P(`M${x-sz*0.5} ${y-sz*0.25} L ${x+sz*0.5} ${y+sz*0.25} M${x} ${y-sz*0.5+4} L ${x} ${y+sz*0.5-4} M${x+sz*0.5} ${y-sz*0.25} L ${x-sz*0.5} ${y+sz*0.25}`,t0,t1,{stroke:'#5e3e22',strokeWidth:3},out);}
 function zombie(x,y,s,t0,t1,out){let [a,b]=sub(t0,t1,0,1);
-  F(`M${x-36*s} ${y} v ${-100*s} h ${72*s} v ${100*s} z`,a,b,'#4a5b8c',out);P(`M${x-36*s} ${y} v ${-100*s} h ${72*s} v ${100*s} z`,a,b,{strokeWidth:4},out);
-  F(`M${x-70*s} ${y-100*s} h ${140*s} v ${-55*s} h ${-140*s} z`,a,b,'#3a9a8a',out);P(`M${x-70*s} ${y-100*s} h ${140*s} v ${-55*s} h ${-140*s} z`,a,b,{strokeWidth:4},out);
-  F(`M${x-55*s} ${y-155*s} h ${110*s} v ${-110*s} h ${-110*s} z`,a,b,'#6fbf73',out);P(`M${x-55*s} ${y-155*s} h ${110*s} v ${-110*s} h ${-110*s} z`,a,b,{strokeWidth:4},out);
+  F(`M${x-36*s} ${y} v ${-100*s} h ${72*s} v ${100*s} z`,a,b,'#4a4a4a',out);P(`M${x-36*s} ${y} v ${-100*s} h ${72*s} v ${100*s} z`,a,b,{strokeWidth:4},out);
+  F(`M${x-70*s} ${y-100*s} h ${140*s} v ${-55*s} h ${-140*s} z`,a,b,'#7a5a3a',out);F(`M${x-70*s} ${y-150*s} h ${-90*s} v ${30*s} h ${90*s} z`,a,b,'#9bb08a',out);P(`M${x-70*s} ${y-150*s} h ${-90*s} v ${30*s} h ${90*s}`,a,b,{strokeWidth:4},out);P(`M${x-70*s} ${y-100*s} h ${140*s} v ${-55*s} h ${-140*s} z`,a,b,{strokeWidth:4},out);
+  F(`M${x-55*s} ${y-155*s} h ${110*s} v ${-110*s} h ${-110*s} z`,a,b,'#9bb08a',out);P(`M${x-55*s} ${y-155*s} h ${110*s} v ${-110*s} h ${-110*s} z`,a,b,{strokeWidth:4},out);
   R(x-32*s,y-220*s,20*s,14*s,a,b,{fill:INK,fillStyle:'solid',strokeWidth:1},out);R(x+12*s,y-220*s,20*s,14*s,a,b,{fill:INK,fillStyle:'solid',strokeWidth:1},out);
   P(`M${x-20*s} ${y-180*s} h ${40*s}`,a,b,{strokeWidth:4},out);}
 function meat(x,y,s,t0,t1,out){const d=`M${x-50*s} ${y} q ${-10*s} ${-50*s} ${40*s} ${-55*s} q ${55*s} ${0} ${50*s} ${45*s} q ${-5*s} ${35*s} ${-50*s} ${30*s} z`;F(d,t0,t1,'#c0603a',out);P(d,t0,t1,{strokeWidth:4},out);
   L(x+35*s,y-10*s,x+75*s,y+20*s,t0,t1,{stroke:'#f3e3c3',strokeWidth:12*s},out);}
 function sword(x,y,s,t0,t1,out){P(`M${x} ${y} L ${x+110*s} ${y-110*s} L ${x+125*s} ${y-125*s} L ${x+118*s} ${y-95*s} L ${x+10*s} ${y+10*s} Z`,t0,t1,{fill:'#d7dce3',fillStyle:'solid',strokeWidth:4},out);
   L(x-25*s,y-5*s,x+5*s,y+25*s,t0,t1,{stroke:'#8b5e3c',strokeWidth:12*s},out);L(x-5*s,y+5*s,x-40*s,y+40*s,t0,t1,{stroke:'#8b5e3c',strokeWidth:10*s},out);}
+function axe(x,y,s,t0,t1,out){ // x,y = grip (bottom of handle)
+  L(x,y,x+90*s,y-120*s,t0,t1,{stroke:'#8b5e3c',strokeWidth:12*s},out);
+  P(`M${x+70*s} ${y-150*s} L ${x+120*s} ${y-120*s} Q ${x+130*s} ${y-80*s} ${x+100*s} ${y-60*s} L ${x+75*s} ${y-95*s} Z`,t0,t1,{fill:'#cfd5dd',fillStyle:'solid',strokeWidth:4},out);}
+function flame2(x,y,s,t0,t1,out){const d=`M${x} ${y} q ${-40*s} ${-30*s} ${-10*s} ${-80*s} q ${5*s} ${30*s} ${20*s} ${30*s} q ${0} ${-40*s} ${25*s} ${-60*s} q ${-5*s} ${50*s} ${25*s} ${70*s} q ${20*s} ${30*s} ${-60*s} ${40*s} z`;
+  F(d,t0,t1,'#f39c12',out);P(d,t0,t1,{stroke:'#e0483e',strokeWidth:4},out);}
