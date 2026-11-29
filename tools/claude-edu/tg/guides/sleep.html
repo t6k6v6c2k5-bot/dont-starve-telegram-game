@@ -1,0 +1,73 @@
+<b>⌚ Claude читает твои часы (сон и пульс)</b>
+
+<b>Что получится</b>
+Спрашиваешь Claude «почему я на этой неделе сплю хуже?» — он сам берёт из Garmin Connect фазы сна, оценку сна, пульс в покое, HRV (вариабельность пульса), Body Battery, стресс и шаги, сравнивает недели и ищет закономерности.
+
+<b>Сложность · время · цена</b>
+Средне · 20–30 минут · бесплатно (garmin_mcp, лицензия MIT).
+
+<b>Что нужно</b>
+• Часы Garmin и аккаунт Garmin Connect (часы синхронизируются с приложением).
+• Компьютер с Claude Desktop или Claude Code.
+• uv и Git (Git нужен, чтобы скачать сервер с GitHub). Python 3.12 uv поставит сам.
+
+<b>Шаг 0.</b> Ещё не ставил Claude и uv? Сначала подготовка: {BASE}
+
+<b>1. Войди в Garmin один раз</b>
+Открой терминал и вставь:
+<pre>uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp garmin-mcp-auth</pre>
+Введи почту и пароль от Garmin Connect. Если включена двухфакторная защита — код из письма или СМС.
+✅ Должно появиться <code>✓ OAuth tokens saved to: …/.garminconnect</code> и <code>SUCCESS: You can now use the Garmin MCP server!</code> Пароль в Claude не попадает, токены лежат только у тебя.
+
+<b>2. Проверь вход</b>
+Та же команда, в конце добавь <code>--verify</code>.
+✅ Должно появиться <code>✓ Tokens are valid!</code>
+
+<b>3. Подключи к Claude</b>
+<b>Claude Desktop:</b> Настройки → Developer → Edit Config. Добавь в <code>mcpServers</code>:
+<pre>"garmin": {
+  "command": "uvx",
+  "args": ["--python", "3.12", "--from",
+    "git+https://github.com/Taxuspt/garmin_mcp",
+    "garmin-mcp"]
+}</pre>
+Без почты и пароля — сервер берёт сохранённые токены. Сохрани, полностью закрой Claude (Quit) и открой снова.
+<b>Claude Code:</b>
+<code>claude mcp add garmin -- uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp garmin-mcp</code>
+✅ В значке инструментов появятся команды вроде <code>get_sleep_summary</code>, <code>get_hrv_data</code>, <code>get_body_battery</code>.
+
+<b>Проверка</b>
+Напиши Claude:
+«Покажи мой сон за последние 7 ночей: оценка, глубокий сон, REM»
+«Сравни эту неделю с прошлой: сон, пульс в покое, HRV»
+«Я тренировался поздно во вторник и четверг, а кофе пил после 16:00 в среду. Есть связь со сном?»
+Сон по ночам сервер отдаёт до 90 ночей за раз.
+
+<b>Если не работает</b>
+1. «Failed to spawn process» → Claude не видит uvx. В терминале <code>which uvx</code> (Windows: <code>where uvx</code>) и вставь полный путь в "command".
+2. «MFA required» → повтори шаг 1 и перезапусти Claude.
+3. «Too many requests» → Garmin притормозил входы, подожди несколько минут.
+4. Месяцев через 6 токены истекают → шаг 1 с <code>--force-reauth</code>.
+5. Вход прошёл, а сервер не видит токены → шаг 1 с <code>--diagnose</code>.
+6. Windows блокирует uv (Smart App Control) → смотри раздел Troubleshooting в README.
+
+<b>⌚ Если у тебя Apple Watch</b>
+Живой синхронизации нет. На iPhone поставь бесплатное приложение Simple Health Export CSV → All → выгрузи архив → перекинь на компьютер и распакуй. Нужен Node.js 22+. В конфиг:
+<pre>"apple-health": {
+  "command": "npx",
+  "args": ["-y", "@neiltron/apple-health-mcp"],
+  "env": {"HEALTH_DATA_DIR": "/путь/к/папке"}
+}</pre>
+Обычный export.xml из «Здоровья» не подходит. Новые данные — новая выгрузка.
+
+<b>Честно об ограничениях</b>
+<blockquote>Это не диагноз и не медицинский совет. Claude видит совпадения в цифрах, а не причины. Пара недель — мало для выводов. Плохой сон долго — к врачу.</blockquote>
+• Данные сна и пульса уходят в Claude (Anthropic), как любое сообщение в чате.
+• Garmin не даёт официального API для таких программ: сервер ходит неофициально и может сломаться после обновления Garmin.
+• Сервер умеет и менять данные (тренировки, вес). Читай, что Claude просит разрешить.
+• Папку <code>~/.garminconnect</code> не клади в облако и никому не отправляй: это ключ от аккаунта.
+• Body Battery, HRV и оценка сна есть не на всех моделях Garmin.
+• У Claude на iPhone есть своя связка с Apple Health, но пока бета только в США и на платных тарифах.
+
+<b>Ссылки</b>
+<a href="https://github.com/Taxuspt/garmin_mcp">garmin_mcp</a> · <a href="https://github.com/neiltron/apple-health-mcp">apple-health-mcp</a> · <a href="https://support.claude.com/en/articles/11869619-use-claude-with-ios-apps">Claude и Apple Health</a>

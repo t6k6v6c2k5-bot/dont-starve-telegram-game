@@ -28,5 +28,15 @@
   "path": "Claude-chertit-detal-i-pechataet-na-3D-printere-11-29",
   "url": "https://telegra.ph/Claude-chertit-detal-i-pechataet-na-3D-printere-11-29",
   "title": "🖨 Claude чертит деталь и печатает на 3D-принтере"
+ },
+ "smarthome": {
+  "path": "Claude-upravlyaet-umnym-domom-Home-Assistant-11-29",
+  "url": "https://telegra.ph/Claude-upravlyaet-umnym-domom-Home-Assistant-11-29",
+  "title": "💡 Claude управляет умным домом (Home Assistant)"
+ },
+ "sleep": {
+  "path": "Claude-chitaet-tvoi-chasy-son-i-puls-11-29",
+  "url": "https://telegra.ph/Claude-chitaet-tvoi-chasy-son-i-puls-11-29",
+  "title": "⌚ Claude читает твои часы (сон и пульс)"
  }
 }

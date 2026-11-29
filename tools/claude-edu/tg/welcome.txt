@@ -10,5 +10,6 @@
 ✈️ <a href="https://telegra.ph/Kakie-samolyoty-letyat-nad-domom-RTL-SDR--ADS-B-11-29">Какие самолёты летят над домом</a>
 📺 <a href="https://telegra.ph/Claude-vklyuchaet-televizor-smartest-tv-11-29">Claude включает телевизор</a>
 🖨 <a href="https://telegra.ph/Claude-chertit-detal-i-pechataet-na-3D-printere-11-29">Claude чертит деталь и печатает</a>
+💡 <a href="https://telegra.ph/Claude-upravlyaet-umnym-domom-Home-Assistant-11-29">Claude выключает свет дома</a>
 
 Новые разборы каждый день 🔔
