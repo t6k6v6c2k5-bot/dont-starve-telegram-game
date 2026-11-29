@@ -9,8 +9,8 @@
     {% for c in chans %}<p><span class="pill {{ 'tg' if c.kind=='telegram' else 'ig' }}">{{ 'Telegram' if c.kind=='telegram' else 'Instagram' }}</span> {{ c.name }}{% if c.kind=='igpw' and c.hook and c.hook!='ok' %} <span class="hint">{{ c.hook }}</span>{% endif %}
       <form method="post" action="/app/channel/{{ c.id }}/delete" style="display:inline" onsubmit="return confirm('Отключить канал и его автоматизации?')"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost small">Отключить</button></form></p>
     {% else %}<p class="muted">Пока ничего не подключено.</p>{% endfor %}
-    <p><a class="btn small" href="/connect/instagram">+ Instagram</a>{% if not ig_ready %} <span class="hint">скоро</span>{% endif %}</p>
-    <details><summary class="hint" style="cursor:pointer">Instagram по логину и паролю (без проверки Meta)</summary>
+    <p><a class="btn ghost small" href="/connect/instagram">+ Instagram (официально, после проверки Meta)</a></p>
+    <details open><summary class="btn small" style="list-style:none;margin:6px 0">+ Instagram по логину и паролю</summary>
     <form method="post" action="/connect/igpw"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input name="username" placeholder="Логин Instagram" autocomplete="off" style="margin-top:8px">
       <input name="password" type="password" placeholder="Пароль" autocomplete="off" style="margin-top:8px">
