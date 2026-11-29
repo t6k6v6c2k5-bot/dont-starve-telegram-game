@@ -184,7 +184,7 @@ function sun(x,y,t0,t1,out){const [a,b]=sub(t0,t1,0,0.5);F(`M${x-38} ${y} a 38 3
 function bubble(x,y,w,h,t0,t1,out,{fill='#fff',tailX=null,tailDir=1}={}){
   const tx=tailX==null?x+40:tailX, td=tailDir;
   const d=`M${x+22} ${y} h ${w-44} a 22 22 0 0 1 22 22 v ${h-44} a 22 22 0 0 1 -22 22 H ${tx+26} l ${td*18} 36 l ${-td*18-26} -36 H ${x+22} a 22 22 0 0 1 -22 -22 v ${-(h-44)} a 22 22 0 0 1 22 -22 z`;
-  F(d,t0,t0+0.15,fill,out); return P(d,t0,t1,{strokeWidth:5},out);
+  F(d,lerp(t0,t1,0.55),t1,fill,out); return P(d,t0,t1,{strokeWidth:5},out);
 }
 function mover(pts,t0,t1,out,color=RED,r=18){
   const g=el('g',{},document.getElementById('movers'));
@@ -265,6 +265,8 @@ function coil(x,y,s,t0,t1,out){
   F(`M${x-16*s} ${y-110*s} h ${32*s} v ${100*s} h ${-32*s} z`,a,b,'#e05b4b',out);
   P(`M${x-34*s} ${y-150*s} h ${68*s} v ${40*s} h ${-68*s} z M${x-16*s} ${y-110*s} h ${32*s} v ${100*s} h ${-32*s} z`,a,b,{strokeWidth:4},out);
   [a,b]=sub(t0,t1,0.6,1); for(let i=0;i<4;i++)L(x-16*s,y-95*s+i*20*s,x+16*s,y-95*s+i*20*s,lerp(a,b,i/4),lerp(a,b,(i+1)/4),{strokeWidth:3},out);
+  F(`M${x+34*s} ${y-140*s} h ${26*s} v ${20*s} h ${-26*s} z`,a,b,'#555',out); P(`M${x+34*s} ${y-140*s} h ${26*s} v ${20*s} h ${-26*s} z`,a,b,{strokeWidth:3},out);
+  F(`M${x-8*s} ${y-10*s} h ${16*s} v ${22*s} h ${-16*s} z`,a,b,'#b9bec8',out); P(`M${x-8*s} ${y-10*s} h ${16*s} v ${22*s} h ${-16*s} z`,a,b,{strokeWidth:3},out);
 }
 function parkingSign(x,y,s,t0,t1,out){
   let [a,b]=sub(t0,t1,0,0.4); L(x,y,x,y-200*s,a,b,{stroke:'#777',strokeWidth:7},out);
@@ -312,53 +314,49 @@ window.setup=function(tl){
   smallCloud(160,260,0.8,-1,-0.6,o); smallCloud(720,240,0.6,-1,-0.6,o);
   ground(70,840,1250,-1,-0.6,o);
   car(450,1250,1.15,-1,-0.6,o);
-  bubble(470,700,330,190,-1,-0.6,o,{tailX:560,tailDir:-1});
-  engineIcon(635,800,1.0,-1,-0.6,o);
-  for(let i=0;i<3;i++)L(540+i*95,690-((i%2)*10),555+i*95,668-((i%2)*10),S(0,0.4+i*0.2),S(0,0.6+i*0.2),{stroke:'#f39c12',strokeWidth:6},o);
-  // L1 adapter goes into the port under the steering wheel
+  bubble(470,780,330,190,-1,-0.6,o,{tailX:560,tailDir:-1});
+  engineIcon(635,880,1.0,-1,-0.6,o);
+  for(let i=0;i<3;i++)L(540+i*95,770-((i%2)*10),555+i*95,748-((i%2)*10),S(0,0.4+i*0.2),S(0,0.6+i*0.2),{stroke:'#f39c12',strokeWidth:6},o);
+  // L1 cheap adapter → port under the steering wheel
   o=END(1); scene(o);
-  T('разъём обычно под рулём',CX,340,76,S(1,0),S(1,0.6),{out:o});
-  steering(CX,900,1.0,S(1,0),S(1,1.0),o);
-  const px=CX+150, py=1060;
-  F(`M${px-80} ${py} h 160 v 46 h -160 z`,S(1,1.0),S(1,1.2),'#1f2229',o);
-  P(`M${px-80} ${py} h 160 v 46 h -160 z`,S(1,1.0),S(1,1.3),{stroke:'#e7c46a',strokeWidth:4},o);
-  T('OBD-II',px,py+110,60,S(1,1.2),S(1,1.6),{out:o});
-  adapter(px,py-210,1.0,S(1,1.6),S(1,2.4),o);
-  A(px-150,py-260,px-90,py-60,S(1,2.4),S(1,2.8),{stroke:RED},o,-0.2);
-  T('недорогой адаптер',250,640,58,S(1,2.6),S(1,3.2),{out:o,rot:-4});
-  // L2 reads codes + sensors, bluetooth to the laptop
+  T('недорогой адаптер',CX,340,84,S(1,0),S(1,0.6),{out:o});
+  steering(CX,820,1.0,S(1,0.2),S(1,1.1),o);
+  const px=CX, py=1080;
+  adapter(px-230,py-40,1.0,S(1,0.6),S(1,1.4),o);
+  F(`M${px-80} ${py} h 160 v 46 h -160 z`,S(1,W(1,4)-0.2),S(1,W(1,4)),'#1f2229',o);
+  P(`M${px-80} ${py} h 160 v 46 h -160 z`,S(1,W(1,4)-0.2),S(1,W(1,4)+0.1),{stroke:'#e7c46a',strokeWidth:4},o);
+  A(px-150,py-60,px-90,py+10,S(1,W(1,4)),S(1,W(1,4)+0.4),{stroke:RED},o,-0.3);
+  T('разъём OBD-II обычно под рулём',CX,1210,52,S(1,W(1,4)),S(1,W(1,4)+0.7),{out:o});
+  // L2 reads codes + sensors → laptop; clone warning
   o=END(2); scene(o);
-  adapter(230,1110,1.6,S(2,0),S(2,0.6),o);
-  chip(80,560,330,100,'коды ошибок',S(2,0.6),S(2,1.1),o,{size:52});
-  chip(80,700,330,100,'датчики',S(2,1.0),S(2,1.5),o,{size:52});
-  A(380,1000,520,1080,S(2,1.6),S(2,2.1),{stroke:BLUE,strokeWidth:7},o,0.2);
-  table(640,1170,360,S(2,2.0),S(2,2.3),o);
-  laptop(640,1170,1.25,S(2,2.2),S(2,2.9),o);
-  T('ноутбук',640,960,64,S(2,2.8),S(2,3.3),{out:o});
+  adapter(230,980,1.6,S(2,0),S(2,0.6),o);
+  chip(80,420,330,100,'коды ошибок',S(2,0.6),S(2,1.1),o,{size:52});
+  chip(80,560,330,100,'датчики',S(2,1.0),S(2,1.5),o,{size:52});
+  A(380,880,520,960,S(2,1.6),S(2,2.1),{stroke:BLUE,strokeWidth:7},o,0.2);
+  table(640,1060,360,S(2,2.0),S(2,2.3),o);
+  laptop(640,1060,1.25,S(2,2.2),S(2,2.9),o);
+  T('ноутбук',640,850,64,S(2,2.8),S(2,3.3),{out:o});
+  chip(460,420,380,100,'клоны — не всегда!',S(2,1.4),S(2,1.9),o,{size:46,color:RED});
   // L3 Claude reads errors via MCP and explains
   o=END(3); scene(o);
-  laptop(230,1170,1.2,S(3,0),S(3,0.6),o); table(230,1170,330,S(3,0),S(3,0.3),o);
-  cloud(640,600,0.95,S(3,0.4),S(3,1.0),o);
-  T('Claude',640,625,84,S(3,0.9),S(3,1.3),{color:BLUE,out:o});
-  // MCP plug
-  F('M420 880 h 70 v 50 h -70 z',S(3,1.2),S(3,1.5),'#ffd76a',o);
-  P('M420 880 h 70 v 50 h -70 z M440 880 v -26 M470 880 v -26 M455 930 v 40',S(3,1.2),S(3,1.6),{strokeWidth:5},o);
-  T('MCP-сервер',455,1010,52,S(3,1.4),S(3,1.8),{color:DGRN,out:o});
-  A(330,1010,420,930,S(3,1.6),S(3,1.9),{stroke:INK},o,0);
-  A(490,860,580,680,S(3,1.8),S(3,2.2),{stroke:INK},o,0);
-  bubble(470,1040,360,150,S(3,2.4),S(3,2.8),o,{fill:'#e6f4ea',tailX:520,tailDir:-1});
-  T('объясняю',650,1100,56,S(3,2.8),S(3,3.2),{color:DGRN,out:o});
-  T('простыми словами',650,1160,50,S(3,3.0),S(3,3.5),{color:DGRN,out:o});
+  laptop(230,1050,1.2,S(3,0),S(3,0.6),o); table(230,1050,330,S(3,0),S(3,0.3),o);
+  cloud(640,480,0.95,S(3,0.4),S(3,1.0),o);
+  T('Claude',640,505,84,S(3,0.9),S(3,1.3),{color:BLUE,out:o});
+  F('M420 760 h 70 v 50 h -70 z',S(3,1.2),S(3,1.5),'#ffd76a',o);
+  P('M420 760 h 70 v 50 h -70 z M440 760 v -26 M470 760 v -26 M455 810 C 455 850 400 860 380 880',S(3,1.2),S(3,1.6),{strokeWidth:5},o);
+  T('MCP-сервер',405,730,52,S(3,1.4),S(3,1.8),{color:DGRN,anchor:'end',out:o});
+  A(455,734,515,585,S(3,1.8),S(3,2.2),{stroke:INK},o,0);
+  T('объясняю',690,650,56,S(3,2.6),S(3,3.0),{color:DGRN,out:o});
+  T('простыми словами',690,710,46,S(3,2.9),S(3,3.4),{color:DGRN,out:o});
   // L4 P0302 example: spark plug + coil
   o=END(4); scene(o);
   F('M110 330 h 690 v 230 h -690 z',S(4,0),S(4,0.2),'#fff7e0',o);
   P('M126 330 h 658 q 16 0 16 16 v 198 q 0 16 -16 16 h -658 q -16 0 -16 -16 v -198 q 0 -16 16 -16 z',S(4,0),S(4,0.4),{strokeWidth:5,stroke:'#f39c12'},o);
   T('P0302',CX,450,120,S(4,0.2),S(4,0.8),{color:RED,out:o,font:'cap',bold:0});
   T('пропуски зажигания, 2-й цилиндр',CX,520,46,S(4,0.9),S(4,1.6),{out:o});
-  sparkPlug(290,1200,2.6,S(4,1.7),S(4,2.4),o); coil(620,1200,2.4,S(4,1.9),S(4,2.6),o);
-  T('свеча',290,1300,60,S(4,2.3),S(4,2.7),{out:o}); T('катушка',620,1300,60,S(4,2.5),S(4,2.9),{out:o});
-  P('M210 700 l 20 22 l 36 -44',S(4,2.7),S(4,2.9),{stroke:GRN,strokeWidth:9},o);
-  P('M540 700 l 20 22 l 36 -44',S(4,2.9),S(4,3.1),{stroke:GRN,strokeWidth:9},o);
+  engineIcon(CX,700,1.5,S(4,1.0),S(4,1.6),o);
+  sparkPlug(290,1200,2.6,S(4,W(4,8)-0.3),S(4,W(4,8)+0.3),o); coil(620,1200,2.4,S(4,W(4,10)-0.3),S(4,W(4,10)+0.3),o);
+  T('1. свеча',290,1300,60,S(4,W(4,8)),S(4,W(4,8)+0.4),{out:o}); T('2. катушка',620,1300,60,S(4,W(4,10)),S(4,W(4,10)+0.4),{out:o});
   // L5 read-only + parked
   o=END(5); scene(o);
   ground(70,840,1250,S(5,0),S(5,0.3),o);
@@ -367,11 +365,12 @@ window.setup=function(tl){
   T('только чтение',CX,380,86,S(5,0.6),S(5,1.2),{color:DGRN,out:o});
   T('только на стоянке',CX,490,74,S(5,1.0),S(5,1.6),{out:o});
   // battery warning
-  F('M600 640 h 200 v 120 h -200 z',S(5,W(5,8)-0.3),S(5,W(5,8)),'#ffe9a8',o);
-  P('M600 640 h 200 v 120 h -200 z M640 640 v -20 h 30 v 20 M730 640 v -20 h 30 v 20',S(5,W(5,8)-0.3),S(5,W(5,8)+0.2),{strokeWidth:5},o);
-  T('−',650,725,80,S(5,W(5,8)),S(5,W(5,8)+0.2),{out:o}); T('+',745,725,70,S(5,W(5,8)),S(5,W(5,8)+0.2),{out:o});
-  L(580,620,820,780,S(5,W(5,10)),S(5,W(5,10)+0.25),{stroke:RED,strokeWidth:9},o);
-  T('не оставляй адаптер',700,860,48,S(5,W(5,9)),S(5,W(5,9)+0.6),{out:o});
+  F('M600 640 h 200 v 120 h -200 z',S(5,W(5,7)-0.3),S(5,W(5,7)),'#ffe9a8',o);
+  P('M600 640 h 200 v 120 h -200 z M640 640 v -20 h 30 v 20 M730 640 v -20 h 30 v 20',S(5,W(5,7)-0.3),S(5,W(5,7)+0.2),{strokeWidth:5},o);
+  T('−',690,725,70,S(5,W(5,7)),S(5,W(5,7)+0.2),{out:o}); T('+',780,725,60,S(5,W(5,7)),S(5,W(5,7)+0.2),{out:o});
+  F('M612 652 h 40 v 96 h -40 z',S(5,W(5,11)),S(5,W(5,11)+0.2),'#e0483e',o);
+  A(740,660,740,760,S(5,W(5,11)),S(5,W(5,11)+0.3),{stroke:RED,strokeWidth:7},o,0);
+  T('не оставляй в разъёме',640,850,44,S(5,W(5,7)),S(5,W(5,7)+0.6),{out:o});
   // L6 CTA
   promptikCTA(S,W,tl,6,CX);
   buildCaps(tl);
@@ -388,7 +387,7 @@ function buildCaps(tl){
       const g=el('g',{},caps); const tx=el('text',{class:'cap',x:455,y:1400,'font-size':68,'text-anchor':'middle'},g);
       text.split(' ').forEach((w,i)=>{const s=el('tspan',{fill:keys.some(k=>w.toLowerCase().replace(/[«».,:?!…—]/g,'').trim().startsWith(k))?'#ffd23f':'#ffffff'},tx);s.textContent=(i?' ':'')+w;});
       CAP.push({g,tx,t0:st,t1:en});});});
-  for(const c of CAP){const w=c.tx.getBBox().width; if(w>740)c.tx.setAttribute('font-size',Math.floor(68*740/w));}
+  for(const c of CAP){const w=c.tx.getBBox().width; if(w>680)c.tx.setAttribute('font-size',Math.floor(68*680/w));}
 }
 
 /* ===== render ===== */
@@ -410,7 +409,7 @@ window.seek=function(t){
     const total=it.els.reduce((a,b)=>a+b.len,0); let acc=0; const done=total*p;
     for(const s of it.els){
       const seg=Math.max(0,Math.min(s.len,done-acc)); acc+=s.len;
-      if(s.el.dataset.fill){s.el.style.opacity=p>0.02?Math.min(1,p*3):0; continue;}
+      if(s.el.dataset.fill){s.el.style.opacity=p>0.55?Math.min(1,(p-0.55)/0.35):0; continue;}
       s.el.setAttribute('stroke-dasharray',`${s.len} ${s.len}`); s.el.setAttribute('stroke-dashoffset',s.len-seg);
       if(seg>0&&seg<s.len&&p<1)tip=s.el.getPointAtLength(seg);
     }

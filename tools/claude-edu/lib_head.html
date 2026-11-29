@@ -184,7 +184,7 @@ function sun(x,y,t0,t1,out){const [a,b]=sub(t0,t1,0,0.5);F(`M${x-38} ${y} a 38 3
 function bubble(x,y,w,h,t0,t1,out,{fill='#fff',tailX=null,tailDir=1}={}){
   const tx=tailX==null?x+40:tailX, td=tailDir;
   const d=`M${x+22} ${y} h ${w-44} a 22 22 0 0 1 22 22 v ${h-44} a 22 22 0 0 1 -22 22 H ${tx+26} l ${td*18} 36 l ${-td*18-26} -36 H ${x+22} a 22 22 0 0 1 -22 -22 v ${-(h-44)} a 22 22 0 0 1 22 -22 z`;
-  F(d,t0,t0+0.15,fill,out); return P(d,t0,t1,{strokeWidth:5},out);
+  F(d,lerp(t0,t1,0.55),t1,fill,out); return P(d,t0,t1,{strokeWidth:5},out);
 }
 function mover(pts,t0,t1,out,color=RED,r=18){
   const g=el('g',{},document.getElementById('movers'));

@@ -9,7 +9,7 @@ function buildCaps(tl){
       const g=el('g',{},caps); const tx=el('text',{class:'cap',x:455,y:1400,'font-size':68,'text-anchor':'middle'},g);
       text.split(' ').forEach((w,i)=>{const s=el('tspan',{fill:keys.some(k=>w.toLowerCase().replace(/[«».,:?!…—]/g,'').trim().startsWith(k))?'#ffd23f':'#ffffff'},tx);s.textContent=(i?' ':'')+w;});
       CAP.push({g,tx,t0:st,t1:en});});});
-  for(const c of CAP){const w=c.tx.getBBox().width; if(w>740)c.tx.setAttribute('font-size',Math.floor(68*740/w));}
+  for(const c of CAP){const w=c.tx.getBBox().width; if(w>680)c.tx.setAttribute('font-size',Math.floor(68*680/w));}
 }
 
 /* ===== render ===== */
@@ -31,7 +31,7 @@ window.seek=function(t){
     const total=it.els.reduce((a,b)=>a+b.len,0); let acc=0; const done=total*p;
     for(const s of it.els){
       const seg=Math.max(0,Math.min(s.len,done-acc)); acc+=s.len;
-      if(s.el.dataset.fill){s.el.style.opacity=p>0.02?Math.min(1,p*3):0; continue;}
+      if(s.el.dataset.fill){s.el.style.opacity=p>0.55?Math.min(1,(p-0.55)/0.35):0; continue;}
       s.el.setAttribute('stroke-dasharray',`${s.len} ${s.len}`); s.el.setAttribute('stroke-dashoffset',s.len-seg);
       if(seg>0&&seg<s.len&&p<1)tip=s.el.getPointAtLength(seg);
     }

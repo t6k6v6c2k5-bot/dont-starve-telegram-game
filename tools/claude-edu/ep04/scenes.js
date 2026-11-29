@@ -20,8 +20,8 @@ function plane(x,y,s,t0,t1,out,rot=-8){ // side view, nose to the right
 }
 function dongle(x,y,s,t0,t1,out){ // USB stick receiver with antenna socket
   let [a,b]=sub(t0,t1,0,0.4);
-  F(`M${x-90*s} ${y-34*s} h ${150*s} v ${68*s} h ${-150*s} z`,a,b,'#3a3f4b',out);
-  P(`M${x-78*s} ${y-34*s} h ${126*s} q 12 0 12 12 v ${44*s} q 0 12 -12 12 h ${-126*s} q -12 0 -12 -12 v ${-44*s} q 0 -12 12 -12 z`,a,b,{strokeWidth:5},out);
+  const rr=12*s, bodyD=`M${x-90*s+rr} ${y-34*s} h ${150*s-2*rr} q ${rr} 0 ${rr} ${rr} v ${68*s-2*rr} q 0 ${rr} ${-rr} ${rr} h ${-(150*s-2*rr)} q ${-rr} 0 ${-rr} ${-rr} v ${-(68*s-2*rr)} q 0 ${-rr} ${rr} ${-rr} z`;
+  F(bodyD,a,b,'#3a3f4b',out); P(bodyD,a,b,{strokeWidth:5},out);
   [a,b]=sub(t0,t1,0.35,0.6);
   F(`M${x+60*s} ${y-22*s} h ${55*s} v ${44*s} h ${-55*s} z`,a,b,'#c9ced6',out); P(`M${x+60*s} ${y-22*s} h ${55*s} v ${44*s} h ${-55*s} z M${x+75*s} ${y-8*s} h 10 M${x+95*s} ${y-8*s} h 10`,a,b,{strokeWidth:4},out);
   T('SDR',x-15*s,y+14*s,40*s,lerp(a,b,0.5),b,{color:'#fff',out,bold:0.6,font:'cap'});
@@ -43,7 +43,7 @@ function radarScreen(x,y,s,t0,t1,out){ // circular radar with plane dots
 function roofAntenna(x,y,s,t0,t1,out){L(x,y,x,y-120*s,t0,lerp(t0,t1,0.5),{strokeWidth:6},out);
   for(let i=0;i<3;i++)L(x-30*s+i*8*s,y-120*s+i*25*s,x+30*s-i*8*s,y-120*s+i*25*s,lerp(t0,t1,0.5+i*0.15),lerp(t0,t1,0.65+i*0.15),{strokeWidth:4},out);}
 function ear(x,y,s,t0,t1,out){const d=`M${x+30*s} ${y+60*s} C ${x+60*s} ${y+30*s} ${x+70*s} ${y-20*s} ${x+60*s} ${y-50*s} C ${x+45*s} ${y-95*s} ${x-35*s} ${y-95*s} ${x-45*s} ${y-40*s} C ${x-50*s} ${y-10*s} ${x-30*s} ${y} ${x-25*s} ${y+20*s}`;
-  F(d+' Z',t0,t1,'#f6c7a8',out); P(d,t0,t1,{strokeWidth:6},out); P(`M${x-10*s} ${y-30*s} C ${x+5*s} ${y-55*s} ${x+35*s} ${y-45*s} ${x+30*s} ${y-15*s} C ${x+25*s} ${y+5*s} ${x+5*s} ${y+5*s} ${x+5*s} ${y+20*s}`,lerp(t0,t1,0.5),t1,{strokeWidth:5},out);}
+  F(d+' Z',t0,t1,'#f6c7a8',out); P(d+' Z',t0,t1,{strokeWidth:6},out); P(`M${x-10*s} ${y-30*s} C ${x+5*s} ${y-55*s} ${x+35*s} ${y-45*s} ${x+30*s} ${y-15*s} C ${x+25*s} ${y+5*s} ${x+5*s} ${y+5*s} ${x+5*s} ${y+20*s}`,lerp(t0,t1,0.5),t1,{strokeWidth:5},out);}
 
 /* ======================= EP04 SCENES ======================= */
 const CX=455;
@@ -55,7 +55,7 @@ window.setup=function(tl){
   T('Какой самолёт',CX,400,104,-1,-0.6,{out:o});
   T('над домом?',CX,515,104,-1,-0.6,{color:BLUE,out:o});
   P(`M${CX-220} 545 Q ${CX} 567 ${CX+220} 539`,-1,-0.6,{stroke:YEL,strokeWidth:16,roughness:1.4},o);
-  plane(470,740,1.05,-1,-0.6,o,-6);
+  plane(470,700,1.05,-1,-0.6,o,-6);
   smallCloud(160,700,0.8,-1,-0.6,o); smallCloud(760,860,0.7,-1,-0.6,o);
   ground(70,840,1250,-1,-0.6,o);
   house(330,1250,0.95,-1,-0.6,o); pine(140,1250,0.9,-1,-0.6,o); pine(700,1250,1.0,-1,-0.6,o);
@@ -75,38 +75,41 @@ window.setup=function(tl){
   T('размером с флешку',CX,450,66,S(2,1.2),S(2,1.8),{out:o});
   // L3 program decodes, Claude reads list of aircraft
   o=END(3); scene(o);
-  table(270,1180,380,S(3,0),S(3,0.3),o);
-  laptop(270,1180,1.35,S(3,0),S(3,0.7),o);
-  radarScreen(270,840,0.7,S(3,0.6),S(3,1.3),o);
-  T('декодирует сигнал',270,1290,52,S(3,1.0),S(3,1.6),{out:o});
-  cloud(650,560,0.95,S(3,1.6),S(3,2.2),o);
-  T('Claude',650,585,84,S(3,2.0),S(3,2.4),{color:BLUE,out:o});
+  table(270,1150,380,S(3,0),S(3,0.3),o);
+  laptop(270,1150,1.35,S(3,0),S(3,0.7),o);
+  radarScreen(270,810,0.7,S(3,0.3),S(3,1.0),o);
+  T('декодирует сигнал',270,1320,52,S(3,0.8),S(3,1.4),{out:o});
+  cloud(650,560,0.95,S(3,1.0),S(3,1.6),o);
+  T('Claude',650,585,84,S(3,1.4),S(3,1.8),{color:BLUE,out:o});
   A(420,850,560,660,S(3,2.4),S(3,2.8),{stroke:INK},o,-0.1);
-  chip(540,760,300,90,'список самолётов',S(3,2.8),S(3,3.4),o,{size:44});
+  chip(500,760,340,90,'список самолётов',S(3,2.8),S(3,3.4),o,{size:44});
   // L4 Q&A
   o=END(4); scene(o);
   house(300,1250,1.0,S(4,0),S(4,0.6),o); ground(70,840,1250,S(4,0),S(4,0.3),o);
-  plane(620,820,0.6,S(4,0.2),S(4,0.7),o,-6);
+  plane(580,1060,0.5,S(4,0.2),S(4,0.7),o,-6);
+  cloud(730,880,0.45,S(4,1.6),S(4,2.0),o); T('Claude',730,893,40,S(4,1.8),S(4,2.0),{color:BLUE,out:o});
   bubble(90,330,560,140,S(4,0.6),S(4,1.0),o,{tailX:250,tailDir:-1});
   T('Что гудит над домом?',370,420,58,S(4,1.0),S(4,1.6),{out:o});
-  bubble(250,560,580,190,S(4,2.0),S(4,2.4),o,{fill:'#e6f4ea',tailX:320,tailDir:-1});
-  T('Позывной ABC123',540,630,52,S(4,2.4),S(4,2.8),{color:DGRN,out:o,font:'cap',bold:0});
-  T('10 600 м · 840 км/ч',540,700,50,S(4,2.8),S(4,3.3),{color:DGRN,out:o,font:'cap',bold:0});
+  bubble(230,550,600,220,S(4,2.0),S(4,2.4),o,{fill:'#e6f4ea',tailX:660,tailDir:1});
+  T('Claude:',270,605,42,S(4,2.3),S(4,2.5),{color:BLUE,anchor:'start',out:o});
+  T('Позывной ABC123',530,665,52,S(4,2.4),S(4,2.8),{color:DGRN,out:o,font:'cap',bold:0});
+  T('10 600 м · 840 км/ч',530,735,50,S(4,2.8),S(4,3.3),{color:DGRN,out:o,font:'cap',bold:0});
   T('пример',760,520,44,S(4,2.4),S(4,2.8),{color:'#888',out:o});
   // L5 rooftop antenna, 100+ km range
   o=END(5); scene(o);
   ground(70,840,1250,S(5,0),S(5,0.3),o);
   house(CX,1250,1.1,S(5,0),S(5,0.7),o);
   roofAntenna(CX-70,1250-198-80,1.0,S(5,0.6),S(5,1.0),o);
-  for(let i=1;i<=3;i++){const r=i*130;P(`M${CX-70-r} ${880} A ${r} ${r*0.55} 0 0 1 ${CX-70+r} ${880}`,S(5,1.0+i*0.3),S(5,1.4+i*0.3),{stroke:BLUE,strokeWidth:4},o);}
+  A(240,600,365,830,S(5,1.9),S(5,2.4),{stroke:BLUE,strokeWidth:5},o,0.1); A(700,660,410,835,S(5,2.1),S(5,2.6),{stroke:BLUE,strokeWidth:5},o,-0.1);
+  T('сигнал → антенна',CX,1330,52,S(5,2.4),S(5,2.9),{color:BLUE,out:o});
   T('100+ км',CX,420,140,S(5,W(5,6)-0.4),S(5,W(5,6)+0.3),{color:RED,out:o});
   plane(170,560,0.35,S(5,1.4),S(5,1.8),o,-6); plane(760,620,0.35,S(5,1.6),S(5,2.0),o,-6);
   // L6 receive only + CTA
-  o=END(6)-2.2>S(6,0)?S(6,2.2):END(6); scene(o);
+  o=S(6,2.35); scene(o);
   ear(330,800,2.2,S(6,0),S(6,0.6),o);
-  waves(520,760,1.4,S(6,0.4),S(6,0.9),o,-1);
+  waves(560,760,1.4,S(6,0.4),S(6,0.9),o,-1);
   T('только слушаем',CX,1080,84,S(6,0.5),S(6,1.1),{color:DGRN,out:o});
-  promptikCTA2(S,W,tl,6,CX,2.3);
+  promptikCTA2(S,W,tl,6,CX,2.15);
   buildCaps(tl);
 };
 function promptikCTA2(S,W,tl,line,CX,start){

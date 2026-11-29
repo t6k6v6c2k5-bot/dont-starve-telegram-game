@@ -60,6 +60,8 @@ function coil(x,y,s,t0,t1,out){
   F(`M${x-16*s} ${y-110*s} h ${32*s} v ${100*s} h ${-32*s} z`,a,b,'#e05b4b',out);
   P(`M${x-34*s} ${y-150*s} h ${68*s} v ${40*s} h ${-68*s} z M${x-16*s} ${y-110*s} h ${32*s} v ${100*s} h ${-32*s} z`,a,b,{strokeWidth:4},out);
   [a,b]=sub(t0,t1,0.6,1); for(let i=0;i<4;i++)L(x-16*s,y-95*s+i*20*s,x+16*s,y-95*s+i*20*s,lerp(a,b,i/4),lerp(a,b,(i+1)/4),{strokeWidth:3},out);
+  F(`M${x+34*s} ${y-140*s} h ${26*s} v ${20*s} h ${-26*s} z`,a,b,'#555',out); P(`M${x+34*s} ${y-140*s} h ${26*s} v ${20*s} h ${-26*s} z`,a,b,{strokeWidth:3},out);
+  F(`M${x-8*s} ${y-10*s} h ${16*s} v ${22*s} h ${-16*s} z`,a,b,'#b9bec8',out); P(`M${x-8*s} ${y-10*s} h ${16*s} v ${22*s} h ${-16*s} z`,a,b,{strokeWidth:3},out);
 }
 function parkingSign(x,y,s,t0,t1,out){
   let [a,b]=sub(t0,t1,0,0.4); L(x,y,x,y-200*s,a,b,{stroke:'#777',strokeWidth:7},out);
