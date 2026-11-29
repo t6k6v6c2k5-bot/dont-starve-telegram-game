@@ -37,10 +37,10 @@ function hub(x,y,s,t0,t1,out){let [a,b]=sub(t0,t1,0,0.6);
   P(`M${x-36*s} ${y+30*s} v ${-36*s} l ${36*s} ${-32*s} l ${36*s} ${32*s} v ${36*s} z`,a,b,{stroke:'#18bcf2',strokeWidth:6},out);
   C(x,y+4*s,14*s,b-0.1,b,{fill:'#18bcf2',fillStyle:'solid',stroke:'#18bcf2',strokeWidth:2},out);}
 // smartphone with a chat
-function phoneChat(x,y,s,t0,t1,out,msg){let [a,b]=sub(t0,t1,0,0.4);
+function phoneChat(x,y,s,t0,t1,out,msg,fs=22){let [a,b]=sub(t0,t1,0,0.4);
   const d=`M${x-90*s} ${y-170*s} h ${180*s} q ${20*s} 0 ${20*s} ${20*s} v ${300*s} q 0 ${20*s} ${-20*s} ${20*s} h ${-180*s} q ${-20*s} 0 ${-20*s} ${-20*s} v ${-300*s} q 0 ${-20*s} ${20*s} ${-20*s} z`;
   F(d,a,b,'#2b2b2b',out); F(`M${x-92*s} ${y-140*s} h ${184*s} v ${260*s} h ${-184*s} z`,a,b,'#f4f6fa',out); P(d,a,b,{strokeWidth:5},out);
   [a,b]=sub(t0,t1,0.4,1);
   const ms=Array.isArray(msg)?msg:[msg];
-  F(`M${x-80*s} ${y-80*s} h ${160*s} v ${36*s+ms.length*34*s} h ${-160*s} z`,a,lerp(a,b,0.3),'#d8e8fb',out);
-  ms.forEach((m,k)=>T(m,x,y-40*s+k*34*s,26*s,lerp(a,b,0.3+0.3*k),lerp(a,b,0.6+0.3*k),{out,font:'cap',bold:0}));}
+  F(`M${x-88*s} ${y-80*s} h ${176*s} v ${20*s+ms.length*fs*1.4*s} h ${-176*s} z`,a,lerp(a,b,0.3),'#d8e8fb',out);
+  ms.forEach((m,k)=>T(m,x,y-80*s+fs*1.25*s+k*fs*1.4*s,fs*s,lerp(a,b,0.3+0.3*k),lerp(a,b,0.6+0.3*k),{out,font:'cap',bold:0}));}
