@@ -1,15 +1,14 @@
 <b>Привет! Я Промптик ✏️</b>
 
-Рисую, как Claude и ИИ делают настоящие вещи в реальном мире. Здесь — пошаговые инструкции ко всем роликам из Instagram <a href="https://instagram.com/ya.promptik">@ya.promptik</a>, понятные даже новичку.
+Рисую, как Claude делает настоящие вещи в реальном мире. Здесь инструкции к роликам из Instagram <a href="https://instagram.com/ya.promptik">@ya.promptik</a>.
 
-🧰 <b>Начни здесь:</b> <a href="https://t.me/ya_promptik/11">Шаг 0 — подготовка компьютера</a>
+🧰 <b>Начни здесь:</b> <a href="https://telegra.ph/SHag-0-podgotovka-kompyutera-11-29">Шаг 0: подготовка компьютера</a>
 
 <b>Инструкции:</b>
-🌲 <a href="https://t.me/ya_promptik/12">Claude в лесу без связи</a>
-🚗 <a href="https://t.me/ya_promptik/13">Claude читает ошибки машины</a>
-✈️ <a href="https://t.me/ya_promptik/14">Какие самолёты летят над домом</a>
-📺 <a href="https://t.me/ya_promptik/15">Claude включает телевизор</a>
-🖨 <a href="https://t.me/ya_promptik/16">Claude чертит деталь и печатает</a>
-🧰 <a href="https://t.me/ya_promptik/10">Подборка: все 5 в одном ролике</a>
+🌲 <a href="https://telegra.ph/Claude-v-lesu-bez-svyazi-Meshtastic--MESH-API-11-29">Claude в лесу без связи</a>
+🚗 <a href="https://telegra.ph/Claude-chitaet-oshibki-mashiny-OBD-II-11-29">Claude читает ошибки машины</a>
+✈️ <a href="https://telegra.ph/Kakie-samolyoty-letyat-nad-domom-RTL-SDR--ADS-B-11-29">Какие самолёты летят над домом</a>
+📺 <a href="https://telegra.ph/Claude-vklyuchaet-televizor-smartest-tv-11-29">Claude включает телевизор</a>
+🖨 <a href="https://telegra.ph/Claude-chertit-detal-i-pechataet-na-3D-printere-11-29">Claude чертит деталь и печатает</a>
 
-Новые разборы выходят каждый день. Включи уведомления 🔔
+Новые разборы каждый день 🔔

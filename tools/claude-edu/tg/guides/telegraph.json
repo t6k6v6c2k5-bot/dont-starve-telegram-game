@@ -1,0 +1,32 @@
+{
+ "base": {
+  "path": "SHag-0-podgotovka-kompyutera-11-29",
+  "url": "https://telegra.ph/SHag-0-podgotovka-kompyutera-11-29",
+  "title": "🧰 Шаг 0: подготовка компьютера"
+ },
+ "forest": {
+  "path": "Claude-v-lesu-bez-svyazi-Meshtastic--MESH-API-11-29",
+  "url": "https://telegra.ph/Claude-v-lesu-bez-svyazi-Meshtastic--MESH-API-11-29",
+  "title": "🌲 Claude в лесу без связи (Meshtastic + MESH-API)"
+ },
+ "car": {
+  "path": "Claude-chitaet-oshibki-mashiny-OBD-II-11-29",
+  "url": "https://telegra.ph/Claude-chitaet-oshibki-mashiny-OBD-II-11-29",
+  "title": "🚗 Claude читает ошибки машины (OBD-II)"
+ },
+ "planes": {
+  "path": "Kakie-samolyoty-letyat-nad-domom-RTL-SDR--ADS-B-11-29",
+  "url": "https://telegra.ph/Kakie-samolyoty-letyat-nad-domom-RTL-SDR--ADS-B-11-29",
+  "title": "✈️ Какие самолёты летят над домом (RTL-SDR + ADS-B)"
+ },
+ "tv": {
+  "path": "Claude-vklyuchaet-televizor-smartest-tv-11-29",
+  "url": "https://telegra.ph/Claude-vklyuchaet-televizor-smartest-tv-11-29",
+  "title": "📺 Claude включает телевизор (smartest-tv)"
+ },
+ "printer": {
+  "path": "Claude-chertit-detal-i-pechataet-na-3D-printere-11-29",
+  "url": "https://telegra.ph/Claude-chertit-detal-i-pechataet-na-3D-printere-11-29",
+  "title": "🖨 Claude чертит деталь и печатает на 3D-принтере"
+ }
+}
