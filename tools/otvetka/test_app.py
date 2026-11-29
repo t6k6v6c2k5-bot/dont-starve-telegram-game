@@ -1,6 +1,6 @@
 import hashlib, hmac, json, os, re, tempfile
 os.environ.update(SECRET_KEY='k', OWNER_EMAIL='me@x.ru', IG_APP_ID='1', IG_APP_SECRET='sec', IG_VERIFY_TOKEN='vt',
-                  BASE_URL='http://t', DB_PATH=os.path.join(tempfile.mkdtemp(), 't.db'))
+                  BASE_URL='http://t', FB_CONFIG_ID='cfg', DB_PATH=os.path.join(tempfile.mkdtemp(), 't.db'))
 import app as A
 sent=[]
 class R:
@@ -44,7 +44,7 @@ assert c.get('/webhook/instagram?hub.mode=subscribe&hub.verify_token=vt&hub.chal
 def igpost(body):
     raw=json.dumps(body).encode(); sig='sha256='+hmac.new(b'sec',raw,hashlib.sha256).hexdigest()
     return c.post('/webhook/instagram',data=raw,headers={'X-Hub-Signature-256':sig})
-ev=lambda cid,txt,media='M1',uid='9':{'entry':[{'id':'178','changes':[{'field':'comments','value':{'id':cid,'text':txt,'from':{'id':uid,'username':'u'},'media':{'id':media}}}]}]}
+ev=lambda cid,txt,media='M1',uid='9':{'entry':[{'id':'178','changes':[{'field':'comments','value':{'comment_id':cid,'text':txt,'from':{'id':uid,'username':'u'},'media':{'id':media}}}]}]}
 n=len(sent); igpost(ev('c1','КЛОД!')); assert len(sent)==n+2 and sent[n][1]['recipient']=={'comment_id':'c1'}
 igpost(ev('c1','КЛОД!')); assert len(sent)==n+2
 igpost(ev('c2','клод','OTHER')); assert len(sent)==n+2      # other post
@@ -57,4 +57,6 @@ c2.post('/signup',data={'email':'u@x.ru','password':'password2','csrf':'t2'})
 assert 'Старт' in c2.get('/app').get_data(as_text=True)
 assert c2.get(f'/app/automation/{a["id"]}').status_code==404
 assert c.get('/').status_code==200 and c.get('/privacy').status_code==200
+# oauth redirect uses facebook dialog with config_id
+r=c.get('/connect/instagram'); assert 'facebook.com/dialog/oauth' in r.headers['Location'] and 'config_id=cfg' in r.headers['Location']
 print('all tests passed')
