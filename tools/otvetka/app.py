@@ -274,6 +274,65 @@ def ig_webhook():
         con.close()
     return 'ok'
 
+# ---------------- Instagram по паролю (instagrapi) ----------------
+import igpw
+
+@app.post('/connect/igpw')
+@login_required
+def igpw_connect():
+    u = user(); f = request.form
+    username, password = f.get('username', '').strip().lstrip('@'), f.get('password', '')
+    if not username or not password: flash('Укажи логин и пароль Instagram'); return redirect(url_for('dashboard'))
+    uid = u['id']
+
+    def on_ok(ext_id, uname, token):
+        with _lock:
+            con = raw_db()
+            con.execute('''INSERT INTO channels(user_id,kind,ext_id,name,token,hook,created) VALUES(?,?,?,?,?,?,?)
+                ON CONFLICT(kind,ext_id) DO UPDATE SET user_id=excluded.user_id, token=excluded.token, name=excluded.name,
+                hook='ok', created=excluded.created''', (uid, 'igpw', ext_id, '@' + uname, token, 'ok', int(time.time())))
+            cid = con.execute("SELECT id FROM channels WHERE kind='igpw' AND ext_id=?", (ext_id,)).fetchone()[0]
+            con.commit(); con.close()
+        igpw._clients.pop(cid, None)
+    igpw.start_login(uid, username, password, f.get('proxy', '').strip(), on_ok)
+    return redirect(url_for('igpw_status'))
+
+@app.route('/connect/igpw/status', methods=['GET', 'POST'])
+@login_required
+def igpw_status():
+    uid = user()['id']
+    if request.method == 'POST': igpw.submit_code(uid, request.form.get('code', '')); return redirect(url_for('igpw_status'))
+    st = igpw.LOGINS.get(uid)
+    if not st: return redirect(url_for('dashboard'))
+    if st['status'] == 'ok': flash(st['msg']); igpw.LOGINS.pop(uid, None); return redirect(url_for('dashboard'))
+    return render_template('igpw_status.html', user=user(), st=st)
+
+def _igpw_work():
+    con = raw_db()
+    try:
+        out = []
+        for ch in con.execute("SELECT * FROM channels WHERE kind='igpw'").fetchall():
+            if ch['hook'] and ch['hook'].startswith('Instagram просит'): continue
+            autos = con.execute('SELECT * FROM automations WHERE channel_id=? AND active=1', (ch['id'],)).fetchall()
+            out.append((ch, autos))
+        return out
+    finally:
+        con.close()
+
+def _igpw_exec(sql, args):
+    with _lock:
+        con = raw_db(); con.execute(sql, args); con.commit(); con.close()
+
+def _igpw_within(user_id):
+    con = raw_db()
+    try: return within_limit(con, user_id)
+    finally: con.close()
+
+if os.environ.get('IGPW_POLLER', '1') == '1':
+    igpw.start_poller(_igpw_work, record=record, within_limit=_igpw_within, matches=matches,
+                      save=lambda cid, tok: _igpw_exec('UPDATE channels SET token=? WHERE id=?', (tok, cid)),
+                      set_status=lambda cid, s: _igpw_exec('UPDATE channels SET hook=? WHERE id=?', (s, cid)))
+
 # ---------------- Telegram ----------------
 @app.post('/connect/telegram')
 @login_required

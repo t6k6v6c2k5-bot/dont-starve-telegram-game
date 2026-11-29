@@ -5,7 +5,7 @@
   <form method="post">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <label>Название</label><input name="title" value="{{ a.title if a else '' }}" placeholder="Гайд под рилсом про Claude">
-    <label>Канал</label><select name="channel_id">{% for c in chans %}<option value="{{ c.id }}" {% if a and a.channel_id==c.id %}selected{% endif %}>{{ 'Instagram' if c.kind=='instagram' else 'Telegram' }} {{ c.name }}</option>{% endfor %}</select>
+    <label>Канал</label><select name="channel_id">{% for c in chans %}<option value="{{ c.id }}" {% if a and a.channel_id==c.id %}selected{% endif %}>{{ 'Telegram' if c.kind=='telegram' else 'Instagram' }} {{ c.name }}</option>{% endfor %}</select>
     <label>Ключевые слова</label><input name="keywords" value="{{ a.keywords if a else '' }}" placeholder="клод, claude, гайд" required>
     <div class="hint">Через запятую. Регистр не важен, слово может быть частью комментария.</div>
     <label>Под каким постом (Instagram)</label>

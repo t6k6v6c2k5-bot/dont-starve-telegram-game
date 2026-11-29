@@ -6,10 +6,17 @@
 </div>
 <div class="grid g3">
   <div class="card"><b>Каналы</b>
-    {% for c in chans %}<p><span class="pill {{ 'ig' if c.kind=='instagram' else 'tg' }}">{{ 'Instagram' if c.kind=='instagram' else 'Telegram' }}</span> {{ c.name }}
+    {% for c in chans %}<p><span class="pill {{ 'tg' if c.kind=='telegram' else 'ig' }}">{{ 'Telegram' if c.kind=='telegram' else 'Instagram' }}</span> {{ c.name }}{% if c.kind=='igpw' and c.hook and c.hook!='ok' %} <span class="hint">{{ c.hook }}</span>{% endif %}
       <form method="post" action="/app/channel/{{ c.id }}/delete" style="display:inline" onsubmit="return confirm('Отключить канал и его автоматизации?')"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost small">Отключить</button></form></p>
     {% else %}<p class="muted">Пока ничего не подключено.</p>{% endfor %}
     <p><a class="btn small" href="/connect/instagram">+ Instagram</a>{% if not ig_ready %} <span class="hint">скоро</span>{% endif %}</p>
+    <details><summary class="hint" style="cursor:pointer">Instagram по логину и паролю (без проверки Meta)</summary>
+    <form method="post" action="/connect/igpw"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input name="username" placeholder="Логин Instagram" autocomplete="off" style="margin-top:8px">
+      <input name="password" type="password" placeholder="Пароль" autocomplete="off" style="margin-top:8px">
+      <input name="proxy" placeholder="Прокси (необязательно) http://user:pass@host:port" autocomplete="off" style="margin-top:8px">
+      <p class="hint">Неофициальный способ: Instagram может попросить код подтверждения или ограничить аккаунт.</p>
+      <p><button class="btn small">Подключить</button></p></form></details>
     <form method="post" action="/connect/telegram"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <label>Telegram-бот</label><input name="token" placeholder="Токен от @BotFather" autocomplete="off">
       <p><button class="btn small">+ Telegram</button></p></form>
