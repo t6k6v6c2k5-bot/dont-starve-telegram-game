@@ -7,9 +7,9 @@
 4. В терминале: pip install "stv[all]"
 5. stv setup — программа найдёт телевизор. На LG/Samsung нажми «Разрешить», на Android TV/Fire TV введи PIN с экрана.
 6. Проверка: stv status, затем stv play youtube "lofi". Если что-то не так — stv doctor.
-7. Claude Code: claude mcp add tv -- python3 -m smartest_tv.server
+7. Claude Code: claude mcp add tv -- python3 -m smartest_tv
 8. Claude Desktop: Настройки → Developer → Edit Config, добавь
-   {"mcpServers":{"tv":{"command":"python3","args":["-m","smartest_tv.server"]}}} и перезапусти Claude.
+   {"mcpServers":{"tv":{"command":"python3","args":["-m","smartest_tv"]}}} и перезапусти Claude.
 9. Пиши Claude: «Включи на Ютубе музыку для учёбы», «Сделай потише», «Выключи телевизор».
 10. Работают только зарубежные сервисы (Netflix, YouTube, Disney+ и др.); Кинопоиска, ivi и Okko нет.
 11. Проект отправляет анонимные названия и ID в общий кэш; отключить: export STV_NO_CONTRIBUTE=1

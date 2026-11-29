@@ -60,9 +60,9 @@ https://t.me/ya_promptik
 2) В терминале: pip install "stv[all]"
 3) stv setup — найдёт ТВ. На LG/Samsung нажми «Разрешить», на Android/Fire TV введи PIN.
 4) Проверка: stv play youtube "lofi" (если что-то не так — stv doctor).
-5) Claude Code: claude mcp add tv -- python3 -m smartest_tv.server
+5) Claude Code: claude mcp add tv -- python3 -m smartest_tv
 Claude Desktop: Настройки → Developer → Edit Config:
-{"mcpServers":{"tv":{"command":"python3","args":["-m","smartest_tv.server"]}}}
+{"mcpServers":{"tv":{"command":"python3","args":["-m","smartest_tv"]}}}
 6) Пиши Claude: «Включи на Ютубе музыку для учёбы», «Сделай потише», «Выключи ТВ».
 Работают только зарубежные сервисы, Кинопоиска/ivi/Okko нет. Проект: github.com/Hybirdss/smartest-tv (бесплатно).
 Все инструкции и новые разборы: t.me/ya_promptik/6
