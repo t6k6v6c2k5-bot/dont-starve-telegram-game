@@ -1,0 +1,52 @@
+/* ===== captions: manual chunks timed by real word starts ===== */
+const caps=document.getElementById('caps'); const CAP=[];
+function buildCaps(tl){
+  const keys=tl.keys.map(k=>k.toLowerCase());
+  tl.lines.forEach((ln,li)=>{let wi=0;
+    ln.chunks.forEach(([text,n],ci)=>{
+      const st=ci===0?(li===0?0.3:ln.t0):ln.wt[wi]-0.06; wi+=n;
+      const en=ci+1<ln.chunks.length?ln.wt[wi]-0.06:(li+1<tl.lines.length?tl.lines[li+1].t0:tl.duration);
+      const g=el('g',{},caps); const tx=el('text',{class:'cap',x:455,y:1400,'font-size':68,'text-anchor':'middle'},g);
+      text.split(' ').forEach((w,i)=>{const s=el('tspan',{fill:keys.some(k=>w.toLowerCase().replace(/[«».,:?!…—]/g,'').trim().startsWith(k))?'#ffd23f':'#ffffff'},tx);s.textContent=(i?' ':'')+w;});
+      CAP.push({g,tx,t0:st,t1:en});});});
+  for(const c of CAP){const w=c.tx.getBBox().width; if(w>740)c.tx.setAttribute('font-size',Math.floor(68*740/w));}
+}
+
+/* ===== render ===== */
+const penG=el('g',{},document.getElementById('pen'));
+el('path',{d:'M0 0 L 26 -70 L 60 -60 L 34 10 Z',fill:'#f5c542',stroke:INK,'stroke-width':4},penG);
+el('path',{d:'M0 0 L 10 -26 L 22 -22 Z',fill:INK},penG);
+el('path',{d:'M26 -70 L 60 -60 L 66 -78 L 32 -88 Z',fill:'#e0483e',stroke:INK,'stroke-width':4},penG);
+const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,2.2), sm=u=>u<0?0:u>1?1:u*u*(3-2*u);
+const FADE=0.2;
+window.seek=function(t){
+  let tip=null;
+  for(const it of items){
+    const vis=t>=it.t0 && t<it.out+FADE;
+    it.g.style.opacity=vis?1:0; if(!vis)continue;
+    const p=ease((t-it.t0)/Math.max(0.01,it.t1-it.t0));
+    if(it.flat){it.g.style.opacity=Math.min(1,p*1.6);continue;}
+    if(it.text){const {r,tx}=it.text; const bb=tx.getBBox(); r.setAttribute('x',bb.x-10); r.setAttribute('width',(bb.width+30)*p);
+      if(p>0&&p<1)tip={x:bb.x+bb.width*p,y:it.text.y-it.text.size*0.25}; continue;}
+    const total=it.els.reduce((a,b)=>a+b.len,0); let acc=0; const done=total*p;
+    for(const s of it.els){
+      const seg=Math.max(0,Math.min(s.len,done-acc)); acc+=s.len;
+      if(s.el.dataset.fill){s.el.style.opacity=p>0.02?Math.min(1,p*3):0; continue;}
+      s.el.setAttribute('stroke-dasharray',`${s.len} ${s.len}`); s.el.setAttribute('stroke-dashoffset',s.len-seg);
+      if(seg>0&&seg<s.len&&p<1)tip=s.el.getPointAtLength(seg);
+    }
+  }
+  for(const sc of scenes){sc.g.style.opacity=t>sc.out?Math.max(0,1-(t-sc.out)/FADE):1;}
+  for(const m of movers){const vis=t>=m.t0&&t<m.out+FADE; m.g.style.opacity=vis?(t>m.out?1-(t-m.out)/FADE:1):0; if(!vis)continue;
+    const u=Math.min(1,Math.max(0,(t-m.t0)/(m.t1-m.t0)))*(m.pts.length-1); const i=Math.min(m.pts.length-2,Math.floor(u)), f=sm(u-i);
+    const [a,b]=[m.pts[i],m.pts[i+1]]; const top=Math.min(a[1],b[1])-170;
+    const x=(1-f)*(1-f)*a[0]+2*(1-f)*f*(a[0]+b[0])/2+f*f*b[0], y=(1-f)*(1-f)*a[1]+2*(1-f)*f*top+f*f*b[1];
+    m.g.setAttribute('transform',`translate(${x} ${y})`);}
+  const z=1+0.012*Math.sin(t*0.7);
+  document.getElementById('cam').setAttribute('transform',`translate(455 900) scale(${z}) translate(-455 -900)`);
+  for(const c of CAP){const on=t>=c.t0&&t<c.t1; c.g.style.opacity=on?1:0;
+    if(on){const q=Math.min(1,(t-c.t0)/0.12); c.g.setAttribute('transform',`translate(455 1400) scale(${0.88+0.12*q}) translate(-455 -1400)`);}}
+  penG.style.opacity=tip?1:0; if(tip)penG.setAttribute('transform',`translate(${tip.x} ${tip.y})`);
+};
+</script>
+</body></html>
