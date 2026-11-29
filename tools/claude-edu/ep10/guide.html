@@ -1,0 +1,74 @@
+<b>🧾 Claude печатает тебе чек на день</b>
+
+<b>Что получится</b>
+Говоришь Claude «напечатай мой день» — он берёт встречи из календаря, погоду (Open-Meteo, бесплатно) и твои дела, собирает полоску и печатает её на чековом принтере: расписание, график дождя, чек-лист с квадратиками.
+
+<b>Сложность · время · цена</b>
+Средне · 30–40 минут · программа бесплатная (tearoff, MIT), платишь только за принтер и ленту.
+
+<b>Что купить</b>
+• Чековый термопринтер ESC/POS на 80 или 58 мм. Проще всего — с сетевым портом (LAN): кабель в роутер, и он доступен по IP.
+• Рулоны термоленты под ширину принтера.
+• Компьютер с Python 3.10+, Git и Claude Code или Claude Desktop.
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. Скачай tearoff</b>
+<pre>git clone https://github.com/bennybuoy/tearoff
+cd tearoff
+python3 -m pip install Pillow</pre>
+Нужны шрифты Noto. Mac:
+<pre>brew install font-noto-sans font-noto-serif font-noto-serif-display font-noto-sans-mono</pre>
+Ubuntu/Debian: <code>sudo apt install fonts-noto python3-pil</code>
+✅ Появится папка <code>tearoff</code>.
+
+<b>2. Проверь без принтера</b>
+<pre>bin/tearoff quick todo "Сегодня" "Позвонить маме" "Спортзал" --out todo.png</pre>
+✅ Рядом появится картинка <code>todo.png</code> — так будет выглядеть чек.
+
+<b>3. Укажи принтер и город</b>
+Узнай IP принтера (обычно он печатает его на тестовой странице — смотри инструкцию к принтеру).
+<pre>bin/tearoff setup --printer 192.168.1.50 --width 576 --lat 55.75 --lon 37.62 --place MOSCOW</pre>
+Подставь свой IP и координаты. Лента 58 мм — <code>--width 384</code>. USB вместо сети: <code>usb:///dev/usb/lp0</code> (Linux) или <code>cups://ИмяПринтера</code> (Mac) — смотри README.
+<pre>bin/tearoff status
+bin/tearoff test</pre>
+✅ <code>printer status: online, no error, paper ok</code>, и выходит полоска TEAROFF TEST с линейкой 5 см. Правый край обрезан — <code>--width 512</code>.
+
+<b>4. Подключи к Claude</b>
+<b>Claude Code:</b> в папке tearoff
+<pre>./install.sh claude</pre>
+✅ <code>installed tearoff skill to …/.claude/skills/tearoff</code>
+<b>Claude Desktop:</b> Настройки → Developer → Edit Config, в <code>mcpServers</code>:
+<pre>"tearoff": {
+  "command": "python3",
+  "args": ["/полный/путь/tearoff/skills/tearoff/scripts/mcp_server.py"]
+}</pre>
+Закрой Claude полностью и открой снова.
+✅ Появятся инструменты <code>tearoff_status</code>, <code>tearoff_facts</code>, <code>tearoff_quick</code>.
+
+<b>5. Дай Claude календарь</b>
+Подключи Google Календарь в настройках Claude (Коннекторы). Без него Claude напечатает только погоду и дела, которые ты ему назовёшь.
+
+<b>Проверка</b>
+Напиши Claude:
+«Напечатай мой день: встречи из календаря, погода, и дела: отчёт, аптека, позвонить Ане»
+«Сначала покажи превью, потом печатай»
+✅ Claude показывает картинку, затем из принтера выходит чек.
+
+<b>Если не работает</b>
+1. <code>No font found</code> → поставь шрифты Noto из шага 1.
+2. <code>PRINTER UNREACHABLE</code> → проверь IP и что принтер в той же сети.
+3. <code>No location set</code> → повтори шаг 3 с <code>--lat</code> и <code>--lon</code>.
+4. Claude Desktop не видит сервер → вместо <code>python3</code> впиши полный путь из <code>which python3</code> — того Python, куда ставил Pillow.
+5. Чек напечатался кривым → шаг 3, другой <code>--width</code>.
+
+<b>Честно об ограничениях</b>
+<blockquote>tearoff — совсем молодой проект одного автора (ноябрь 2026, почти без звёзд). Может сломаться после обновления.</blockquote>
+• Даты и подписи погоды печатаются по-английски, твой текст — по-русски.
+• Сам по утрам печатает только на Linux: таймер <code>automation/install.sh</code> через Claude Code, смотри README. На Mac и Windows просишь сам.
+• <code>bin/tearoff</code> — bash-скрипт. На Windows запускай <code>python skills/tearoff/scripts/tearoff.py</code> с теми же словами после. Windows мы не проверяли — смотри README.
+• События календаря уходят в Claude (Anthropic), как любое сообщение.
+• Термолента выцветает на солнце: это чек на сегодня, не архив.
+
+<b>Ссылки</b>
+<a href="https://github.com/bennybuoy/tearoff">tearoff</a> · <a href="https://open-meteo.com/">Open-Meteo</a>
