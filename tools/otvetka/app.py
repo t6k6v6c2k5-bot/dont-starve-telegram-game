@@ -314,6 +314,9 @@ def tg_webhook(hook):
 @app.get('/privacy')
 def privacy(): return render_template('privacy.html', user=user())
 
+@app.get('/terms')
+def terms(): return render_template('terms.html', user=user())
+
 @app.get('/data-deletion')
 def data_deletion(): return render_template('data_deletion.html', user=user())
 
