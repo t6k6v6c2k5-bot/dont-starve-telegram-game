@@ -182,3 +182,10 @@
 - Работает с iPhone (Safari, iOS). Интерфейс Meta у него на украинском. Инструкции давать под iPhone: короткие шаги, прямые ссылки,
   учитывать, что меню Meta на телефоне без подписей; всплывающие окна в Safari могут блокироваться.
 - Meta-приложение «Ответки»: Otvetka, App ID 3513846218793483, config_id 1204014298975160, портфолио Otvetka.
+
+## Otvetka — статус (29.11, 01:45)
+- Сайт, OAuth (Unified login), вебхук работают: тестовое событие comments из дашборда Meta дошло (POST 200).
+- Basic settings заполнены (category, domains, privacy/terms/deletion, icon), webhook fields comments+messages subscribed.
+- Блокер: приложение Unpublished → реальные комментарии не приходят. Publish требует Business verification, а у владельца нет ФОП.
+- Решение: отложено до регистрации ФОП (Дія). Потом: verification «Приватний підприємець» + витяг з ЄДР → App Review (APP_REVIEW.md).
+- До этого КЛОД обрабатывает ManyChat. В Ответке висит тестовая автоматизация «тест».
