@@ -17,13 +17,16 @@ window.setup=function(tl){
   T('Claude включит сам.',CX,515,98,-1,-0.6,{color:BLUE,out:o});
   P(`M${CX-260} 545 Q ${CX} 567 ${CX+260} 539`,-1,-0.6,{stroke:YEL,strokeWidth:16,roughness:1.4},o);
   tv(CX,870,0.95,-1,-0.6,o,{show:(x,y,w,h,a,b)=>{F(`M${x-60} ${y-42} h 120 v 84 h -120 z`,a,b,'#e0483e',o);playIcon(x+4,y,0.9,a,b,o);}});
-  sofa(CX,1250,1.1,-1,-0.6,o); ground(70,840,1250,-1,-0.6,o);
+  ground(70,840,1250,-1,-0.6,o);
+  F('M245 1060 h 420 v 110 h -420 z',-1,-0.6,'#c8925f',o); P('M245 1060 h 420 v 110 h -420 z M455 1060 v 110 M275 1170 v 80 M635 1170 v 80',-1,-0.6,{stroke:WOOD,strokeWidth:5},o);
+  F('M107 840 h 66 v 126 h -66 z',-1,-0.6,'#3a3f4b',o); F('M113 852 h 54 v 100 h -54 z',-1,-0.6,'#eef3fb',o); P('M115 840 h 50 q 8 0 8 8 v 110 q 0 8 -8 8 h -50 q -8 0 -8 -8 v -110 q 0 -8 8 -8 z',-1,-0.6,{strokeWidth:4},o);
+  R(120,866,40,14,-1,-0.6,{stroke:BLUE,strokeWidth:2.5,fill:'#cfe0fb',fillStyle:'solid'},o);
   remote(760,1120,0.55,-1,-0.6,o); L(700,1000,820,1240,-1,-0.6,{stroke:RED,strokeWidth:9},o);
-  bubble(80,600,440,130,S(0,0.4),S(0,0.8),o,{tailX:160,tailDir:-1});
-  T('Включи на Ютубе',300,652,52,S(0,0.8),S(0,1.3),{out:o}); T('музыку для учёбы',300,708,52,S(0,1.1),S(0,1.6),{out:o});
+  bubble(80,600,440,130,S(0,0.4),S(0,0.8),o,{tailX:120,tailDir:-1});
+  T('Включи на YouTube',300,652,52,S(0,0.8),S(0,1.3),{out:o}); T('музыку для учёбы',300,708,52,S(0,1.1),S(0,1.6),{out:o});
   // L1 open free project, home network
   o=END(1); scene(o);
-  T('открытый бесплатный проект',CX,340,72,S(1,0),S(1,0.6),{out:o});
+  T('открытый бесплатный проект',CX,340,64,S(1,0),S(1,0.6),{out:o});
   laptop(210,1130,1.3,S(1,0.4),S(1,1.0),o); table(210,1130,330,S(1,0.4),S(1,0.6),o);
   router(CX,800,1.3,S(1,0.9),S(1,1.4),o);
   tv(680,1040,0.7,S(1,1.2),S(1,1.8),o);
@@ -45,11 +48,11 @@ window.setup=function(tl){
   T('название сериала…',220,402,54,S(3,0.5),S(3,1.1),{anchor:'start',color:'#777',out:o});
   chip(90,520,320,100,'Netflix',S(3,W(3,6)-0.2),S(3,W(3,6)+0.3),o,{size:52});
   chip(450,520,320,100,'YouTube',S(3,W(3,7)-0.2),S(3,W(3,7)+0.3),o,{size:52});
-  chip(270,650,370,100,'и другие зарубежные',S(3,W(3,9)-0.2),S(3,W(3,11)),o,{size:44});
+  chip(200,650,510,100,'и другие зарубежные сервисы',S(3,W(3,9)-0.2),S(3,W(3,11)),o,{size:38});
   const tn=W(3,12);
-  chip(90,860,320,100,'Кинопоиск',S(3,tn-0.2),S(3,tn+0.3),o,{size:50,color:'#888'});
-  chip(450,860,320,100,'ivi',S(3,tn),S(3,tn+0.4),o,{size:50,color:'#888'});
-  L(80,850,420,970,S(3,tn+0.4),S(3,tn+0.6),{stroke:RED,strokeWidth:9},o); L(440,850,780,970,S(3,tn+0.5),S(3,tn+0.7),{stroke:RED,strokeWidth:9},o);
+  chip(90,860,320,100,'Кинопоиск',S(3,tn-0.2),S(3,tn+0.3),o,{size:50,color:'#555'});
+  chip(450,860,320,100,'ivi',S(3,tn),S(3,tn+0.4),o,{size:60,color:'#555'});
+  for(const [cx,dt] of [[390,0.4],[750,0.5]]){L(cx-26,846,cx+26,898,S(3,tn+dt),S(3,tn+dt+0.15),{stroke:RED,strokeWidth:9},o);L(cx+26,846,cx-26,898,S(3,tn+dt+0.1),S(3,tn+dt+0.25),{stroke:RED,strokeWidth:9},o);}
   T('нет',CX,1080,80,S(3,tn+0.6),S(3,tn+0.9),{color:RED,out:o});
   // L4 volume + power = remote by words
   o=END(4); scene(o);
@@ -63,7 +66,9 @@ window.setup=function(tl){
   laptop(200,900,1.0,S(5,0),S(5,0.6),o); table(200,900,280,S(5,0),S(5,0.3),o);
   router(CX,660,0.8,S(5,0.4),S(5,0.9),o);
   tv(690,840,0.5,S(5,0.6),S(5,1.1),o);
-  T('одна сеть',CX,520,60,S(5,W(5,3)-0.2),S(5,W(5,3)+0.3),{color:DGRN,out:o});
+  for(let i=1;i<=3;i++)P(`M${CX-22*i} ${600-10*i} Q ${CX} ${582-24*i} ${CX+22*i} ${600-10*i}`,S(5,W(5,3)-0.1+i*0.08),S(5,W(5,3)+i*0.08),{stroke:GRN,strokeWidth:5},o);
+  A(300,820,380,690,S(5,W(5,3)),S(5,W(5,3)+0.4),{stroke:BLUE,strokeWidth:6},o,0); A(530,690,620,760,S(5,W(5,4)),S(5,W(5,4)+0.4),{stroke:BLUE,strokeWidth:6},o,0);
+  T('одна сеть',CX,470,60,S(5,W(5,3)-0.2),S(5,W(5,3)+0.3),{color:DGRN,out:o});
   terminal(120,1040,680,150,S(5,W(5,8)-0.3),S(5,W(5,8)+0.6),o,'$ stv setup');
   T('один раз',700,1250,52,S(5,W(5,9)),S(5,W(5,9)+0.4),{color:'#777',out:o});
   // L6 CTA
