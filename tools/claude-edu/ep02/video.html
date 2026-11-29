@@ -7,14 +7,14 @@
 @font-face{font-family:Cap;font-weight:800;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-latin-800-normal.woff2);unicode-range:U+0000-00FF,U+2014,U+2026,U+00AB,U+00BB}
 html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#f6f1e7}
 svg{display:block}
-.hand{font-family:Hand}
+.hand{font-family:Hand;paint-order:stroke;stroke-linejoin:round}
 .cap{font-family:Cap;font-weight:800;paint-order:stroke;stroke:#1d1d1d;stroke-width:15px;stroke-linejoin:round}
 </style></head>
 <body>
 <svg id="s" width="1080" height="1920" viewBox="0 0 1080 1920">
   <defs>
     <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0.55  0 0 0 0 0.5  0 0 0 0 0.42  0 0 0 0.07 0"/></filter>
-    <filter id="ink"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>
+    <filter id="ink"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.5"/></filter>
     <filter id="capShadow"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.35"/></filter>
   </defs>
   <rect width="1080" height="1920" fill="#f6f1e7"/>
@@ -26,8 +26,8 @@ svg{display:block}
 <script src="../demo/node_modules/roughjs/bundled/rough.js"></script>
 <script>
 const NS='http://www.w3.org/2000/svg', art=document.getElementById('art'), gen=rough.generator();
-const INK='#2b2b2b', RED='#e0483e', BLUE='#2f7dd1', YEL='#f5c542', GRN='#3aa76d', GRN2='#cfe8c8', SKY='#dbe9fb';
-const items=[], movers=[]; let seedN=21;
+const INK='#2b2b2b', RED='#e0483e', BLUE='#2f7dd1', YEL='#f5c542', GRN='#3aa76d', DGRN='#1f5e3a', WOOD='#7a5230';
+const items=[], movers=[]; let seedN=31;
 function el(tag,attrs,parent=art){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e}
 function draw(drawable,t0,t1,out){
   const g=el('g',{}); const els=[];
@@ -38,207 +38,310 @@ function draw(drawable,t0,t1,out){
   }
   items.push({g,els,t0,t1,out});return g;
 }
-const o=(x={})=>Object.assign({roughness:1.2,bowing:1,stroke:INK,strokeWidth:6,seed:seedN++},x);
+const o=(x={})=>Object.assign({roughness:1.1,bowing:0.9,stroke:INK,strokeWidth:5,seed:seedN++},x);
 const R=(x,y,w,h,t0,t1,opt,out)=>draw(gen.rectangle(x,y,w,h,o(opt)),t0,t1,out);
 const C=(x,y,d,t0,t1,opt,out)=>draw(gen.circle(x,y,d,o(opt)),t0,t1,out);
 const E=(x,y,w,h,t0,t1,opt,out)=>draw(gen.ellipse(x,y,w,h,o(opt)),t0,t1,out);
 const L=(x1,y1,x2,y2,t0,t1,opt,out)=>draw(gen.line(x1,y1,x2,y2,o(opt)),t0,t1,out);
 const P=(d,t0,t1,opt,out)=>draw(gen.path(d,o(opt)),t0,t1,out);
-function T(str,x,y,size,t0,t1,{color=INK,anchor='middle',out=99,rot=0}={}){
+function F(d,t0,t1,color,out,op=1){const g=el('g',{});el('path',{d,fill:color,opacity:op},g);items.push({g,els:[],flat:true,t0,t1,out});return g}
+function T(str,x,y,size,t0,t1,{color=INK,anchor='middle',out=99,rot=0,bold=1.4}={}){
   const g=el('g',{}); const id='c'+items.length;
   const cp=el('clipPath',{id},g); const r=el('rect',{x:0,y:y-size*1.1,width:0,height:size*1.7},cp);
-  const tx=el('text',{class:'hand',x,y,'font-size':size,'text-anchor':anchor,fill:color,'clip-path':`url(#${id})`,transform:`rotate(${rot} ${x} ${y})`},g);
+  const tx=el('text',{class:'hand',x,y,'font-size':size,'text-anchor':anchor,fill:color,stroke:color,'stroke-width':bold,'clip-path':`url(#${id})`,transform:`rotate(${rot} ${x} ${y})`},g);
   tx.textContent=str; items.push({g,text:{r,tx,y,size},t0,t1,out});return g;
 }
 function A(x1,y1,x2,y2,t0,t1,opt={},out,bend=0.15){const a=Math.atan2(y2-y1,x2-x1),h=30;
-  const d=`M${x1} ${y1} Q ${(x1+x2)/2+(y2-y1)*bend} ${(y1+y2)/2-(x2-x1)*bend} ${x2} ${y2} M${x2-h*Math.cos(a-0.5)} ${y2-h*Math.sin(a-0.5)} L${x2} ${y2} L${x2-h*Math.cos(a+0.5)} ${y2-h*Math.sin(a+0.5)}`;
-  return P(d,t0,t1,opt,out)}
-// ---- reusable doodles ----
-function pine(x,y,s,t0,t1,out){ // y = ground
-  const d=`M${x} ${y-200*s} L ${x-55*s} ${y-110*s} L ${x-25*s} ${y-110*s} L ${x-75*s} ${y-30*s} L ${x+75*s} ${y-30*s} L ${x+25*s} ${y-110*s} L ${x+55*s} ${y-110*s} Z`;
-  P(d,t0,t0+(t1-t0)*0.75,{fill:'#9fd39a',fillStyle:'hachure',hachureGap:11,fillWeight:3,stroke:'#2f6b3a',strokeWidth:5},out);
-  L(x,y-30*s,x,y,t0+(t1-t0)*0.7,t1,{stroke:'#6b4a2f',strokeWidth:9},out);
+  const mid=t0+(t1-t0)*0.75;
+  P(`M${x1} ${y1} Q ${(x1+x2)/2+(y2-y1)*bend} ${(y1+y2)/2-(x2-x1)*bend} ${x2} ${y2}`,t0,mid,opt,out);
+  P(`M${x2-h*Math.cos(a-0.5)} ${y2-h*Math.sin(a-0.5)} L${x2} ${y2} L${x2-h*Math.cos(a+0.5)} ${y2-h*Math.sin(a+0.5)}`,mid,t1,opt,out);}
+const lerp=(a,b,u)=>a+(b-a)*u;
+const sub=(t0,t1,a,b)=>[lerp(t0,t1,a),lerp(t0,t1,b)];
+
+/* ================= detailed doodles ================= */
+function grass(x,y,s,t0,t1,out){P(`M${x-14*s} ${y} q 4 ${-18*s} ${2*s} ${-26*s} M${x} ${y} q 0 ${-22*s} ${-2*s} ${-34*s} M${x+12*s} ${y} q 0 ${-16*s} ${8*s} ${-24*s}`,t0,t1,{stroke:GRN,strokeWidth:3.5},out)}
+function pine(x,y,s,t0,t1,out){
+  const [a,b]=sub(t0,t1,0,0.2);
+  F(`M${x-60*s} ${y+4} a ${60*s} ${12*s} 0 1 0 ${120*s} 0 a ${60*s} ${12*s} 0 1 0 ${-120*s} 0`,a,b,'#000',out,0.08);
+  const [e,f]=sub(t0,t1,0,0.15);
+  F(`M${x-8*s} ${y-42*s} h ${16*s} v ${44*s} h ${-16*s} z`,e,f,'#8b5e3c',out);
+  P(`M${x-8*s} ${y-40*s} L ${x-8*s} ${y} M ${x+8*s} ${y-40*s} L ${x+8*s} ${y}`,e,f,{stroke:WOOD,strokeWidth:4},out);
+  const tiers=[[0,200,70],[1,150,58],[2,100,44]];
+  tiers.forEach(([i,top,half],k)=>{const [c,d]=sub(t0,t1,0.1+k*0.22,0.32+k*0.22);
+    const base=y-40*s-i*55*s, apex=base-top*0.55*s;
+    const path=`M${x} ${apex} L ${x-half*s} ${base} Q ${x} ${base+14*s} ${x+half*s} ${base} Z`;
+    F(path,c,d,'#7cc47a',out);
+    F(`M${x} ${apex} L ${x+half*s} ${base} Q ${x+half*0.5*s} ${base+10*s} ${x+4} ${base+7*s} Z`,c,d,'#4e9a56',out);
+    P(path,c,d,{stroke:'#2f6b3a',strokeWidth:4.5},out);});
 }
-function radio(x,y,s,t0,t1,out,screen=true){ // centre of body
-  const w=110*s,h=170*s;
-  R(x-w/2,y-h/2,w,h,t0,t0+(t1-t0)*0.5,{fill:'#ffe9a8',fillStyle:'solid',strokeWidth:6*Math.max(.7,s)},out);
-  L(x+w*0.25,y-h/2,x+w*0.25,y-h/2-90*s,t0+(t1-t0)*0.45,t0+(t1-t0)*0.65,{strokeWidth:7*Math.max(.7,s)},out);
-  C(x+w*0.25,y-h/2-95*s,16*s,t0+(t1-t0)*0.6,t0+(t1-t0)*0.7,{fill:RED,fillStyle:'solid',strokeWidth:4},out);
-  if(screen)R(x-w*0.36,y-h*0.36,w*0.72,h*0.36,t0+(t1-t0)*0.6,t1,{fill:'#d6f0e0',fillStyle:'solid',strokeWidth:4*Math.max(.7,s)},out);
-  for(let i=0;i<3;i++)C(x-w*0.22+i*w*0.22,y+h*0.25,18*s,t0+(t1-t0)*(0.75+i*0.08),t0+(t1-t0)*(0.8+i*0.08),{strokeWidth:4},out);
+function radio(x,y,s,t0,t1,out,{lit=false}={}){
+  const w=110*s,h=170*s,r=16*s;
+  const body=`M${x-w/2+r} ${y-h/2} h ${w-2*r} a ${r} ${r} 0 0 1 ${r} ${r} v ${h-2*r} a ${r} ${r} 0 0 1 ${-r} ${r} h ${-(w-2*r)} a ${r} ${r} 0 0 1 ${-r} ${-r} v ${-(h-2*r)} a ${r} ${r} 0 0 1 ${r} ${-r} z`;
+  let [a,b]=sub(t0,t1,0,0.35);
+  F(body,a,b,'#ffd76a',out); F(`M${x+w/2-14*s} ${y-h/2+10*s} h ${10*s} v ${h-20*s} h ${-10*s} z`,a,b,'#e8b94a',out);
+  P(body,a,b,{strokeWidth:Math.max(3.5,5.5*s)},out);
+  [a,b]=sub(t0,t1,0.3,0.5); const ax=x+w*0.25, ay=y-h/2;
+  F(`M${ax-6*s} ${ay} h ${12*s} v ${-95*s} h ${-12*s} z`,a,b,'#3b3b3b',out);
+  P(`M${ax-6*s} ${ay} v ${-95*s} h ${12*s} v ${95*s}`,a,b,{strokeWidth:Math.max(3,4*s)},out);
+  [a,b]=sub(t0,t1,0.45,0.55);
+  C(ax,ay-102*s,Math.max(12,16*s),a,b,{fill:lit?RED:'#f28b82',fillStyle:'solid',strokeWidth:3},out);
+  [a,b]=sub(t0,t1,0.5,0.7);
+  const sx=x-w*0.36, sy=y-h*0.36, sw=w*0.72, sh=h*0.33;
+  F(`M${sx} ${sy} h ${sw} v ${sh} h ${-sw} z`,a,b,'#cdeedd',out);
+  P(`M${sx} ${sy} h ${sw} v ${sh} h ${-sw} z`,a,b,{strokeWidth:Math.max(3,4*s)},out);
+  if(s>=0.8){for(let i=0;i<3;i++)L(sx+8*s,sy+(14+i*14)*s,sx+sw-(10+i*14)*s,sy+(14+i*14)*s,lerp(a,b,0.5+i*0.15),lerp(a,b,0.7+i*0.1),{stroke:DGRN,strokeWidth:Math.max(2,3*s)},out);}
+  [a,b]=sub(t0,t1,0.7,0.82);
+  for(let i=0;i<3;i++)L(x-w*0.3,y+h*0.08+i*9*s,x+w*0.3,y+h*0.08+i*9*s,a,b,{strokeWidth:Math.max(2,3*s)},out);
+  for(let i=0;i<3;i++){const [c,d]=sub(t0,t1,0.82+i*0.05,0.88+i*0.05);
+    C(x-w*0.24+i*w*0.24,y+h*0.34,Math.max(9,20*s),c,d,{fill:i===1?RED:'#fff',fillStyle:'solid',strokeWidth:Math.max(2.5,3.5*s)},out);}
+  return {ax,ay:ay-102*s,top:y-h/2,bottom:y+h/2};
 }
-function waves(x,y,s,t0,t1,out,dir=1){for(let i=1;i<=3;i++){const r=30*i*s;
-  P(`M${x+dir*r*0.6} ${y-r*0.8} Q ${x+dir*r*1.15} ${y} ${x+dir*r*0.6} ${y+r*0.8}`,t0+(i-1)*(t1-t0)/3,t0+i*(t1-t0)/3,{stroke:BLUE,strokeWidth:5},out)}}
-function house(x,y,s,t0,t1,out){ // y = ground, x centre
-  const w=220*s,h=170*s;
-  R(x-w/2,y-h,w,h,t0,t0+(t1-t0)*0.4,{fill:'#f7d9c4',fillStyle:'hachure',hachureGap:12,fillWeight:3},out);
-  P(`M${x-w/2-25*s} ${y-h} L ${x} ${y-h-120*s} L ${x+w/2+25*s} ${y-h} Z`,t0+(t1-t0)*0.35,t0+(t1-t0)*0.7,{fill:'#e0483e',fillStyle:'hachure',hachureGap:10,fillWeight:3},out);
-  R(x-25*s,y-80*s,50*s,80*s,t0+(t1-t0)*0.7,t0+(t1-t0)*0.85,{},out);
-  R(x+45*s,y-130*s,50*s,45*s,t0+(t1-t0)*0.8,t1,{fill:SKY,fillStyle:'solid'},out);
+function waves(x,y,s,t0,t1,out,dir=1,color=BLUE){for(let i=1;i<=3;i++){const r=28*i*s;const [a,b]=sub(t0,t1,(i-1)/3,i/3);
+  P(`M${x+dir*r*0.55} ${y-r*0.8} Q ${x+dir*r*1.1} ${y} ${x+dir*r*0.55} ${y+r*0.8}`,a,b,{stroke:color,strokeWidth:5},out)}}
+function phoneNoSignal(x,y,s,t0,t1,out){
+  const w=120*s,h=230*s,r=18*s;
+  const body=`M${x-w/2+r} ${y-h/2} h ${w-2*r} a ${r} ${r} 0 0 1 ${r} ${r} v ${h-2*r} a ${r} ${r} 0 0 1 ${-r} ${r} h ${-(w-2*r)} a ${r} ${r} 0 0 1 ${-r} ${-r} v ${-(h-2*r)} a ${r} ${r} 0 0 1 ${r} ${-r} z`;
+  let [a,b]=sub(t0,t1,0,0.35);
+  F(body,a,b,'#3a3f4b',out); F(`M${x-w/2+9*s} ${y-h/2+24*s} h ${w-18*s} v ${h-48*s} h ${-(w-18*s)} z`,a,b,'#eef3fb',out);
+  P(body,a,b,{strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.35,0.45); L(x-14*s,y-h/2+12*s,x+14*s,y-h/2+12*s,a,b,{stroke:'#999',strokeWidth:4},out);
+  for(let i=0;i<4;i++){const [c,d]=sub(t0,t1,0.45+i*0.06,0.5+i*0.06);
+    R(x-34*s+i*18*s,y-30*s-i*16*s,11*s,26*s+i*16*s,c,d,{strokeWidth:3,stroke:'#888'},out);}
+  [a,b]=sub(t0,t1,0.75,1); L(x-46*s,y-86*s,x+42*s,y+22*s,a,b,{stroke:RED,strokeWidth:8},out);
+}
+function house(x,y,s,t0,t1,out,{cut=false}={}){
+  const w=240*s,h=180*s;
+  let [a,b]=sub(t0,t1,0,0.3);
+  F(`M${x-w/2} ${y-h} h ${w} v ${h} h ${-w} z`,a,b,cut?'#fff7ec':'#f3d2b3',out);
+  P(`M${x-w/2} ${y-h} h ${w} v ${h} h ${-w} z`,a,b,{strokeWidth:5},out);
+  if(!cut){[a,b]=sub(t0,t1,0.25,0.4);
+    for(let r=1;r<5;r++)for(let c=0;c<3;c++){const bx=x-w/2+20*s+c*70*s+(r%2)*30*s, by=y-h+r*34*s;
+      if(bx+28*s<x+w/2-10*s&&!(bx>x-50*s&&bx<x+30*s)&&!(bx>x+30*s&&by<y-80*s))L(bx,by,bx+28*s,by,lerp(a,b,0.1*c),lerp(a,b,0.1*c+0.5),{stroke:'#c98d63',strokeWidth:3},out);}}
+  [a,b]=sub(t0,t1,0.35,0.6);
+  const roof=`M${x-w/2-30*s} ${y-h} L ${x} ${y-h-130*s} L ${x+w/2+30*s} ${y-h} Z`;
+  F(roof,a,b,'#e86a55',out);
+  P(roof,a,b,{fill:'#b73f2f',fillStyle:'hachure',hachureGap:10*s+4,hachureAngle:-30,fillWeight:2.5,strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.55,0.7);
+  F(`M${x+60*s} ${y-h-65*s} v ${-90*s} h ${34*s} v ${60*s} z`,a,b,'#a5523f',out);
+  P(`M${x+60*s} ${y-h-65*s} v ${-90*s} h ${34*s} v ${60*s}`,a,b,{strokeWidth:4.5},out);
+  [a,b]=sub(t0,t1,0.75,1);
+  if(!cut)P(`M${x+77*s} ${y-h-165*s} c ${-20*s} ${-20*s} ${20*s} ${-35*s} 0 ${-55*s} c ${-18*s} ${-18*s} ${18*s} ${-30*s} ${4*s} ${-48*s}`,a,b,{stroke:'#9aa3ad',strokeWidth:5},out);
+  if(!cut){
+    [a,b]=sub(t0,t1,0.6,0.75);
+    F(`M${x-30*s} ${y} v ${-90*s} h ${60*s} v ${90*s} z`,a,b,'#8b5e3c',out);
+    P(`M${x-30*s} ${y} v ${-90*s} h ${60*s} v ${90*s}`,a,b,{strokeWidth:4.5},out);
+    C(x+18*s,y-45*s,Math.max(6,9*s),b,b+0.05,{fill:YEL,fillStyle:'solid',strokeWidth:2},out);
+    [a,b]=sub(t0,t1,0.7,0.9);
+    const wx=x+48*s, wy=y-150*s;
+    F(`M${wx} ${wy} h ${60*s} v ${55*s} h ${-60*s} z`,a,b,'#ffe9a8',out);
+    P(`M${wx} ${wy} h ${60*s} v ${55*s} h ${-60*s} z M${wx+30*s} ${wy} v ${55*s} M${wx} ${wy+27*s} h ${60*s}`,a,b,{strokeWidth:4},out);
+  }
 }
 function laptop(x,y,s,t0,t1,out){
-  R(x-80*s,y-110*s,160*s,100*s,t0,t0+(t1-t0)*0.5,{fill:'#dbe9fb',fillStyle:'solid'},out);
-  P(`M${x-110*s} ${y} L ${x+110*s} ${y} L ${x+90*s} ${y-10*s} L ${x-90*s} ${y-10*s} Z`,t0+(t1-t0)*0.5,t1,{fill:'#bbb',fillStyle:'solid'},out);
+  let [a,b]=sub(t0,t1,0,0.4);
+  F(`M${x-85*s} ${y-12*s} v ${-115*s} h ${170*s} v ${115*s} z`,a,b,'#3a3f4b',out);
+  F(`M${x-75*s} ${y-20*s} v ${-98*s} h ${150*s} v ${98*s} z`,a,b,'#e8f1fd',out);
+  P(`M${x-85*s} ${y-12*s} v ${-115*s} h ${170*s} v ${115*s} z`,a,b,{strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.4,0.6);
+  F(`M${x-115*s} ${y} L ${x+115*s} ${y} L ${x+92*s} ${y-12*s} L ${x-92*s} ${y-12*s} Z`,a,b,'#b9bec8',out);
+  P(`M${x-115*s} ${y} L ${x+115*s} ${y} L ${x+92*s} ${y-12*s} L ${x-92*s} ${y-12*s} Z`,a,b,{strokeWidth:4.5},out);
+  [a,b]=sub(t0,t1,0.6,1);
+  R(x-62*s,y-108*s,80*s,22*s,a,lerp(a,b,0.5),{stroke:BLUE,strokeWidth:3,fill:'#cfe0fb',fillStyle:'solid'},out);
+  R(x-10*s,y-76*s,72*s,22*s,lerp(a,b,0.5),b,{stroke:GRN,strokeWidth:3,fill:'#d4efdc',fillStyle:'solid'},out);
 }
+function table(x,y,w,t0,t1,out){F(`M${x-w/2} ${y} h ${w} v 12 h ${-w} z`,t0,t1,'#b07a4c',out);
+  P(`M${x-w/2} ${y} h ${w} M${x-w/2+20} ${y+10} v 70 M${x+w/2-20} ${y+10} v 70`,t0,t1,{stroke:WOOD,strokeWidth:5},out)}
 function cloud(x,y,s,t0,t1,out){
   const d=`M${x-150*s} ${y+40*s} C ${x-210*s} ${y+40*s} ${x-210*s} ${y-40*s} ${x-150*s} ${y-40*s} C ${x-140*s} ${y-110*s} ${x-40*s} ${y-120*s} ${x-10*s} ${y-70*s} C ${x+20*s} ${y-130*s} ${x+130*s} ${y-110*s} ${x+130*s} ${y-40*s} C ${x+200*s} ${y-40*s} ${x+200*s} ${y+40*s} ${x+140*s} ${y+40*s} Z`;
-  P(d,t0,t1,{fill:'#ffffff',fillStyle:'solid',strokeWidth:6},out);
+  const [a,b]=sub(t0,t1,0,0.7);
+  F(d,a,b,'#ffffff',out); F(`M${x-150*s} ${y+40*s} C ${x-60*s} ${y+10*s} ${x+60*s} ${y+10*s} ${x+140*s} ${y+40*s} Z`,a,b,'#dbe6f5',out);
+  P(d,a,b,{strokeWidth:5.5},out);
 }
-function phoneNoSignal(x,y,s,t0,t1,out){
-  R(x-60*s,y-110*s,120*s,220*s,t0,t0+(t1-t0)*0.45,{fill:'#ffffff',fillStyle:'solid'},out);
-  for(let i=0;i<4;i++)R(x-30*s+i*16*s,y-20*s-i*14*s,10*s,20*s+i*14*s,t0+(t1-t0)*(0.45+i*0.06),t0+(t1-t0)*(0.5+i*0.06),{strokeWidth:3},out);
-  L(x-45*s,y-80*s,x+45*s,y+20*s,t0+(t1-t0)*0.8,t1,{stroke:RED,strokeWidth:8},out);
+function fireLogs(x,y,s,t0,t1,out){
+  for(let i=0;i<6;i++){const sx=x-80*s+i*32*s;const [a,b]=sub(t0,t1,i*0.07,i*0.07+0.12);
+    E(sx,y+8,30*s,20*s,a,b,{fill:'#a9a39a',fillStyle:'solid',strokeWidth:3.5},out);}
+  let [a,b]=sub(t0,t1,0.5,0.75);
+  F(`M${x-62*s} ${y-4*s} L ${x+48*s} ${y-34*s} L ${x+54*s} ${y-18*s} L ${x-56*s} ${y+12*s} Z`,a,b,'#9b6b43',out);
+  P(`M${x-62*s} ${y-4*s} L ${x+48*s} ${y-34*s} L ${x+54*s} ${y-18*s} L ${x-56*s} ${y+12*s} Z`,a,b,{stroke:WOOD,strokeWidth:4},out);
+  [a,b]=sub(t0,t1,0.75,1);
+  F(`M${x+62*s} ${y-4*s} L ${x-48*s} ${y-34*s} L ${x-54*s} ${y-18*s} L ${x+56*s} ${y+12*s} Z`,a,b,'#8b5e3c',out);
+  P(`M${x+62*s} ${y-4*s} L ${x-48*s} ${y-34*s} L ${x-54*s} ${y-18*s} L ${x+56*s} ${y+12*s} Z`,a,b,{stroke:WOOD,strokeWidth:4},out);
 }
-function fire(x,y,s,t0,t1,out){
-  L(x-50*s,y,x+40*s,y-25*s,t0,t0+(t1-t0)*0.25,{stroke:'#6b4a2f',strokeWidth:10},out);
-  L(x+50*s,y,x-40*s,y-25*s,t0+(t1-t0)*0.2,t0+(t1-t0)*0.45,{stroke:'#6b4a2f',strokeWidth:10},out);
-  P(`M${x} ${y-30*s} C ${x-50*s} ${y-60*s} ${x-20*s} ${y-110*s} ${x} ${y-150*s} C ${x+10*s} ${y-110*s} ${x+50*s} ${y-80*s} ${x} ${y-30*s} Z`,t0+(t1-t0)*0.45,t1,{fill:'#ffb347',fillStyle:'solid',stroke:RED,strokeWidth:5},out);
+function flame(x,y,s,t0,t1,out){
+  const outer=`M${x} ${y-20*s} C ${x-70*s} ${y-50*s} ${x-30*s} ${y-120*s} ${x-8*s} ${y-170*s} C ${x+5*s} ${y-120*s} ${x+30*s} ${y-150*s} ${x+30*s} ${y-110*s} C ${x+70*s} ${y-80*s} ${x+40*s} ${y-30*s} ${x} ${y-20*s} Z`;
+  const inner=`M${x} ${y-28*s} C ${x-35*s} ${y-50*s} ${x-15*s} ${y-90*s} ${x} ${y-115*s} C ${x+10*s} ${y-85*s} ${x+35*s} ${y-55*s} ${x} ${y-28*s} Z`;
+  let [a,b]=sub(t0,t1,0,0.6); F(outer,a,b,'#ff8a3d',out); P(outer,a,b,{stroke:RED,strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.5,1); F(inner,a,b,'#ffd24a',out);
+  for(let i=0;i<3;i++)C(x-30*s+i*30*s,y-190*s-i*18*s,8,lerp(a,b,0.3*i),lerp(a,b,0.3*i+0.3),{stroke:'#ff8a3d',fill:'#ffd24a',fillStyle:'solid',strokeWidth:2.5},out);
 }
-function bubble(x,y,w,h,t0,t1,out,fill='#fff',tail=-1){
-  const tx=tail<0?x+30:x+w-60;
-  const d=`M${x+20} ${y} h ${w-40} a 20 20 0 0 1 20 20 v ${h-40} a 20 20 0 0 1 -20 20 h ${tail<0?-(w-70):-30} l ${tail<0?-30:20} 28 l 6 -28 h ${tail<0?-16:-(w-90)} a 20 20 0 0 1 -20 -20 v ${-(h-40)} a 20 20 0 0 1 20 -20 z`;
-  return P(d,t0,t1,{fill,fillStyle:'solid',strokeWidth:5},out);
+function rain(x0,y0,w,h,n,t0,t1,out){for(let i=0;i<n;i++){const rx=x0+((i*137)%w), ry=y0+((i*251)%h);const [a,b]=sub(t0,t1,i/n,i/n+0.15);
+  L(rx,ry,rx-10,ry+30,a,b,{stroke:'#7aa7d8',strokeWidth:3.5,roughness:0.6},out);}}
+function birds(x,y,n,t0,t1,out){for(let i=0;i<n;i++){const [a,b]=sub(t0,t1,i/n,(i+1)/n);P(`M${x+i*46} ${y+(i%2)*18} q 12 -14 22 0 q 10 -14 22 0`,a,b,{strokeWidth:3.5},out)}}
+function sun(x,y,t0,t1,out){const [a,b]=sub(t0,t1,0,0.5);F(`M${x-38} ${y} a 38 38 0 1 0 76 0 a 38 38 0 1 0 -76 0`,a,b,'#ffd86b',out);C(x,y,76,a,b,{stroke:'#e8a92a',strokeWidth:4},out);
+  for(let i=0;i<8;i++){const g=i*Math.PI/4;const [c,d]=sub(t0,t1,0.5+i*0.06,0.56+i*0.06);L(x+52*Math.cos(g),y+52*Math.sin(g),x+70*Math.cos(g),y+70*Math.sin(g),c,d,{stroke:'#e8a92a',strokeWidth:4},out)}}
+function bubble(x,y,w,h,t0,t1,out,{fill='#fff',tailX=null,tailDir=1}={}){
+  const tx=tailX==null?x+40:tailX, td=tailDir;
+  const d=`M${x+22} ${y} h ${w-44} a 22 22 0 0 1 22 22 v ${h-44} a 22 22 0 0 1 -22 22 H ${tx+26} l ${td*18} 36 l ${-td*18-26} -36 H ${x+22} a 22 22 0 0 1 -22 -22 v ${-(h-44)} a 22 22 0 0 1 22 -22 z`;
+  F(d,t0,t0+0.15,fill,out); return P(d,t0,t1,{strokeWidth:5},out);
 }
-// moving dot along a polyline (message hopping)
-function mover(pts,t0,t1,out,color=RED,r=16){
+function mover(pts,t0,t1,out,color=RED,r=18){
   const g=el('g',{},document.getElementById('movers'));
   el('circle',{r,fill:color,stroke:INK,'stroke-width':4},g);
   el('path',{d:`M${-r*0.55} ${-r*0.25} L 0 ${r*0.2} L ${r*0.55} ${-r*0.25}`,stroke:'#fff','stroke-width':3,fill:'none'},g);
   movers.push({g,pts,t0,t1,out});
 }
+function ground(x1,x2,y,t0,t1,out){F(`M${x1} ${y} h ${x2-x1} v 24 h ${-(x2-x1)} z`,t0,t1,'#e3ecd0',out);P(`M${x1} ${y} L ${x2} ${y}`,t0,t1,{stroke:'#7da86a',strokeWidth:5,roughness:1.6},out)}
+function mountain(pts,snow,t0,t1,out){const d='M'+pts.map(p=>p.join(' ')).join(' L ')+' Z';
+  const [a,b]=sub(t0,t1,0,0.6); F(d,a,b,'#cfc6b5',out); P(d,a,b,{strokeWidth:5,fill:'#a99f8c',fillStyle:'hachure',hachureGap:13,hachureAngle:50,fillWeight:2},out);
+  const [c,e]=sub(t0,t1,0.6,1); F(snow,c,e,'#ffffff',out); P(snow,c,e,{strokeWidth:4},out);}
 
 /* ======================= SCENES ======================= */
 const CX=455;
 window.setup=function(tl){
-  const S=(i,off=0)=>tl.lines[i].t0+(i>0?0.15:0)+off, END=i=>tl.lines[i].t1;
-  // ---- L0 forest, zero signal, radio replies (pre-drawn for the cover) ----
-  const o0=END(0);
-  T('Нет сети. Claude отвечает',CX,330,90,-1,-0.6,{out:o0});
-  P(`M${CX-290} 362 Q ${CX} 385 ${CX+290} 356`,-1,-0.6,{stroke:YEL,strokeWidth:16,roughness:1.5},o0);
-  pine(170,1180,1.25,-1,-0.6,o0); pine(330,1120,0.9,-1,-0.6,o0); pine(740,1170,1.15,-1,-0.6,o0);
-  L(90,1185,830,1185,-1,-0.6,{stroke:'#2f6b3a',strokeWidth:6,roughness:2},o0);
-  phoneNoSignal(270,830,1.1,-1,-0.6,o0);
-  T('0',270,700,70,-1,-0.6,{color:RED,out:o0});
-  radio(600,880,1.2,-1,-0.6,o0);
-  bubble(430,520,370,120,S(0,1.2),S(0,1.6),o0);
-  T('Claude: я тут!',615,597,58,S(0,1.6),S(0,2.2),{color:BLUE,out:o0});
-  waves(670,720,1,S(0,2.3),S(0,3.0),o0);
-  // ---- L1 big radio, no towers / no SIM ----
-  const o1=END(1);
-  radio(CX,860,2.3,S(1,0.1),S(1,1.2),o1);
-  T('LoRa-рация',CX,340,100,S(1,0.4),S(1,1.0),{out:o1});
-  waves(CX+150,560,1.6,S(1,1.2),S(1,2.0),o1); waves(CX-150,560,1.6,S(1,1.2),S(1,2.0),o1,-1);
-  P(`M150 1230 L 190 1080 L 230 1230 M 165 1170 L 215 1170 M 175 1130 L 205 1130`,S(1,2.3),S(1,2.8),{strokeWidth:6},o1);
-  L(120,1080,260,1240,S(1,2.8),S(1,3.0),{stroke:RED,strokeWidth:9},o1);
-  T('без вышек',190,1300,58,S(1,2.9),S(1,3.3),{out:o1});
-  P(`M660 1090 L 750 1090 L 780 1120 L 780 1230 L 660 1230 Z`,S(1,3.1),S(1,3.5),{fill:YEL,fillStyle:'hachure',hachureGap:9},o1);
-  R(690,1135,60,50,S(1,3.4),S(1,3.6),{strokeWidth:4},o1);
-  L(640,1080,800,1245,S(1,3.6),S(1,3.8),{stroke:RED,strokeWidth:9},o1);
-  T('без SIM',720,1300,58,S(1,3.7),S(1,4.1),{out:o1});
-  // ---- L2 hopping map ----
-  const o2=END(2);
-  pine(130,1110,0.6,S(2,0),S(2,0.4),o2); pine(205,1125,0.5,S(2,0.1),S(2,0.5),o2);
-  P('M80 1150 Q 300 900 520 1150 Q 680 980 840 1150',S(2,0.2),S(2,0.8),{stroke:'#8a7a5a',strokeWidth:5},o2);
-  radio(165,1010,0.75,S(2,0.2),S(2,0.6),o2,false);
-  T('лес',170,1210,60,S(2,0.4),S(2,0.8),{out:o2});
-  radio(330,820,0.75,S(2,0.5),S(2,0.9),o2,false); radio(560,920,0.75,S(2,0.7),S(2,1.1),o2,false);
-  house(730,1150,0.75,S(2,0.9),S(2,1.5),o2); radio(640,1070,0.45,S(2,1.4),S(2,1.7),o2,false);
-  T('дом',730,1220,60,S(2,1.5),S(2,1.9),{out:o2});
-  const hop=[[165,920],[330,735],[560,835],[640,1000]];
-  for(let i=0;i<3;i++){const [a,b]=[hop[i],hop[i+1]];
-    P(`M${a[0]} ${a[1]} Q ${(a[0]+b[0])/2} ${Math.min(a[1],b[1])-140} ${b[0]} ${b[1]}`,S(2,1.6+i*0.8),S(2,2.2+i*0.8),{stroke:BLUE,strokeWidth:4},o2);}
-  mover(hop,S(2,1.6),S(2,4.0),o2);
-  T('прыг…',240,650,62,S(2,1.9),S(2,2.3),{color:BLUE,out:o2,rot:-6});
-  T('прыг…',450,700,62,S(2,2.7),S(2,3.1),{color:BLUE,out:o2,rot:5});
-  T('дома!',600,880,66,S(2,3.6),S(2,4.0),{color:RED,out:o2,rot:-4});
-  // ---- L3 home → Claude → back ----
-  const o3=END(3);
-  house(200,1180,1.0,S(3,0),S(3,0.6),o3);
-  radio(370,1110,0.6,S(3,0.4),S(3,0.8),o3,false);
-  laptop(570,1180,0.9,S(3,0.6),S(3,1.1),o3);
-  L(400,1150,470,1160,S(3,1.0),S(3,1.2),{strokeWidth:4},o3);
-  // wi-fi arcs above laptop = has internet
-  for(let i=1;i<=3;i++)P(`M${570-22*i} ${1040-12*i} Q 570 ${1022-26*i} ${570+22*i} ${1040-12*i}`,S(3,1.1+i*0.1),S(3,1.2+i*0.1),{stroke:GRN,strokeWidth:5},o3);
-  T('интернет',700,1000,54,S(3,1.4),S(3,1.8),{anchor:'start',color:GRN,out:o3});
-  cloud(500,520,1.2,S(3,1.6),S(3,2.1),o3);
-  T('Claude',500,545,96,S(3,2.0),S(3,2.4),{color:BLUE,out:o3});
-  A(600,950,600,640,S(3,2.3),S(3,2.8),{stroke:INK},o3,0);
-  T('вопрос',640,820,54,S(3,2.4),S(3,2.8),{anchor:'start',out:o3});
-  A(420,640,420,1020,S(3,3.0),S(3,3.5),{stroke:GRN,strokeWidth:7},o3,0);
-  T('ответ',380,820,54,S(3,3.1),S(3,3.5),{anchor:'end',color:GRN,out:o3});
-  waves(370,1010,1.0,S(3,3.6),S(3,4.2),o3,-1);
-  // ---- L4 campfire Q&A on the radio ----
-  const o4=END(4);
-  pine(130,1240,0.9,S(4,0),S(4,0.4),o4); pine(770,1240,1.0,S(4,0.1),S(4,0.5),o4);
-  for(let i=0;i<7;i++)L(150+i*95,700+(i%2)*40,130+i*95,760+(i%2)*40,S(4,0.1+i*0.04),S(4,0.2+i*0.04),{stroke:'#7aa7d8',strokeWidth:4},o4);
-  fire(630,1240,1.1,S(4,0.3),S(4,0.9),o4);
-  radio(320,1060,1.0,S(4,0.4),S(4,0.9),o4);
-  bubble(100,380,680,130,S(4,0.9),S(4,1.3),o4,'#ffffff',1);
-  T('Как развести костёр под дождём?',440,463,50,S(4,1.3),S(4,2.0),{out:o4});
-  bubble(160,830,620,150,S(4,2.4),S(4,2.8),o4,'#e4f3e8',-1);
-  T('Ищи сухие ветки',470,895,52,S(4,2.8),S(4,3.3),{color:GRN,out:o4});
-  T('под густой елью',470,950,52,S(4,3.2),S(4,3.7),{color:GRN,out:o4});
-  // ---- L5 forest range + relay on a hill ----
-  const o5=END(5);
-  pine(150,1180,0.8,S(5,0),S(5,0.4),o5); pine(260,1190,0.7,S(5,0.1),S(5,0.5),o5);
-  radio(200,1060,0.5,S(5,0.3),S(5,0.7),o5,false);
-  waves(240,1030,1.2,S(5,0.7),S(5,1.3),o5);
-  T('пара км',260,880,66,S(5,1.0),S(5,1.4),{out:o5});
-  P('M380 1200 Q 600 640 830 1200',S(5,1.6),S(5,2.2),{stroke:'#8a7a5a',strokeWidth:6,fill:'#e8dcc0',fillStyle:'hachure',hachureGap:14},o5);
-  radio(605,820,0.55,S(5,2.2),S(5,2.6),o5,false);
-  T('ретранслятор',605,640,62,S(5,2.6),S(5,3.1),{color:BLUE,out:o5});
-  waves(640,780,1.6,S(5,3.1),S(5,3.7),o5); waves(570,780,1.6,S(5,3.1),S(5,3.7),o5,-1);
-  // ---- L6 record between two mountains ----
-  const o6=END(6);
-  P('M80 1250 L 220 900 L 360 1250',S(6,0),S(6,0.5),{fill:'#d9d2c3',fillStyle:'hachure',hachureGap:12},o6);
-  P('M560 1250 L 700 880 L 840 1250',S(6,0.2),S(6,0.7),{fill:'#d9d2c3',fillStyle:'hachure',hachureGap:12},o6);
-  radio(220,850,0.4,S(6,0.6),S(6,0.9),o6,false); radio(700,830,0.4,S(6,0.7),S(6,1.0),o6,false);
-  P('M235 790 Q 460 650 685 770',S(6,1.0),S(6,1.6),{stroke:BLUE,strokeWidth:6},o6);
-  T('рекорд',CX,360,80,S(6,1.2),S(6,1.6),{out:o6});
-  T('331 км',CX,560,170,S(6,2.0),S(6,2.7),{color:RED,out:o6});
-  P(`M${CX-200} 600 Q ${CX} 625 ${CX+200} 590`,S(6,2.7),S(6,3.0),{stroke:YEL,strokeWidth:16,roughness:1.5},o6);
-  // ---- L7 CTA ----
-  const o7=99;
-  const m=(d,a,b,opt)=>P(d,a,b,opt,o7);
-  const mx=230,my=1060,k=0.55;
-  const tr=(x,y)=>`${mx+(x-540)*k} ${my+(y-540)*k}`;
-  m(`M${tr(300,300)} C ${tr(300,220)} ${tr(360,180)} ${tr(440,180)} L ${tr(660,180)} C ${tr(760,180)} ${tr(800,230)} ${tr(800,310)} L ${tr(800,560)} C ${tr(800,640)} ${tr(750,690)} ${tr(660,690)} L ${tr(500,690)} L ${tr(380,800)} L ${tr(410,690)} C ${tr(340,690)} ${tr(300,640)} ${tr(300,560)} Z`,S(7,0),S(7,0.5),{fill:'#fff',fillStyle:'solid',strokeWidth:7});
-  E(mx+(470-540)*k,my+(420-540)*k,30,40,S(7,0.5),S(7,0.6),{fill:INK,fillStyle:'solid',strokeWidth:3},o7);
-  E(mx+(630-540)*k,my+(420-540)*k,30,40,S(7,0.55),S(7,0.65),{fill:INK,fillStyle:'solid',strokeWidth:3},o7);
-  m(`M${tr(480,540)} Q ${tr(550,610)} ${tr(620,540)}`,S(7,0.6),S(7,0.8),{strokeWidth:6});
-  T('Напиши в комментариях',CX,400,84,S(7,0.3),S(7,0.9),{out:o7});
-  const bx=380,by=520,bw=440,bh=260;
-  bubble(bx,by,bw,bh,S(7,0.8),S(7,1.3),o7,'#fff',-1);
-  T('КЛОД',bx+bw/2,by+bh/2+48,140,S(7,1.3),S(7,1.9),{color:RED,out:o7});
-  P(`M${bx+80} ${by+bh-18} Q ${bx+bw/2} ${by+bh+6} ${bx+bw-80} ${by+bh-22}`,S(7,1.9),S(7,2.2),{stroke:YEL,strokeWidth:14,roughness:1.4},o7);
-  T('пришлю инструкцию',650,960,62,S(7,2.3),S(7,2.9),{out:o7});
+  const S=(i,off=0)=>tl.lines[i].t0+(i>0?0.2:0)+off, END=i=>tl.lines[i].t1;
+  const W=(i,k)=>tl.lines[i].wt[k]-tl.lines[i].t0-0.2;   // word start, relative to S(i,0)
+  // ---------- L0 cover ----------
+  let o=END(0);
+  T('В лесу нет сети.',CX,440,104,-1,-0.6,{out:o});
+  T('А Claude отвечает.',CX,560,104,-1,-0.6,{color:BLUE,out:o});
+  P(`M${CX-250} 590 Q ${CX} 612 ${CX+250} 584`,-1,-0.6,{stroke:YEL,strokeWidth:16,roughness:1.4},o);
+  sun(760,250,-1,-0.6,o); birds(110,250,3,-1,-0.6,o);
+  ground(70,840,1240,-1,-0.6,o);
+  pine(150,1240,1.25,-1,-0.6,o); pine(760,1240,1.2,-1,-0.6,o); pine(330,1240,0.85,-1,-0.6,o);
+  grass(420,1240,1.2,-1,-0.6,o); grass(650,1240,1,-1,-0.6,o);
+  phoneNoSignal(245,1110,0.95,-1,-0.6,o);
+  const r0=radio(540,1135,1.05,-1,-0.6,o,{lit:true});
+  bubble(450,660,350,130,S(0,1.6),S(0,2.0),o,{tailX:r0.ax-30,tailDir:1});
+  T('Claude: я тут!',625,742,60,S(0,2.0),S(0,2.6),{color:BLUE,out:o});
+  waves(r0.ax+10,r0.ay+40,0.9,S(0,2.7),S(0,3.3),o);
+  // ---------- L1 the radio ----------
+  o=END(1);
+  T('LoRa-рация',CX,340,104,S(1,0),S(1,0.5),{out:o});
+  const r1=radio(CX,880,2.3,S(1,0.05),S(1,1.0),o);
+  waves(r1.ax,r1.ay+20,1.5,S(1,1.0),S(1,1.6),o); waves(r1.ax,r1.ay+20,1.5,S(1,1.0),S(1,1.6),o,-1);
+  const tb=W(1,7);
+  P(`M140 1250 L 180 1090 L 220 1250 M 152 1200 L 208 1200 M 162 1150 L 198 1150 M 168 1120 L 192 1120`,S(1,tb-0.6),S(1,tb-0.15),{strokeWidth:5},o);
+  L(110,1080,250,1260,S(1,tb),S(1,tb+0.2),{stroke:RED,strokeWidth:9},o);
+  T('без вышек',180,1320,60,S(1,tb+0.1),S(1,tb+0.5),{out:o});
+  const ts=W(1,10);
+  F('M660 1100 L 740 1100 L 770 1130 L 770 1240 L 660 1240 Z',S(1,ts-0.5),S(1,ts-0.2),'#ffe39a',o);
+  P('M660 1100 L 740 1100 L 770 1130 L 770 1240 L 660 1240 Z',S(1,ts-0.5),S(1,ts-0.2),{strokeWidth:5},o);
+  R(688,1150,56,50,S(1,ts-0.3),S(1,ts-0.1),{strokeWidth:3.5,fill:'#e0b84a',fillStyle:'solid'},o);
+  L(640,1085,790,1255,S(1,ts),S(1,ts+0.2),{stroke:RED,strokeWidth:9},o);
+  T('без сим-карт',715,1320,60,S(1,ts),S(1,ts+0.4),{out:o});
+  // ---------- L2 hopping ----------
+  o=END(2);
+  const hill=`M70 1240 L 210 1240 Q 330 860 450 1240 Q 560 900 670 1240 L 840 1240`;
+  F(hill+' L 840 1265 L 70 1265 Z',S(2,0),S(2,0.4),'#e9e1c9',o);
+  P(hill,S(2,0),S(2,0.5),{stroke:'#8a7a5a',strokeWidth:5},o);
+  pine(110,1240,0.6,S(2,0.1),S(2,0.5),o);
+  const rA=radio(175,1172,0.7,S(2,0.25),S(2,0.65),o);
+  T('лес',120,1320,64,S(2,0.4),S(2,0.8),{out:o});
+  L(330,1052,330,968,S(2,0.45),S(2,0.55),{stroke:WOOD,strokeWidth:6},o);
+  const rB=radio(330,913,0.65,S(2,0.5),S(2,0.9),o);
+  L(560,1072,560,990,S(2,0.65),S(2,0.75),{stroke:WOOD,strokeWidth:6},o);
+  const rC=radio(560,935,0.65,S(2,0.7),S(2,1.1),o);
+  house(775,1240,0.58,S(2,0.85),S(2,1.45),o);
+  const rD=radio(688,1196,0.5,S(2,1.3),S(2,1.6),o);
+  T('дом',775,1320,64,S(2,1.45),S(2,1.85),{out:o});
+  const hop=[[rA.ax,rA.ay],[rB.ax,rB.ay],[rC.ax,rC.ay],[rD.ax,rD.ay]];
+  const th=Math.max(0.3,W(2,1));
+  for(let i=0;i<3;i++){const [a,b]=[hop[i],hop[i+1]];const top=Math.min(a[1],b[1])-170;
+    P(`M${a[0]} ${a[1]} Q ${(a[0]+b[0])/2} ${top} ${b[0]} ${b[1]}`,S(2,th+i*0.9),S(2,th+i*0.9+0.6),{stroke:BLUE,strokeWidth:4.5},o);
+    T('прыг…',(a[0]+b[0])/2,top+20,56,S(2,th+i*0.9+0.2),S(2,th+i*0.9+0.6),{color:BLUE,out:o,rot:i%2?4:-4});}
+  mover(hop,S(2,th),S(2,th+2.7),o);
+  T('дома!',775,860,72,S(2,th+2.8),S(2,th+3.2),{color:RED,out:o,rot:-4});
+  // ---------- L3 inside the house ----------
+  o=END(3);
+  T('интернет — только дома',CX,330,74,S(3,0),S(3,0.6),{color:DGRN,out:o});
+  house(270,1250,1.45,S(3,0),S(3,0.8),o,{cut:true});
+  table(300,1150,290,S(3,0.6),S(3,0.9),o);
+  const r3=radio(185,1086,0.7,S(3,0.7),S(3,1.1),o);
+  laptop(345,1150,0.8,S(3,0.9),S(3,1.4),o);
+  P('M224 1138 C 250 1168 290 1150 288 1140',S(3,1.3),S(3,1.5),{strokeWidth:4},o);
+  for(let i=1;i<=3;i++)P(`M${500-22*i} ${1060-14*i} Q 500 ${1042-28*i} ${500+22*i} ${1060-14*i}`,S(3,1.4+i*0.1),S(3,1.5+i*0.1),{stroke:GRN,strokeWidth:5},o);
+  cloud(680,560,0.95,S(3,1.5),S(3,2.1),o);
+  T('Claude',680,585,84,S(3,W(3,6)-0.5),S(3,W(3,6)-0.1),{color:BLUE,out:o});
+  A(500,990,610,660,S(3,1.9),S(3,2.4),{stroke:INK},o,-0.1);
+  T('вопрос',520,780,56,S(3,2.1),S(3,2.5),{anchor:'end',out:o,rot:-60});
+  A(750,670,560,1010,S(3,2.9),S(3,3.4),{stroke:GRN,strokeWidth:6},o,-0.1);
+  T('ответ',700,900,56,S(3,3.0),S(3,3.4),{color:GRN,anchor:'start',out:o,rot:-60});
+  waves(r3.ax-40,r3.ay+50,1.0,S(3,3.6),S(3,4.1),o,-1);
+  T('← в лес',100,1315,54,S(3,3.8),S(3,4.2),{anchor:'start',color:BLUE,out:o});
+  // ---------- L4 campfire Q&A ----------
+  o=END(4);
+  ground(70,840,1250,S(4,0),S(4,0.3),o);
+  pine(110,1250,0.95,S(4,0),S(4,0.4),o); pine(790,1250,0.95,S(4,0.1),S(4,0.5),o);
+  rain(430,800,360,330,13,S(4,0.1),S(4,1.2),o);
+  const r4=radio(250,1125,0.95,S(4,0.3),S(4,0.8),o,{lit:true});
+  fireLogs(620,1240,1.0,S(4,0.5),S(4,1.0),o);
+  bubble(90,330,700,140,S(4,0.7),S(4,1.1),o,{tailX:r4.ax-40,tailDir:-1});
+  T('Как развести костёр под дождём?',440,418,48,S(4,1.1),S(4,1.8),{out:o});
+  bubble(150,560,640,170,S(4,2.0),S(4,2.4),o,{fill:'#e6f4ea',tailX:r4.ax-20,tailDir:-1});
+  T('Бери сухие нижние',470,630,58,S(4,2.4),S(4,2.9),{color:DGRN,out:o});
+  T('ветки ели',470,692,58,S(4,2.8),S(4,3.2),{color:DGRN,out:o});
+  flame(620,1240,0.9,S(4,3.2),S(4,3.8),o);
+  const tm=W(4,8);
+  phoneNoSignal(450,1160,0.5,S(4,tm-0.3),S(4,tm+0.3),o);
+  // ---------- L5 range + relay ----------
+  o=END(5);
+  ground(70,420,1250,S(5,0),S(5,0.3),o);
+  pine(110,1250,0.85,S(5,0),S(5,0.4),o); pine(215,1250,0.7,S(5,0.1),S(5,0.5),o);
+  const r5=radio(320,1180,0.8,S(5,0.3),S(5,0.7),o);
+  waves(r5.ax,r5.ay+20,1.1,S(5,0.7),S(5,1.2),o);
+  A(r5.ax+10,r5.ay-70,r5.ax+250,r5.ay-70,S(5,1.0),S(5,1.4),{stroke:BLUE},o,0);
+  T('пара км',r5.ax+130,r5.ay-95,66,S(5,1.2),S(5,1.6),{out:o});
+  const hp='M440 1250 Q 640 520 840 1250';
+  F(hp+' Z',S(5,1.7),S(5,2.1),'#e9e1c9',o);
+  P(hp,S(5,1.6),S(5,2.2),{stroke:'#8a7a5a',strokeWidth:5,fill:'#c9b994',fillStyle:'hachure',hachureGap:14,fillWeight:2},o);
+  L(640,887,640,806,S(5,2.2),S(5,2.35),{stroke:WOOD,strokeWidth:7},o);
+  const r5b=radio(640,751,0.65,S(5,2.3),S(5,2.7),o,{lit:true});
+  T('ретранслятор',640,r5b.ay-40,64,S(5,2.6),S(5,3.1),{color:BLUE,out:o});
+  waves(r5b.ax,r5b.ay+20,1.4,S(5,3.0),S(5,3.5),o); waves(r5b.ax,r5b.ay+20,1.4,S(5,3.0),S(5,3.5),o,-1);
+  // ---------- L6 record ----------
+  o=END(6);
+  mountain([[70,1250],[170,1060],[205,1090],[280,900],[330,970],[400,1250]],'M248 966 L 280 900 L 318 952 L 300 945 L 285 960 L 268 950 Z',S(6,0),S(6,0.6),o);
+  mountain([[480,1250],[570,1030],[640,880],[700,990],[735,960],[840,1250]],'M606 950 L 640 880 L 668 935 L 652 930 L 640 946 L 624 936 Z',S(6,0.2),S(6,0.8),o);
+  const m1=radio(280,853,0.55,S(6,0.7),S(6,1.0),o), m2=radio(640,833,0.55,S(6,0.8),S(6,1.1),o);
+  P(`M${m1.ax} ${m1.ay} Q 460 640 ${m2.ax} ${m2.ay}`,S(6,1.1),S(6,1.7),{stroke:BLUE,strokeWidth:6},o);
+  T('рекорд',CX,360,84,S(6,0.9),S(6,1.3),{out:o});
+  const tr=W(6,5);
+  T('331 км',CX,540,170,S(6,tr),S(6,tr+0.6),{color:RED,out:o});
+  P(`M${CX-200} 580 Q ${CX} 604 ${CX+200} 572`,S(6,tr+0.6),S(6,tr+0.9),{stroke:YEL,strokeWidth:16,roughness:1.4},o);
+  // ---------- L7 CTA ----------
+  o=99;
+  T('Хочешь такую же?',CX,380,92,S(7,0),S(7,0.6),{out:o});
+  R(100,500,710,200,S(7,0.6),S(7,1.0),{strokeWidth:5,fill:'#ffffff',fillStyle:'solid'},o);
+  C(185,600,96,S(7,0.9),S(7,1.1),{fill:'#f5c542',fillStyle:'solid',strokeWidth:4},o);
+  T('ты',185,616,46,S(7,1.0),S(7,1.2),{out:o});
+  const tk=W(7,4);
+  T('КЛОД',260,650,150,S(7,tk),S(7,tk+0.5),{anchor:'start',color:RED,out:o});
+  P('M270 684 Q 400 704 530 680',S(7,tk+0.5),S(7,tk+0.8),{stroke:YEL,strokeWidth:14,roughness:1.4},o);
+  P('M730 565 c -12 -22 -44 -10 -30 14 l 30 30 l 30 -30 c 14 -24 -18 -36 -30 -14',S(7,tk+0.8),S(7,tk+1.1),{stroke:RED,strokeWidth:4,fill:'#f7b4b4',fillStyle:'solid'},o);
+  const mx=230,my=1060,k=0.5;
+  const trn=(x,y)=>`${mx+(x-540)*k} ${my+(y-540)*k}`;
+  P(`M${trn(300,300)} C ${trn(300,220)} ${trn(360,180)} ${trn(440,180)} L ${trn(660,180)} C ${trn(760,180)} ${trn(800,230)} ${trn(800,310)} L ${trn(800,560)} C ${trn(800,640)} ${trn(750,690)} ${trn(660,690)} L ${trn(500,690)} L ${trn(380,800)} L ${trn(410,690)} C ${trn(340,690)} ${trn(300,640)} ${trn(300,560)} Z`,S(7,1.2),S(7,1.7),{fill:'#fff',fillStyle:'solid',strokeWidth:7},o);
+  E(mx+(470-540)*k,my+(420-540)*k,28,38,S(7,1.7),S(7,1.8),{fill:INK,fillStyle:'solid',strokeWidth:3},o);
+  E(mx+(630-540)*k,my+(420-540)*k,28,38,S(7,1.75),S(7,1.85),{fill:INK,fillStyle:'solid',strokeWidth:3},o);
+  E(mx+(420-540)*k,my+(520-540)*k,34,18,S(7,1.85),S(7,1.95),{fill:'#f7a8a0',fillStyle:'solid',stroke:'none'},o);
+  E(mx+(680-540)*k,my+(520-540)*k,34,18,S(7,1.85),S(7,1.95),{fill:'#f7a8a0',fillStyle:'solid',stroke:'none'},o);
+  P(`M${trn(480,540)} Q ${trn(550,610)} ${trn(620,540)}`,S(7,1.9),S(7,2.1),{strokeWidth:6},o);
+  T('пришлю',420,1010,72,S(7,2.3),S(7,2.7),{anchor:'start',out:o});
+  T('инструкцию',420,1090,72,S(7,2.6),S(7,3.1),{anchor:'start',out:o});
   buildCaps(tl);
 };
 
-/* ===== captions ===== */
+/* ===== captions: manual chunks timed by real word starts ===== */
 const caps=document.getElementById('caps'); const CAP=[];
-const WEAK=new Set(['а','и','в','во','с','со','к','ко','у','о','об','по','на','не','ни','без','из','от','до','за','что','как','или','ты','мой','той','—','под']);
 function buildCaps(tl){
   const keys=tl.keys.map(k=>k.toLowerCase());
-  for(const ln of tl.lines){
-    const words=(ln.cap||ln.text).split(' ').reduce((a,w)=>{if(w==='—'&&a.length){a[a.length-1]+=' —';}else a.push(w);return a},[]);
-    const chunks=[]; let cur=[];
-    words.forEach((w,i)=>{cur.push(w); const last=i===words.length-1;
-      const endP=/[.?!…,:]$/.test(w)||/—$/.test(w);
-      const weak=WEAK.has(w.toLowerCase().replace(/[«».,:?!…]/g,''));
-      const nextWeak=!last&&WEAK.has(words[i+1].toLowerCase());
-      if(last||(endP&&!weak)||(cur.length>=3&&!weak)||(cur.length>=2&&!weak&&nextWeak&&i+2<words.length)){chunks.push(cur);cur=[]}});
-    if(cur.length)chunks.push(cur);
-    const total=chunks.reduce((a,c)=>a+c.join(' ').length+4,0); let t=ln.t0; let wi=0;
-    const starts=chunks.map(c=>{const st=(!ln.cap&&ln.wt)?ln.wt[wi]:null; wi+=c.filter(w=>w!=='—').length; return st;});
-    chunks.forEach((c,ci)=>{let d;
-      if(starts[ci]!=null){const st=ci===0?ln.t0:starts[ci]-0.05; const en=ci+1<chunks.length?starts[ci+1]-0.05:ln.t1; t=st; d=en-st;}
-      else d=(ln.t1-ln.t0)*(c.join(' ').length+4)/total;
+  tl.lines.forEach((ln,li)=>{let wi=0;
+    ln.chunks.forEach(([text,n],ci)=>{
+      const st=ci===0?(li===0?0.3:ln.t0):ln.wt[wi]-0.06; wi+=n;
+      const en=ci+1<ln.chunks.length?ln.wt[wi]-0.06:(li+1<tl.lines.length?tl.lines[li+1].t0:tl.duration);
       const g=el('g',{},caps); const tx=el('text',{class:'cap',x:455,y:1400,'font-size':68,'text-anchor':'middle'},g);
-      c.forEach((w,i)=>{const s=el('tspan',{fill:keys.some(k=>w.toLowerCase().replace(/[«».,:?!…—]/g,'').trim().startsWith(k))?'#ffd23f':'#ffffff'},tx);s.textContent=(i?' ':'')+w;});
-      CAP.push({g,tx,t0:t,t1:t+d}); t+=d;});
-  }
-  // shrink any chunk wider than 700px
+      text.split(' ').forEach((w,i)=>{const s=el('tspan',{fill:keys.some(k=>w.toLowerCase().replace(/[«».,:?!…—]/g,'').trim().startsWith(k))?'#ffd23f':'#ffffff'},tx);s.textContent=(i?' ':'')+w;});
+      CAP.push({g,tx,t0:st,t1:en});});});
   for(const c of CAP){const w=c.tx.getBBox().width; if(w>700)c.tx.setAttribute('font-size',Math.floor(68*700/w));}
 }
 
@@ -248,13 +351,15 @@ el('path',{d:'M0 0 L 26 -70 L 60 -60 L 34 10 Z',fill:'#f5c542',stroke:INK,'strok
 el('path',{d:'M0 0 L 10 -26 L 22 -22 Z',fill:INK},penG);
 el('path',{d:'M26 -70 L 60 -60 L 66 -78 L 32 -88 Z',fill:'#e0483e',stroke:INK,'stroke-width':4},penG);
 const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,2.2), sm=u=>u<0?0:u>1?1:u*u*(3-2*u);
+const FADE=0.2;
 window.seek=function(t){
   let tip=null;
   for(const it of items){
-    const vis=t>=it.t0 && t<it.out+0.25;
-    const fo=t>it.out?Math.max(0,1-(t-it.out)/0.25):1;
+    const vis=t>=it.t0 && t<it.out+FADE;
+    const fo=t>it.out?Math.max(0,1-(t-it.out)/FADE):1;
     it.g.style.opacity=vis?fo:0; if(!vis)continue;
-    const p=ease((t-it.t0)/(it.t1-it.t0));
+    const p=ease((t-it.t0)/Math.max(0.01,it.t1-it.t0));
+    if(it.flat){it.g.style.opacity=fo*Math.min(1,p*1.6);continue;}
     if(it.text){const {r,tx}=it.text; const bb=tx.getBBox(); r.setAttribute('x',bb.x-10); r.setAttribute('width',(bb.width+30)*p);
       if(p>0&&p<1)tip={x:bb.x+bb.width*p,y:it.text.y-it.text.size*0.25}; continue;}
     const total=it.els.reduce((a,b)=>a+b.len,0); let acc=0; const done=total*p;
@@ -265,9 +370,10 @@ window.seek=function(t){
       if(seg>0&&seg<s.len&&p<1)tip=s.el.getPointAtLength(seg);
     }
   }
-  for(const m of movers){const vis=t>=m.t0&&t<m.out+0.35; m.g.style.opacity=vis?(t>m.out?1-(t-m.out)/0.35:1):0; if(!vis)continue;
+  for(const m of movers){const vis=t>=m.t0&&t<m.out+FADE; m.g.style.opacity=vis?(t>m.out?1-(t-m.out)/FADE:1):0; if(!vis)continue;
     const u=Math.min(1,Math.max(0,(t-m.t0)/(m.t1-m.t0)))*(m.pts.length-1); const i=Math.min(m.pts.length-2,Math.floor(u)), f=sm(u-i);
-    const [a,b]=[m.pts[i],m.pts[i+1]]; const x=a[0]+(b[0]-a[0])*f, y=a[1]+(b[1]-a[1])*f-Math.sin(Math.PI*f)*130;
+    const [a,b]=[m.pts[i],m.pts[i+1]]; const top=Math.min(a[1],b[1])-170;
+    const x=(1-f)*(1-f)*a[0]+2*(1-f)*f*(a[0]+b[0])/2+f*f*b[0], y=(1-f)*(1-f)*a[1]+2*(1-f)*f*top+f*f*b[1];
     m.g.setAttribute('transform',`translate(${x} ${y})`);}
   const z=1+0.012*Math.sin(t*0.7);
   document.getElementById('cam').setAttribute('transform',`translate(455 900) scale(${z}) translate(-455 -900)`);
