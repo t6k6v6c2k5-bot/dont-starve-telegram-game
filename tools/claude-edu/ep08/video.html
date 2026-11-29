@@ -358,7 +358,7 @@ window.setup=function(tl){
   const W=(i,k)=>tl.lines[i].wt[Math.min(k,tl.lines[i].wt.length-1)]-tl.lines[i].t0-0.2;
   // L0 cover: flat with lights on + phone "Выключи свет" → lights go off on «выключит»
   let o=END(0); scene(o);
-  T('Забыл выключить свет?',CX,400,92,-1,-0.6,{color:RED,out:o});
+  T('Забыл выключить свет?',CX-10,400,86,-1,-0.6,{color:RED,out:o});
   T('Claude выключит.',CX,515,96,-1,-0.6,{color:BLUE,out:o});
   P(`M${CX-250} 545 Q ${CX} 567 ${CX+250} 539`,-1,-0.6,{stroke:YEL,strokeWidth:16,roughness:1.4},o);
   flat(100,760,460,400,-1,-0.6,o,{lit:[1,1,1,1],dark:S(0,W(0,7))});
@@ -378,7 +378,7 @@ window.setup=function(tl){
   cloud(250,560,0.8,S(2,0),S(2,0.5),o); T('Claude',250,585,70,S(2,0.4),S(2,0.8),{color:BLUE,out:o});
   hub(680,1020,1.1,S(2,0.2),S(2,0.7),o);
   A(330,660,620,920,S(2,W(2,4)),S(2,W(2,5)+0.2),{stroke:BLUE,strokeWidth:7},o,-0.2);
-  chip(90,1180,520,96,'https://…/api/mcp',S(2,W(2,5)),S(2,W(2,6)+0.2),o,{size:40,color:BLUE});
+  chip(90,1180,520,96,'https://…/api/mcp',S(2,W(2,5)),S(2,W(2,6)+0.2),o,{size:44,color:BLUE});
   // L3 from the office: phone with the message
   o=END(3); scene(o);
   F('M110 430 h 220 v 700 h -220 z',S(3,0),S(3,0.4),'#cfd8e6',o);
@@ -390,19 +390,19 @@ window.setup=function(tl){
   o=END(4); scene(o);
   flat(100,560,460,400,S(4,0),S(4,0.5),o,{lit:[1,1,1,1],dark:S(4,W(4,1))});
   socket(700,560,0.9,S(4,W(4,3)-0.2),S(4,W(4,3)+0.2),o);
-  T('выкл.',700,680,46,S(4,W(4,3)),S(4,W(4,3)+0.3),{color:'#777',out:o});
+  T('выкл.',700,690,56,S(4,W(4,3)),S(4,W(4,3)+0.3),{color:RED,out:o});
   thermo(700,900,0.8,S(4,W(4,6)-0.2),S(4,W(4,6)+0.2),o);
-  chip(560,1010,280,100,'дома 21°',S(4,W(4,6)),S(4,W(4,7)+0.2),o,{size:48,color:RED});
+  chip(500,1010,280,100,'дома 21°',S(4,W(4,6)),S(4,W(4,7)+0.2),o,{size:48,color:RED});
   // L5 honest limits
   o=END(5); scene(o);
   T('Честно:',CX,350,90,S(5,0),S(5,0.4),{out:o});
   bulb(200,640,0.8,S(5,W(5,1)),S(5,W(5,3)),o);
-  T('умные лампы',420,640,62,S(5,W(5,2)),S(5,W(5,3)+0.2),{anchor:'start',out:o});
+  T('умные лампы',320,660,62,S(5,W(5,2)),S(5,W(5,3)+0.2),{anchor:'start',out:o});
   house(220,1150,0.8,S(5,W(5,5)),S(5,W(5,6)),o);
   cloud(640,920,0.7,S(5,W(5,8)-0.2),S(5,W(5,9)),o);
   T('интернет',640,945,46,S(5,W(5,9)),S(5,W(5,9)+0.3),{color:BLUE,out:o});
-  A(330,1010,540,960,S(5,W(5,8)),S(5,W(5,9)+0.2),{stroke:BLUE,strokeWidth:6},o,-0.2);
-  T('доступ к дому',640,1130,54,S(5,W(5,6)),S(5,W(5,7)+0.2),{out:o});
+  A(540,960,330,1010,S(5,W(5,8)),S(5,W(5,9)+0.2),{stroke:BLUE,strokeWidth:6},o,0.2);
+  T('доступ к дому',240,1250,54,S(5,W(5,6)),S(5,W(5,7)+0.2),{out:o});
   // L6 CTA
   promptikCTA(S,W,tl,6,CX);
   buildCaps(tl);
@@ -415,7 +415,7 @@ function buildCaps(tl){
     ln.chunks.forEach(([text,n],ci)=>{
       const st=ci===0?(li===0?0.3:ln.t0):ln.wt[wi]-0.06; wi+=n;
       const en=ci+1<ln.chunks.length?ln.wt[wi]-0.06:(li+1<tl.lines.length?tl.lines[li+1].t0:tl.duration);
-      const g=el('g',{},caps); const tx=el('text',{class:'cap',x:455,y:1400,'font-size':68,'text-anchor':'middle'},g);
+      const g=el('g',{},caps); const tx=el('text',{class:'cap',x:455,y:1400,'font-size':68,'text-anchor':'middle','word-spacing':'14'},g);
       text.split(' ').forEach((w,i)=>{const s=el('tspan',{fill:keys.some(k=>w.toLowerCase().replace(/[«».,:?!…—]/g,'').trim().startsWith(k))?'#ffd23f':'#ffffff'},tx);s.textContent=(i?' ':'')+w;});
       CAP.push({g,tx,t0:st,t1:en});});});
   for(const c of CAP){const w=c.tx.getBBox().width; if(w>680)c.tx.setAttribute('font-size',Math.floor(68*680/w));}

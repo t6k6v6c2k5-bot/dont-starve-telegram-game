@@ -6,7 +6,7 @@ function buildCaps(tl){
     ln.chunks.forEach(([text,n],ci)=>{
       const st=ci===0?(li===0?0.3:ln.t0):ln.wt[wi]-0.06; wi+=n;
       const en=ci+1<ln.chunks.length?ln.wt[wi]-0.06:(li+1<tl.lines.length?tl.lines[li+1].t0:tl.duration);
-      const g=el('g',{},caps); const tx=el('text',{class:'cap',x:455,y:1400,'font-size':68,'text-anchor':'middle'},g);
+      const g=el('g',{},caps); const tx=el('text',{class:'cap',x:455,y:1400,'font-size':68,'text-anchor':'middle','word-spacing':'14'},g);
       text.split(' ').forEach((w,i)=>{const s=el('tspan',{fill:keys.some(k=>w.toLowerCase().replace(/[«».,:?!…—]/g,'').trim().startsWith(k))?'#ffd23f':'#ffffff'},tx);s.textContent=(i?' ':'')+w;});
       CAP.push({g,tx,t0:st,t1:en});});});
   for(const c of CAP){const w=c.tx.getBBox().width; if(w>680)c.tx.setAttribute('font-size',Math.floor(68*680/w));}
