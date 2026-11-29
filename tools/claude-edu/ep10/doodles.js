@@ -55,3 +55,20 @@ function gameChat(x,y,w,lines,t0,t1,out){
   F(`M${x} ${y} h ${w} v ${30+lines.length*54} h ${-w} z`,t0,lerp(t0,t1,0.2),'#1e2430',out,0.85);
   lines.forEach(([txt,col],i)=>T(txt,x+20,y+58+i*54,36,lerp(t0,t1,0.2+0.8*i/lines.length),lerp(t0,t1,0.2+0.8*(i+1)/lines.length),{anchor:'start',color:col||'#ffffff',out,font:'cap',bold:0}));
 }
+// blocky tree: trunk cubes + leaf cubes
+function blockTree(x,y,sz,t0,t1,out){const tr={top:'#c8925f',left:'#7a5230',right:'#5e3e22'}, lf={top:'#5fb85d',left:'#3f8f45',right:'#2f7035'};
+  const parts=[[0,0,0,tr],[0,0,1,tr],[0,0,2,tr],[-1,0,3,lf],[0,-1,3,lf],[1,0,3,lf],[0,1,3,lf],[0,0,3,lf],[0,0,4,lf]];
+  parts.sort((p,q)=>(p[2]-q[2])*100+((p[0]+p[1])-(q[0]+q[1])));
+  parts.forEach(([c,r,lv,col],k)=>cube(x+(c-r)*sz,y+(c+r)*sz*0.5-lv*sz,sz,lerp(t0,t1,k/parts.length),lerp(t0,t1,(k+1)/parts.length),out,col));}
+function craftTable(x,y,sz,t0,t1,out){cube(x,y,sz,t0,t1,out,{top:'#b07a4c',left:'#8b5e3c',right:'#6e4a2f'});
+  P(`M${x-sz*0.5} ${y-sz*0.25} L ${x+sz*0.5} ${y+sz*0.25} M${x} ${y-sz*0.5+4} L ${x} ${y+sz*0.5-4} M${x+sz*0.5} ${y-sz*0.25} L ${x-sz*0.5} ${y+sz*0.25}`,t0,t1,{stroke:'#5e3e22',strokeWidth:3},out);}
+function zombie(x,y,s,t0,t1,out){let [a,b]=sub(t0,t1,0,1);
+  F(`M${x-36*s} ${y} v ${-100*s} h ${72*s} v ${100*s} z`,a,b,'#4a5b8c',out);P(`M${x-36*s} ${y} v ${-100*s} h ${72*s} v ${100*s} z`,a,b,{strokeWidth:4},out);
+  F(`M${x-70*s} ${y-100*s} h ${140*s} v ${-55*s} h ${-140*s} z`,a,b,'#3a9a8a',out);P(`M${x-70*s} ${y-100*s} h ${140*s} v ${-55*s} h ${-140*s} z`,a,b,{strokeWidth:4},out);
+  F(`M${x-55*s} ${y-155*s} h ${110*s} v ${-110*s} h ${-110*s} z`,a,b,'#6fbf73',out);P(`M${x-55*s} ${y-155*s} h ${110*s} v ${-110*s} h ${-110*s} z`,a,b,{strokeWidth:4},out);
+  R(x-32*s,y-220*s,20*s,14*s,a,b,{fill:INK,fillStyle:'solid',strokeWidth:1},out);R(x+12*s,y-220*s,20*s,14*s,a,b,{fill:INK,fillStyle:'solid',strokeWidth:1},out);
+  P(`M${x-20*s} ${y-180*s} h ${40*s}`,a,b,{strokeWidth:4},out);}
+function meat(x,y,s,t0,t1,out){const d=`M${x-50*s} ${y} q ${-10*s} ${-50*s} ${40*s} ${-55*s} q ${55*s} ${0} ${50*s} ${45*s} q ${-5*s} ${35*s} ${-50*s} ${30*s} z`;F(d,t0,t1,'#c0603a',out);P(d,t0,t1,{strokeWidth:4},out);
+  L(x+35*s,y-10*s,x+75*s,y+20*s,t0,t1,{stroke:'#f3e3c3',strokeWidth:12*s},out);}
+function sword(x,y,s,t0,t1,out){P(`M${x} ${y} L ${x+110*s} ${y-110*s} L ${x+125*s} ${y-125*s} L ${x+118*s} ${y-95*s} L ${x+10*s} ${y+10*s} Z`,t0,t1,{fill:'#d7dce3',fillStyle:'solid',strokeWidth:4},out);
+  L(x-25*s,y-5*s,x+5*s,y+25*s,t0,t1,{stroke:'#8b5e3c',strokeWidth:12*s},out);L(x-5*s,y+5*s,x-40*s,y+40*s,t0,t1,{stroke:'#8b5e3c',strokeWidth:10*s},out);}

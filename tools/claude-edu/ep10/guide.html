@@ -1,74 +1,72 @@
-<b>🧾 Claude печатает тебе чек на день</b>
+<b>⛏ Claude играет с тобой в Minecraft (mindcraft)</b>
 
 <b>Что получится</b>
-Говоришь Claude «напечатай мой день» — он берёт встречи из календаря, погоду (Open-Meteo, бесплатно) и твои дела, собирает полоску и печатает её на чековом принтере: расписание, график дождя, чек-лист с квадратиками.
+В твой мир Minecraft Java заходит бот по имени claude. Ты пишешь ему в обычный игровой чат, а он отвечает, ходит за тобой, рубит деревья, копает, крафтит, плавит в печке, ест, дерётся с мобами и складывает вещи в сундук. Под капотом open-source проект mindcraft (бот на Mineflayer), мозги даёт Claude.
 
 <b>Сложность · время · цена</b>
-Средне · 30–40 минут · программа бесплатная (tearoff, MIT), платишь только за принтер и ленту.
+Средне · 30–40 минут · mindcraft бесплатный (MIT), Claude API платный: оплата за токены, каждое сообщение бота стоит денег. Тарифы: claude.com/pricing. Сколько выйдет за вечер игры, в README не сказано.
 
-<b>Что купить</b>
-• Чековый термопринтер ESC/POS на 80 или 58 мм. Проще всего — с сетевым портом (LAN): кабель в роутер, и он доступен по IP.
-• Рулоны термоленты под ширину принтера.
-• Компьютер с Python 3.10+, Git и Claude Code или Claude Desktop.
+<b>Что нужно</b>
+• Компьютер с Minecraft Java Edition (до 1.21.11, рекомендуют 1.21.6). Bedrock, телефоны и консоли не подходят.
+• Node.js 18 или 20 LTS (на 24+ бывают ошибки сборки). На Windows при установке отметь «Automatically install the necessary tools».
+• Git (или скачай архив релиза).
+• Ключ Anthropic API с пополненным балансом: console.anthropic.com → API Keys.
 
 <b>Шаг 0: {BASE}</b>
 
-<b>1. Скачай tearoff</b>
-<pre>git clone https://github.com/bennybuoy/tearoff
-cd tearoff
-python3 -m pip install Pillow</pre>
-Нужны шрифты Noto. Mac:
-<pre>brew install font-noto-sans font-noto-serif font-noto-serif-display font-noto-sans-mono</pre>
-Ubuntu/Debian: <code>sudo apt install fonts-noto python3-pil</code>
-✅ Появится папка <code>tearoff</code>.
+<b>1. Скачай mindcraft</b>
+<pre>git clone https://github.com/mindcraft-bots/mindcraft.git
+cd mindcraft
+npm install</pre>
+✅ Появится папка <code>node_modules</code>, установка закончится без красных ERR!.
 
-<b>2. Проверь без принтера</b>
-<pre>bin/tearoff quick todo "Сегодня" "Позвонить маме" "Спортзал" --out todo.png</pre>
-✅ Рядом появится картинка <code>todo.png</code> — так будет выглядеть чек.
+<b>2. Вставь ключ</b>
+Переименуй <code>keys.example.json</code> в <code>keys.json</code> и впиши ключ в строку:
+<pre>"ANTHROPIC_API_KEY": "sk-ant-…",</pre>
+Остальные строки оставь пустыми. Никому этот файл не показывай.
 
-<b>3. Укажи принтер и город</b>
-Узнай IP принтера (обычно он печатает его на тестовой странице — смотри инструкцию к принтеру).
-<pre>bin/tearoff setup --printer 192.168.1.50 --width 576 --lat 55.75 --lon 37.62 --place MOSCOW</pre>
-Подставь свой IP и координаты. Лента 58 мм — <code>--width 384</code>. USB вместо сети: <code>usb:///dev/usb/lp0</code> (Linux) или <code>cups://ИмяПринтера</code> (Mac) — смотри README.
-<pre>bin/tearoff status
-bin/tearoff test</pre>
-✅ <code>printer status: online, no error, paper ok</code>, и выходит полоска TEAROFF TEST с линейкой 5 см. Правый край обрезан — <code>--width 512</code>.
-
-<b>4. Подключи к Claude</b>
-<b>Claude Code:</b> в папке tearoff
-<pre>./install.sh claude</pre>
-✅ <code>installed tearoff skill to …/.claude/skills/tearoff</code>
-<b>Claude Desktop:</b> Настройки → Developer → Edit Config, в <code>mcpServers</code>:
-<pre>"tearoff": {
-  "command": "python3",
-  "args": ["/полный/путь/tearoff/skills/tearoff/scripts/mcp_server.py"]
+<b>3. Настрой профиль Claude</b>
+Открой <code>profiles/claude.json</code>. По умолчанию там <code>"embedding": "openai"</code>, а это требует ещё и ключ OpenAI. Если его нет, оставь так:
+<pre>{
+    "name": "claude",
+    "model": "claude-sonnet-4-6"
 }</pre>
-Закрой Claude полностью и открой снова.
-✅ Появятся инструменты <code>tearoff_status</code>, <code>tearoff_facts</code>, <code>tearoff_quick</code>.
+Без embedding бот подбирает примеры попроще (по совпадению слов), работает чуть хуже.
 
-<b>5. Дай Claude календарь</b>
-Подключи Google Календарь в настройках Claude (Коннекторы). Без него Claude напечатает только погоду и дела, которые ты ему назовёшь.
+<b>4. Открой мир для бота</b>
+Запусти Minecraft, зайди в мир → Esc → «Открыть для сети» (Open to LAN). В поле порта впиши <code>55916</code> → «Открыть мир».
+✅ В чате появится сообщение, что мир открыт на порту 55916.
+
+<b>5. Запусти бота</b>
+В терминале в папке mindcraft:
+<pre>node main.js --profiles ./profiles/claude.json</pre>
+✅ В браузере откроется панель на localhost:8080, в игре появится игрок claude и поздоровается в чате.
 
 <b>Проверка</b>
-Напиши Claude:
-«Напечатай мой день: встречи из календаря, погода, и дела: отчёт, аптека, позвонить Ане»
-«Сначала покажи превью, потом печатай»
-✅ Claude показывает картинку, затем из принтера выходит чек.
+Пиши в игровой чат (T):
+«иди за мной»
+«добудь 10 дубовых брёвен»
+«сделай верстак»
+«убей ближайшего зомби»
+«стоп»
+Claude понимает русский, но отвечать может по-английски. Попроси «отвечай по-русски» или поставь в <code>settings.js</code> <code>"language": "ru"</code> (тогда чат переводит Google Translate).
 
 <b>Если не работает</b>
-1. <code>No font found</code> → поставь шрифты Noto из шага 1.
-2. <code>PRINTER UNREACHABLE</code> → проверь IP и что принтер в той же сети.
-3. <code>No location set</code> → повтори шаг 3 с <code>--lat</code> и <code>--lon</code>.
-4. Claude Desktop не видит сервер → вместо <code>python3</code> впиши полный путь из <code>which python3</code> — того Python, куда ставил Pillow.
-5. Чек напечатался кривым → шаг 3, другой <code>--width</code>.
+1. <code>ECONNREFUSED</code> → мир не открыт по LAN, порт не 55916 или версия игры не поддерживается. Можно поставить в <code>settings.js</code> <code>"port": -1</code>, бот сам поищет порт.
+2. <code>API key "ANTHROPIC_API_KEY" not found</code> → файл не переименован в <code>keys.json</code> или ключ пустой.
+3. Ругается на <code>OPENAI_API_KEY</code> → не убрал строку embedding (шаг 3).
+4. Ошибки <code>C++20</code> при npm install → у тебя Node 24+, поставь Node 20 и удали <code>node_modules</code> и <code>package-lock.json</code>, затем снова <code>npm install</code>.
+5. Бот застревает или странно ходит → удали <code>node_modules</code> и сделай <code>npm install</code>. Остальное смотри в FAQ.md.
 
 <b>Честно об ограничениях</b>
-<blockquote>tearoff — совсем молодой проект одного автора (ноябрь 2026, почти без звёзд). Может сломаться после обновления.</blockquote>
-• Даты и подписи погоды печатаются по-английски, твой текст — по-русски.
-• Сам по утрам печатает только на Linux: таймер <code>automation/install.sh</code> через Claude Code, смотри README. На Mac и Windows просишь сам.
-• <code>bin/tearoff</code> — bash-скрипт. На Windows запускай <code>python skills/tearoff/scripts/tearoff.py</code> с теми же словами после. Windows мы не проверяли — смотри README.
-• События календаря уходят в Claude (Anthropic), как любое сообщение.
-• Термолента выцветает на солнце: это чек на сегодня, не архив.
+• Только Java Edition. Bedrock и консоли не поддерживаются.
+• Ключ API платный, расход растёт с каждой репликой бота.
+• Claude официально недоступен в России и ряде других стран: список на anthropic.com/supported-countries.
+• Строить дома по одной фразе бот без генерации кода не умеет. Генерация включается <code>"allow_insecure_coding": true</code> в <code>settings.js</code>: тогда Claude пишет и запускает код на твоём компьютере. Код в песочнице, но авторы предупреждают про атаки через подсказки (prompt injection). Не включай это на публичных серверах, лучше через Docker (смотри README).
+• Pathfinding неидеальный: бот может застрять (это признают в FAQ).
+• Для онлайн-серверов боту нужен отдельный аккаунт Microsoft, смотри README.
 
 <b>Ссылки</b>
-<a href="https://github.com/bennybuoy/tearoff">tearoff</a> · <a href="https://open-meteo.com/">Open-Meteo</a>
+<a href="https://github.com/mindcraft-bots/mindcraft">mindcraft на GitHub</a>
+<a href="https://github.com/mindcraft-bots/mindcraft/blob/main/FAQ.md">FAQ</a>
+<a href="https://console.anthropic.com">Консоль Anthropic (ключи)</a>

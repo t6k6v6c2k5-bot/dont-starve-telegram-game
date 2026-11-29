@@ -11,5 +11,6 @@
 📺 <a href="https://telegra.ph/Claude-vklyuchaet-televizor-smartest-tv-11-29">Claude включает телевизор</a>
 🖨 <a href="https://telegra.ph/Claude-chertit-detal-i-pechataet-na-3D-printere-11-29">Claude чертит деталь и печатает</a>
 💡 <a href="https://telegra.ph/Claude-upravlyaet-umnym-domom-Home-Assistant-11-29">Claude выключает свет дома</a>
+⌚ <a href="https://telegra.ph/Claude-chitaet-tvoi-chasy-son-i-puls-11-29">Claude читает твои часы</a>
 
 Новые разборы каждый день 🔔
