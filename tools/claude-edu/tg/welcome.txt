@@ -12,5 +12,6 @@
 🖨 <a href="https://telegra.ph/Claude-chertit-detal-i-pechataet-na-3D-printere-11-29">Claude чертит деталь и печатает</a>
 💡 <a href="https://telegra.ph/Claude-upravlyaet-umnym-domom-Home-Assistant-11-29">Claude выключает свет дома</a>
 ⌚ <a href="https://telegra.ph/Claude-chitaet-tvoi-chasy-son-i-puls-11-29">Claude читает твои часы</a>
+⛏ <a href="https://telegra.ph/Claude-igraet-s-toboj-v-Minecraft-mindcraft-11-29">Claude играет с тобой в Minecraft</a>
 
 Новые разборы каждый день 🔔
