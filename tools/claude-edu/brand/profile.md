@@ -1,6 +1,6 @@
-# Профиль @promptik
+# Профиль @ya.promptik
 
-Ник: promptik
+Ник: ya.promptik (promptik и promptik.ai заняты)
 Имя (поле «Имя», до 30 симв.): Промптик | ИИ просто
 
 Описание профиля (≤150 симв.):
