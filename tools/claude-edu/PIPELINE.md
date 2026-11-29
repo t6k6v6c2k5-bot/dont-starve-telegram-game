@@ -44,7 +44,8 @@
 5. node build.js (в epNN) → ./mux.sh epNN <duration> <время «Хочешь»>.
 6. Агент-QA (картинка+текст+звук) → правки → агент-верификатор → «ГОТОВО».
 7. Публикация: cp в videos/promptik_epNN.mp4, commit+push, проверить raw.githubusercontent.com = 200,
-   create_video_post (thumb_offset 300, подпись с честной оговоркой и CTA КЛОД, 4 хэштега).
+   create_video_post (thumb_offset 300). Подпись: ПЕРВАЯ строка — «Напиши КЛОД — пришлю инструкцию, как …» (конкретное обещание),
+   дальше либо полезный список (под сохранения), либо 2–3 строки с честной оговоркой; 3–5 хэштегов.
    При таймауте НЕ повторять — проверить get_data (fields media_id, media_caption, timestamp).
 8. Первый комментарий: «Пиши КЛОД 👇 Пришлю инструкцию: …».
 9. Записать в NOTES.md (журнал публикаций), commit+push в claude/magical-meitner-eq5uez.
