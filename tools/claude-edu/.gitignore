@@ -1,3 +1,7 @@
 demo/node_modules/
 demo/out/*_frames/
 demo/out/check_*
+ep01/out/frames/
+ep01/out/site/
+ep01/out/qa*/
+ep01/snap/

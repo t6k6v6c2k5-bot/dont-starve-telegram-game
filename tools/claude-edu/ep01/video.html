@@ -1,0 +1,161 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Hand;src:url(../demo/node_modules/@fontsource/caveat/files/caveat-cyrillic-700-normal.woff2)}
+@font-face{font-family:Hand;src:url(../demo/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2);unicode-range:U+0000-00FF,U+2026,U+00AB,U+00BB}
+@font-face{font-family:Cap;font-weight:800;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-cyrillic-800-normal.woff2)}
+@font-face{font-family:Cap;font-weight:800;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-latin-800-normal.woff2);unicode-range:U+0000-00FF,U+2014,U+2026,U+00AB,U+00BB}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#f6f1e7}
+svg{display:block}
+.hand{font-family:Hand}
+.cap{font-family:Cap;font-weight:800;paint-order:stroke;stroke:#1d1d1d;stroke-width:14px;stroke-linejoin:round}
+</style></head>
+<body>
+<svg id="s" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <defs>
+    <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0.55  0 0 0 0 0.5  0 0 0 0 0.42  0 0 0 0.07 0"/></filter>
+    <filter id="ink"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>
+    <clipPath id="screenClip"><rect x="260" y="400" width="560" height="1212" rx="34"/></clipPath>
+    <filter id="shadow"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-opacity="0.18"/></filter>
+  </defs>
+  <rect width="1080" height="1920" fill="#f6f1e7"/>
+  <rect width="1080" height="1920" filter="url(#paper)"/>
+  <g id="cam">
+    <g id="phone">
+      <rect x="236" y="372" width="608" height="1268" rx="58" fill="#fff" filter="url(#shadow)"/>
+      <image id="site" x="260" y="400" width="560" height="1212" clip-path="url(#screenClip)" preserveAspectRatio="none"/>
+      <g id="phoneInk" filter="url(#ink)"></g>
+    </g>
+    <g id="art" filter="url(#ink)"></g>
+  </g>
+  <g id="caps"></g>
+  <g id="pen"></g>
+</svg>
+<script src="../demo/node_modules/roughjs/bundled/rough.js"></script>
+<script>
+const NS='http://www.w3.org/2000/svg', art=document.getElementById('art'), gen=rough.generator();
+const INK='#2b2b2b', RED='#e0483e', BLUE='#2f7dd1', YEL='#f5c542', GRN='#3aa76d';
+const items=[]; let seedN=11;
+function el(tag,attrs,parent=art){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e}
+function draw(drawable,t0,t1,out=99,parent=art){
+  const g=el('g',{},parent); const els=[];
+  for(const p of gen.toPaths(drawable)){
+    const e=el('path',{d:p.d,stroke:p.stroke,'stroke-width':p.strokeWidth,fill:p.fill||'none','stroke-linecap':'round','stroke-linejoin':'round'},g);
+    if(p.fill&&p.fill!=='none')e.dataset.fill=1;
+    els.push({el:e,len:e.getTotalLength()});
+  }
+  items.push({g,els,t0,t1,out});return g;
+}
+const o=(x={})=>Object.assign({roughness:1.3,bowing:1.1,stroke:INK,strokeWidth:6,seed:seedN++},x);
+const R=(x,y,w,h,t0,t1,opt,out,par)=>draw(gen.rectangle(x,y,w,h,o(opt)),t0,t1,out,par);
+const C=(x,y,d,t0,t1,opt,out)=>draw(gen.circle(x,y,d,o(opt)),t0,t1,out);
+const E=(x,y,w,h,t0,t1,opt,out)=>draw(gen.ellipse(x,y,w,h,o(opt)),t0,t1,out);
+const L=(x1,y1,x2,y2,t0,t1,opt,out)=>draw(gen.line(x1,y1,x2,y2,o(opt)),t0,t1,out);
+const P=(d,t0,t1,opt,out,par)=>draw(gen.path(d,o(opt)),t0,t1,out,par);
+function T(str,x,y,size,t0,t1,{color=INK,anchor='middle',out=99,rot=0}={}){
+  const g=el('g',{}); const id='c'+items.length;
+  const cp=el('clipPath',{id},g); const r=el('rect',{x:0,y:y-size*1.1,width:0,height:size*1.7},cp);
+  const tx=el('text',{class:'hand',x,y,'font-size':size,'text-anchor':anchor,fill:color,'clip-path':`url(#${id})`,transform:`rotate(${rot} ${x} ${y})`},g);
+  tx.textContent=str; items.push({g,text:{r,tx,y,size},t0,t1,out});return g;
+}
+function A(x1,y1,x2,y2,t0,t1,opt={},out,bend=0.15){const a=Math.atan2(y2-y1,x2-x1),h=34;
+  const d=`M${x1} ${y1} Q ${(x1+x2)/2+(y2-y1)*bend} ${(y1+y2)/2-(x2-x1)*bend} ${x2} ${y2} M${x2-h*Math.cos(a-0.5)} ${y2-h*Math.sin(a-0.5)} L${x2} ${y2} L${x2-h*Math.cos(a+0.5)} ${y2-h*Math.sin(a+0.5)}`;
+  return P(d,t0,t1,opt,out)}
+const CHECK=(x,y,t0,t1,out)=>P(`M${x-26} ${y} L ${x-6} ${y+22} L ${x+30} ${y-28}`,t0,t1,{stroke:GRN,strokeWidth:10},out);
+
+/* ===== phone outline (already drawn at frame 0) ===== */
+R(236,372,608,1268,-2,-1.9,{strokeWidth:9,roughness:1.1},18.6,document.getElementById('phoneInk'));
+P('M470 392 L 610 392',-2,-1.9,{strokeWidth:10},18.6,document.getElementById('phoneInk'));
+
+/* ===== annotations ===== */
+// L1 hook — fully visible on the cover frame
+T('Листай… если не страшно',540,300,92,-1,-0.5,{out:3.0});
+P('M250 330 Q 540 350 830 322',-1,-0.5,{stroke:YEL,strokeWidth:14,roughness:1.6},3.0);
+// L2 ordinary cafe
+T('обычная кофейня',500,315,92,3.3,3.9,{out:6.4});
+P('M812 262 c -20 -30 -60 -10 -40 20 l 40 40 l 40 -40 c 20 -30 -20 -50 -40 -20',3.9,4.3,{stroke:RED,strokeWidth:7,fill:'#f7b4b4',fillStyle:'hachure',hachureGap:8},6.4);
+// L3 cups are watching: circles around the eyes
+T('Смотрят!',540,320,96,6.6,7.1,{color:RED,out:9.6,rot:-3});
+E(412,850,230,170,7.1,7.6,{stroke:RED,strokeWidth:8,roughness:1.8},9.6);
+E(668,850,230,170,7.4,7.9,{stroke:RED,strokeWidth:8,roughness:1.8},9.6);
+// L4 letters break, colours fade
+T('буквы ломаются',540,320,88,9.8,10.4,{out:11.1});
+P('M60 700 l 40 -30 l 40 30 l 40 -30 l 40 30',10.3,10.7,{stroke:RED,strokeWidth:7},12.6);
+P('M60 1100 l 40 -30 l 40 30 l 40 -30 l 40 30',10.5,10.9,{stroke:RED,strokeWidth:7},12.6);
+T('цвета гаснут',540,320,88,11.2,11.8,{color:'#666',out:12.6});
+// L5 timer + don't turn around (camera is zoomed to 1.6 around (540,820))
+T('считает тебя',540,330,80,13.1,13.7,{out:15.0});
+C(330,600,120,15.0,15.5,{stroke:'#f5f0e6',strokeWidth:6},18.6);
+L(330,600,330,556,15.4,15.55,{stroke:'#f5f0e6',strokeWidth:6},18.6); L(330,600,360,618,15.5,15.65,{stroke:'#f5f0e6',strokeWidth:6},18.6);
+A(380,640,430,700,15.6,15.8,{stroke:RED,strokeWidth:6},18.6,0.1);
+P('M390 958 Q 540 975 690 952',16.6,17.0,{stroke:RED,strokeWidth:9,roughness:1.6},18.6);
+// L6 Claude did it
+T('Сделал Claude',540,640,130,18.9,19.6,{out:22.8});
+P('M250 690 Q 540 720 830 680',19.5,19.8,{stroke:YEL,strokeWidth:18,roughness:1.6},22.8);
+CHECK(270,880,20.4,20.6,22.8); T('одно сообщение',300,900,84,20.5,21.1,{anchor:'start',out:22.8});
+CHECK(270,1040,21.4,21.6,22.8); T('0 строк кода',300,1060,84,21.5,22.0,{anchor:'start',out:22.8});
+// L7 CTA: comment bubble with the keyword
+T('Напиши в комментариях',540,560,86,23.0,23.6,{out:99});
+const bub='M250 700 h 580 a 40 40 0 0 1 40 40 v 260 a 40 40 0 0 1 -40 40 h -380 l -90 80 l 20 -80 h -130 a 40 40 0 0 1 -40 -40 v -260 a 40 40 0 0 1 40 -40 z';
+P(bub,23.4,24.0,{strokeWidth:9,fill:'#ffffff',fillStyle:'solid'},99);
+T('КЛОД',550,930,210,24.0,24.6,{color:RED,out:99});
+P('M380 975 Q 550 1000 720 968',24.6,24.9,{stroke:YEL,strokeWidth:18,roughness:1.6},99);
+T('пришлю, как это сделать',540,1220,72,25.0,25.6,{out:99});
+
+/* ===== captions ===== */
+const caps=document.getElementById('caps'); let CAP=[];
+function buildCaps(tl){
+  const keys=tl.keys.map(k=>k.toLowerCase());
+  for(const ln of tl.lines){
+    const words=ln.text.split(' '); const chunks=[]; let cur=[];
+    for(const w of words){cur.push(w); if(cur.length===3||/[.,:?!…—]$/.test(w)&&cur.length>=2){chunks.push(cur);cur=[]}}
+    if(cur.length){ if(cur.length===1&&chunks.length&&chunks[chunks.length-1].length<3) chunks[chunks.length-1].push(...cur); else chunks.push(cur)}
+    // merge lone dash chunks
+    const total=chunks.reduce((a,c)=>a+c.join(' ').length,0); let t=ln.t0;
+    for(const c of chunks){const d=(ln.t1-ln.t0)*c.join(' ').length/total;
+      const g=el('g',{},caps); const tx=el('text',{class:'cap',x:540,y:1395,'font-size':70,'text-anchor':'middle'},g);
+      c.forEach((w,i)=>{const s=el('tspan',{fill:keys.some(k=>w.toLowerCase().replace(/[«».,:?!…]/g,'').startsWith(k))?'#ffd23f':'#ffffff'},tx);s.textContent=(i?' ':'')+w;});
+      CAP.push({g,t0:t,t1:t+d}); t+=d;}
+  }
+}
+
+/* ===== render ===== */
+const penG=el('g',{},document.getElementById('pen'));
+el('path',{d:'M0 0 L 26 -70 L 60 -60 L 34 10 Z',fill:'#f5c542',stroke:INK,'stroke-width':4},penG);
+el('path',{d:'M0 0 L 10 -26 L 22 -22 Z',fill:INK},penG);
+el('path',{d:'M26 -70 L 60 -60 L 66 -78 L 32 -88 Z',fill:'#e0483e',stroke:INK,'stroke-width':4},penG);
+const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,2.2);
+window.setup=function(tl){buildCaps(tl);};
+window.seek=async function(t,img){
+  let loaded=null; if(img){const im=document.getElementById('site'); loaded=new Promise(r=>{im.onload=r;im.onerror=r;}); im.setAttribute('href',img);}
+  let tip=null;
+  for(const it of items){
+    const vis=t>=it.t0 && t<it.out+0.3;
+    const fo=t>it.out?Math.max(0,1-(t-it.out)/0.3):1;
+    it.g.style.opacity=vis?fo:0; if(!vis)continue;
+    const p=ease((t-it.t0)/(it.t1-it.t0));
+    if(it.text){const {r,tx}=it.text; const bb=tx.getBBox(); r.setAttribute('x',bb.x-10); r.setAttribute('width',(bb.width+30)*p);
+      if(p>0&&p<1)tip={x:bb.x+bb.width*p,y:it.text.y-it.text.size*0.25}; continue;}
+    const total=it.els.reduce((a,b)=>a+b.len,0); let acc=0; const done=total*p;
+    for(const s of it.els){
+      const seg=Math.max(0,Math.min(s.len,done-acc)); acc+=s.len;
+      if(s.el.dataset.fill){s.el.style.opacity=p>0.05?1:0; continue;}
+      s.el.setAttribute('stroke-dasharray',`${s.len} ${s.len}`); s.el.setAttribute('stroke-dashoffset',s.len-seg);
+      if(seg>0&&seg<s.len&&p<1)tip=s.el.getPointAtLength(seg);
+    }
+  }
+  // phone leaves at 18.6
+  const ph=document.getElementById('phone'); const k=Math.min(1,Math.max(0,(t-18.6)/0.45));
+  ph.style.opacity=1-k; ph.setAttribute('transform',`translate(540 1000) scale(${1-0.25*k}) translate(-540 -1000)`);
+  // camera keyframes [t, scale, cx, cy]
+  const K=[[0,1,540,960],[6.6,1,540,960],[7.2,1.35,540,850],[9.4,1.35,540,850],[10.0,1,540,960],[13.0,1,540,960],[14.4,1.6,540,820],[18.4,1.6,540,820],[18.9,1,540,960],[99,1,540,960]];
+  let s=1,cx=540,cy=960;for(let i=1;i<K.length;i++)if(t<=K[i][0]){const a=K[i-1],b=K[i],u=(t-a[0])/(b[0]-a[0]),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;s=a[1]+(b[1]-a[1])*e;cx=a[2]+(b[2]-a[2])*e;cy=a[3]+(b[3]-a[3])*e;break}
+  s*=1+0.01*Math.sin(t*0.8);
+  document.getElementById('cam').setAttribute('transform',`translate(540 960) scale(${s}) translate(${-cx} ${-cy})`);
+  for(const c of CAP){const on=t>=c.t0&&t<c.t1; c.g.style.opacity=on?1:0;
+    if(on){const q=Math.min(1,(t-c.t0)/0.12); c.g.setAttribute('transform',`translate(540 1395) scale(${0.85+0.15*q}) translate(-540 -1395)`);}}
+  penG.style.opacity=tip?1:0; if(tip)penG.setAttribute('transform',`translate(${tip.x} ${tip.y})`);
+  if(loaded) await loaded;
+};
+</script>
+</body></html>
