@@ -25,6 +25,7 @@ window.setup=function(tl){
   // L2 data tiles
   o=END(2); scene(o);
   const k0=W(2,0),k1=W(2,2),k2=W(2,5),k3=W(2,7);
+  T('пример',CX,1100,40,S(2,k0),S(2,k0+0.3),{color:'#999',out:o});
   tile(80,330,360,340,S(2,k0-0.2),S(2,k0+0.2),o); T('фазы сна',260,390,46,S(2,k0),S(2,k0+0.3),{out:o});
   sleepChart(110,420,300,220,[1,2,2,1,0,1,2,3,1],S(2,k0),S(2,k0+0.6),o,{label:false});
   tile(470,330,360,340,S(2,k1-0.2),S(2,k1+0.2),o); T('пульс в покое',650,390,42,S(2,k1),S(2,k1+0.3),{out:o});
@@ -60,7 +61,7 @@ window.setup=function(tl){
   watch(230,900,0.9,S(5,W(5,4)-0.2),S(5,W(5,4)+0.3),o,{face:(x,y,w,h,a,b)=>{heart(x-25,y-5,0.5,a,b,o);T('58',x+22,y+12,44,a,b,{color:'#fff',out:o,font:'cap',bold:0});}});
   cloud(640,860,0.8,S(5,W(5,6)-0.2),S(5,W(5,7)),o); T('Claude',640,885,66,S(5,W(5,7)),S(5,W(5,7)+0.3),{color:BLUE,out:o});
   A(350,900,530,880,S(5,W(5,5)),S(5,W(5,6)+0.2),{stroke:BLUE,strokeWidth:7,strokeLineDash:[14,10]},o,0.1);
-  T('данные уходят в облако',CX,1180,50,S(5,W(5,5)),S(5,W(5,7)+0.2),{out:o});
+  T('данные уходят в Claude',CX,1180,50,S(5,W(5,5)),S(5,W(5,7)+0.2),{out:o});
   // L6 CTA
   promptikCTA(S,W,tl,6,CX);
   buildCaps(tl);
