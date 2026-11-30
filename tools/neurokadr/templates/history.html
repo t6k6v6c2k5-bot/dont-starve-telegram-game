@@ -1,11 +1,41 @@
 {% extends 'base.html' %}
+{% block title %}Мои файлы · Нейрокадр{% endblock %}
 {% block body %}
-<h2>Мои файлы</h2><p class="muted">Файлы хранятся {{ keep }} дней — скачай нужное.</p>
-<div class="card" style="overflow-x:auto"><table>
-<tr><th>Что</th><th>Статус</th><th>⚡</th><th></th></tr>
-{% for j in jobs %}<tr><td><a href="/job/{{ j.id }}">{{ j.title[:60] }}</a></td>
-<td>{% if j.status=='done' %}<span class="pill ok">готово</span>{% elif j.status=='failed' %}<span class="pill bad">ошибка</span>{% else %}<span class="pill wait">в работе</span>{% endif %}</td>
-<td>{{ j.cost }}</td><td>{% if j.status=='done' %}<a href="/file/{{ j.id }}?dl=1">скачать</a>{% endif %}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">Пока пусто — <a href="/studio">создай первый ролик</a>.</td></tr>{% endfor %}
-</table></div>
+{% set KIND = {'clip':('Ролик','clip','t-clip'),'tts':('Озвучка','mic','t-tts'),'sfx':('Звук','sfx','t-sfx'),
+  'image':('Картинка','image','t-img'),'video_t2v':('Видео','video','t-vid'),'video_i2v':('Оживлённое фото','photo','t-photo')} %}
+<div class="page-head">
+  <div>
+    <h1>Мои файлы</h1>
+    <p>Всё, что вы сделали за последние {{ keep }} дней. Потом файлы удаляются, так что скачайте нужное.</p>
+  </div>
+  {% if jobs %}<a class="btn btn--primary" href="/studio">{{ m.ic('plus','sm') }}Сделать новое</a>{% endif %}
+</div>
+{% if jobs %}
+<div class="files">
+  {% for j in jobs %}{% set k = KIND.get(j.kind, ('Файл','files','t-clip')) %}
+  <article class="file {{ k[2] }}">
+    <a class="file__pic" href="/job/{{ j.id }}" aria-label="Открыть: {{ j.title[:60] }}">
+      {% if j.status == 'done' and j.mime and j.mime.startswith('image') %}<img src="/file/{{ j.id }}" alt="" loading="lazy">
+      {% elif j.status == 'done' and j.mime and j.mime.startswith('video') %}<video src="/file/{{ j.id }}#t=0.5" preload="metadata" muted playsinline aria-hidden="true"></video>
+      {% else %}{{ m.ic(k[1]) }}{% endif %}
+    </a>
+    <div class="file__body">
+      <a class="file__title" href="/job/{{ j.id }}">{{ j.title }}</a>
+      <div class="file__meta">
+        <span>{{ k[0] }} · {{ j.created|when }}</span>
+        {% if j.status == 'done' %}<span class="status status--ok">Готово</span>{% elif j.status == 'failed' %}<span class="status status--bad">Ошибка</span>{% else %}<span class="status status--wait">Делаем</span>{% endif %}
+      </div>
+    </div>
+    {% if j.status == 'done' %}<div class="file__act"><a class="btn btn--secondary" href="/file/{{ j.id }}?dl=1">{{ m.ic('download','sm') }}Скачать</a></div>{% endif %}
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="state">
+  <span class="state__ico state__ico--empty">{{ m.ic('files') }}</span>
+  <h1>Здесь пока пусто</h1>
+  <p>Когда вы что-нибудь сделаете в студии, файл появится здесь.</p>
+  <div class="btn-row"><a class="btn btn--primary" href="/studio?tab=clip">{{ m.ic('clip','sm') }}Сделать первый ролик</a></div>
+</div>
+{% endif %}
 {% endblock %}

@@ -1,9 +1,15 @@
 {% extends 'base.html' %}
+{% block title %}Заявка принята · Нейрокадр{% endblock %}
 {% block body %}
-<div class="card" style="max-width:560px;margin:20px auto">
-<h2 style="margin-top:0">Заявка принята</h2>
-<p>Пакет: <b>⚡ {{ pack.credits }}</b> за <b>{{ pack.rub }} ₽</b>.</p>
-<p class="muted">Онлайн-оплата картой скоро появится. Сейчас напиши нам — пришлём реквизиты, и после оплаты ⚡ придут на аккаунт <b>{{ user.email }}</b> в течение часа.</p>
-<p><a class="btn" href="{{ contact }}" target="_blank">Написать для оплаты</a></p>
+<div class="state" style="align-items:flex-start;text-align:left">
+  <span class="state__ico state__ico--ok">{{ m.ic('check') }}</span>
+  <h1>Заявка принята</h1>
+  <p>Пакет <b>{{ pack.credits }} ⚡</b> за <b>{{ pack.uah }} ₴</b>. Осталось три шага:</p>
+  <ol class="paysteps">
+    <li><b>1</b><span>Напишите нам в Telegram, кнопка ниже.</span></li>
+    <li><b>2</b><span>Оплатите по реквизитам, которые мы пришлём.</span></li>
+    <li><b>3</b><span>В течение часа ⚡ придут на аккаунт {{ user.email }}.</span></li>
+  </ol>
+  <div class="btn-row" style="justify-content:flex-start"><a class="btn btn--primary" href="{{ contact }}" target="_blank" rel="noopener">Написать для оплаты</a><a class="btn btn--secondary" href="/studio">Вернуться в студию</a></div>
 </div>
 {% endblock %}

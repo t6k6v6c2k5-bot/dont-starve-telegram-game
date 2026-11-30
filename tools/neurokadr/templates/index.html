@@ -1,35 +1,176 @@
 {% extends 'base.html' %}
-{% block body %}
-<section style="padding:36px 0 18px">
-  <span class="pill">Озвучка · ролики · картинки · видео</span>
-  <h1>Нейросети для видео — <span class="grad">без сложных настроек</span></h1>
-  <p class="muted" style="font-size:19px;max-width:660px">Напиши текст — получи готовый ролик для Reels и Shorts: живой голос, субтитры с подсветкой слов, красивый фон. Или озвучь текст, оживи фото, сгенерируй картинку и видео. Всё на русском и в пару кликов.</p>
-  <p><a class="btn" href="/signup">Начать бесплатно — {{ bonus }}⚡ в подарок</a> <a class="btn ghost" href="#tools">Что умеет</a></p>
-</section>
-<section id="tools" class="grid g3" style="margin:22px 0">
-  <div class="card"><b>🎬 Готовый ролик</b><p class="muted">Текст → голос → фон → субтитры. Скачиваешь MP4 под Reels, TikTok или YouTube.</p></div>
-  <div class="card"><b>🎙 Озвучка</b><p class="muted">Живые голоса дикторов: мужские и женские, русский и английский. MP3 за секунды.</p></div>
-  <div class="card"><b>🖼 Оживить фото</b><p class="muted">Загрузи снимок и опиши движение — нейросеть превратит его в 5-секундное видео.</p></div>
-  <div class="card"><b>🎞 Видео из текста</b><p class="muted">Опиши сцену словами — получи короткий кинематографичный клип.</p></div>
-  <div class="card"><b>🎨 Картинки</b><p class="muted">Обложки, фоны и иллюстрации по описанию за 2–5 секунд.</p></div>
-  <div class="card"><b>🔊 Звуки</b><p class="muted">Шаги, дождь, взрыв, щелчок — любой звуковой эффект по описанию.</p></div>
-</section>
-<section style="margin:36px 0">
-  <h2>Как это работает</h2>
-  <div class="grid g3">
-    <div class="card"><b>1. Регистрация</b><p class="muted">{{ bonus }}⚡ бесплатно — хватит на первые ролики и озвучку.</p></div>
-    <div class="card"><b>2. Выбери инструмент</b><p class="muted">Подсказки на каждом шаге, ничего настраивать не нужно.</p></div>
-    <div class="card"><b>3. Скачай результат</b><p class="muted">Файлы хранятся 7 дней в разделе «Мои файлы».</p></div>
+{% block bodyclass %}landing {{ "app" if user }}{% endblock %}
+{% block navlinks %}
+<nav class="nav__links" aria-label="Разделы">
+  <a href="#tools">Инструменты</a><a href="#how">Шаги</a><a href="#prices">Цены</a>
+  {% if user %}<a href="/studio">Студия</a>{% endif %}
+</nav>
+{% endblock %}
+{% block main %}
+<!-- kind: software · palette: тёплый белый + оранжевый из логотипа (свой бренд) · type: Geist · hero: живой интерфейс мастера в app-frame
+     moment: субтитры с подсветкой слов в превью ролика · buttons: pill · radius: round -->
+<main id="top">
+  <section class="hero" aria-labelledby="h1" data-enter>
+    <div class="wrap">
+      <div class="hero-text">
+      <div class="hero-copy">
+        <h1 id="h1">ИИ-студия роликов для новичков</h1>
+        <p class="hero__lead">Вставьте текст, выберите голос и фон. Через минуту получите MP4 с живой озвучкой и субтитрами для Reels, TikTok или YouTube.</p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}">Сделать первый ролик<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn--secondary" href="#prices">Посмотреть цены</a>
+        </div>
+        <p class="hero__fact"><span><b>{{ bonus }} ⚡ в подарок</b> после регистрации. Этого хватит на первый ролик.</span></p>
+      </div>
+
+      <div class="app-frame" data-visual data-ui role="img" aria-label="Мастер «Готовый ролик»: выбран голос Мария и фон Закат, справа превью с субтитрами">
+        <div class="app-frame__bar"><i></i><i></i><i></i><span>Готовый ролик</span></div>
+        <div class="app-frame__body">
+          <div>
+            <ol class="steps" aria-hidden="true">
+              <li class="is-done"><b>✓</b>Текст</li><li class="is-done"><b>✓</b>Голос</li><li class="is-now"><b>3</b>Фон</li><li><b>4</b>Готово</li>
+            </ol>
+            <div style="margin-top:22px">
+              <div class="mini-label">Голос</div>
+              <div class="voice-mini"><span class="av">М</span><span><b>Мария</b><small>Тёплый женский</small></span><span class="pl"><svg aria-hidden="true"><use href="#i-play"/></svg></span></div>
+            </div>
+            <div style="margin-top:20px">
+              <div class="mini-label">Фон</div>
+              <div class="swatches"><i class="on" style="background:linear-gradient(160deg,#ff5a36,#2f1b5c)"></i><i style="background:linear-gradient(160deg,#0f2027,#2c86a8)"></i><i style="background:linear-gradient(160deg,#0b3d2e,#54c39a)"></i><i style="background:linear-gradient(160deg,#0b0b14,#2a2a4a)"></i></div>
+            </div>
+            <div class="fake-btn" style="margin-top:22px">Сделать ролик · 27 ⚡</div>
+          </div>
+          <div class="phone" data-aspect="9:16">
+            <span class="wm">Нейрокадр</span>
+            <div class="subs" data-style="yellow" data-karaoke>Знаешь, почему кошки мурлычут? Учёные спорят до сих пор.</div>
+            <span class="play"><i></i>0:07</span>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="tools" aria-labelledby="tools-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="tools-h">Шесть инструментов в одной студии</h2>
+        <p class="muted">Каждый открывается одной кнопкой. Настройки уже выставлены, менять их не обязательно.</p>
+      </div>
+      <div class="tools tools--even" data-ui>
+        {% set prices = {'clip':'от 7', 'tts':'от 2', 'sfx':'от 4', 'image':'от 3', 'video&mode=t2v':'60', 'video&mode=i2v':'60'} %}
+        {% for key, icon, cls, title, desc in m.TOOLS %}
+        <a class="tool {{ cls }} {{ 'tool--hero' if loop.first }}" href="{{ '/studio?tab=' ~ key if user else '/signup' }}">
+          {% if loop.first %}
+          <span class="tool__main">
+            <span class="tool__ico">{{ m.ic(icon) }}</span>
+            <h3>{{ title }}</h3>
+            <p>Студия озвучит текст, подберёт фон и наложит субтитры.</p>
+<span class="mini-steps" aria-hidden="true"><span>1 Текст</span><span>2 Голос</span><span>3 Фон</span><span>4 Готово</span></span>
+            <span class="tool__price">{{ prices[key] }} ⚡ за ролик<span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span></span>
+          </span>
+          <span class="phone" data-ui data-aspect="9:16" style="background:linear-gradient(160deg,#0f2027,#2c86a8)" aria-hidden="true"><span class="subs" data-style="neon" data-karaoke>Три совета, как выспаться</span></span>
+          {% else %}
+          <span class="tool__ico">{{ m.ic(icon) }}</span>
+          <h3>{{ title }}</h3>
+          <p>{{ desc }}</p>
+          <span class="tool__price">{{ prices[key] }} ⚡<span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span></span>
+          {% endif %}
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--alt" id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="how-h">Готовый ролик за четыре шага</h2>
+        <p class="muted">Мастер ведёт по шагам и на каждом просит одно действие. Запутаться негде.</p>
+      </div>
+      <div class="how">
+        <div class="how__card">
+          <div class="how__stage" data-ui><div class="how__ui">
+            <div class="mini-text">Знаешь, почему кошки мурлычут? Учёные спорят до сих пор<span class="caret"></span></div>
+            <div style="margin-top:10px"><span class="chip">{{ m.ic('sparkle', 'sm') }}Вставить пример</span></div>
+          </div></div>
+          <span class="how__n"><b>1</b>Текст</span>
+          <p>Вставьте свой текст или возьмите готовый пример.</p>
+        </div>
+        <div class="how__card">
+          <div class="how__stage" data-ui><div class="how__ui"><div class="voice-mini"><span class="av">Е</span><span><b>Евгений</b><small>Рассказчик</small></span><span class="pl"><svg aria-hidden="true"><use href="#i-play"/></svg></span></div></div></div>
+          <span class="how__n"><b>2</b>Голос</span>
+          <p>Восемь голосов. Нажмите ▶ и послушайте до покупки.</p>
+        </div>
+        <div class="how__card">
+          <div class="how__stage" data-ui><div class="how__ui"><div class="swatches"><i style="background:linear-gradient(160deg,#ff5a36,#2f1b5c)"></i><i class="on" style="background:linear-gradient(160deg,#0f2027,#2c86a8)"></i><i style="background:linear-gradient(160deg,#0b3d2e,#54c39a)"></i><i style="background:linear-gradient(160deg,#0b0b14,#2a2a4a)"></i></div></div></div>
+          <span class="how__n"><b>3</b>Фон</span>
+          <p>Цветной градиент, своё фото или картинка от нейросети.</p>
+        </div>
+        <div class="how__card">
+          <div class="how__stage" data-ui><div class="how__ui"><div class="dl-mini"><span class="th"></span><span><b>ролик.mp4</b><small>32 секунды, 9:16</small></span></div>
+            <div class="fake-btn" style="margin-top:10px">{{ m.ic('download', 'sm') }}Скачать</div></div></div>
+          <span class="how__n"><b>4</b>Готово</span>
+          <p>Цену видно до запуска. Ролик собирается за минуту.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="prices" aria-labelledby="prices-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="prices-h">Цены в гривнах. ⚡ не сгорают.</h2>
+        <p class="muted">Покупаете пакет ⚡ и тратите на что угодно. Подписки нет.</p>
+      </div>
+      <div class="packs">
+        {% for p in packs %}
+        <div class="pack {{ 'pack--hit' if p.hit }}">
+          {% if p.hit %}<span class="badge">Выгодно</span>{% endif %}
+          <span class="pack__credits">{{ m.amount(p.credits) }}</span>
+          <span class="pack__price">{{ p.uah }} <small>₴</small></span>
+          <span class="pack__note">Примерно {{ p.credits // 25 }} {{ m.plural(p.credits // 25, 'ролик', 'ролика', 'роликов') }} по 30 секунд</span>
+          <a class="btn {{ 'btn--primary' if p.hit else 'btn--secondary' }}" href="{{ '/topup' if user else '/signup' }}">Купить за {{ p.uah }} ₴</a>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="price-grid">
+        <ul class="rows">
+          <li><span>Ролик на 30 секунд</span><b>около 25 ⚡</b></li>
+          <li><span>Озвучка</span><b>1 ⚡ за 20 символов</b></li>
+          <li><span>Звук</span><b>от 4 ⚡</b></li>
+          <li><span>Картинка</span><b>от 3 ⚡</b></li>
+          <li><span>Видео на 5 секунд</span><b>от 60 ⚡</b></li>
+        </ul>
+        <div class="note">{{ m.ic('shield') }}<span>Если нейросеть не справилась, ⚡ сами вернутся на баланс. Платите только за готовый файл.</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="closing" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__row">
+      <div>
+      <h2 class="closing__big" id="close-h">Первый ролик за наш счёт</h2>
+      <p class="closing__lead">После регистрации на балансе сразу {{ bonus }} ⚡. Карту привязывать не нужно.</p>
+      <div class="btn-row">
+        <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}">Сделать первый ролик<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        {% if not user %}<a class="btn btn--secondary" href="/login">Войти в аккаунт</a>{% endif %}
+      </div>
+      </div>
+      <div class="closing__pic" data-ui aria-hidden="true">
+        <span class="phone" style="background:linear-gradient(160deg,#ff5a36,#2f1b5c)"><span class="wm">Нейрокадр</span><span class="subs" data-style="yellow" data-karaoke>Это мой первый ролик, и он готов</span></span>
+        <span class="phone" style="background:linear-gradient(160deg,#0b0b14,#2a2a4a)"><span class="subs" data-style="neon" data-karaoke>Попробуй, это быстро</span></span>
+      </div>
+    </div>
+    <div class="foot">
+      <div>
+        <a class="logo" href="/"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" style="fill:var(--action)"><path d="M7 4.5v15l12.5-7.5z"/></svg></span>Нейрокадр</a>
+        <p class="legal">© 2026 Нейрокадр. ФОП Головченко Вадим Ігорович, Україна</p>
+      </div>
+      <nav aria-label="Ссылки"><a href="#tools">Инструменты</a><a href="#prices">Цены</a><a href="/terms">Правила</a><a href="/privacy">Конфиденциальность</a></nav>
+    </div>
   </div>
-</section>
-<section style="margin:36px 0">
-  <h2>Цены — платишь только за результат</h2>
-  <div class="grid g3">
-  {% for p in packs %}<div class="card" {% if p.hit %}style="border-color:var(--a)"{% endif %}>
-    <b style="font-size:22px">⚡ {{ p.credits }}</b> {% if p.hit %}<span class="pill ok">выгодно</span>{% endif %}
-    <p style="font-size:30px;font-weight:800;margin:.2em 0">{{ p.rub }} ₽</p>
-    <p class="muted">≈ {{ (p.credits // 25) }} роликов по 30 секунд</p></div>{% endfor %}
-  </div>
-  <p class="muted">Ролик 30 с ≈ 25⚡ · озвучка 1⚡ за 20 символов · картинка от 3⚡ · видео 5 с от 60⚡. Если генерация не удалась — ⚡ возвращаются автоматически.</p>
-</section>
+</footer>
 {% endblock %}

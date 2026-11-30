@@ -1,9 +1,39 @@
 {% extends 'base.html' %}
+{% block title %}Пополнить баланс · Нейрокадр{% endblock %}
 {% block body %}
-<h2>Пополнить ⚡</h2><p class="muted">Баланс: ⚡ {{ '∞' if is_owner(user) else user.balance }}. ⚡ не сгорают.</p>
-<div class="grid g3">{% for p in packs %}
-<form class="card" method="post" {% if p.hit %}style="border-color:var(--a)"{% endif %}><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="pack" value="{{ p.id }}">
-  <b style="font-size:22px">⚡ {{ p.credits }}</b> {% if p.hit %}<span class="pill ok">выгодно</span>{% endif %}
-  <p style="font-size:30px;font-weight:800;margin:.2em 0">{{ p.rub }} ₽</p><p class="muted">≈ {{ p.credits // 25 }} роликов по 30 с</p>
-  <button class="btn" style="width:100%">Купить</button></form>{% endfor %}</div>
+<div class="page-head">
+  <div>
+    <h1>Пополнить ⚡</h1>
+    <p>Цены в гривнах. ⚡ не сгорают, подписки нет.</p>
+  </div>
+  <span class="balance-big">У вас {{ m.zap() }}<span class="num">{{ '∞' if is_owner(user) else user.balance }}</span></span>
+</div>
+<div class="packs">
+  {% for p in packs %}
+  <form class="pack {{ 'pack--hit' if p.hit }}" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="pack" value="{{ p.id }}">
+    {% if p.hit %}<span class="badge">Выгодно</span>{% endif %}
+    <span class="pack__credits">{{ m.amount(p.credits) }}</span>
+    <span class="pack__price">{{ p.uah }} <small>₴</small></span>
+    <span class="pack__note">Примерно {{ p.credits // 25 }} {{ m.plural(p.credits // 25, 'ролик', 'ролика', 'роликов') }} по 30 секунд</span>
+    <button class="btn {{ 'btn--primary' if p.hit else 'btn--secondary' }} btn--block">Купить за {{ p.uah }} ₴</button>
+  </form>
+  {% endfor %}
+</div>
+<div class="price-grid">
+  <div>
+    <h2 style="font-size:24px;margin-bottom:8px">Что сколько стоит</h2>
+    <ul class="rows">
+      <li><span>Ролик на 30 секунд</span><b>около 25 ⚡</b></li>
+      <li><span>Озвучка</span><b>1 ⚡ за 20 символов</b></li>
+      <li><span>Звук</span><b>от 4 ⚡</b></li>
+      <li><span>Картинка</span><b>от 3 ⚡</b></li>
+      <li><span>Видео на 5 секунд</span><b>от 60 ⚡</b></li>
+    </ul>
+  </div>
+  <div class="stack">
+    <div class="note">{{ m.ic('shield') }}<span>Если генерация не удалась, ⚡ сами вернутся на баланс.</span></div>
+    <p class="hint">Оплата картой на сайте скоро появится. Пока после выбора пакета мы пришлём реквизиты, а ⚡ начислим в течение часа после оплаты.</p>
+  </div>
+</div>
 {% endblock %}

@@ -12,6 +12,7 @@ import requests
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import payments as PAY
 import providers as P
 import render as R
 
@@ -33,8 +34,8 @@ KEEP_DAYS = 7
 MAX_ACTIVE = 2
 _lock = threading.Lock()
 
-PACKS = [{'id': 'p200', 'credits': 200, 'rub': 199}, {'id': 'p550', 'credits': 550, 'rub': 499, 'hit': True},
-         {'id': 'p1200', 'credits': 1200, 'rub': 999}]
+PACKS = [{'id': 'p200', 'credits': 200, 'uah': 89}, {'id': 'p550', 'credits': 550, 'uah': 199, 'hit': True},
+         {'id': 'p1200', 'credits': 1200, 'uah': 399}]  # цены в гривнах
 
 # Голоса: id ElevenLabs → описание. Превью берём из /v1/voices (бесплатно).
 VOICES = [
@@ -78,6 +79,8 @@ CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
 # ---------------- база ----------------
 def connect():
     con = sqlite3.connect(DB_PATH, timeout=15); con.row_factory = sqlite3.Row; con.executescript(SCHEMA)
+    if 'invoice' not in [r[1] for r in con.execute('PRAGMA table_info(payments)')]:
+        con.execute('ALTER TABLE payments ADD COLUMN invoice TEXT'); con.commit()
     if not con.execute('SELECT 1 FROM models LIMIT 1').fetchone():
         con.executemany('INSERT INTO models VALUES(?,?,?,?,?,?,?)', [(*m[:6], json.dumps(m[6])) for m in DEFAULT_MODELS]); con.commit()
     return con
@@ -123,10 +126,12 @@ def csrf_token():
 
 
 app.jinja_env.globals.update(csrf_token=csrf_token, is_owner=is_owner)
+app.jinja_env.filters['when'] = lambda ts: time.strftime('%d.%m %H:%M', time.localtime(int(ts or 0)))
 
 
 @app.before_request
 def _csrf():
+    if request.endpoint == 'mono_webhook': return
     if request.method == 'POST' and request.form.get('csrf') != session.get('csrf'): abort(400)
 
 
@@ -269,7 +274,7 @@ def run_job(job_id):
             con = connect(); con.execute("UPDATE jobs SET status='done', file=?, mime=?, finished=? WHERE id=?",
                                          (os.path.basename(out), mime, int(time.time()), job_id)); con.commit(); con.close()
     except Exception as e:  # noqa: BLE001 — любую ошибку показываем понятно и возвращаем ⚡
-        msg = str(e) if isinstance(e, P.ProviderError) else 'Что-то пошло не так, ⚡ возвращены'
+        msg = str(e) if isinstance(e, P.ProviderError) else 'Что-то сломалось на нашей стороне. ⚡ уже вернулись на баланс'
         log.exception('job %s failed', job_id)
         with _lock:
             con = connect(); con.execute("UPDATE jobs SET status='failed', error=?, finished=? WHERE id=?", (msg, int(time.time()), job_id))
@@ -297,7 +302,7 @@ def janitor():
 def start_workers():
     con = connect()  # задачи, прерванные перезапуском, — в ошибку с возвратом ⚡
     for j in con.execute("SELECT * FROM jobs WHERE status IN ('queued','running')").fetchall():
-        con.execute("UPDATE jobs SET status='failed', error='Сервер перезапускался, ⚡ возвращены' WHERE id=?", (j['id'],))
+        con.execute("UPDATE jobs SET status='failed', error='Сервер перезапускался, и задача прервалась. ⚡ вернулись на баланс' WHERE id=?", (j['id'],))
         if j['cost']: change_balance(con, j['user_id'], j['cost'], 'refund', j['id'])
     con.commit(); con.close()
     for _ in range(int(os.environ.get('WORKERS', '3'))): threading.Thread(target=worker, daemon=True).start()
@@ -307,10 +312,10 @@ def start_workers():
 def create_job(kind, title, params, cost):
     u = user(); con = db()
     active = con.execute("SELECT COUNT(*) FROM jobs WHERE user_id=? AND status IN ('queued','running')", (u['id'],)).fetchone()[0]
-    if active >= MAX_ACTIVE and not is_owner(u): flash('Подождите, пока закончатся текущие задачи'); return None
+    if active >= MAX_ACTIVE and not is_owner(u): flash('У вас уже идут две задачи. Дождитесь, пока одна закончится, и запускайте следующую'); return None
     job_id = uuid.uuid4().hex[:16]
     with _lock:
-        if not change_balance(con, u['id'], -cost, 'job', job_id): con.rollback(); flash(f'Не хватает ⚡: нужно {cost}'); return None
+        if not change_balance(con, u['id'], -cost, 'job', job_id): con.rollback(); flash(f'Не хватает ⚡: на это нужно {cost}. Пополните баланс, и всё получится'); return None
         con.execute('INSERT INTO jobs(id,user_id,kind,title,status,params,cost,created) VALUES(?,?,?,?,?,?,?,?)',
                     (job_id, u['id'], kind, title[:80], 'queued', json.dumps(params, ensure_ascii=False), 0 if is_owner(u) else cost, int(time.time())))
         con.commit()
@@ -328,8 +333,8 @@ def signup():
     if request.method == 'POST':
         email, pw = request.form['email'].strip().lower(), request.form['password']
         if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email) or len(pw) < 8:
-            flash('Нужна почта и пароль от 8 символов'); return redirect(url_for('signup'))
-        if not request.form.get('agree'): flash('Нужно согласиться с правилами'); return redirect(url_for('signup'))
+            flash('Проверьте почту и пароль: пароль нужен от 8 символов'); return redirect(url_for('signup'))
+        if not request.form.get('agree'): flash('Поставьте галочку, что согласны с правилами'); return redirect(url_for('signup'))
         role = 'owner' if OWNER_EMAIL and email == OWNER_EMAIL else 'user'
         con = db()
         try:
@@ -338,7 +343,7 @@ def signup():
                                   (email, generate_password_hash(pw), role, int(time.time())))
                 change_balance(con, cur.lastrowid, SIGNUP_BONUS, 'bonus'); con.commit()
         except sqlite3.IntegrityError:
-            flash('Такая почта уже зарегистрирована'); return redirect(url_for('login'))
+            flash('Эта почта уже зарегистрирована. Войдите с ней'); return redirect(url_for('login'))
         session.clear(); session['uid'] = cur.lastrowid
         return redirect(url_for('studio'))
     return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS)
@@ -352,7 +357,7 @@ def login():
             session.clear(); session['uid'] = u['id']
             nxt = request.args.get('next', '')
             return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else url_for('studio'))
-        flash('Неверная почта или пароль')
+        flash('Почта или пароль не подходят. Проверьте и попробуйте ещё раз')
     return render_template('auth.html', mode='login', user=None, bonus=SIGNUP_BONUS)
 
 
@@ -363,7 +368,7 @@ def logout(): session.clear(); return redirect(url_for('index'))
 @app.get('/studio')
 @login_required
 def studio():
-    tab = request.args.get('tab', 'clip')
+    tab = request.args.get('tab', 'home')  # без вкладки: плитки инструментов
     prev = voice_previews()
     voices = [{'id': v[0], 'name': v[1], 'desc': v[2], 'preview': prev.get(v[0])} for v in VOICES]
     return render_template('studio.html', user=user(), tab=tab, voices=voices, tts_models=TTS_MODELS,
@@ -374,8 +379,8 @@ def studio():
 
 def _text(name, maxlen):
     t = re.sub(r'\s+', ' ', request.form.get(name, '')).strip()
-    if not t: raise P.ProviderError('Заполните текст')
-    if len(t) > maxlen: raise P.ProviderError(f'Слишком длинный текст: максимум {maxlen} символов')
+    if not t: raise P.ProviderError('Поле с текстом пустое. Напишите хотя бы пару слов')
+    if len(t) > maxlen: raise P.ProviderError(f'Текст слишком длинный. Влезает до {maxlen} символов, сократите немного')
     return t
 
 
@@ -462,11 +467,62 @@ def topup():
     if request.method == 'POST':
         pack = next((p for p in PACKS if p['id'] == request.form.get('pack')), None)
         if not pack: abort(400)
-        db().execute('INSERT INTO payments(user_id,pack,rub,credits,status,ts) VALUES(?,?,?,?,?,?)',
-                     (u['id'], pack['id'], pack['rub'], pack['credits'], 'requested', int(time.time()))); db().commit()
-        notify(f"💰 Нейрокадр: {u['email']} хочет купить {pack['credits']}⚡ за {pack['rub']} ₽. Начислить: {BASE_URL}/admin")
+        # колонка в базе исторически называется rub, теперь в ней гривны
+        cur = db().execute('INSERT INTO payments(user_id,pack,rub,credits,status,ts) VALUES(?,?,?,?,?,?)',
+                           (u['id'], pack['id'], pack['uah'], pack['credits'], 'requested', int(time.time()))); db().commit()
+        if PAY.enabled():
+            try:
+                inv, page = PAY.create_invoice(pack['uah'], f'nk-{cur.lastrowid}', f"Нейрокадр: {pack['credits']} ⚡",
+                                               f'{BASE_URL}/pay/return/{cur.lastrowid}', f'{BASE_URL}/pay/mono')
+                db().execute("UPDATE payments SET invoice=?, status='created' WHERE id=?", (inv, cur.lastrowid)); db().commit()
+                return redirect(page)
+            except Exception:
+                log.exception('mono invoice')
+                flash('Оплата картой сейчас не отвечает. Мы получили заявку и свяжемся с вами.')
+        notify(f"💰 Нейрокадр: {u['email']} хочет купить {pack['credits']}⚡ за {pack['uah']} ₴. Начислить: {BASE_URL}/admin")
         return render_template('pay_pending.html', user=u, pack=pack, contact=PAY_CONTACT)
     return render_template('topup.html', user=u, packs=PACKS)
+
+
+def credit_payment(invoice_id, status):
+    """Начисляет ⚡ один раз за успешную оплату (вебхук может прийти несколько раз и не по порядку)."""
+    with _lock:
+        con = connect()
+        try:
+            p = con.execute('SELECT * FROM payments WHERE invoice=?', (invoice_id,)).fetchone()
+            if not p or p['status'] == 'paid': return p
+            if status == 'success':
+                change_balance(con, p['user_id'], p['credits'], 'purchase', f"{p['rub']} ₴")
+                con.execute("UPDATE payments SET status='paid' WHERE id=?", (p['id'],)); con.commit()
+                em = con.execute('SELECT email FROM users WHERE id=?', (p['user_id'],)).fetchone()['email']
+                notify(f"✅ Оплата {p['rub']} ₴ от {em}: начислено {p['credits']}⚡")
+            elif status in ('failure', 'expired', 'reversed'):
+                con.execute('UPDATE payments SET status=? WHERE id=?', (status, p['id'])); con.commit()
+            return con.execute('SELECT * FROM payments WHERE id=?', (p['id'],)).fetchone()
+        finally:
+            con.close()
+
+
+@app.post('/pay/mono')
+def mono_webhook():
+    body = request.get_data()
+    if not PAY.enabled() or not PAY.verify(body, request.headers.get('X-Sign', '')): abort(403)
+    d = json.loads(body or b'{}')
+    credit_payment(d.get('invoiceId', ''), d.get('status', ''))
+    return 'ok'
+
+
+@app.get('/pay/return/<int:pid>')
+@login_required
+def pay_return(pid):
+    p = db().execute('SELECT * FROM payments WHERE id=? AND user_id=?', (pid, user()['id'])).fetchone()
+    if not p: abort(404)
+    if p['status'] != 'paid' and p['invoice'] and PAY.enabled():
+        try: credit_payment(p['invoice'], PAY.invoice_status(p['invoice']).get('status', ''))  # вебхук мог ещё не дойти
+        except Exception: log.exception('mono status')
+    p = db().execute('SELECT * FROM payments WHERE id=?', (pid,)).fetchone()
+    flash(f"Оплата прошла: +{p['credits']} ⚡" if p['status'] == 'paid' else 'Оплата ещё обрабатывается. ⚡ придут сами, как только банк подтвердит.')
+    return redirect(url_for('studio'))
 
 
 # ---------------- админка ----------------
@@ -479,12 +535,12 @@ def admin():
         act = request.form.get('act')
         if act == 'grant':
             t = con.execute('SELECT * FROM users WHERE email=?', (request.form['email'].strip().lower(),)).fetchone()
-            n = int(request.form.get('credits', 0)); rub = int(request.form.get('rub') or 0)
+            n = int(request.form.get('credits', 0)); uah = int(request.form.get('uah') or request.form.get('rub') or 0)
             if not t or not n: flash('Нет такого пользователя или 0 ⚡')
             else:
                 with _lock:
-                    change_balance(con, t['id'], n, 'purchase' if rub else 'admin', f'{rub} ₽' if rub else 'admin')
-                    if rub: con.execute("UPDATE payments SET status='paid' WHERE id=(SELECT id FROM payments WHERE user_id=? AND status='requested' ORDER BY ts DESC LIMIT 1)", (t['id'],))
+                    change_balance(con, t['id'], n, 'purchase' if uah else 'admin', f'{uah} ₴' if uah else 'admin')
+                    if uah: con.execute("UPDATE payments SET status='paid' WHERE id=(SELECT id FROM payments WHERE user_id=? AND status='requested' ORDER BY ts DESC LIMIT 1)", (t['id'],))
                     con.commit()
                 flash(f"Начислено {n}⚡ → {t['email']}")
         elif act == 'model':

@@ -53,7 +53,7 @@ jid = r.headers['Location'].split('/')[-1]; j = A.connect().execute('select * fr
 assert bal() == b0 and j is None or j['status'] in ('failed',) , (bal(), j)
 # админ начисляет, видео проходит, ошибка возвращает ⚡
 boss = client('boss@x.ru'); assert boss.get('/admin').status_code == 200 and c.get('/admin').status_code == 404
-boss.post('/admin', data={'csrf':'t','act':'grant','email':'u@x.ru','credits':'550','rub':'499'})
+boss.post('/admin', data={'csrf':'t','act':'grant','email':'u@x.ru','credits':'550','uah':'199'})
 b1 = bal(); assert b1 == b0 + 550
 r = c.post('/studio/video', data={'csrf':'t','model':'seedance-lite-t2v','prompt':'bad scene','aspect':'9:16'})
 j = A.connect().execute('select * from jobs order by created desc, rowid desc limit 1').fetchone(); assert j['status']=='failed' and bal() == b1, (j['status'], bal())
@@ -74,5 +74,30 @@ assert c.post('/studio/tts', data={'csrf':'t','text':'ok','voice':'hack','model'
 for path in ['/', '/terms', '/privacy']: assert A.app.test_client().get(path).status_code == 200
 for t in ['clip','tts','video','image','sfx']: assert c.get(f'/studio?tab={t}').status_code == 200
 assert c.get('/history').status_code == 200 and c.get('/topup').status_code == 200
-assert c.post('/topup', data={'csrf':'t','pack':'p200'}).status_code == 200
+r = c.post('/topup', data={'csrf':'t','pack':'p200'}); assert r.status_code == 200 and '89 ₴' in r.get_data(as_text=True)
+# цены в гривнах, без рублей
+assert c.get('/studio').status_code == 200
+for path in ['/', '/topup', '/studio?tab=clip', '/history']:
+    html = c.get(path).get_data(as_text=True); assert '₽' not in html and 'руб' not in html.lower(), path
+assert '199 ₴' in c.get('/topup').get_data(as_text=True) and '₴' in boss.get('/admin').get_data(as_text=True)
+assert A.connect().execute("select ref from ledger where reason='purchase'").fetchone()[0] == '199 ₴'
+for jid_ in [r[0] for r in A.connect().execute('select id from jobs where user_id=?', (uid,)).fetchall()]: assert c.get(f'/job/{jid_}').status_code == 200
+# ---- оплата monobank ----
+import app as A2
+os.environ['MONO_TOKEN'] = 'test'
+A2.PAY.create_invoice = lambda uah, ref, title, ru, wu: (f'inv-{ref}', 'https://pay.mbnk.biz/inv')
+A2.PAY.verify = lambda body, sig: sig == 'good'
+cm = client('buyer@x.ru'); bm = lambda: A2.connect().execute("select balance from users where email='buyer@x.ru'").fetchone()[0]
+r = cm.post('/topup', data={'csrf': 't', 'pack': 'p550'}); assert r.status_code == 302 and 'mbnk' in r.headers['Location']
+p = A2.connect().execute("select p.* from payments p join users u on u.id=p.user_id where u.email='buyer@x.ru'").fetchone()
+assert p['status'] == 'created' and p['invoice']
+wh = A2.app.test_client()
+body = json.dumps({'invoiceId': p['invoice'], 'status': 'success'})
+assert wh.post('/pay/mono', data=body, headers={'X-Sign': 'bad'}).status_code == 403 and bm() == 30
+assert wh.post('/pay/mono', data=body, headers={'X-Sign': 'good'}).status_code == 200 and bm() == 30 + 550
+assert wh.post('/pay/mono', data=body, headers={'X-Sign': 'good'}).status_code == 200 and bm() == 580  # повтор не начисляет
+assert A2.connect().execute('select status from payments where id=?', (p['id'],)).fetchone()[0] == 'paid'
+A2.PAY.invoice_status = lambda inv: {'status': 'success'}
+assert cm.get(f"/pay/return/{p['id']}").status_code == 302
+del os.environ['MONO_TOKEN']
 print('all tests passed')

@@ -1,28 +1,60 @@
 {% extends 'base.html' %}
+{% block title %}Админка · Нейрокадр{% endblock %}
 {% block body %}
-<h2>Админка</h2>
-<div class="grid g3">
-  <div class="card"><b>Пользователи</b><p style="font-size:28px;font-weight:800;margin:.2em 0">{{ stats.users }}</p></div>
-  <div class="card"><b>Задач за сутки</b><p style="font-size:28px;font-weight:800;margin:.2em 0">{{ stats.jobs_day }}</p><span class="muted">ошибок: {{ stats.failed_day }}</span></div>
-  <div class="card"><b>Выручка всего</b><p style="font-size:28px;font-weight:800;margin:.2em 0">{{ stats.revenue }} ₽</p><span class="muted">потрачено клиентами ⚡: {{ stats.spent }}</span></div>
-  <div class="card"><b>ElevenLabs</b>{% if el %}<p style="margin:.4em 0">Тариф {{ el.tier }} · осталось <b>{{ (el.limit or 0) - (el.used or 0) }}</b> из {{ el.limit }}</p>{% else %}<p class="muted">нет ключа или нет связи</p>{% endif %}</div>
-  <div class="card"><b>fal.ai</b><p>{{ 'ключ подключён ✅' if fal else 'ключ не задан — видео и картинки выключены' }}</p></div>
+{% set ST = {'done':('Готово','ok'),'failed':('Ошибка','bad'),'queued':('В очереди','wait'),'running':('Делаем','wait'),'requested':('Ждёт оплаты','wait'),'paid':('Оплачено','ok')} %}
+<div class="admin">
+<div class="page-head"><div><h1>Админка</h1><p>Сводка за сутки, начисления и модели.</p></div></div>
+<dl class="stats">
+  <div class="stat"><dt>Пользователи</dt><dd>{{ stats.users }}</dd></div>
+  <div class="stat"><dt>Задач за сутки</dt><dd>{{ stats.jobs_day }}</dd><small>с ошибкой: {{ stats.failed_day }}</small></div>
+  <div class="stat"><dt>Выручка всего</dt><dd>{{ stats.revenue }} ₴</dd><small>клиенты потратили {{ stats.spent }} ⚡</small></div>
+  <div class="stat"><dt>ElevenLabs</dt>{% if el %}<dd class="txt">Осталось <b>{{ (el.limit or 0) - (el.used or 0) }}</b> из {{ el.limit }}</dd><small>тариф {{ el.tier }}</small>{% else %}<dd class="txt muted">Нет ключа или нет связи</dd>{% endif %}</div>
+  <div class="stat"><dt>fal.ai</dt><dd class="txt">{{ 'Ключ подключён' if fal else 'Ключа нет: видео и картинки выключены' }}</dd></div>
+</dl>
+
+<div class="grid-2">
+  <form class="panel" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="act" value="grant">
+    <h2>Начислить ⚡</h2>
+    <p class="sub">Если это оплата, впишите сумму в гривнах. Тогда заявка отметится оплаченной.</p>
+    <div class="field"><label class="lbl" for="g-email">Почта пользователя</label><input class="input" id="g-email" name="email" type="email" required></div>
+    <div class="grid-2" style="gap:12px">
+      <div class="field"><label class="lbl" for="g-cr">Сколько ⚡</label><input class="input" id="g-cr" name="credits" type="number" inputmode="numeric" required></div>
+      <div class="field"><label class="lbl" for="g-uah">Оплачено ₴</label><input class="input" id="g-uah" name="uah" type="number" inputmode="numeric" placeholder="если покупка"></div>
+    </div>
+    <button class="btn btn--primary">Начислить</button>
+  </form>
+  <div class="panel">
+    <h2>Заявки на оплату</h2>
+    <div class="table-wrap"><table>
+      <tr><th>Когда</th><th>Кто</th><th>Пакет</th><th>Статус</th></tr>
+      {% for p in payments %}<tr><td>{{ p.ts|when }}</td><td>{{ p.email }}</td><td>{{ p.credits }} ⚡ / {{ p.rub }} ₴</td><td><span class="status status--{{ ST.get(p.status, (p.status,'wait'))[1] }}">{{ ST.get(p.status, (p.status,''))[0] }}</span></td></tr>
+      {% else %}<tr><td colspan="4" class="muted">Заявок пока нет</td></tr>{% endfor %}
+    </table></div>
+  </div>
 </div>
-<h2>Начислить ⚡</h2>
-<form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="act" value="grant">
-<div class="grid g3"><div><label>Почта</label><input name="email" required></div><div><label>⚡</label><input name="credits" type="number" required></div><div><label>Оплачено ₽ (если покупка)</label><input name="rub" type="number"></div></div>
-<p><button class="btn small">Начислить</button></p></form>
-<h2>Заявки на оплату</h2>
-<div class="card" style="overflow-x:auto"><table><tr><th>Когда</th><th>Кто</th><th>Пакет</th><th>Статус</th></tr>
-{% for p in payments %}<tr><td>{{ p.ts|int }}</td><td>{{ p.email }}</td><td>{{ p.credits }}⚡ / {{ p.rub }} ₽</td><td>{{ p.status }}</td></tr>{% else %}<tr><td colspan="4" class="muted">нет</td></tr>{% endfor %}</table></div>
-<h2>Модели (цены в ⚡)</h2>
-<div class="grid g2">{% for m in models %}
-<form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="act" value="model"><input type="hidden" name="key" value="{{ m.key }}">
-<b>{{ m.title }}</b> <span class="pill">{{ m.kind }}</span>
-<label>Endpoint fal.ai</label><input name="endpoint" value="{{ m.endpoint }}">
-<div class="grid g2"><div><label>Цена ⚡</label><input name="price" type="number" value="{{ m.price }}"></div><div><label>&nbsp;</label><label style="font-weight:400"><input type="checkbox" name="enabled" style="width:auto" {% if m.enabled %}checked{% endif %}> включена</label></div></div>
-<p><button class="btn small">Сохранить</button></p></form>{% endfor %}</div>
-<h2>Последние задачи</h2>
-<div class="card" style="overflow-x:auto"><table><tr><th>Кто</th><th>Что</th><th>Статус</th><th>⚡</th></tr>
-{% for j in jobs %}<tr><td>{{ j.email }}</td><td><a href="/job/{{ j.id }}">{{ j.kind }} · {{ j.title[:40] }}</a></td><td>{{ j.status }} {{ j.error or '' }}</td><td>{{ j.cost }}</td></tr>{% endfor %}</table></div>
+
+<h2 class="sec">Модели и цены в ⚡</h2>
+<div class="grid-3">
+  {% for md in models %}
+  <form class="panel" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="act" value="model"><input type="hidden" name="key" value="{{ md.key }}">
+    <h2 style="font-size:18px">{{ md.title }}</h2>
+    <p class="sub">{{ md.kind }}</p>
+    <div class="field"><label class="lbl" for="ep-{{ md.key }}">Endpoint fal.ai</label><input class="input" id="ep-{{ md.key }}" name="endpoint" value="{{ md.endpoint }}"></div>
+    <div class="field"><label class="lbl" for="pr-{{ md.key }}">Цена ⚡</label><input class="input" id="pr-{{ md.key }}" name="price" type="number" value="{{ md.price }}"></div>
+    <label class="check field"><input type="checkbox" name="enabled" {% if md.enabled %}checked{% endif %}><span>Включена</span></label>
+    <button class="btn btn--secondary btn--sm">Сохранить</button>
+  </form>
+  {% endfor %}
+</div>
+
+<h2 class="sec">Последние задачи</h2>
+<div class="panel"><div class="table-wrap"><table>
+  <tr><th>Когда</th><th>Кто</th><th>Что</th><th>Статус</th><th>⚡</th></tr>
+  {% for j in jobs %}<tr><td>{{ j.created|when }}</td><td>{{ j.email }}</td><td><a class="link" href="/job/{{ j.id }}">{{ j.kind }} · {{ j.title[:40] }}</a></td>
+    <td><span class="status status--{{ ST.get(j.status, (j.status,'wait'))[1] }}">{{ ST.get(j.status, (j.status,''))[0] }}</span>{% if j.error %}<br><small class="muted">{{ j.error }}</small>{% endif %}</td><td>{{ j.cost }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Задач пока нет</td></tr>{% endfor %}
+</table></div></div>
+</div>
 {% endblock %}
