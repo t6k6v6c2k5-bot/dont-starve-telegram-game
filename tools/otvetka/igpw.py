@@ -20,7 +20,16 @@ def _client(proxy=''):
     return cl
 
 
+_cooldown = {}     # username -> время, до которого не пробуем входить (после 429)
+
+
 def start_login(uid, username, password, proxy, on_ok):
+    left = _cooldown.get(username.lower(), 0) - time.time()
+    if left > 0 and not proxy:
+        LOGINS[uid] = {'status': 'error', 'q': queue.Queue(),
+                       'msg': f'Instagram временно блокирует вход с сервера. Подожди ещё {int(left // 60) + 1} мин. '
+                              'или укажи прокси. Частые попытки продлевают блок.'}
+        return
     st = {'status': 'running', 'msg': 'Входим в Instagram…', 'q': queue.Queue()}
     LOGINS[uid] = st
 
@@ -46,6 +55,7 @@ def start_login(uid, username, password, proxy, on_ok):
             st.update(status='ok', msg='Instagram подключён')
         except Exception as e:  # noqa: BLE001 — показываем пользователю любую причину
             log.warning('igpw login %s: %s', username, e)
+            if 'wait a few minutes' in str(e).lower(): _cooldown[username.lower()] = time.time() + 3600
             st.update(status='error', msg=f'Не получилось войти: {type(e).__name__}: {str(e)[:200]}')
     threading.Thread(target=run, daemon=True).start()
 
