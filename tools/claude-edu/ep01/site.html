@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тёплая чашка — кофейня</title>
+<style>
+@font-face{font-family:Cute;font-weight:400;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-cyrillic-400-normal.woff2)}
+@font-face{font-family:Cute;font-weight:700;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-cyrillic-800-normal.woff2)}
+@font-face{font-family:Cute;font-weight:700;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-latin-800-normal.woff2);unicode-range:U+0000-00FF}
+:root{--bg:#fff4ec;--ink:#4a2e24;--accent:#ff8fa3;--card:#ffffff}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:Cute,sans-serif;background:var(--bg);color:var(--ink);overflow-x:hidden}
+section{padding:56px 24px;position:relative}
+h1{font-size:38px;line-height:1.1;margin:18px 0 10px;font-weight:700}
+h2{font-size:28px;margin:0 0 22px;font-weight:700}
+p{font-size:18px;line-height:1.45;margin:0 0 12px}
+.nav{display:flex;justify-content:space-between;align-items:center;padding:18px 24px;font-weight:700;font-size:18px}
+.nav .dots{display:flex;gap:6px}.nav .dots i{width:6px;height:6px;border-radius:50%;background:var(--ink);display:block}
+.btn{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;padding:14px 28px;font-weight:700;font-size:18px;margin-top:10px;box-shadow:0 6px 0 rgba(0,0,0,.08)}
+.hero{text-align:center;padding-top:20px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{background:var(--card);border-radius:22px;padding:16px 12px;text-align:center;box-shadow:0 6px 18px rgba(74,46,36,.08)}
+.card b{display:block;font-size:17px;margin-top:6px}
+.card small{font-size:13px;opacity:.7}
+.tag{display:inline-block;font-size:12px;background:#ffe1e8;color:#c2405a;border-radius:999px;padding:3px 10px;margin-top:6px}
+.review{background:var(--card);border-radius:18px;padding:16px 18px;margin-bottom:12px;font-size:17px}
+.review .who{font-size:13px;opacity:.6;margin-top:6px}
+.stars{color:#ffb400;letter-spacing:2px}
+.end{min-height:844px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+.end p{font-size:22px}
+.big{font-size:30px;font-weight:700}
+.ch{display:inline-block;white-space:pre}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 45%,rgba(0,0,0,.9) 100%);opacity:0}
+#grain{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:overlay}
+</style></head>
+<body>
+<div class="nav"><span>☕ Тёплая чашка</span><span class="dots"><i></i><i></i><i></i></span></div>
+
+<section class="hero">
+  <svg width="210" height="190" viewBox="0 0 210 190" class="cup" data-eyes="0">
+    <path d="M70 40 q10 -18 0 -32 M105 40 q10 -18 0 -32 M140 40 q10 -18 0 -32" stroke="#d9b8a8" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <path d="M30 60 h150 v55 a60 60 0 0 1 -60 60 h-30 a60 60 0 0 1 -60 -60z" fill="#ffd6de" stroke="#4a2e24" stroke-width="6"/>
+    <path d="M180 80 a25 25 0 1 1 0 40" fill="none" stroke="#4a2e24" stroke-width="6"/>
+    <g class="face"></g>
+  </svg>
+  <h1 class="t">Кофе, который<br>тебя любит</h1>
+  <p class="t">Самая уютная кофейня в твоём районе</p>
+  <span class="btn t">Заказать</span>
+</section>
+
+<section>
+  <h2 class="t">Меню</h2>
+  <div class="grid">
+    <div class="card"><svg width="90" height="80" viewBox="0 0 210 190" class="cup" data-eyes="1"><path d="M30 60 h150 v55 a60 60 0 0 1 -60 60 h-30 a60 60 0 0 1 -60 -60z" fill="#f4e0c8" stroke="#4a2e24" stroke-width="8"/><path d="M180 80 a25 25 0 1 1 0 40" fill="none" stroke="#4a2e24" stroke-width="8"/><g class="face"></g></svg><b class="t">Капучино</b><span class="tag t">хит</span></div>
+    <div class="card"><svg width="90" height="80" viewBox="0 0 210 190" class="cup" data-eyes="1"><path d="M30 60 h150 v55 a60 60 0 0 1 -60 60 h-30 a60 60 0 0 1 -60 -60z" fill="#ffd6de" stroke="#4a2e24" stroke-width="8"/><path d="M180 80 a25 25 0 1 1 0 40" fill="none" stroke="#4a2e24" stroke-width="8"/><g class="face"></g></svg><b class="t">Латте</b><span class="tag t">новинка</span></div>
+    <div class="card"><svg width="90" height="80" viewBox="0 0 210 190" class="cup" data-eyes="1"><path d="M30 60 h150 v55 a60 60 0 0 1 -60 60 h-30 a60 60 0 0 1 -60 -60z" fill="#d8ecf7" stroke="#4a2e24" stroke-width="8"/><path d="M180 80 a25 25 0 1 1 0 40" fill="none" stroke="#4a2e24" stroke-width="8"/><g class="face"></g></svg><b class="t">Раф</b><span class="tag t">ванильный</span></div>
+    <div class="card"><svg width="90" height="80" viewBox="0 0 210 190" class="cup" data-eyes="1"><path d="M30 60 h150 v55 a60 60 0 0 1 -60 60 h-30 a60 60 0 0 1 -60 -60z" fill="#e7d4f5" stroke="#4a2e24" stroke-width="8"/><path d="M180 80 a25 25 0 1 1 0 40" fill="none" stroke="#4a2e24" stroke-width="8"/><g class="face"></g></svg><b class="t">Какао</b><span class="tag t">с маршмеллоу</span></div>
+  </div>
+</section>
+
+<section>
+  <h2 class="t">Наши чашки скучали по тебе</h2>
+  <div class="grid">
+    <div class="card"><svg width="140" height="125" viewBox="0 0 210 190" class="cup" data-eyes="2"><path d="M30 60 h150 v55 a60 60 0 0 1 -60 60 h-30 a60 60 0 0 1 -60 -60z" fill="#f4e0c8" stroke="#4a2e24" stroke-width="7"/><path d="M180 80 a25 25 0 1 1 0 40" fill="none" stroke="#4a2e24" stroke-width="7"/><g class="face"></g></svg></div>
+    <div class="card"><svg width="140" height="125" viewBox="0 0 210 190" class="cup" data-eyes="2"><path d="M30 60 h150 v55 a60 60 0 0 1 -60 60 h-30 a60 60 0 0 1 -60 -60z" fill="#ffd6de" stroke="#4a2e24" stroke-width="7"/><path d="M180 80 a25 25 0 1 1 0 40" fill="none" stroke="#4a2e24" stroke-width="7"/><g class="face"></g></svg></div>
+  </div>
+  <p class="t" style="margin-top:18px">Они всегда рядом. Даже когда ты уходишь.</p>
+</section>
+
+<section>
+  <h2 class="t">Отзывы</h2>
+  <div class="review"><span class="stars">★★★★★</span><div class="t">Очень уютно, вернусь ещё!</div><div class="who">Аня</div></div>
+  <div class="review"><span class="stars">★★★★★</span><div class="t">Чашка будто смотрела на меня.</div><div class="who">Миша</div></div>
+  <div class="review"><span class="stars">★★★★☆</span><div class="t">Я так и не нашёл выход.</div><div class="who">—</div></div>
+  <div class="review"><span class="stars">★☆☆☆☆</span><div class="t">Почему ты всё ещё листаешь?</div><div class="who">—</div></div>
+</section>
+
+<section class="end">
+  <p class="t">Ты здесь уже <span id="secs">0</span> <span id="sw">секунд</span>.</p>
+  <p class="t">Мы закрылись три часа назад.</p>
+  <p class="big t" style="margin-top:28px">Не оборачивайся.</p>
+  <svg width="120" height="110" viewBox="0 0 210 190" class="cup" data-eyes="3" style="margin-top:30px"><path d="M30 60 h150 v55 a60 60 0 0 1 -60 60 h-30 a60 60 0 0 1 -60 -60z" fill="#222" stroke="#888" stroke-width="7"/><path d="M180 80 a25 25 0 1 1 0 40" fill="none" stroke="#888" stroke-width="7"/><g class="face"></g></svg>
+</section>
+<div style="height:40px"></div>
+
+<div id="vignette"></div>
+<canvas id="grain" width="195" height="422"></canvas>
+<script>
+// ---------- split text into letters for glitching ----------
+document.querySelectorAll('.t').forEach(el=>{
+  const walk=n=>{[...n.childNodes].forEach(c=>{
+    if(c.nodeType===3){const f=document.createDocumentFragment();
+      c.textContent.split(/(\s+)/).forEach(w=>{if(!w)return;if(/^\s+$/.test(w)){f.appendChild(document.createTextNode(w));return}
+        const wd=document.createElement('span');wd.style.whiteSpace='nowrap';wd.style.display='inline-block';
+        for(const ch of w){const s=document.createElement('span');s.className='ch';s.textContent=ch;wd.appendChild(s)}f.appendChild(wd)})
+      c.replaceWith(f)} else if(c.nodeType===1&&c.id!=='secs'&&c.id!=='sw') walk(c)})};
+  walk(el)});
+const NS='http://www.w3.org/2000/svg';
+function mk(tag,a,p){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+// faces: smile + two eyes (lids), level = when the eyes open
+const faces=[...document.querySelectorAll('.cup')].map(svg=>{
+  const g=svg.querySelector('.face');const lvl=+svg.dataset.eyes;
+  const eyes=[75,135].map(x=>{const w=mk('ellipse',{cx:x,cy:105,rx:19,ry:19,fill:'#fff',stroke:'#4a2e24','stroke-width':5},g);
+    const p=mk('circle',{cx:x,cy:107,r:9,fill:'#1a1a1a'},g);const lid=mk('rect',{x:x-24,y:82,width:48,height:46,fill:svg.querySelector('path:nth-of-type('+(lvl===0?2:1)+')').getAttribute('fill')},g);
+    return {w,p,lid,x}});
+  const smile=mk('path',{d:'M85 140 q20 16 40 0',stroke:'#4a2e24','stroke-width':6,fill:'none','stroke-linecap':'round'},g);
+  const closed=[75,135].map(x=>mk('path',{d:`M${x-14} 108 q14 10 28 0`,stroke:'#4a2e24','stroke-width':6,fill:'none','stroke-linecap':'round'},g));
+  return {svg,lvl,eyes,smile,closed}});
+// deterministic noise
+function rnd(i,s){const x=Math.sin(i*127.1+s*311.7)*43758.5453;return x-Math.floor(x)}
+const lerp=(a,b,t)=>a+(b-a)*t, cl=x=>Math.max(0,Math.min(1,x));
+function mixc(c1,c2,t){const a=c1.match(/\w\w/g).map(h=>parseInt(h,16)),b=c2.match(/\w\w/g).map(h=>parseInt(h,16));
+  return '#'+a.map((v,i)=>Math.round(lerp(v,b[i],t)).toString(16).padStart(2,'0')).join('')}
+const letters=[...document.querySelectorAll('.ch')];
+const grain=document.getElementById('grain'),gx=grain.getContext('2d');
+// render(scrollY, secondsOnPage, frameIndex)
+window.render=function(y,secs,fr){
+  window.scrollTo(0,y);
+  const H=document.body.scrollHeight-innerHeight, c=cl(y/H);           // creepiness 0..1
+  const dark=cl((c-0.35)/0.55);
+  document.body.style.background=mixc('fff4ec','0d0b0b',dark);
+  document.body.style.color=mixc('4a2e24','e4ded8',cl((dark-0.4)/0.12));
+  document.documentElement.style.setProperty('--card',mixc('ffffff','1c1818',dark));
+  document.documentElement.style.setProperty('--accent',mixc('ff8fa3','5a1f2a',dark));
+  document.body.style.filter=`saturate(${1-0.8*dark})`;
+  document.getElementById('vignette').style.opacity=cl((c-0.4)*1.6);
+  // grain
+  const ga=cl((c-0.45)*1.5);grain.style.opacity=ga*0.5;
+  if(ga>0){const im=gx.createImageData(195,422);for(let i=0;i<im.data.length;i+=4){const v=rnd(i,fr)*255;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255}gx.putImageData(im,0,0)}
+  // glitch letters (only below the menu)
+  const gl=cl((c-0.5)/0.4);
+  letters.forEach((s,i)=>{
+    const r=rnd(i,Math.floor(fr/3))*(s.closest('.big')?4:s.closest('.end')?2.5:1);
+    if(gl>0 && r<0.25*gl){s.style.transform=`translate(${(rnd(i,fr)-.5)*10*gl}px,${(rnd(i+9,fr)-.5)*8*gl}px) rotate(${(rnd(i+3,fr)-.5)*30*gl}deg)`;s.style.opacity=1-0.4*rnd(i+5,fr)*gl}
+    else{s.style.transform='';s.style.opacity=1}});
+  // faces: eyes open by level, pupils look at the viewer (grow) and follow
+  faces.forEach(f=>{
+    const open=f.lvl===0?0:cl((c-[0,0.18,0.3,0.75][f.lvl])/0.12);
+    f.closed.forEach(p=>p.style.opacity=open>0.05?0:1);
+    f.eyes.forEach(e=>{e.lid.setAttribute('height',46*(1-open));
+      const pr=lerp(9,6+6*dark,open);e.p.setAttribute('r',pr);
+      const r=f.svg.getBoundingClientRect(), cy=r.top+r.height/2, dy=cl((innerHeight/2-cy)/innerHeight+0.5)*2-1;
+      e.p.setAttribute('cx',e.x+(rnd(e.x,Math.floor(fr/20))-.5)*6*open); e.p.setAttribute('cy',107+dy*6*open);
+      e.w.style.opacity=open>0.05?1:0;e.p.style.opacity=open>0.05?1:0;e.lid.style.opacity=open>0.05?1:0;});
+    f.smile.setAttribute('d',open>0.5?`M85 145 q20 ${-12*dark} 40 0`:'M85 140 q20 16 40 0');
+  });
+  const n=Math.floor(secs);document.getElementById('secs').textContent=n;
+  const m10=n%10,m100=n%100;document.getElementById('sw').textContent=(m10===1&&m100!==11)?'секунду':(m10>=2&&m10<=4&&(m100<12||m100>14))?'секунды':'секунд';
+};
+window.render(0,0,0);
+</script>
+</body></html>

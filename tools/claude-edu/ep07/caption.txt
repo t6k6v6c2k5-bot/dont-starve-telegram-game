@@ -1,0 +1,20 @@
+Напиши КЛОД — пришлю инструкции ко всем пяти: что купить и как подключить Claude.
+
+1. Машина — адаптер OBD-II + ноутбук. Только читает коды ошибок; диагноз ставит механик.
+github.com/petrpatek/obd2-mcp-server, github.com/iamneilroberts/shadetree-ai, github.com/october-dev/car-use
+
+2. Телевизор — LG, Samsung, Roku, Android TV, Fire TV + компьютер на macOS/Linux. Кинопоиска, ivi и Okko нет.
+github.com/Hybirdss/smartest-tv
+
+3. 3D-принтер — Claude чертит в OpenSCAD и шлёт через слайсер. Печать разрешаешь ты, стол проверяешь сам.
+github.com/RobertCoop/openscad-mcp, github.com/DMontgomery40/bambu-printer-mcp, github.com/DMontgomery40/mcp-3D-printer-server
+
+4. Самолёты — USB-приёмник RTL-SDR + антенна 1090 МГц. Позывной, высота, скорость; военные и часть старых бортов не видно.
+github.com/N-Erickson/AetherLink-SDR-MCP
+
+5. Рация — две LoRa-рации Meshtastic. Дома нужен компьютер с интернетом, сообщение ~100 символов.
+github.com/mr-tbot/mesh-api
+
+Сохрани, чтобы не потерять 📌
+
+#claude #нейросети #инструкция #подборка

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Ответка — автоответы в Instagram и Telegram{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fbf8f3;--card:#fff;--ink:#1f1d1a;--muted:#6b665e;--line:#e8e2d8;--accent:#ff5a36;--accent2:#2f6bff;--ok:#1f9d61;--r:16px}
+@media (prefers-color-scheme:dark){:root{--bg:#141311;--card:#1d1c19;--ink:#f2efe9;--muted:#a49e93;--line:#2e2c28}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif}
+a{color:inherit}.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.logo{font-weight:800;font-size:22px;text-decoration:none;letter-spacing:-.02em}.logo b{color:var(--accent)}
+nav a,nav button{margin-left:16px;text-decoration:none;color:var(--muted);font:inherit;background:none;border:0;cursor:pointer}
+.btn{display:inline-block;background:var(--accent);color:#fff!important;border:0;border-radius:999px;padding:12px 22px;font-weight:700;text-decoration:none;cursor:pointer;font:inherit;font-weight:700}
+.btn.ghost{background:transparent;color:var(--ink)!important;border:1.5px solid var(--line)}
+.btn.small{padding:7px 14px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px}
+.grid{display:grid;gap:16px}.g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+h1{font-size:clamp(34px,6vw,60px);line-height:1.05;letter-spacing:-.03em;margin:.2em 0}
+h2{font-size:28px;letter-spacing:-.02em}.muted{color:var(--muted)}
+input,textarea,select{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}
+label{display:block;font-weight:600;margin:14px 0 6px}.hint{font-size:14px;color:var(--muted);margin-top:4px}
+.flash{background:#fff3cd;color:#5c4a00;border-radius:12px;padding:10px 14px;margin:10px 0}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);font-size:15px}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;background:var(--line)}
+.pill.on{background:#d7f5e6;color:#0e6b3f}.pill.ig{background:#ffe0d6;color:#a2311b}.pill.tg{background:#dbe7ff;color:#1d4bb8}
+footer{padding:40px 0;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="logo" href="/">Ответ<b>ка</b></a>
+  <nav>{% if user %}<a href="/app">Кабинет</a><form method="post" action="/logout" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Выйти</button></form>
+  {% else %}<a href="/login">Войти</a><a class="btn small" href="/signup">Попробовать</a>{% endif %}</nav>
+</header>
+{% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+{% block body %}{% endblock %}
+<footer>© Ответка — ФОП Головченко Вадим Ігорович, м. Кривий Ріг, Україна · <a href="/privacy">Конфиденциальность</a> · <a href="/data-deletion">Удаление данных</a> · <a href="/terms">Условия</a></footer>
+</div>
+</body>
+</html>

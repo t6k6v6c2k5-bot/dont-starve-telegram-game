@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block body %}
+<section style="padding:40px 0 30px">
+  <span class="pill">Instagram · Telegram</span>
+  <h1>Пишут «хочу» в комментариях —<br><span style="color:var(--accent)">Ответка сразу шлёт им в Директ</span></h1>
+  <p class="muted" style="font-size:19px;max-width:640px">Задай кодовое слово под рилсом. Каждый, кто его напишет, получит ответ в комментариях и личное сообщение с твоей ссылкой — днём и ночью, без тебя.</p>
+  <p><a class="btn" href="/signup">Начать бесплатно</a> <a class="btn ghost" href="#how">Как это работает</a></p>
+</section>
+<section id="how" class="grid g3" style="margin:30px 0">
+  <div class="card"><b>1. Подключи аккаунт</b><p class="muted">Instagram в один клик через официальный вход. Telegram — вставь токен бота от @BotFather.</p></div>
+  <div class="card"><b>2. Задай слово и ответ</b><p class="muted">Например «ГАЙД» под конкретным рилсом или под всеми. Текст в Директ и варианты публичных ответов.</p></div>
+  <div class="card"><b>3. Смотри, как растёт охват</b><p class="muted">Комментарии с кодовым словом поднимают ролик в рекомендациях, а люди уходят по твоей ссылке.</p></div>
+</section>
+<section style="margin:40px 0">
+  <h2>Тарифы</h2>
+  <div class="grid g3">
+  {% for k,p in plans.items() if k!='owner' %}
+    <div class="card"><b style="font-size:20px">{{ p.name }}</b>
+      <p style="font-size:32px;font-weight:800;margin:.3em 0">{{ p.price }} ₽<span class="muted" style="font-size:15px;font-weight:400"> / мес</span></p>
+      <p class="muted">Автоматизаций: {{ p.automations }} · ответов в месяц: до {{ "{:,}".format(p.replies).replace(",", " ") }}</p>
+      {% if p.price %}<p class="hint">Оплата скоро — сейчас можно попросить доступ.</p>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}

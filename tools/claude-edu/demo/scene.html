@@ -1,0 +1,126 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Hand;src:url(node_modules/@fontsource/caveat/files/caveat-cyrillic-700-normal.woff2)}
+@font-face{font-family:HandL;src:url(node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2)}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#f6f1e7}
+svg{display:block}
+text{font-family:Hand,HandL;fill:#2b2b2b}
+</style></head>
+<body>
+<svg id="s" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <defs>
+    <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0.55  0 0 0 0 0.5  0 0 0 0 0.42  0 0 0 0.07 0"/></filter>
+    <filter id="ink"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>
+  </defs>
+  <rect width="1080" height="1920" fill="#f6f1e7"/>
+  <rect width="1080" height="1920" filter="url(#paper)"/>
+  <g id="cam"><g id="art" filter="url(#ink)"></g></g>
+  <g id="pen"></g>
+</svg>
+<script src="node_modules/roughjs/bundled/rough.js"></script>
+<script>
+const NS='http://www.w3.org/2000/svg', art=document.getElementById('art'), gen=rough.generator();
+const INK='#2b2b2b', RED='#e0483e', BLUE='#2f7dd1', YEL='#f5c542', GRN='#3aa76d';
+const items=[];   // {els:[{el,len}], t0, t1, kind, out}
+let seedN=1;
+function el(tag,attrs,parent=art){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e}
+function grp(){return el('g',{})}
+// draw a rough drawable progressively between t0..t1
+function draw(drawable,t0,t1,{out=99,g=null}={}){
+  g=g||grp(); const els=[];
+  for(const p of gen.toPaths(drawable)){
+    const e=el('path',{d:p.d,stroke:p.stroke,'stroke-width':p.strokeWidth,fill:p.fill||'none','stroke-linecap':'round','stroke-linejoin':'round'},g);
+    if(p.fill&&p.fill!=='none'){e.dataset.fill=p.fill;}
+    els.push({el:e,len:e.getTotalLength()});
+  }
+  items.push({g,els,t0,t1,out});return g;
+}
+const o=(x={})=>Object.assign({roughness:1.4,bowing:1.2,stroke:INK,strokeWidth:6,seed:seedN++},x);
+const R=(x,y,w,h,t0,t1,opt,out)=>draw(gen.rectangle(x,y,w,h,o(opt)),t0,t1,{out});
+const C=(x,y,d,t0,t1,opt,out)=>draw(gen.circle(x,y,d,o(opt)),t0,t1,{out});
+const E=(x,y,w,h,t0,t1,opt,out)=>draw(gen.ellipse(x,y,w,h,o(opt)),t0,t1,{out});
+const L=(x1,y1,x2,y2,t0,t1,opt,out)=>draw(gen.line(x1,y1,x2,y2,o(opt)),t0,t1,{out});
+const P=(d,t0,t1,opt,out)=>draw(gen.path(d,o(opt)),t0,t1,{out});
+// handwritten text: revealed left-to-right with a clip
+function T(str,x,y,size,t0,t1,{color=INK,anchor='middle',out=99,rot=0}={}){
+  const g=grp(); const id='c'+items.length;
+  const cp=el('clipPath',{id},g); const r=el('rect',{x:0,y:y-size*1.1,width:0,height:size*1.6},cp);
+  const tx=el('text',{x,y,'font-size':size,'text-anchor':anchor,fill:color,'clip-path':`url(#${id})`,transform:`rotate(${rot} ${x} ${y})`},g);
+  tx.textContent=str;
+  items.push({g,text:{r,tx,y,size},t0,t1,out});return g;
+}
+// arrow
+function A(x1,y1,x2,y2,t0,t1,opt={},out){const a=Math.atan2(y2-y1,x2-x1),h=40;
+  const d=`M${x1} ${y1} Q ${(x1+x2)/2+(y2-y1)*0.15} ${(y1+y2)/2-(x2-x1)*0.15} ${x2} ${y2} M${x2-h*Math.cos(a-0.45)} ${y2-h*Math.sin(a-0.45)} L${x2} ${y2} L${x2-h*Math.cos(a+0.45)} ${y2-h*Math.sin(a+0.45)}`;
+  return P(d,t0,t1,opt,out)}
+
+/* ================= SCENES (≈10 s style test) ================= */
+// 1. title + router + snail on cable (0 – 3.6 s)
+T('Интернет тормозил',540,330,120,0.0,0.9,{out:3.6});
+T('3 месяца',540,470,140,0.9,1.4,{color:RED,out:3.6});
+R(160,820,320,150,1.2,1.7,{fill:'#cfe3f7',fillStyle:'hachure',hachureGap:14,fillWeight:3},3.6);          // router body
+L(230,820,190,700,1.6,1.8,{},3.6); L(410,820,450,700,1.7,1.9,{},3.6);                                       // antennas
+C(230,895,26,1.8,1.9,{fill:GRN,fillStyle:'solid'},3.6); C(300,895,26,1.85,1.95,{fill:YEL,fillStyle:'solid'},3.6); C(370,895,26,1.9,2.0,{fill:RED,fillStyle:'solid'},3.6);
+P('M480 900 C 620 900, 600 1150, 760 1150 S 900 1000, 960 1080',1.9,2.4,{strokeWidth:8},3.6);           // cable
+// snail
+P('M640 1110 m -50 0 a 50 50 0 1 1 100 0 a 50 50 0 1 1 -100 0',2.4,2.7,{fill:'#f2b27a',fillStyle:'hachure',hachureGap:10},3.6);
+P('M640 1110 m -22 0 a 22 22 0 1 1 44 0',2.6,2.75,{},3.6);
+P('M575 1160 Q 640 1175 720 1158 Q 740 1120 712 1095',2.7,2.95,{},3.6);
+L(712,1095,700,1050,2.95,3.0,{strokeWidth:4},3.6); L(722,1098,735,1055,2.95,3.0,{strokeWidth:4},3.6);
+T('2 Мбит/с',640,1290,90,2.9,3.4,{color:RED,out:3.6,rot:-4});
+
+// 2. phone + speed gauge (3.6 – 6.6 s)
+R(330,520,420,780,3.7,4.2,{strokeWidth:7,fill:'#ffffff',fillStyle:'solid'},6.6);   // phone
+L(480,560,600,560,4.1,4.2,{strokeWidth:5},6.6);
+P('M390 1000 A 150 150 0 0 1 690 1000',4.2,4.6,{strokeWidth:9},6.6);                 // gauge arc
+P('M390 1000 A 150 150 0 0 1 430 900',4.4,4.6,{stroke:RED,strokeWidth:12},6.6);
+const needle=L(540,1000,420,950,4.6,4.75,{stroke:RED,strokeWidth:8},6.6); needle.dataset.needle=1;
+C(540,1000,26,4.7,4.8,{fill:INK,fillStyle:'solid'},6.6);
+T('скинул скрин ИИ',540,1180,72,4.8,5.4,{out:6.6});
+A(800,620,930,430,5.3,5.6,{stroke:BLUE},6.6);
+E(890,330,250,150,5.5,5.9,{stroke:BLUE,fill:'#dbe9fb',fillStyle:'hachure',hachureGap:12},6.6);   // chat bubble
+T('ИИ',890,350,80,5.8,6.1,{color:BLUE,out:6.6});
+
+// 3. reveal: cable is the culprit (6.6 – 10 s)
+T('виноват не провайдер…',540,360,92,6.7,7.4,{out:99});
+P('M120 1000 C 320 1000, 360 1180, 560 1180 S 820 1040, 960 1060',7.2,7.6,{strokeWidth:12},99);   // big cable
+C(560,1180,300,7.7,8.2,{stroke:RED,strokeWidth:9,roughness:2},99);                                 // red circle
+P('M740 1340 L 800 1290',8.0,8.1,{stroke:RED},99);
+T('а кабель!',540,1560,170,8.2,8.9,{color:RED,out:99,rot:-3});
+P('M330 1610 Q 540 1650 760 1600',8.9,9.2,{stroke:YEL,strokeWidth:16,roughness:2},99);           // underline marker
+
+/* ================= RENDER ================= */
+const pen=document.getElementById('pen');
+const penG=el('g',{},pen);
+el('path',{d:'M0 0 L 26 -70 L 60 -60 L 34 10 Z',fill:'#f5c542',stroke:INK,'stroke-width':4},penG);
+el('path',{d:'M0 0 L 10 -26 L 22 -22 Z',fill:INK},penG);
+const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,2.2);
+window.seek=function(t){
+  let tip=null;
+  for(const it of items){
+    const vis=t>=it.t0 && t<it.out+0.35;
+    const fadeOut=t>it.out?Math.max(0,1-(t-it.out)/0.35):1;
+    it.g.style.opacity=vis?fadeOut:0; if(!vis)continue;
+    const p=ease((t-it.t0)/(it.t1-it.t0));
+    if(it.text){const {r,tx}=it.text; const bb=tx.getBBox(); r.setAttribute('x',bb.x-10); r.setAttribute('width',(bb.width+20)*p);
+      if(p>0&&p<1)tip={x:bb.x+bb.width*p,y:it.text.y-it.text.size*0.25}; continue;}
+    const total=it.els.reduce((a,b)=>a+b.len,0); let acc=0; const done=total*p;
+    for(const s of it.els){
+      const seg=Math.max(0,Math.min(s.len,done-acc)); acc+=s.len;
+      const hasFill=s.el.dataset.fill;
+      if(hasFill){s.el.style.opacity=p>=0.999?1:0; continue;}
+      s.el.setAttribute('stroke-dasharray',`${s.len} ${s.len}`); s.el.setAttribute('stroke-dashoffset',s.len-seg);
+      if(seg>0&&seg<s.len&&p<1){const pt=s.el.getPointAtLength(seg);tip=pt}
+    }
+  }
+  // needle swing in scene 2→ wiggle low
+  // gentle camera drift
+  const cam=document.getElementById('cam'); const z=1+0.015*Math.sin(t*0.9);
+  cam.setAttribute('transform',`translate(540 960) scale(${z}) translate(-540 -960)`);
+  penG.style.opacity=tip?1:0; if(tip)penG.setAttribute('transform',`translate(${tip.x} ${tip.y})`);
+};
+window.DURATION=10.0;
+window.seek(0);
+</script>
+</body></html>

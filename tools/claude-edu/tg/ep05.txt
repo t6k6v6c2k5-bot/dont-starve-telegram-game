@@ -1,0 +1,13 @@
+<b>📺 Claude вместо пульта (smartest-tv)</b>
+
+1) ТВ LG, Samsung, Roku, Android TV или Fire TV + компьютер на macOS/Linux с Python 3.11+ в той же сети.
+2) В терминале: <code>pip install "stv[all]"</code>
+3) <code>stv setup</code> — найдёт ТВ. На LG/Samsung нажми «Разрешить», на Android/Fire TV введи PIN.
+4) Проверка: <code>stv play youtube "lofi"</code> (если что-то не так — <code>stv doctor</code>).
+5) Claude Code: <code>claude mcp add tv -- python3 -m smartest_tv</code>
+Claude Desktop: Настройки → Developer → Edit Config:
+<code>{"mcpServers":{"tv":{"command":"python3","args":["-m","smartest_tv"]}}}</code>
+6) Пиши Claude: «Включи на Ютубе музыку для учёбы», «Сделай потише», «Выключи ТВ».
+Работают только зарубежные сервисы, Кинопоиска/ivi/Okko нет. Проект: github.com/Hybirdss/smartest-tv (бесплатно).
+
+#телевизор #умныйдом #инструкция

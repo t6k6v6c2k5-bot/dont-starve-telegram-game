@@ -1,0 +1,75 @@
+<b>📺 Claude включает телевизор (smartest-tv)</b>
+
+<b>Что получится</b>
+Пишешь Claude «включи на YouTube музыку для учёбы» или «сделай потише» — и телевизор слушается. Без пульта.
+
+<b>Сложность · время · цена</b>
+Средне · 20–30 минут · бесплатно (открытый проект, лицензия MIT).
+
+<b>Что нужно</b>
+• Телевизор LG (webOS), Samsung (Tizen), Android TV, Fire TV или Roku.
+• Компьютер и телевизор в <b>одной</b> домашней Wi-Fi сети.
+• macOS или Linux. Windows в README прямо не упомянут — может заработать, но не обещаю.
+• Claude Desktop или Claude Code, Python 3.11+.
+
+<b>Шаг 0.</b> Ещё не ставил Claude и Python? Сначала сделай подготовку: {BASE}
+
+<b>1. Включи телевизор</b>
+Он должен быть включён и подключён к той же сети, что и компьютер.
+
+<b>2. Только для Samsung</b>
+На телевизоре: Настройки → Общие → Диспетчер внешних устройств → Device Connect Manager → «Уведомление о доступе» → «Только в первый раз».
+✅ Теперь телевизор разрешит компьютеру подключиться.
+
+<b>3. Установи smartest-tv</b>
+Открой терминал и вставь:
+🍏 <code>pip3 install "stv[all]"</code>
+🪟 <code>pip install "stv[all]"</code>
+pip — установщик программ для Python. <code>[all]</code> значит «со всеми марками ТВ и MCP».
+✅ В конце должно быть <code>Successfully installed … stv-…</code>.
+
+<b>4. Подружи компьютер с телевизором</b>
+<code>stv setup</code>
+Программа сама поищет телевизор в сети.
+• LG и Samsung: на экране ТВ появится вопрос «Разрешить?» — нажми OK на пульте.
+• Android TV и Fire TV: на экране появится PIN из 6 цифр — введи его в терминале.
+✅ Настройка закончится без ошибок. Это делается один раз.
+
+<b>5. Проверь без Claude</b>
+<code>stv status</code> — покажет, что сейчас открыто и какая громкость.
+<code>stv play youtube "lofi"</code> — на ТВ должен открыться YouTube.
+Что-то не так? <code>stv doctor</code> — сам проверит связь.
+
+<b>6. Подключи к Claude</b>
+<b>Claude Desktop:</b> Настройки → Developer → Edit Config. Добавь в <code>mcpServers</code>:
+<pre>"tv": {
+  "command": "python3",
+  "args": ["-m", "smartest_tv"]
+}</pre>
+🪟 На Windows вместо <code>python3</code> пиши <code>python</code>.
+Сохрани, полностью закрой Claude (Quit) и открой снова.
+<b>Claude Code:</b>
+<code>claude mcp add tv -- python3 -m smartest_tv</code>
+✅ В значке инструментов в поле ввода появятся команды <code>tv_…</code>.
+
+<b>Проверка</b>
+Напиши Claude:
+«Что сейчас на телевизоре?»
+«Включи на YouTube музыку для учёбы»
+«Сделай потише»
+«Выключи телевизор»
+
+<b>Если не работает</b>
+1. <code>stv setup</code> не нашёл ТВ → проверь, что ТВ включён и в той же сети (не в гостевой Wi-Fi).
+2. Samsung не пускает → повтори шаг 2 и снова <code>stv setup</code>. Окно на ТВ надо подтвердить.
+3. Claude не видит <code>tv_…</code> → проверь запятые в конфиге и перезапусти Claude через Quit.
+4. macOS: всё ещё не видит → в терминале <code>which python3</code>, вставь этот полный путь в "command".
+5. Остальное: <code>stv doctor</code> и раздел Docs в README.
+
+<b>Честно об ограничениях</b>
+• Работает с зарубежными сервисами: Netflix, YouTube, Spotify, Disney+, Prime Video и др. Кинопоиска, ivi и Okko нет.
+• Автор сам пишет, что Samsung, Roku и Android TV ещё мало проверены на живых ТВ.
+• Включить ТВ «из выключенного» получится не всегда: для LG нужен MAC-адрес и режим ожидания.
+• Приватность: проект отправляет в общий кэш название сервиса, название шоу и его ID (без твоих данных). Отключить: добавь в блок "tv" строку <code>"env": {"STV_NO_CONTRIBUTE": "1"}</code> (не забудь запятую перед ней).
+
+🔗 Проект: <a href="https://github.com/Hybirdss/smartest-tv">github.com/Hybirdss/smartest-tv</a>

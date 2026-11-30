@@ -1,0 +1,64 @@
+<b>💡 Claude управляет умным домом (Home Assistant)</b>
+
+<b>Что получится</b>
+Пишешь Claude из офиса «Выключи свет во всей квартире» или «Сколько градусов в спальне?» — и он делает это через твой Home Assistant. Без отдельного приложения.
+
+<b>Сложность · время · цена</b>
+Средне · 1–2 часа (если Home Assistant уже стоит — 15 минут) · Claude бесплатно (1 свой коннектор на Free), удалённый доступ Home Assistant Cloud — $6,5/мес, первый 31 день бесплатно.
+
+<b>Что купить</b>
+• Сервер Home Assistant: коробка Home Assistant Green ($199) или Raspberry Pi 4/5, или старый компьютер.
+• Устройства, которые видит Home Assistant: Wi-Fi-лампы и розетки, Zigbee-лампы (+ USB-стик Zigbee), Xiaomi — через официальную интеграцию Xiaomi Home.
+• Claude Desktop или claude.ai.
+
+<b>Шаг 0.</b> Ещё не ставил Claude? Сначала подготовка: {BASE}
+
+<b>1. Поставь Home Assistant</b>
+Green: включи в роутер и питание, открой в браузере <code>http://homeassistant.local:8123</code>. Raspberry Pi — по официальной инструкции (ссылка внизу).
+✅ Появится мастер первой настройки, создай аккаунт.
+
+<b>2. Добавь устройства</b>
+Настройки → Устройства и службы → Добавить интеграцию → выбери свою марку.
+✅ Лампы и розетки видны в списке и включаются кнопкой в Home Assistant.
+
+<b>3. Реши, что увидит Claude</b>
+Настройки → Голосовые ассистенты (Voice assistants) → внизу карточки Assist нажми строку с числом открытых объектов → Expose entities. Оставь свет и розетки. Замки, ворота, сигнализацию — <b>убери</b> (Unexpose).
+✅ В списке только то, чем можно управлять без страха.
+
+<b>4. Открой дом для интернета</b>
+Claude подключается к дому <b>из облака</b>, даже из Claude Desktop. Проще всего — Home Assistant Cloud (Nabu Casa): войди в аккаунт в настройках Home Assistant. Или свой удалённый доступ — смотри документацию.
+✅ Home Assistant открывается по адресу вида <code>https://….ui.nabu.casa</code> с телефона без Wi-Fi.
+
+<b>5. Включи MCP-сервер</b>
+Настройки → Система → AI (Settings → System → AI). На карточке Model Context Protocol нажми Enable. В разделе Individual URLs скопируй адрес <b>Device control</b> — он кончается на <code>/api/mcp/assist</code> и даёт только управление открытыми устройствами.
+✅ В буфере ссылка на твой Home Assistant.
+
+<b>6. Подключи к Claude</b>
+Claude Desktop: Settings → Connectors → Add → Add custom connector.
+Name: <code>Home Assistant</code>, MCP Server URL: вставь ссылку → Add.
+Authentication: Sign in now, OAuth client: Use Claude’s published identity → Add → Connect → войди в Home Assistant.
+✅ Коннектор Home Assistant подключён. Токены руками создавать не нужно.
+
+<b>Проверка</b>
+Начни с безопасного: «Какие лампы сейчас горят?». Потом: «Выключи свет во всей квартире». Claude спросит разрешение перед действием — нажми Allow.
+
+<b>Если не работает</b>
+• Ошибка входа: адрес в Настройки → Система → Сеть (External URL) должен совпадать с тем, что ты вставил в Claude.
+• Работает только дома: значит, Home Assistant не виден из интернета — вернись к шагу 4.
+• Нет пункта AI или MCP — обнови Home Assistant.
+• На Free уже есть свой коннектор — лимит один, удали старый.
+• Хочешь, чтобы Claude ещё и писал автоматизации? Есть проект ha-mcp (~8 тыс. ★), но ему нужен админ-доступ — смотри его README.
+
+<b>Честно об ограничениях</b>
+• Нужен свой Home Assistant и совместимые устройства, «просто лампа из магазина» без хаба может не подойти.
+• Нет интернета дома — Claude ничего не сделает.
+• Оплата Home Assistant Cloud российской картой может не пройти.
+• Claude может понять фразу не так — проверяй, что он собирается сделать.
+• Набор «Home Assistant» и токен админа = полный доступ ко всему дому. Не давай их без нужды; токен отзывается в Профиль → Безопасность.
+
+<b>Ссылки</b>
+<a href="https://www.home-assistant.io/integrations/mcp_server/">Home Assistant MCP Server</a>
+<a href="https://www.home-assistant.io/voice_control/voice_remote_expose_devices/">Что открыть для Assist</a>
+<a href="https://www.home-assistant.io/installation/raspberrypi">Установка на Raspberry Pi</a>
+<a href="https://www.home-assistant.io/docs/configuration/remote/">Удалённый доступ</a>
+<a href="https://github.com/homeassistant-ai/ha-mcp">ha-mcp</a>
