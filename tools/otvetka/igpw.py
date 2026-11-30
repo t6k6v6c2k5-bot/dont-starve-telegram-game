@@ -42,6 +42,7 @@ def start_login(uid, username, password, proxy, on_ok):
 
     def run():
         from instagrapi.exceptions import TwoFactorRequired
+        cl = None
         try:
             cl = _client(proxy)
             cl.challenge_code_handler = lambda _u, choice: wait_code(
@@ -55,6 +56,11 @@ def start_login(uid, username, password, proxy, on_ok):
             st.update(status='ok', msg='Instagram подключён')
         except Exception as e:  # noqa: BLE001 — показываем пользователю любую причину
             log.warning('igpw login %s: %s', username, e)
+            oc = getattr(e, 'caa_initial_outcome', None)
+            if oc:
+                try: marks = cl._caa_result_action_markers(oc)
+                except Exception: marks = '?'  # noqa: BLE001
+                log.warning('igpw caa outcome: reason=%s markers=%s keys=%s', oc.get('reason'), marks, list(oc)[:15])
             if 'wait a few minutes' in str(e).lower(): _cooldown[username.lower()] = time.time() + 3600
             st.update(status='error', msg=f'Не получилось войти: {type(e).__name__}: {str(e)[:200]}')
     threading.Thread(target=run, daemon=True).start()
