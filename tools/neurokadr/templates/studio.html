@@ -243,6 +243,10 @@
     <section class="step is-active" data-step="1" aria-labelledby="t1">
       <h2 id="t1"><span class="vh">{{ t('Шаг {n} из 4', n=1) }}. </span>{{ t('Расскажите историю') }}</h2>
       <p class="sub">{{ t('Пара абзацев. Нейросеть разобьёт её на сцены и нарисует каждую.') }}</p>
+      {% set sv = samples()|selectattr('kind', 'equalto', 'video')|first %}
+      {% if sv %}<details class="sample-peek" open><summary>{{ m.ic('play','sm') }}{{ t('Посмотрите пример') }}</summary>
+        <div class="sample-peek__body"><video src="{{ sv.src }}" controls preload="none" playsinline{% if sv.poster %} poster="{{ sv.poster }}"{% endif %}></video>
+        <p class="muted">{{ t('Так выглядит готовый мультик: 4 сцены, озвучка и субтитры. Всё сделано в студии.') }}</p></div></details>{% endif %}
       {% if not down and not is_owner(user) and bal < story_min %}<div class="flash flash--soon flash--money">{{ m.ic('alert') }}<div><p>{{ t('Мультик стоит от {n} ⚡, а у вас {b}. Пополните баланс, чтобы его запустить.', n=story_min, b=bal) }}</p><a class="btn btn--sm btn--primary" href="{{ topup_url }}">{{ m.ic('plus','sm') }}{{ t('Пополнить') }}</a></div></div>{% endif %}
       <label class="lbl" for="stxt">{{ t('Текст истории') }}</label>
       <textarea class="textarea" id="stxt" name="text" maxlength="900" required aria-describedby="stxt-err" data-text

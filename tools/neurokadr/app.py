@@ -167,7 +167,7 @@ def csrf_token():
     return session['csrf']
 
 
-app.jinja_env.globals.update(csrf_token=csrf_token, is_owner=is_owner, t=I.t, lang_url=I.lang_url, examples=I.examples, uah=lambda n: uah(n),
+app.jinja_env.globals.update(samples=lambda: samples(), csrf_token=csrf_token, is_owner=is_owner, t=I.t, lang_url=I.lang_url, examples=I.examples, uah=lambda n: uah(n),
                              uah_txt=lambda n: uah_txt(n), SELLER=SELLER, LEGAL_DATE=LEGAL_DATE, MID_PACK=PACKS[1],
                              tools_ready=lambda: ready_now(),  # для макросов: они не видят контекст страницы
                              typical=lambda: {'clip': CLIP30, 'story': story_price('x' * 450)})  # обычная цена: ролик и мультик на 30 секунд
@@ -625,16 +625,19 @@ def create_job(kind, title, params, cost):
 SAMPLES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'samples')
 
 
+SAMPLES = [  # настоящие файлы из студии: (файл в static, подпись, постер)
+    ('samples/fox.mp4', 'Мультик по шаблону: «Лисичка и море»', 'samples/fox.jpg'),
+    ('voices/EDpEYNf6XIeKYRzYcx4I.mp3', 'Озвучка сказки: голос Мария', None),
+    ('voices/txnCCHHGKmYIwrn7HfHQ.mp3', 'Озвучка рекламы: голос Александр', None),
+]
+
+
 def samples():
-    """Настоящие примеры результатов для лендинга: положите mp3/mp4 в static/samples (имя файла станет подписью)."""
-    if not os.path.isdir(SAMPLES_DIR): return []
-    out = []
-    for f in sorted(os.listdir(SAMPLES_DIR))[:3]:
-        ext = f.rsplit('.', 1)[-1].lower()
-        if ext in ('mp3', 'mp4'):
-            out.append({'src': f'/static/samples/{f}', 'kind': 'audio' if ext == 'mp3' else 'video',
-                        'title': os.path.splitext(f)[0].replace('_', ' ').lstrip('0123456789 -')})
-    return out
+    """Примеры для лендинга и студии: только те файлы, что реально лежат в static."""
+    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
+    return [{'src': f'/static/{f}', 'kind': 'video' if f.endswith('.mp4') else 'audio', 'title': I.t(title),
+             'poster': f'/static/{poster}' if poster else None}
+            for f, title, poster in SAMPLES if os.path.exists(os.path.join(base, f))]
 
 
 @app.get('/')

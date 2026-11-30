@@ -1248,3 +1248,8 @@ form.is-short [data-topup]{display:inline-flex}
 }
 /* шаг мастера без подзаголовка: воздух между заголовком и сводкой */
 .step h2 + .summary{margin-top:16px}
+.sample-peek{margin:0 0 20px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--card)}
+.sample-peek summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;padding:10px 16px;font-weight:600}
+.sample-peek__body{display:grid;grid-template-columns:minmax(0,150px) 1fr;gap:14px;align-items:center;padding:0 14px 14px}
+.sample-peek video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:var(--r-md);background:#000}
+@media (max-width:560px){.sample-peek__body{grid-template-columns:110px 1fr}.sample-peek p{font-size:15px}}

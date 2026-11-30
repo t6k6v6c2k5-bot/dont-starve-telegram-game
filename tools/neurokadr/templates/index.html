@@ -153,7 +153,7 @@
         <p class="muted">{{ t('Послушайте и посмотрите, что получается. Это настоящие файлы из студии.') }}</p>
       </div>
       <ul class="samples" role="list">
-        {% for x in samples %}<li class="sample">{% if x.kind == 'audio' %}<audio src="{{ x.src }}" controls preload="none"></audio>{% else %}<video src="{{ x.src }}" controls preload="metadata" playsinline></video>{% endif %}<p>{{ x.title }}</p></li>{% endfor %}
+        {% for x in samples %}<li class="sample">{% if x.kind == 'audio' %}<audio src="{{ x.src }}" controls preload="none"></audio>{% else %}<video src="{{ x.src }}" controls preload="none" playsinline{% if x.poster %} poster="{{ x.poster }}"{% endif %}></video>{% endif %}<p>{{ x.title }}</p></li>{% endfor %}
       </ul>
     </div>
   </section>
