@@ -113,3 +113,13 @@ Claude Desktop: Настройки → Developer → Edit Config:
 4) Проверь схему сам по даташитам, выгрузи Gerber и закажи на заводе.
 Пошагово: https://telegra.ph/Claude-proektiruet-pechatnuyu-platu-KiCad--MCP-11-30
 Все инструкции: t.me/ya_promptik
+
+## ep15 — телескопы (Claude + Stellarium MCP)
+Держи 👇 Как дать Claude «телескоп» бесплатно
+1) Поставь Stellarium (stellarium.org) и Node.js LTS.
+2) В Stellarium: F2 → Plugins → Remote Control → Load at startup, перезапусти → configure → Server enabled (порт 8090).
+3) Подключи: claude mcp add stellarium -- npx -y stellarium-mcp (или в конфиг Claude Desktop: "command": "npx", "args": ["-y", "stellarium-mcp"]).
+4) Спроси: «Я в [город]. Что красивого видно сегодня ночью? Наведи Stellarium».
+Настоящие телескопы-роботы (StellarDock) — платно: Claude составит план, бронируешь сам.
+Пошагово: TELEGRAPH_URL_TELESCOPE
+Все инструкции: t.me/ya_promptik
