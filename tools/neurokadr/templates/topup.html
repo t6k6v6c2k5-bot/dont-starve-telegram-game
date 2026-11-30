@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block body %}
+<h2>Пополнить ⚡</h2><p class="muted">Баланс: ⚡ {{ '∞' if is_owner(user) else user.balance }}. ⚡ не сгорают.</p>
+<div class="grid g3">{% for p in packs %}
+<form class="card" method="post" {% if p.hit %}style="border-color:var(--a)"{% endif %}><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="pack" value="{{ p.id }}">
+  <b style="font-size:22px">⚡ {{ p.credits }}</b> {% if p.hit %}<span class="pill ok">выгодно</span>{% endif %}
+  <p style="font-size:30px;font-weight:800;margin:.2em 0">{{ p.rub }} ₽</p><p class="muted">≈ {{ p.credits // 25 }} роликов по 30 с</p>
+  <button class="btn" style="width:100%">Купить</button></form>{% endfor %}</div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block body %}
+<section style="padding:36px 0 18px">
+  <span class="pill">Озвучка · ролики · картинки · видео</span>
+  <h1>Нейросети для видео — <span class="grad">без сложных настроек</span></h1>
+  <p class="muted" style="font-size:19px;max-width:660px">Напиши текст — получи готовый ролик для Reels и Shorts: живой голос, субтитры с подсветкой слов, красивый фон. Или озвучь текст, оживи фото, сгенерируй картинку и видео. Всё на русском и в пару кликов.</p>
+  <p><a class="btn" href="/signup">Начать бесплатно — {{ bonus }}⚡ в подарок</a> <a class="btn ghost" href="#tools">Что умеет</a></p>
+</section>
+<section id="tools" class="grid g3" style="margin:22px 0">
+  <div class="card"><b>🎬 Готовый ролик</b><p class="muted">Текст → голос → фон → субтитры. Скачиваешь MP4 под Reels, TikTok или YouTube.</p></div>
+  <div class="card"><b>🎙 Озвучка</b><p class="muted">Живые голоса дикторов: мужские и женские, русский и английский. MP3 за секунды.</p></div>
+  <div class="card"><b>🖼 Оживить фото</b><p class="muted">Загрузи снимок и опиши движение — нейросеть превратит его в 5-секундное видео.</p></div>
+  <div class="card"><b>🎞 Видео из текста</b><p class="muted">Опиши сцену словами — получи короткий кинематографичный клип.</p></div>
+  <div class="card"><b>🎨 Картинки</b><p class="muted">Обложки, фоны и иллюстрации по описанию за 2–5 секунд.</p></div>
+  <div class="card"><b>🔊 Звуки</b><p class="muted">Шаги, дождь, взрыв, щелчок — любой звуковой эффект по описанию.</p></div>
+</section>
+<section style="margin:36px 0">
+  <h2>Как это работает</h2>
+  <div class="grid g3">
+    <div class="card"><b>1. Регистрация</b><p class="muted">{{ bonus }}⚡ бесплатно — хватит на первые ролики и озвучку.</p></div>
+    <div class="card"><b>2. Выбери инструмент</b><p class="muted">Подсказки на каждом шаге, ничего настраивать не нужно.</p></div>
+    <div class="card"><b>3. Скачай результат</b><p class="muted">Файлы хранятся 7 дней в разделе «Мои файлы».</p></div>
+  </div>
+</section>
+<section style="margin:36px 0">
+  <h2>Цены — платишь только за результат</h2>
+  <div class="grid g3">
+  {% for p in packs %}<div class="card" {% if p.hit %}style="border-color:var(--a)"{% endif %}>
+    <b style="font-size:22px">⚡ {{ p.credits }}</b> {% if p.hit %}<span class="pill ok">выгодно</span>{% endif %}
+    <p style="font-size:30px;font-weight:800;margin:.2em 0">{{ p.rub }} ₽</p>
+    <p class="muted">≈ {{ (p.credits // 25) }} роликов по 30 секунд</p></div>{% endfor %}
+  </div>
+  <p class="muted">Ролик 30 с ≈ 25⚡ · озвучка 1⚡ за 20 символов · картинка от 3⚡ · видео 5 с от 60⚡. Если генерация не удалась — ⚡ возвращаются автоматически.</p>
+</section>
+{% endblock %}

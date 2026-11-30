@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block body %}
+<div class="card" style="max-width:560px;margin:20px auto">
+<h2 style="margin-top:0">Заявка принята</h2>
+<p>Пакет: <b>⚡ {{ pack.credits }}</b> за <b>{{ pack.rub }} ₽</b>.</p>
+<p class="muted">Онлайн-оплата картой скоро появится. Сейчас напиши нам — пришлём реквизиты, и после оплаты ⚡ придут на аккаунт <b>{{ user.email }}</b> в течение часа.</p>
+<p><a class="btn" href="{{ contact }}" target="_blank">Написать для оплаты</a></p>
+</div>
+{% endblock %}

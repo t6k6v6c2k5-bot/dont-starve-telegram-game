@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block body %}
+<h2>Админка</h2>
+<div class="grid g3">
+  <div class="card"><b>Пользователи</b><p style="font-size:28px;font-weight:800;margin:.2em 0">{{ stats.users }}</p></div>
+  <div class="card"><b>Задач за сутки</b><p style="font-size:28px;font-weight:800;margin:.2em 0">{{ stats.jobs_day }}</p><span class="muted">ошибок: {{ stats.failed_day }}</span></div>
+  <div class="card"><b>Выручка всего</b><p style="font-size:28px;font-weight:800;margin:.2em 0">{{ stats.revenue }} ₽</p><span class="muted">потрачено клиентами ⚡: {{ stats.spent }}</span></div>
+  <div class="card"><b>ElevenLabs</b>{% if el %}<p style="margin:.4em 0">Тариф {{ el.tier }} · осталось <b>{{ (el.limit or 0) - (el.used or 0) }}</b> из {{ el.limit }}</p>{% else %}<p class="muted">нет ключа или нет связи</p>{% endif %}</div>
+  <div class="card"><b>fal.ai</b><p>{{ 'ключ подключён ✅' if fal else 'ключ не задан — видео и картинки выключены' }}</p></div>
+</div>
+<h2>Начислить ⚡</h2>
+<form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="act" value="grant">
+<div class="grid g3"><div><label>Почта</label><input name="email" required></div><div><label>⚡</label><input name="credits" type="number" required></div><div><label>Оплачено ₽ (если покупка)</label><input name="rub" type="number"></div></div>
+<p><button class="btn small">Начислить</button></p></form>
+<h2>Заявки на оплату</h2>
+<div class="card" style="overflow-x:auto"><table><tr><th>Когда</th><th>Кто</th><th>Пакет</th><th>Статус</th></tr>
+{% for p in payments %}<tr><td>{{ p.ts|int }}</td><td>{{ p.email }}</td><td>{{ p.credits }}⚡ / {{ p.rub }} ₽</td><td>{{ p.status }}</td></tr>{% else %}<tr><td colspan="4" class="muted">нет</td></tr>{% endfor %}</table></div>
+<h2>Модели (цены в ⚡)</h2>
+<div class="grid g2">{% for m in models %}
+<form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="act" value="model"><input type="hidden" name="key" value="{{ m.key }}">
+<b>{{ m.title }}</b> <span class="pill">{{ m.kind }}</span>
+<label>Endpoint fal.ai</label><input name="endpoint" value="{{ m.endpoint }}">
+<div class="grid g2"><div><label>Цена ⚡</label><input name="price" type="number" value="{{ m.price }}"></div><div><label>&nbsp;</label><label style="font-weight:400"><input type="checkbox" name="enabled" style="width:auto" {% if m.enabled %}checked{% endif %}> включена</label></div></div>
+<p><button class="btn small">Сохранить</button></p></form>{% endfor %}</div>
+<h2>Последние задачи</h2>
+<div class="card" style="overflow-x:auto"><table><tr><th>Кто</th><th>Что</th><th>Статус</th><th>⚡</th></tr>
+{% for j in jobs %}<tr><td>{{ j.email }}</td><td><a href="/job/{{ j.id }}">{{ j.kind }} · {{ j.title[:40] }}</a></td><td>{{ j.status }} {{ j.error or '' }}</td><td>{{ j.cost }}</td></tr>{% endfor %}</table></div>
+{% endblock %}

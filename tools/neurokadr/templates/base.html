@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Нейрокадр — ИИ-студия: озвучка, ролики, видео{% endblock %}</title>
+<meta name="description" content="Озвучка текста, готовые ролики с субтитрами, картинки и видео нейросетью — просто, на русском, для новичков.">
+<link rel="icon" href="/static/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0c12;--card:#16151e;--card2:#1d1b27;--ink:#f3f1ea;--muted:#a19dab;--line:#2b2936;--a:#ff6b3d;--a2:#7c5cff;--ok:#35c98a;--r:18px}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif}
+a{color:inherit}.wrap{max-width:1100px;margin:0 auto;padding:0 18px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;flex-wrap:wrap}
+.logo{font-weight:800;font-size:22px;text-decoration:none;letter-spacing:-.02em;display:flex;gap:8px;align-items:center}
+.logo i{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--a),var(--a2));display:inline-block}
+nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+nav a,nav button{padding:7px 12px;border-radius:999px;text-decoration:none;color:var(--muted);font:inherit;font-size:15px;background:none;border:0;cursor:pointer}
+nav a:hover{color:var(--ink)}
+.bal{background:var(--card2);color:var(--ink)!important;font-weight:700}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,var(--a),#ff8f3d);color:#fff!important;border:0;border-radius:999px;padding:13px 24px;font:inherit;font-weight:800;text-decoration:none;cursor:pointer}
+.btn.ghost{background:transparent;border:1.5px solid var(--line);color:var(--ink)!important}
+.btn.small{padding:8px 15px;font-size:14px}.btn:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px}
+.grid{display:grid;gap:14px}.g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+h1{font-size:clamp(34px,6.5vw,64px);line-height:1.03;letter-spacing:-.035em;margin:.2em 0}
+h2{font-size:clamp(24px,4vw,32px);letter-spacing:-.02em;margin:.4em 0}.muted{color:var(--muted)}
+.grad{background:linear-gradient(90deg,var(--a),var(--a2));-webkit-background-clip:text;background-clip:text;color:transparent}
+input,textarea,select{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card2);color:var(--ink);font:inherit}
+textarea{min-height:130px;resize:vertical}input:focus,textarea:focus,select:focus{outline:none;border-color:var(--a2)}
+label{display:block;font-weight:700;margin:14px 0 6px}.hint{font-size:14px;color:var(--muted);margin-top:5px}
+.flash{background:#3a2a10;color:#ffd58a;border-radius:12px;padding:11px 14px;margin:8px 0}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:6px 0 14px}
+.tabs a{white-space:nowrap;padding:9px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);text-decoration:none;color:var(--muted);font-weight:700;font-size:15px}
+.tabs a.on{background:var(--ink);color:#111}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;background:var(--card2);color:var(--muted)}
+.pill.ok{background:#12352a;color:#6ff0b4}.pill.bad{background:#3a1616;color:#ff9d9d}.pill.wait{background:#2a2440;color:#c4b5ff}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:top}
+.choice{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.choice label{margin:0;font-weight:600;background:var(--card2);border:1.5px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;font-size:14px}
+.choice input{width:auto;margin-right:6px}.choice label:has(input:checked){border-color:var(--a)}
+.price{font-weight:800;color:var(--a)}
+footer{padding:40px 0;color:var(--muted);font-size:14px}
+@media (max-width:600px){.card{padding:16px}nav a,nav button{padding:6px 9px;font-size:14px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="logo" href="/"><i></i>Нейрокадр</a>
+  <nav>{% if user %}
+    <a href="/studio">Студия</a><a href="/history">Мои файлы</a>
+    <a class="bal" href="/topup">⚡ {{ '∞' if is_owner(user) else user.balance }}</a>
+    {% if is_owner(user) %}<a href="/admin">Админка</a>{% endif %}
+    <form method="post" action="/logout" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Выйти</button></form>
+  {% else %}<a href="/login">Войти</a><a class="btn small" href="/signup">Попробовать бесплатно</a>{% endif %}</nav>
+</header>
+{% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+{% block body %}{% endblock %}
+<footer>© Нейрокадр — ФОП Головченко Вадим Ігорович, Україна · <a href="/terms">Правила</a> · <a href="/privacy">Конфиденциальность</a></footer>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

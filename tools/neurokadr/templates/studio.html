@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% macro voicepick(voices) %}
+<label>Голос</label>
+<div class="choice">{% for v in voices %}<label><input type="radio" name="voice" value="{{ v.id }}" {% if loop.first %}checked{% endif %}><b>{{ v.name }}</b><br><span class="muted" style="font-size:12px">{{ v.desc }}</span>
+  {% if v.preview %}<br><button type="button" class="btn ghost small" style="margin-top:6px;padding:4px 10px" onclick="play('{{ v.preview }}',this)">▶ послушать</button>{% endif %}</label>{% endfor %}</div>
+{% endmacro %}
+{% macro aspect() %}
+<label>Формат</label>
+<div class="choice"><label><input type="radio" name="aspect" value="9:16" checked>9:16 · Reels, Shorts</label><label><input type="radio" name="aspect" value="1:1">1:1 · пост</label><label><input type="radio" name="aspect" value="16:9">16:9 · YouTube</label></div>
+{% endmacro %}
+{% block body %}
+<h2>Студия</h2>
+<div class="tabs">
+  {% for k,t in [('clip','🎬 Готовый ролик'),('tts','🎙 Озвучка'),('video','🎞 Видео и фото'),('image','🎨 Картинка'),('sfx','🔊 Звуки')] %}<a href="?tab={{ k }}" class="{{ 'on' if tab==k }}">{{ t }}</a>{% endfor %}
+</div>
+{% if not el_ready and tab in ('clip','tts','sfx') %}<div class="flash">Озвучка подключается, загляни чуть позже.</div>{% endif %}
+{% if not fal_ready and tab in ('video','image') %}<div class="flash">Генерация видео и картинок скоро откроется.</div>{% endif %}
+
+<div class="card">
+{% if tab=='clip' %}
+  <form method="post" action="/studio/clip" enctype="multipart/form-data" oninput="est()">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Текст ролика</label><textarea name="text" id="txt" maxlength="1200" required placeholder="Например: Знаешь, почему кошки мурлычут? Учёные до сих пор спорят…"></textarea>
+    <div class="hint"><span id="cnt">0</span>/1200 символов · 30 секунд ≈ 450 символов</div>
+    {{ voicepick(voices) }}
+    {{ aspect() }}
+    <label>Фон</label>
+    <div class="choice"><label><input type="radio" name="bg" value="gradient" checked>Цветной градиент</label><label><input type="radio" name="bg" value="upload">Моё фото</label>{% if fal_ready %}<label><input type="radio" name="bg" value="ai">Сгенерировать ИИ (+3⚡)</label>{% endif %}</div>
+    <div id="bg-gradient"><label>Цвет</label><select name="gradient">{% for gname in gradients %}<option>{{ gname }}</option>{% endfor %}</select></div>
+    <div id="bg-upload" hidden><label>Фото (JPG/PNG до 10 МБ)</label><input type="file" name="image" accept="image/*"></div>
+    <div id="bg-ai" hidden><label>Опиши фон</label><input name="bg_prompt" maxlength="400" placeholder="уютная кухня вечером, тёплый свет, кинематографично"></div>
+    <label>Субтитры</label>
+    <div class="choice">{% for s,t in [('yellow','Жёлтое слово'),('neon','Голубое слово'),('white','Белые')] %}<label><input type="radio" name="style" value="{{ s }}" {% if loop.first %}checked{% endif %}>{{ t }}</label>{% endfor %}</div>
+    <p><button class="btn">Сделать ролик · <span class="price" style="color:#fff" id="price">{{ clip_fee + 2 }}</span>⚡</button></p>
+    <p class="hint">Готово за 20–60 секунд. На бесплатных ⚡ в углу будет маленький водяной знак — после первой покупки его не будет.</p>
+  </form>
+{% elif tab=='tts' %}
+  <form method="post" action="/studio/tts" oninput="est()">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Текст для озвучки</label><textarea name="text" id="txt" maxlength="3000" required placeholder="Вставь текст — ударения и паузы нейросеть расставит сама."></textarea>
+    <div class="hint"><span id="cnt">0</span>/3000 символов · совет: ударение можно указать прописной буквой (зАмок)</div>
+    {{ voicepick(voices) }}
+    <label>Режим</label><div class="choice">{% for k,m in tts_models.items() %}<label><input type="radio" name="model" value="{{ k }}" {% if loop.first %}checked{% endif %}>{{ m[1] }}</label>{% endfor %}</div>
+    <p><button class="btn">Озвучить · <span id="price">2</span>⚡</button></p>
+  </form>
+{% elif tab=='video' %}
+  {% if not (t2v or i2v) %}<p class="muted">Скоро.</p>{% endif %}
+  <form method="post" action="/studio/video" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Что сделать</label>
+    <div class="choice">{% for m in i2v %}<label><input type="radio" name="model" value="{{ m.key }}" data-i2v="1" data-price="{{ m.price }}" {% if loop.first %}checked{% endif %}>{{ m.title }} · <span class="price">{{ m.price }}⚡</span></label>{% endfor %}
+      {% for m in t2v %}<label><input type="radio" name="model" value="{{ m.key }}" data-price="{{ m.price }}" {% if not i2v and loop.first %}checked{% endif %}>{{ m.title }} · <span class="price">{{ m.price }}⚡</span></label>{% endfor %}</div>
+    <div id="i2v-img"><label>Фото, которое оживить</label><input type="file" name="image" accept="image/*"></div>
+    <label>Опиши движение или сцену</label><textarea name="prompt" maxlength="800" required placeholder="Камера медленно приближается, волосы колышутся на ветру, мягкий закатный свет"></textarea>
+    <div class="hint">Пиши, что происходит и как движется камера. Реальных людей без их согласия не используй.</div>
+    {{ aspect() }}
+    <p><button class="btn">Создать видео</button></p>
+    <p class="hint">Обычно 1–3 минуты. Если не получится — ⚡ вернутся.</p>
+  </form>
+{% elif tab=='image' %}
+  <form method="post" action="/studio/image">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Опиши картинку</label><textarea name="prompt" maxlength="800" required placeholder="Котёнок-астронавт на Луне, мультяшный стиль, яркие цвета"></textarea>
+    <label>Качество</label><div class="choice">{% for m in images %}<label><input type="radio" name="model" value="{{ m.key }}" {% if loop.first %}checked{% endif %}>{{ m.title }} · <span class="price">{{ m.price }}⚡</span></label>{% endfor %}</div>
+    {{ aspect() }}
+    <p><button class="btn">Сгенерировать</button></p>
+  </form>
+{% elif tab=='sfx' %}
+  <form method="post" action="/studio/sfx" oninput="document.getElementById('price').textContent=3+Math.ceil(+this.seconds.value)">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Опиши звук</label><input name="prompt" maxlength="300" required placeholder="Шаги по снегу, медленно, ночью">
+    <div class="hint">Лучше по-английски: «footsteps on snow, slow, night» — точнее.</div>
+    <label>Длительность, секунд</label><input type="number" name="seconds" min="1" max="10" value="5">
+    <p><button class="btn">Создать звук · <span id="price">8</span>⚡</button></p>
+  </form>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let au;function play(u,b){if(au){au.pause()}au=new Audio(u);au.play();b.textContent='♪ играет';au.onended=()=>b.textContent='▶ послушать'}
+function est(){const t=document.getElementById('txt');if(!t)return;const n=t.value.length;document.getElementById('cnt').textContent=n;
+ let p=Math.max(2,Math.ceil(n/20));{% if tab=='clip' %}p+={{ clip_fee }};const bg=document.querySelector('[name=bg]:checked');if(bg&&bg.value=='ai')p+=3;
+ ['gradient','upload','ai'].forEach(k=>{const e=document.getElementById('bg-'+k);if(e)e.hidden=!(bg&&bg.value==k)});{% endif %}
+ document.getElementById('price').textContent=p}
+document.querySelectorAll('[name=model]').forEach(r=>r.addEventListener('change',()=>{const i=document.getElementById('i2v-img');if(i)i.hidden=!document.querySelector('[name=model]:checked')?.dataset.i2v}));
+const fi=document.querySelector('[name=model]:checked');const iv=document.getElementById('i2v-img');if(iv&&fi)iv.hidden=!fi.dataset.i2v;
+est();
+</script>
+{% endblock %}

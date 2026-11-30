@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block body %}
+<h2>Мои файлы</h2><p class="muted">Файлы хранятся {{ keep }} дней — скачай нужное.</p>
+<div class="card" style="overflow-x:auto"><table>
+<tr><th>Что</th><th>Статус</th><th>⚡</th><th></th></tr>
+{% for j in jobs %}<tr><td><a href="/job/{{ j.id }}">{{ j.title[:60] }}</a></td>
+<td>{% if j.status=='done' %}<span class="pill ok">готово</span>{% elif j.status=='failed' %}<span class="pill bad">ошибка</span>{% else %}<span class="pill wait">в работе</span>{% endif %}</td>
+<td>{{ j.cost }}</td><td>{% if j.status=='done' %}<a href="/file/{{ j.id }}?dl=1">скачать</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Пока пусто — <a href="/studio">создай первый ролик</a>.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}
