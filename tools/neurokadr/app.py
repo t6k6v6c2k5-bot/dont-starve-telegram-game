@@ -675,6 +675,23 @@ def terms(): return render_template('terms.html', user=user())
 def privacy(): return render_template('privacy.html', user=user())
 
 
+_contact_ts = {}
+
+
+@app.route('/contacts', methods=['GET', 'POST'])
+def contacts():
+    u = user(); sent = False
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip()[:120]; msg = request.form.get('message', '').strip()[:2000]
+        ip = request.headers.get('X-Forwarded-For', request.remote_addr or '').split(',')[0]
+        if '@' not in email or not msg: flash('Укажите почту и текст сообщения'); return redirect(url_for('contacts'))
+        if time.time() - _contact_ts.get(ip, 0) < 60: flash('Подождите минуту перед следующим сообщением'); return redirect(url_for('contacts'))
+        _contact_ts[ip] = time.time()
+        notify(f"✉️ Нейрокадр, форма связи\nОт: {request.form.get('name', '').strip()[:80]} <{email}>\n\n{msg}")
+        sent = True
+    return render_template('contacts.html', user=u, sent=sent)
+
+
 @app.get('/health')
 def health(): return 'ok'
 

@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('Контакты') }} · Нейрокадр{% endblock %}
+{% block body %}
+<article class="prose">
+<h1>{{ t('Контакты') }}</h1>
+<p>{{ t('Есть вопрос по оплате, ролику или аккаунту? Напишите, ответим в течение дня.') }}</p>
+<ul>
+  <li>{{ t('Почта') }}: <a class="link" href="mailto:rext2015@gmail.com">rext2015@gmail.com</a></li>
+  <li>Telegram: <a class="link" href="https://t.me/ya_promptik" target="_blank" rel="noopener">@ya_promptik</a></li>
+  <li>{{ t('Продавец') }}: ФОП Головченко Вадим Ігорович, {{ t('Кривой Рог, Украина') }}</li>
+</ul>
+<h2 style="margin-top:32px">{{ t('Форма обратной связи') }}</h2>
+{% if sent %}<p class="gift">{{ t('Сообщение отправлено. Ответим на указанную почту.') }}</p>{% else %}
+<form method="post" style="max-width:520px">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="field"><label class="lbl" for="c-name">{{ t('Имя') }}</label><input class="input" id="c-name" name="name" maxlength="80" autocomplete="name"></div>
+  <div class="field"><label class="lbl" for="c-email">{{ t('Почта для ответа') }}</label><input class="input" id="c-email" name="email" type="email" required maxlength="120" autocomplete="email" value="{{ user.email if user else '' }}"></div>
+  <div class="field"><label class="lbl" for="c-msg">{{ t('Сообщение') }}</label><textarea class="input" id="c-msg" name="message" required maxlength="2000" rows="5"></textarea></div>
+  <button class="btn btn--primary btn--xl">{{ t('Отправить') }}</button>
+</form>{% endif %}
+</article>
+{% endblock %}

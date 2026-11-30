@@ -16,7 +16,7 @@
 <link rel="alternate" hreflang="uk" href="{{ lang_url('uk') }}"><link rel="alternate" hreflang="ru" href="{{ lang_url('ru') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/nk.css?v=5">
+<link rel="stylesheet" href="/static/nk.css?v=6">
 </head>
 <body class="{% block bodyclass %}{{ 'app' if user else '' }}{% endblock %}">
 {% include '_icons.html' %}
@@ -57,7 +57,7 @@
 <footer class="appfoot">
   <div class="wrap">
     <span>© 2026 Нейрокадр. ФОП Головченко Вадим Ігорович, Україна</span>
-    <a href="/terms">{{ t('Правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a>
+    <a href="/terms">{{ t('Правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a><a href="/contacts">{{ t('Контакты') }}</a><a href="mailto:rext2015@gmail.com">rext2015@gmail.com</a><a href="https://t.me/ya_promptik" target="_blank" rel="noopener">Telegram</a>
   </div>
 </footer>
 {% endblock %}
@@ -71,7 +71,7 @@
   <a href="{{ lang_url('ru' if lang == 'uk' else 'uk') }}" hreflang="{{ 'ru' if lang == 'uk' else 'uk' }}" lang="{{ 'ru' if lang == 'uk' else 'uk' }}">{{ m.ic('globe') }}{{ 'Русский' if lang == 'uk' else 'Українська' }}</a>
 </nav>
 {% endif %}
-<script src="/static/nk.js?v=5" defer></script>
+<script src="/static/nk.js?v=6" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
