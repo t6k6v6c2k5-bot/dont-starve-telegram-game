@@ -8,11 +8,11 @@
   var TX = {
     uk: { pick: 'Оберіть фото', show: 'Показати пароль', hide: 'Сховати пароль', sec: 'с', secs: ['секунду', 'секунди', 'секунд'], text: 'Тут з’явиться ваш текст',
           empty: 'Це поле порожнє. Заповніть його, будь ласка.', email: 'Перевірте пошту: потрібна адреса на кшталт name@gmail.com.', short: 'Пароль потрібен від 8 символів.', back: 'Повернутися до кроку',
-          running: 'Нейромережа працює.', lt1: 'менше 1 ₴', copied: 'Скопійовано', done: 'Готово! Відкриваємо результат.', failed: 'Не вийшло. Відкриваємо подробиці.',
+          running: 'Нейромережа працює.', copied: 'Скопійовано', done: 'Готово! Відкриваємо результат.', failed: 'Не вийшло. Відкриваємо подробиці.',
           min: function (m) { return 'Нейромережа працює. Минуло ' + m + ' хв.'; } },
     ru: { pick: 'Выберите фото', show: 'Показать пароль', hide: 'Скрыть пароль', sec: 'с', secs: ['секунду', 'секунды', 'секунд'], text: 'Здесь появится ваш текст',
           empty: 'Это поле пустое. Заполните его, пожалуйста.', email: 'Проверьте почту: нужен адрес вида name@gmail.com.', short: 'Пароль нужен от 8 символов.', back: 'Вернуться к шагу',
-          running: 'Нейросеть работает.', lt1: 'меньше 1 ₴', copied: 'Скопировано', done: 'Готово! Открываем результат.', failed: 'Не получилось. Открываем подробности.',
+          running: 'Нейросеть работает.', copied: 'Скопировано', done: 'Готово! Открываем результат.', failed: 'Не получилось. Открываем подробности.',
           min: function (m) { return 'Нейросеть работает. Прошло ' + m + ' мин.'; } }
   }[document.documentElement.lang === 'ru' ? 'ru' : 'uk'];
 
@@ -96,7 +96,20 @@
   function setSecs(scope, n) { $$('[data-secs-word]', scope).forEach(function (w) { w.textContent = plural(n, TX.secs[0], TX.secs[1], TX.secs[2]); }); }
   function clean(v) { return (v || '').replace(/\s+/g, ' ').trim(); }
   function ttsPrice(t) { return Math.max(2, Math.ceil(clean(t).length / 20)); }
-  function uahTxt(p, rate) { var v = p * rate; return v < 1 ? TX.lt1 : '≈ ' + Math.round(v) + ' ₴'; }
+  // как uah_txt в app.py: «≈ 3 ₴», суммы до 2 ₴ с одной цифрой после запятой: «≈ 0,7 ₴», «≈ 1,4 ₴»
+  function uahTxt(p, rate) { var v = p * rate; return '≈ ' + (v > 0 && v < 2 ? v.toFixed(1).replace('.', ',') : Math.max(1, Math.round(v))) + ' ₴'; }
+  // ⚡ в тексте, который пишет скрипт: та же SVG-иконка, что и на сервере
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function appendBolt(el, str) {
+    str.split('⚡').forEach(function (part, i) {
+      if (i) {
+        var sv = document.createElementNS(SVGNS, 'svg'), u = document.createElementNS(SVGNS, 'use');
+        sv.setAttribute('class', 'bolt'); sv.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#i-bolt'); sv.appendChild(u); el.appendChild(sv);
+        var vh = document.createElement('span'); vh.className = 'vh'; vh.textContent = '⚡'; el.appendChild(vh);
+      }
+      if (part) el.appendChild(document.createTextNode(part));
+    });
+  }
 
   var EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
   function setErr(f, msg) {
@@ -180,7 +193,7 @@
       // «Не хватает ⚡»: живая область всегда в документе, текст появляется, только когда правда не хватает
       $$('[data-short]', form).forEach(function (sm) {
         if (short && !sm.firstChild) {
-          sm.appendChild(document.createTextNode(sm.dataset.msg + ' '));
+          appendBolt(sm, sm.dataset.msg + ' ');
           var a = document.createElement('a'); a.className = 'link'; a.href = sm.dataset.href; a.textContent = sm.dataset.link; sm.appendChild(a);
         } else if (!short && sm.firstChild) sm.textContent = '';
       });
@@ -192,35 +205,19 @@
     form.addEventListener('input', update); form.addEventListener('change', update);
     update();
 
-    // видео: фото нужно только для «оживить фото»; адрес и заголовок следуют за выбором
-    if (form.hasAttribute('data-video')) {
-      var h1 = $('[data-tool-title]');
-      var sync = function (ev) {
-        var m = $('[name=model]:checked', form), i2v = !!(m && m.dataset.i2v), mode = i2v ? 'i2v' : 't2v';
-        $$('[data-i2v-only]', form).forEach(function (x) { x.hidden = !i2v; });
-        $$('[data-t2v-only]', form).forEach(function (x) { x.hidden = i2v; });
-        if (!m) return;
-        var md = $('[data-mode]', form); if (md) md.value = mode;  // после ошибки вернёмся в тот же режим
-        if (h1) h1.textContent = h1.dataset[mode];
-        $$('.toolchips a').forEach(function (a) {
-          var on = /tab=video/.test(a.getAttribute('href')) && a.getAttribute('href').indexOf('mode=' + mode) > -1;
-          if (on) a.setAttribute('aria-current', 'page'); else if (/tab=video/.test(a.getAttribute('href'))) a.removeAttribute('aria-current');
-        });
-        if (ev && window.history && history.replaceState) {
-          var u = new URL(location.href); u.searchParams.set('mode', mode); u.searchParams.delete('from'); history.replaceState(null, '', u.pathname + u.search);
-        }
-      };
-      form.addEventListener('change', function (e) { if (e.target.name === 'model') sync(e); }); sync();
-    }
-
     form._check = makeCheck(form);
     // кнопка неактивна (не хватает ⚡ или идёт отправка): показываем, что делать
     if (submit) submit.addEventListener('click', function (e) {
       if (submit.getAttribute('aria-disabled') !== 'true') return;
       e.preventDefault();
-      if (down) {  // услуга ещё не работает: показываем объяснение
+      if (down) {  // услуга ещё не работает: объяснение стоит рядом с кнопкой, страницу не уводим
         var sn = $('#soon-note');
-        if (sn) { sn.setAttribute('tabindex', '-1'); sn.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); sn.focus({ preventScroll: true }); }
+        if (sn) {
+          var r = sn.getBoundingClientRect(), seen = r.top >= 0 && r.bottom <= window.innerHeight;
+          if (!seen) sn.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+          sn.focus({ preventScroll: true });
+          sn.classList.remove('is-pulse'); void sn.offsetWidth; sn.classList.add('is-pulse');
+        }
         return;
       }
       var msg = $$('[data-short]', form).filter(function (x) { return x.offsetParent && x.firstChild; })[0];
@@ -251,18 +248,19 @@
       at = n; wz.dataset.at = n;
       steps.forEach(function (s) { s.classList.toggle('is-active', +s.dataset.step === n); });
       marks.forEach(function (li, i) {
-        var done = i + 1 < n;
+        var done = i + 1 < n, btn = $('.steps__btn', li);
         li.classList.toggle('is-done', done); li.classList.toggle('is-now', i + 1 === n);
-        li.querySelector('b').textContent = done ? '✓' : i + 1;
+        btn.querySelector('b').textContent = done ? '✓' : i + 1;
         if (i + 1 === n) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-        // пройденный шаг работает как кнопка: можно вернуться
-        if (done) { li.setAttribute('role', 'button'); li.tabIndex = 0; li.setAttribute('aria-label', TX.back + ' ' + (i + 1) + ': ' + li.textContent.replace('✓', '').trim()); }
-        else { li.removeAttribute('role'); li.removeAttribute('tabindex'); li.removeAttribute('aria-label'); }
+        // пройденный шаг — настоящая кнопка: можно вернуться; остальные выключены
+        btn.disabled = !done;
+        if (done) btn.setAttribute('aria-label', TX.back + ' ' + (i + 1) + ': ' + btn.textContent.replace('✓', '').trim()); else btn.removeAttribute('aria-label');
       });
-      var top = wz.getBoundingClientRect().top + window.scrollY - 90;
-      if (window.scrollY > top) window.scrollTo(0, Math.max(0, top));
+      // новый шаг начинается сразу под шапкой: видно ряд шагов и заголовок, без ряда инструментов сверху
+      var stepsEl = $('[data-steps]', wz), nav = $('.nav');
+      if (moved && stepsEl) window.scrollTo({ top: Math.max(0, stepsEl.getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 0) - 12), behavior: reduce ? 'auto' : 'smooth' });
       var h = $('[data-step="' + n + '"] h2', wz);
-      if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); if (moved) h.scrollIntoView({ block: 'nearest' }); }
+      if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
     }
     wz._go = go;
     wz.addEventListener('click', function (e) {
@@ -270,10 +268,8 @@
       if (e.target.closest('[data-prev]')) { moved = true; go(at - 1); }
     });
     marks.forEach(function (li, i) {
-      li.addEventListener('click', function () { if (i + 1 < at) { moved = true; go(i + 1); } });
-      li.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && i + 1 < at) { e.preventDefault(); moved = true; go(i + 1); } });
+      $('.steps__btn', li).addEventListener('click', function () { if (i + 1 < at) { moved = true; go(i + 1); } });
     });
-    if (marks[0]) marks[0].setAttribute('aria-current', 'step');
     wz.dataset.at = 1;
 
     function syncBg() {
@@ -294,9 +290,14 @@
       $('[data-sum="secs"]', wz).textContent = t.length ? Math.max(1, Math.round(t.length / 15)) : 0;
     }
     var lastText = null;
+    // в превью целая первая фраза, а не обрывок «…сперечаються. За»; длинную фразу режем по слову с «…»
+    function firstPhrase(t) {
+      var m = t.match(/^.+?[.!?…](?=\s|$)/), ph = (m ? m[0] : t).split(' ');
+      return ph.length > 10 ? ph.slice(0, 9).join(' ').replace(/[,;:—-]+$/, '') + '…' : ph.join(' ');
+    }
     wz.addEventListener('input', function () {
       var t = clean($('[data-text]', wz).value);
-      if (t !== lastText) { lastText = t; splitWords(pSubs, t ? t.split(' ').slice(0, 8).join(' ') : (pSubs.dataset.placeholder || TX.text)); }
+      if (t !== lastText) { lastText = t; splitWords(pSubs, t ? firstPhrase(t) : (pSubs.dataset.placeholder || TX.text)); }
       syncAll();
     });
     wz.addEventListener('change', syncAll);
@@ -314,12 +315,6 @@
   /* ---------- фокус на главном сообщении страницы (ошибка задачи) ---------- */
   var af = $('[data-autofocus]'); if (af) af.focus({ preventScroll: true });
 
-  /* ---------- ряд услуг на телефоне листается вбок: текущая услуга сразу видна ---------- */
-  $$('.toolchips').forEach(function (row) {
-    var cur = $('[aria-current]', row);
-    if (cur && row.scrollWidth > row.clientWidth) row.scrollLeft = Math.max(0, cur.offsetLeft - row.offsetLeft - 24);
-  });
-
   /* ---------- копирование реквизитов ---------- */
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-copy]'); if (!b) return;
@@ -328,6 +323,20 @@
       var lbl = b.lastChild, old = lbl.textContent; lbl.textContent = TX.copied;
       setTimeout(function () { lbl.textContent = old; }, 1800);
     }, function () {});
+  });
+
+  /* ---------- ряд услуг на вкладке студии: текущая услуга видна, даже если ряд листается вбок ---------- */
+  var cur = $('.toolchips--switch [aria-current]');
+  if (cur) { var row = cur.parentNode; if (row.scrollWidth > row.clientWidth) row.scrollLeft = cur.offsetLeft - (row.clientWidth - cur.offsetWidth) / 2; }
+
+  /* ---------- превью результата справа от формы: голос и формат меняются вместе с выбором ---------- */
+  $$('.tool-layout').forEach(function (lay) {
+    var vo = $('[data-voice-out]', lay), fr = $('[data-out-frame]', lay);
+    function sync() {
+      var v = $('[name=voice]:checked', lay); if (vo && v) vo.textContent = v.dataset.name;
+      var a = $('[name=aspect]:checked', lay); if (fr && a) fr.dataset.aspect = a.value;
+    }
+    lay.addEventListener('change', sync); sync();
   });
 
   /* ---------- липкая полоса запуска: поле в фокусе не прячется под ней (scroll-padding-bottom в nk.css) ---------- */

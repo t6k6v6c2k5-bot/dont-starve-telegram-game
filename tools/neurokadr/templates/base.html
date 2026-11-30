@@ -19,7 +19,7 @@
 <link rel="alternate" hreflang="uk" href="{{ lang_url('uk') }}"><link rel="alternate" hreflang="ru" href="{{ lang_url('ru') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/nk.css?v=9">
+<link rel="stylesheet" href="/static/nk.css?v=12">
 </head>
 <body class="{% block bodyclass %}{{ 'app' if user else '' }}{% endblock %}">
 {% include '_icons.html' %}
@@ -33,25 +33,31 @@
     <nav class="nav__links" aria-label="{{ t('Разделы') }}">
       <a href="/studio" {% if here.startswith('/studio') or here.startswith('/job') %}aria-current="page"{% endif %}>{{ t('Студия') }}</a>
       <a href="/history" {% if here == '/history' %}aria-current="page"{% endif %}>{{ t('Мои файлы') }}</a>
-      <a href="/topup" {% if here == '/topup' %}aria-current="page"{% endif %}>{{ t('Пополнить') }}</a>
-      <a href="/contacts" {% if here == '/contacts' %}aria-current="page"{% endif %}>{{ t('Помощь') }}<span class="nav__more">&nbsp;{{ t('и контакты') }}</span></a>
+      {{ m.money_link(selling or is_owner(user), here) }}
+      <a href="/contacts" {% if here == '/contacts' %}aria-current="page"{% endif %}>{{ t('Помощь') }}</a>
       {% if is_owner(user) %}<a href="/admin" {% if here == '/admin' %}aria-current="page"{% endif %}>{{ t('Админка') }}</a>{% endif %}
     </nav>
     {% else %}
     <nav class="nav__links" aria-label="{{ t('Разделы') }}">
-      <a href="/#tools">{{ t('Инструменты') }}</a><a href="/#prices">{{ t('Цены') }}</a>
-      <a href="/contacts" {% if here == '/contacts' %}aria-current="page"{% endif %}>{{ t('Помощь') }}<span class="nav__more">&nbsp;{{ t('и контакты') }}</span></a>
+      <a href="/#tools">{{ t('Инструменты') }}</a><a href="/prices" {% if here == '/prices' %}aria-current="page"{% endif %}>{{ t('Цены') }}</a>
+      <a href="/contacts" {% if here == '/contacts' %}aria-current="page"{% endif %}>{{ t('Помощь') }}</a>
     </nav>
     {% endif %}
     {% endblock %}
     <div class="nav__end">
       {{ m.langswitch(lang) }}
       {% if user %}
-        <a class="balance" href="/topup" aria-label="{{ t('Баланс без ограничений, пополнить') if is_owner(user) else t('Баланс {b} ⚡, пополнить', b=user.balance) }}">{{ m.zap() }}<span>{{ '∞' if is_owner(user) else user.balance }}</span><span class="plus" aria-hidden="true">{{ m.ic('plus') }}</span><span class="balance__lbl" aria-hidden="true">{{ t('Пополнить') }}</span></a>
+        {# на самой странице пополнения кнопка «+ Пополнить» не нужна: показываем только баланс #}
+        {% if here == '/topup' %}<span class="balance balance--here">{{ m.zap() }}<span>{{ '∞' if is_owner(user) else user.balance }}</span></span>{% else %}
+        {# пока оплата закрыта, баланс без «+ Пополнить»: не зовём туда, где купить нельзя #}
+        {% if selling or is_owner(user) %}<a class="balance" href="/topup" aria-label="{{ t('Баланс без ограничений, пополнить') if is_owner(user) else t('Баланс {b} ⚡, пополнить', b=user.balance) }}">{{ m.zap() }}<span>{{ '∞' if is_owner(user) else user.balance }}</span><span class="plus" aria-hidden="true">{{ m.ic('plus') }}</span><span class="balance__lbl" aria-hidden="true">{{ t('Пополнить') }}</span></a>
+        {# оплата закрыта: у числа видимая подпись «Баланс», чтобы «⚡30» не читалось как непонятная цифра #}
+        {% else %}<a class="balance" href="/topup" aria-label="{{ t('Баланс {b} ⚡, история начислений', b=user.balance) }}"><span class="balance__lbl balance__lbl--first" aria-hidden="true">{{ t('Баланс') }}</span>{{ m.zap() }}<span>{{ user.balance }}</span></a>{% endif %}{% endif %}
         <form class="nav__hide-m" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="textbtn" aria-label="{{ t('Выйти') }}">{{ m.ic('logout', 'sm') }}{{ t('Выйти') }}</button></form>
       {% else %}
-        <a class="textbtn" href="/login">{{ t('Войти') }}</a>
-        <a class="btn btn--primary" href="/signup">{{ t('Сделать первый ролик') }}</a>
+        {# на телефоне «Войти» есть в нижнем меню; на страницах входа и регистрации кнопка в шапке не ведёт на ту же страницу #}
+        {% if here != '/login' %}<a class="textbtn nav__hide-m" href="/login">{{ t('Войти') }}</a>{% endif %}
+        {% if here not in ('/signup', '/login') %}<a class="btn btn--primary" href="/signup">{{ t('Зарегистрироваться') if launching else t('Сделать первый ролик') }}</a>{% endif %}
       {% endif %}
     </div>
   </div>
@@ -61,40 +67,44 @@
 <main id="top" class="page" tabindex="-1">
   <div class="wrap {% block wrapclass %}{% endblock %}">
     {# приветствие и успешная оплата: зелёное с подарком или галочкой; предупреждения: жёлтые #}
-    {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ 'flash--ok' if cat in ('ok', 'gift') }}" role="status">{{ m.ic('gift' if cat == 'gift' else ('check' if cat == 'ok' else 'alert')) }}<span>{{ t(msg) }}</span></div>{% endfor %}
-    {# ряд услуг: с любой страницы до любой услуги одно касание (svc = 'top' или 'bottom' задаёт страница) #}
-    {% if svc == 'top' %}<div class="svc svc--top"><p class="svc__h" aria-hidden="true">{{ t('Что сделать?') }}</p>{{ m.toolchips('', not user, t('Что сделать?')) }}</div>{% endif %}
-    {% block body %}{% endblock %}
-    {% if svc == 'bottom' and user %}<section class="svc svc--bottom" aria-labelledby="svc-h"><h2 id="svc-h" class="svc__h">{{ t('Что сделать дальше?') }}</h2>{{ m.toolchips('', false, t('Что сделать дальше?')) }}</section>{% endif %}
+    {# первое сообщение получает фокус: диктор прочитает приветствие сразу после входа #}
+    {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ 'flash--ok' if cat in ('ok', 'gift') }}" role="status" {% if loop.first %}tabindex="-1" data-autofocus{% endif %}>{{ m.ic('gift' if cat == 'gift' else ('check' if cat == 'ok' else 'alert')) }}<span>{{ t(msg) }}</span></div>{% endfor %}
+    {# ряд услуг внизу страницы: с любой страницы до любой услуги одно касание (svc = 'bottom' задаёт страница) #}
+        {% block body %}{% endblock %}
+    {% if svc == 'bottom' %}<section class="svc svc--bottom" aria-labelledby="svc-h"><h2 id="svc-h" class="svc__h">{{ t('Что сделать дальше?') if user else t('Что можно сделать в студии') }}</h2>{{ m.toolchips('', not user, t('Что сделать дальше?') if user else t('Что можно сделать в студии')) }}</section>{% endif %}
   </div>
 </main>
+{# подвал в два ряда: сверху продавец и «Выйти», снизу ссылки одной строкой #}
 <footer class="appfoot">
   <div class="wrap">
-    <span>© 2026 Нейрокадр. {{ SELLER.name }}{% if SELLER.tax_id %}, {{ t('РНОКПП') }} {{ SELLER.tax_id }}{% endif %}, {{ SELLER.address }}</span>
-    <a href="/terms">{{ t('Оферта и правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a><a href="/contacts">{{ t('Помощь') }}</a><a href="/contacts#contacts">{{ t('Контакты') }}</a><a href="mailto:{{ SELLER.email }}">{{ SELLER.email }}</a><a href="https://t.me/ya_promptik" target="_blank" rel="noopener">Telegram</a>
+    <p class="appfoot__legal">© 2026 Нейрокадр. {{ SELLER.name }}{% if SELLER.tax_id %}, {{ t('РНОКПП') }} {{ SELLER.tax_id }}{% endif %}, {{ t(SELLER.address) }}</p>
     {% if user %}<form class="appfoot__out" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="textbtn">{{ m.ic('logout', 'sm') }}{{ t('Выйти') }}</button></form>{% endif %}
+    <nav class="appfoot__nav" aria-label="{{ t('Ссылки') }}"><a href="/prices">{{ t('Цены') }}</a><a href="/terms">{{ t('Оферта и правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a>{% if user %}<a href="/history">{{ t('Мои файлы') }}</a>{% endif %}<a href="/contacts">{{ t('Помощь и контакты') }}</a><a href="mailto:{{ SELLER.email }}">{{ SELLER.email }}</a><a href="https://t.me/{{ SELLER.tg }}" target="_blank" rel="noopener">Telegram</a></nav>
   </div>
 </footer>
 {% endblock %}
 
 {% if user %}
-<nav class="tabbar" aria-label="{{ t('Меню') }}" style="--n:{{ 5 if is_owner(user) else 4 }}">
+<nav class="tabbar{{ ' tabbar--5' if is_owner(user) }}" aria-label="{{ t('Меню') }}" style="--n:{{ 5 if is_owner(user) else 4 }}">
   <a href="/studio" {% if here.startswith('/studio') or here.startswith('/job') %}aria-current="page"{% endif %}>{{ m.ic('grid') }}{{ t('Студия') }}</a>
   <a href="/history" {% if here == '/history' %}aria-current="page"{% endif %}>{{ m.ic('files') }}{{ t('Мои файлы') }}</a>
   {% if is_owner(user) %}<a href="/admin" {% if here == '/admin' %}aria-current="page"{% endif %}>{{ m.ic('shield') }}{{ t('Админка') }}</a>{% endif %}
-  <a href="/topup" {% if here == '/topup' %}aria-current="page"{% endif %}>{{ m.ic('plus') }}{{ t('Пополнить') }}</a>
-  <a href="/contacts" {% if here == '/contacts' %}aria-current="page"{% endif %}>{{ m.ic('help') }}{{ t('Помощь и контакты') }}</a>
+  {# пока оплата закрыта, в меню «Цены», а не «Пополнить»; на странице баланса пункт так и называется «Баланс» #}
+  {% if selling or is_owner(user) %}<a href="/topup" {% if here == '/topup' %}aria-current="page"{% endif %}>{{ m.ic('plus') }}{{ t('Пополнить') }}</a>
+  {% elif here == '/topup' %}<a href="/topup" aria-current="page">{{ m.ic('wallet') }}{{ t('Баланс') }}</a>
+  {% else %}<a href="/prices" {% if here == '/prices' %}aria-current="page"{% endif %}>{{ m.ic('tag') }}{{ t('Цены') }}</a>{% endif %}
+  <a href="/contacts" {% if here == '/contacts' %}aria-current="page"{% endif %}>{{ m.ic('help') }}{{ t('Помощь') }}</a>
 </nav>
 {% else %}
 {# без аккаунта на телефоне цены, помощь и вход тоже в одно касание, без прокрутки до подвала #}
 <nav class="tabbar" aria-label="{{ t('Меню сайта') }}" style="--n:4">
   <a href="/#tools">{{ m.ic('grid') }}{{ t('Инструменты') }}</a>
-  <a href="/#prices">{{ m.ic('tag') }}{{ t('Цены') }}</a>
-  <a href="/contacts" {% if here == '/contacts' %}aria-current="page"{% endif %}>{{ m.ic('help') }}{{ t('Помощь и контакты') }}</a>
+  <a href="/prices" {% if here == '/prices' %}aria-current="page"{% endif %}>{{ m.ic('tag') }}{{ t('Цены') }}</a>
+  <a href="/contacts" {% if here == '/contacts' %}aria-current="page"{% endif %}>{{ m.ic('help') }}{{ t('Помощь') }}</a>
   <a href="/login" {% if here == '/login' %}aria-current="page"{% endif %}>{{ m.ic('login') }}{{ t('Войти') }}</a>
 </nav>
 {% endif %}
-<script src="/static/nk.js?v=9" defer></script>
+<script src="/static/nk.js?v=12" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

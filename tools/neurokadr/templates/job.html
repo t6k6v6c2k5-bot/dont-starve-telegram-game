@@ -31,12 +31,18 @@
 
 {% elif j.status == 'failed' %}
 <div class="state state--bad" role="alert" data-autofocus tabindex="-1">
-  <span class="state__ico">{{ m.ic('alert') }}</span>
+  {# какая услуга и какой запрос не получились: человек сразу видит, о чём речь #}
+  <p class="kind kind--job"><span class="tool__ico tool__ico--xs {{ k[2] }}">{{ m.ic(k[1], 'sm') }}</span><span>{{ k[0] }}: <span class="kind__q">{{ title }}</span></span></p>
   <h1>{{ t('Не получилось') }}</h1>
-  <p>{{ t(j.error or 'Нейросеть не справилась с этим заданием.') }}</p>
-  {% if j.cost and '⚡' not in (j.error or '') %}<p class="muted state__small">{{ t('Списанные {n} ⚡ уже вернулись на баланс.', n=j.cost) }}</p>{% endif %}
+  {# про возврат ⚡ говорит отдельная зелёная строка ниже: из текста ошибки это убираем, чтобы не повторять #}
+  {% set err = t(j.error or 'Нейросеть не справилась с этим заданием.') %}
+  {% if j.cost and refunded %}{% set err = err|replace(' ⚡ уже вернулись на баланс.', '')|replace(' ⚡ вернулись на баланс.', '')|replace(' ⚡ уже повернулися на баланс.', '')|replace(' ⚡ повернулися на баланс.', '') %}{% endif %}
+  <p>{{ err }}</p>
+  {# возврат всегда отдельной заметной строкой, даже если в тексте ошибки тоже есть ⚡ #}
+  {% if j.cost and refunded %}<p class="refund-ok" role="status">{{ m.ic('check','sm') }}<span>{{ t('Списанные {n} ⚡ уже вернулись на баланс.', n=j.cost) }}</span></p>{% endif %}
+  {% if not is_owner(user) %}<p class="state__bal">{{ t('Баланс сейчас:') }} <b>{{ user.balance }} ⚡</b></p>{% endif %}
   <div class="btn-row"><a class="btn btn--primary" href="{{ again }}">{{ m.ic('redo','sm') }}{{ t('Попробовать ещё раз') }}</a><a class="btn btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Написать нам') }}</a><a class="btn btn--secondary" href="/studio">{{ t('Все инструменты') }}</a></div>
-  <p class="hint">{{ t('Ваш текст сохранится, исправлять заново не придётся.') }}</p>
+  <p class="hint">{{ t('Ваш текст сохранится, писать заново не придётся.') }}</p>
 </div>
 
 {% else %}

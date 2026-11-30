@@ -4,7 +4,9 @@
 
 Env: SECRET_KEY, BASE_URL, OWNER_EMAIL, DATA_DIR (/data), ELEVENLABS_API_KEY, FAL_KEY,
 TG_BOT_TOKEN + TG_OWNER_CHAT (уведомления владельцу), SIGNUP_BONUS (30), EL_RESERVE (20000 — запас кредитов ElevenLabs,
-ниже которого сайт перестаёт принимать заказы на озвучку), PAY_CONTACT (куда писать для оплаты, пока нет эквайринга).
+ниже которого сайт перестаёт принимать заказы на озвучку), PAY_CONTACT (куда писать для оплаты, пока нет эквайринга),
+LAUNCH_HINT и LAUNCH_HINT_RU (примерный срок запуска для плашек «скоро»: «у грудні» / «в декабре»),
+SMTP_HOST, SMTP_PORT (587), SMTP_USER, SMTP_PASS, SMTP_FROM — письмо всем пользователям в день запуска студии.
 """
 import json, logging, math, os, queue, re, secrets, sqlite3, threading, time, uuid, base64, io
 from functools import wraps
@@ -32,12 +34,13 @@ SIGNUP_BONUS = int(os.environ.get('SIGNUP_BONUS', '30'))
 EL_RESERVE = int(os.environ.get('EL_RESERVE', '20000'))
 PAY_CONTACT = os.environ.get('PAY_CONTACT', 'https://t.me/ya_promptik')
 # реквизиты продавца для контактов, оферты и оплаты (пустые поля на сайте не показываются)
-# адрес один на весь сайт: подвалы, контакты, оферта и политика показывают одну и ту же строку
+# адрес один на весь сайт: подвалы, контакты, оферта и политика показывают t(SELLER.address), по-украински или по-русски
 SELLER = {'name': 'ФОП Головченко Вадим Ігорович', 'tax_id': os.environ.get('FOP_TAX_ID', ''),
-          'address': os.environ.get('FOP_ADDRESS') or 'м. Кривий Ріг, Україна', 'phone': os.environ.get('FOP_PHONE', ''),
+          'address': os.environ.get('FOP_ADDRESS') or 'г. Кривой Рог, Украина', 'phone': os.environ.get('FOP_PHONE', ''),
           'iban': os.environ.get('FOP_IBAN', '').replace(' ', ''), 'bank': os.environ.get('FOP_BANK', ''),
-          'email': os.environ.get('SUPPORT_EMAIL', 'rext2015@gmail.com'), 'tg': 'ya_promptik',
+          'email': os.environ.get('SUPPORT_EMAIL', 'rext2015@gmail.com'), 'tg': os.environ.get('SUPPORT_TG', 'ya_promptik'),
           'hours': os.environ.get('SUPPORT_HOURS', '9:00–22:00')}
+LAUNCH_HINT = os.environ.get('LAUNCH_HINT', '').strip()  # «у грудні»: примерный срок запуска на плашках «скоро»
 LEGAL_DATE = '30.11.2026'  # дата редакции оферты и политики
 KEEP_DAYS = 7
 MAX_ACTIVE = 2
@@ -51,7 +54,7 @@ VOICES = [
     ('ws3YyKFd5whKb21yaXES', 'Евгений', 'мужской · уверенный рассказчик'),
     ('HcaxAsrhw4ByUo4CBCBN', 'Максим', 'мужской · спокойный, нейтральный'),
     ('txnCCHHGKmYIwrn7HfHQ', 'Александр', 'мужской · диктор'),
-    ('0BcDz9UPwL3MpsnTeUlO', 'Денис', 'мужской · живой'),
+    ('0BcDz9UPwL3MpsnTeUlO', 'Денис', 'мужской · молодой, энергичный'),
     ('EDpEYNf6XIeKYRzYcx4I', 'Мария', 'женский · тёплый'),
     ('ymDCYd8puC7gYjxIamPt', 'Татьяна', 'женский · мягкий'),
     ('Xb7hH8MSUJpSbSDYk0k2', 'Alice', 'женский · британский, для английских текстов'),
@@ -62,7 +65,7 @@ VOICE_IDS = {v[0] for v in VOICES}
 STORY_TEMPLATES = {
     'cartoon': ('Мультик', '🧸', '3D, как в мультфильмах студий', 'yellow',
                 '3D animated cartoon still, Pixar-like style, soft global illumination, expressive characters, vibrant colors'),
-    'sketch': ('Рисунок от руки', '✏️', 'Как у Промптика: карандаш и маркеры на бумаге', 'yellow',
+    'sketch': ('Рисунок от руки', '✏️', 'Карандаш и маркеры на бумаге, как в школьной тетради', 'yellow',
                'hand-drawn doodle illustration on warm off-white paper, black ink outlines, flat marker colors, simple cute characters, whiteboard explainer style'),
     'anime': ('Аниме', '🌸', 'Яркое аниме, как в японских мультфильмах', 'neon',
               'anime key visual, cel shading, detailed background, cinematic lighting'),
@@ -78,15 +81,15 @@ TTS_MODELS = {'quality': ('eleven_multilingual_v2', 'Лучшее качеств
 
 DEFAULT_MODELS = [
     # key, kind, title, endpoint, price ⚡, enabled, payload (подстановки {prompt} {aspect} {image_url} {image_size})
-    ('flux-schnell', 'image', 'Картинка · быстро (FLUX schnell)', 'fal-ai/flux/schnell', 3, 1,
+    ('flux-schnell', 'image', 'Картинка · быстро', 'fal-ai/flux/schnell', 3, 1,
      {'prompt': '{prompt}', 'image_size': '{image_size}', 'num_images': 1}),
-    ('flux-dev', 'image', 'Картинка · качество (FLUX dev)', 'fal-ai/flux/dev', 8, 1,
+    ('flux-dev', 'image', 'Картинка · качество', 'fal-ai/flux/dev', 8, 1,
      {'prompt': '{prompt}', 'image_size': '{image_size}', 'num_images': 1}),
-    ('seedance-lite-t2v', 'video_t2v', 'Видео 5 с · Seedance Lite', 'fal-ai/bytedance/seedance/v1/lite/text-to-video', 60, 1,
+    ('seedance-lite-t2v', 'video_t2v', 'Видео на 5 секунд', 'fal-ai/bytedance/seedance/v1/lite/text-to-video', 60, 1,
      {'prompt': '{prompt}', 'aspect_ratio': '{aspect}', 'duration': '5', 'resolution': '720p'}),
-    ('seedance-lite-i2v', 'video_i2v', 'Оживить фото 5 с · Seedance Lite', 'fal-ai/bytedance/seedance/v1/lite/image-to-video', 60, 1,
+    ('seedance-lite-i2v', 'video_i2v', 'Оживить фото на 5 секунд', 'fal-ai/bytedance/seedance/v1/lite/image-to-video', 60, 1,
      {'prompt': '{prompt}', 'image_url': '{image_url}', 'duration': '5', 'resolution': '720p'}),
-    ('kling-t2v', 'video_t2v', 'Видео 5 с · Kling (люди, движение)', 'fal-ai/kling-video/v2.1/standard/text-to-video', 120, 0,
+    ('kling-t2v', 'video_t2v', 'Видео с людьми на 5 секунд', 'fal-ai/kling-video/v2.1/standard/text-to-video', 120, 0,
      {'prompt': '{prompt}', 'aspect_ratio': '{aspect}', 'duration': '5'}),
 ]
 
@@ -109,6 +112,9 @@ def connect():
         con.execute('ALTER TABLE payments ADD COLUMN invoice TEXT'); con.commit()
     if not con.execute('SELECT 1 FROM models LIMIT 1').fetchone():
         con.executemany('INSERT INTO models VALUES(?,?,?,?,?,?,?)', [(*m[:6], json.dumps(m[6])) for m in DEFAULT_MODELS]); con.commit()
+    elif con.execute("SELECT 1 FROM models WHERE title LIKE '%FLUX%' OR title LIKE '%Seedance%' OR title LIKE '%Kling%' LIMIT 1").fetchone():
+        # названия без имён моделей: люди видят «Картинка · быстро», а не «FLUX schnell»
+        con.executemany('UPDATE models SET title=? WHERE key=?', [(m[2], m[0]) for m in DEFAULT_MODELS]); con.commit()
     return con
 
 
@@ -162,8 +168,36 @@ def csrf_token():
 
 
 app.jinja_env.globals.update(csrf_token=csrf_token, is_owner=is_owner, t=I.t, lang_url=I.lang_url, examples=I.examples, uah=lambda n: uah(n),
-                             uah_txt=lambda n: uah_txt(n), SELLER=SELLER, LEGAL_DATE=LEGAL_DATE, MID_PACK=PACKS[1])
+                             uah_txt=lambda n: uah_txt(n), SELLER=SELLER, LEGAL_DATE=LEGAL_DATE, MID_PACK=PACKS[1],
+                             tools_ready=lambda: ready_now(),  # для макросов: они не видят контекст страницы
+                             typical=lambda: {'clip': CLIP30, 'story': story_price('x' * 450)})  # обычная цена: ролик и мультик на 30 секунд
 app.jinja_env.filters['when'] = lambda ts: time.strftime('%d.%m %H:%M', time.localtime(int(ts or 0)))
+
+# ⚡ в тексте страниц: одна SVG-иконка на весь сайт вместо эмодзи (у эмодзи свой цвет и размер в каждой системе).
+# Меняем только видимый текст, не атрибуты, <title>, <textarea> и скрипты. Число и ⚡ не разрываются переносом.
+BOLT_SVG = '<svg class="bolt" aria-hidden="true"><use href="#i-bolt"/></svg><span class="vh">⚡</span>'
+_TAGS = re.compile(r'(<!--.*?-->|<[^>]+>)', re.S)
+_RAW = re.compile(r'<(title|textarea|script|style|option)\b', re.I)
+
+
+def bolt_html(html):
+    out, raw = [], None
+    for part in _TAGS.split(html):
+        if part.startswith('<'):
+            if raw and part.lower().startswith('</' + raw): raw = None
+            elif not raw:
+                m = _RAW.match(part); raw = m.group(1).lower() if m else None
+            out.append(part)
+        elif raw or '⚡' not in part or (out and out[-1] == '<span class="vh">'): out.append(part)
+        else: out.append(re.sub(r' ?⚡', lambda m: (' ' if m.group(0).startswith(' ') else '') + BOLT_SVG, part))
+    return ''.join(out)
+
+
+@app.after_request
+def _bolt(resp):
+    if resp.mimetype == 'text/html' and not resp.direct_passthrough:
+        resp.set_data(bolt_html(resp.get_data(as_text=True)))
+    return resp
 
 
 @app.before_request
@@ -180,6 +214,16 @@ def _lang_cookie(resp):
 
 @app.context_processor
 def _lang_ctx(): return {'lang': I.lang()}
+
+
+@app.context_processor
+def _launch_ctx():
+    """Одно состояние «студия ещё не запущена» для всех страниц: шапка, главная, цены, пополнение, студия, вход."""
+    try: r = ready_now()
+    except Exception: r = {}  # страница ошибки 500 не должна падать из-за базы
+    on = any(r.values())
+    return {'ready': r, 'launching': not on, 'selling': selling_now(r), 'LAUNCH_HINT': os.environ.get('LAUNCH_HINT_RU', '').strip() if I.lang() == 'ru' else LAUNCH_HINT, 'can_mail': can_mail(),
+            'previews_ok': previews_ok()}
 
 
 @app.before_request
@@ -266,8 +310,9 @@ def uah(n):
 
 
 def uah_txt(n):
-    """«≈ 3 ₴» или «меньше 1 ₴» для мелких сумм (словами, без значка «<»)."""
-    return I.t('меньше 1 ₴') if (n or 0) * UAH_PER_CREDIT < 1 else f'≈ {uah(n)} ₴'
+    """«≈ 3 ₴», суммы до 2 ₴ с одной цифрой после запятой: «≈ 0,7 ₴», «≈ 1,4 ₴». Так же считает uahTxt в nk.js."""
+    v = (n or 0) * UAH_PER_CREDIT
+    return f'≈ {v:.1f} ₴'.replace('.', ',') if 0 < v < 2 else f'≈ {uah(n)} ₴'
 
 
 def pack_info():
@@ -284,6 +329,17 @@ def pack_info():
 def _price(key, default):
     r = db().execute('SELECT price FROM models WHERE key=?', (key,)).fetchone()
     return r['price'] if r else default
+
+
+def ready_now():
+    """tool_ready() один раз на запрос (шапка, ряды услуг и страница спрашивают одно и то же)."""
+    if 'ready' not in g: g.ready = tool_ready()
+    return g.ready
+
+
+def selling_now(ready=None):
+    """Продаём пакеты ⚡, только когда хоть что-то работает и на сайте есть РНОКПП продавца."""
+    return any((ready if ready is not None else ready_now()).values()) and bool(SELLER['tax_id'])
 
 
 def tool_ready():
@@ -330,10 +386,21 @@ def safe_next(nxt, default):
 
 
 _voice_cache = {'t': 0, 'v': {}}
+VOICES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'voices')
+
+
+def static_preview(vid):
+    """Запасное превью голоса из static/voices/<id>.mp3: слышно голоса и без ключа ElevenLabs."""
+    return f'/static/voices/{vid}.mp3' if os.path.exists(os.path.join(VOICES_DIR, f'{vid}.mp3')) else None
+
+
+def previews_ok():
+    """Есть ли что послушать: превью ElevenLabs (нужен ключ) или свои mp3 в static/voices."""
+    return bool(os.environ.get('ELEVENLABS_API_KEY')) or any(static_preview(v[0]) for v in VOICES)
 
 
 def voice_previews():
-    if time.time() - _voice_cache['t'] > 3600 and os.environ.get('ELEVENLABS_API_KEY'):
+    if time.time() - _voice_cache['t'] > 3600 and os.environ.get('ELEVENLABS_API_KEY', 'fake') != 'fake':
         try:
             r = requests.get(f'{P.EL}/v1/voices', headers={'xi-api-key': os.environ['ELEVENLABS_API_KEY']}, timeout=15)
             _voice_cache['v'] = {v['voice_id']: v.get('preview_url') for v in r.json().get('voices', [])}
@@ -355,6 +422,43 @@ def el_capacity_ok():
         except Exception:
             return True  # нет связи — не блокируем, ошибку покажет сама генерация
     return int(c) > EL_RESERVE
+
+
+# ---------------- письмо о запуске ----------------
+def can_mail(): return bool(os.environ.get('SMTP_HOST') and os.environ.get('SMTP_FROM'))
+
+
+def send_mail(to, subject, body):
+    import smtplib
+    from email.message import EmailMessage
+    msg = EmailMessage(); msg['From'] = os.environ['SMTP_FROM']; msg['To'] = to; msg['Subject'] = subject; msg.set_content(body)
+    with smtplib.SMTP(os.environ['SMTP_HOST'], int(os.environ.get('SMTP_PORT', '587')), timeout=30) as s:
+        s.starttls()
+        if os.environ.get('SMTP_USER'): s.login(os.environ['SMTP_USER'], os.environ.get('SMTP_PASS', ''))
+        s.send_message(msg)
+
+
+LAUNCH_MAIL = ('Нейрокадр запрацював', 'Вітаємо! Студія Нейрокадр запрацювала. Ваші подарункові ⚡ на балансі, '
+               'можна робити перший ролик: {url}/studio\n\nЯкщо лист прийшов випадково, просто проігноруйте його.')
+
+
+def launch_watch():
+    """Один раз, когда студия заработала: письмо всем, кто зарегистрировался до запуска (обещание на сайте)."""
+    while True:
+        try:
+            live = bool(os.environ.get('ELEVENLABS_API_KEY') or os.environ.get('FAL_KEY'))
+            if not live and kv_get('prelaunch_seen') is None: kv_set('prelaunch_seen', int(time.time()))
+            # пишем только если сайт правда работал в режиме «скоро» (иначе обещания не было)
+            if live and can_mail() and kv_get('prelaunch_seen') and kv_get('launch_mailed') is None:
+                kv_set('launch_mailed', int(time.time()))
+                con = connect(); emails = [r[0] for r in con.execute("SELECT email FROM users WHERE role!='owner'")]; con.close()
+                sent = 0
+                for em in emails:
+                    try: send_mail(em, LAUNCH_MAIL[0], LAUNCH_MAIL[1].format(url=BASE_URL)); sent += 1
+                    except Exception: log.warning('launch mail to %s failed', em)
+                notify(f'🚀 Нейрокадр: письмо о запуске отправлено {sent} из {len(emails)} пользователей.')
+        except Exception: log.exception('launch watch')
+        time.sleep(600)
 
 
 # ---------------- очередь задач ----------------
@@ -499,6 +603,7 @@ def start_workers():
     con.commit(); con.close()
     for _ in range(int(os.environ.get('WORKERS', '3'))): threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=janitor, daemon=True).start()
+    threading.Thread(target=launch_watch, daemon=True).start()
 
 
 def create_job(kind, title, params, cost):
@@ -534,7 +639,17 @@ def samples():
 
 @app.get('/')
 def index(): return render_template('index.html', user=user(), packs=pack_info(), bonus=SIGNUP_BONUS, prices=tool_prices(), ready=tool_ready(),
-                                    clip30=CLIP30, card_pay=PAY.enabled(), samples=samples(), mid_pack=PACKS[1])
+                                    clip30=CLIP30, card_pay=PAY.enabled(), samples=samples(), mid_pack=PACKS[1], selling=selling_now())
+
+
+def next_tool(nxt):
+    """Какую услугу человек выбрал до регистрации: «/studio?tab=tts» → 'tts', «tab=video&mode=i2v» → 'video&mode=i2v'."""
+    from urllib.parse import urlsplit, parse_qs
+    u = urlsplit(nxt or '')
+    if u.path != '/studio': return None
+    q = parse_qs(u.query); tab = (q.get('tab') or [''])[0]
+    if tab == 'video': tab = 'video&mode=' + ((q.get('mode') or ['t2v'])[0] if (q.get('mode') or [''])[0] in ('t2v', 'i2v') else 't2v')
+    return tab if tab in tool_ready() else None
 
 
 @app.route('/signup', methods=['GET', 'POST'])
@@ -547,7 +662,8 @@ def signup():
         if len(pw) < 8: errors['password'] = 'Пароль нужен от 8 символов.'
         if not request.form.get('agree'): errors['agree'] = 'Поставьте галочку, что принимаете правила.'
         if errors:
-            return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS, email=email, errors=errors, nxt=nxt), 400
+            return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS, email=email, errors=errors, nxt=nxt,
+                                   next_tool=next_tool(nxt)), 400
         role = 'owner' if OWNER_EMAIL and email == OWNER_EMAIL else 'user'
         con = db()
         try:
@@ -558,9 +674,14 @@ def signup():
         except sqlite3.IntegrityError:
             flash('Эта почта уже зарегистрирована. Войдите с ней.'); return redirect(url_for('login', next=nxt))
         session.clear(); session['uid'] = cur.lastrowid
-        if role != 'owner': flash(f'Добро пожаловать! На балансе {SIGNUP_BONUS} ⚡, этого хватит на первый ролик.', 'gift')
+        if role != 'owner':
+            # точно говорим, на что хватит подарка: ролик до 30 секунд с маленькой надписью «Нейрокадр»
+            if any(tool_ready().values()): flash(f'Добро пожаловать! На балансе {SIGNUP_BONUS} ⚡, этого хватит на ролик до 30 секунд (с маленькой надписью «Нейрокадр» в углу).', 'gift')
+            # студия ещё не работает: не обещаем ролик сегодня, говорим, что ⚡ подождут запуска
+            elif can_mail(): flash(f'Добро пожаловать! {SIGNUP_BONUS} ⚡ уже на балансе и подождут запуска студии. Их хватит на ролик до 30 секунд. Напишем на почту, как только всё заработает.', 'gift')
+            else: flash(f'Добро пожаловать! {SIGNUP_BONUS} ⚡ уже на балансе и подождут запуска студии. Их хватит на ролик до 30 секунд.', 'gift')
         return remember_device(redirect(nxt))
-    return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS, email='', errors={}, nxt=nxt)
+    return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS, email='', errors={}, nxt=nxt, next_tool=next_tool(nxt))
 
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -572,7 +693,7 @@ def login():
             return remember_device(redirect(safe_next(request.args.get('next'), url_for('studio'))))
         flash('Неправильная почта или пароль. Проверьте и попробуйте ещё раз.')
     return render_template('auth.html', mode='login', user=None, bonus=SIGNUP_BONUS, email=request.form.get('email', '').strip(),
-                           errors={}, nxt=safe_next(request.args.get('next'), ''))
+                           errors={}, nxt=safe_next(request.args.get('next'), ''), next_tool=next_tool(request.args.get('next')))
 
 
 @app.post('/logout')
@@ -584,7 +705,8 @@ def logout(): session.clear(); return redirect(url_for('index'))
 def studio():
     tab = request.args.get('tab', 'home')  # без вкладки: плитки инструментов
     prev = voice_previews()
-    voices = [{'id': v[0], 'name': I.t(v[1]), 'desc': I.t(v[2]), 'fem': v[2].startswith('женский'), 'preview': prev.get(v[0])} for v in VOICES]
+    voices = [{'id': v[0], 'name': I.t(v[1]), 'desc': I.t(v[2]), 'fem': v[2].startswith('женский'), 'en': v[1].isascii(),
+               'preview': prev.get(v[0]) or static_preview(v[0])} for v in VOICES]
     prefill, launch_err, start = {}, None, 1
     draft = kv_pop(f"draft:{user()['id']}")
     if draft and draft.get('tab') == tab:  # запуск не удался: возвращаем всё, что человек ввёл, и показываем ошибку у кнопки
@@ -600,7 +722,7 @@ def studio():
                        if p.get(k) not in (None, '')}
             if j['kind'] == 'sfx' and p.get('label'): prefill['prompt'] = p['label']
     return render_template('studio.html', user=user(), tab=tab, voices=voices, tts_models=TTS_MODELS, prefill=prefill,
-                           launch_err=launch_err, start=start, story_min=tool_prices()['story'],
+                           launch_err=launch_err, start=start, story_min=tool_prices()['story'], paid=has_paid(db(), user()['id']),
                            prices=tool_prices(), ready=tool_ready(), varies=VARIES, min_pack=MIN_PACK_UAH,
                            images=models_of('image'), t2v=models_of('video_t2v'), i2v=models_of('video_i2v'),
                            gradients=list(R.GRADIENTS), styles=list(R.STYLES), clip_fee=CLIP_FEE,
@@ -700,7 +822,12 @@ def my_job(job_id):
 
 @app.get('/job/<job_id>')
 @login_required
-def job_page(job_id): return render_template('job.html', user=user(), j=my_job(job_id))
+def job_page(job_id): return render_template('job.html', user=user(), j=my_job(job_id), refunded=job_refunded(job_id))
+
+
+def job_refunded(job_id):
+    """⚡ за эту задачу правда вернулись на баланс (есть строка возврата в истории)."""
+    return bool(db().execute("SELECT 1 FROM ledger WHERE reason='refund' AND ref=?", (job_id,)).fetchone())
 
 
 @app.get('/job/<job_id>/status')
@@ -731,7 +858,7 @@ def history():
 
 
 # фильтры «Моих файлов» называются так же, как услуги в студии
-HISTORY_KINDS = {'clip': 'Готовый ролик', 'story': 'Мультик из вашей истории', 'tts': 'Озвучка', 'sfx': 'Звуки', 'image': 'Картинка',
+HISTORY_KINDS = {'clip': 'Готовый ролик', 'story': 'Мультик из истории', 'tts': 'Озвучка', 'sfx': 'Звуки', 'image': 'Картинка',
                  'video_t2v': 'Видео из текста', 'video_i2v': 'Оживить фото'}
 
 
@@ -740,10 +867,13 @@ HISTORY_KINDS = {'clip': 'Готовый ролик', 'story': 'Мультик �
 def topup():
     u = user()
     back = safe_next(request.values.get('back'), '')
+    selling = selling_now()  # студия ещё не работает или нет РНОКПП: пакеты не продаём, чтобы не брать деньги за то, что нельзя сделать
     if request.method == 'POST':
         session['pay_back'] = back
         pack = next((p for p in PACKS if p['id'] == request.form.get('pack')), None)
         if not pack: abort(400)
+        if not selling:
+            flash('Студия ещё не работает. Оплату откроем вместе с запуском.'); return redirect(url_for('topup'))
         con = db(); since = int(time.time()) - 3 * 86400
         old = con.execute("SELECT * FROM payments WHERE user_id=? AND status='requested' AND ts>? ORDER BY ts DESC LIMIT 1",
                           (u['id'], since)).fetchone()
@@ -762,22 +892,32 @@ def topup():
                 return redirect(page)
             except Exception:
                 log.exception('mono invoice')
-                flash('Оплата картой сейчас не отвечает. Мы получили заявку и свяжемся с вами.')
+                flash('Оплата картой сейчас недоступна. Заказ сохранили, ниже написано, как оплатить по-другому.')
         if not old or old['id'] != pid or old['pack'] != pack['id']:
             notify(f"💰 Нейрокадр: заказ NK-{pid}, {u['email']} хочет купить {pack['credits']}⚡ за {pack['uah']} ₴. Начислить: {BASE_URL}/admin")
         return render_template('pay_pending.html', user=u, pack=pack, contact=PAY_CONTACT, back=back, order=f'NK-{pid}', pid=pid)
-    pending = db().execute("SELECT * FROM payments WHERE user_id=? AND status='requested' AND ts>? ORDER BY ts DESC LIMIT 1",
+    pending = db().execute("SELECT * FROM payments WHERE user_id=? AND status IN ('requested','claimed') AND ts>? ORDER BY ts DESC LIMIT 1",
                            (u['id'], int(time.time()) - 3 * 86400)).fetchone()
+    # колонка в базе исторически называется rub; в шаблон отдаём понятное имя uah (там гривны).
+    # claimed: человек нажал «Я оплатил(а)», ждём проверки, второй раз кнопку не показываем
+    if pending: pending = dict(id=pending['id'], credits=pending['credits'], uah=pending['rub'], claimed=pending['status'] == 'claimed')
     ledger = db().execute('SELECT l.*, j.kind FROM ledger l LEFT JOIN jobs j ON j.id=l.ref WHERE l.user_id=? ORDER BY l.ts DESC, l.id DESC LIMIT 15',
                           (u['id'],)).fetchall()
     sel = request.args.get('pack') if request.args.get('pack') in {p['id'] for p in PACKS} else ''
     return render_template('topup.html', user=u, packs=pack_info(), card_pay=PAY.enabled(), back=back, pending=pending,
                            prices=tool_prices(), contact=PAY_CONTACT, ledger=ledger, sel=sel, clip30=CLIP30,
-                           paid=has_paid(db(), u['id']), mid_pack=PACKS[1])
+                           paid=has_paid(db(), u['id']), mid_pack=PACKS[1], selling=selling)
+
+
+@app.get('/prices')
+def prices_page():
+    """Цены для всех, без регистрации: пакеты в гривнах и что сколько стоит."""
+    return render_template('prices.html', user=user(), packs=pack_info(), prices=tool_prices(), ready=tool_ready(), clip30=CLIP30,
+                           card_pay=PAY.enabled(), selling=selling_now(), bonus=SIGNUP_BONUS)
 
 
 def my_pending(pid):
-    p = db().execute("SELECT * FROM payments WHERE id=? AND user_id=? AND status='requested'", (pid, user()['id'])).fetchone()
+    p = db().execute("SELECT * FROM payments WHERE id=? AND user_id=? AND status IN ('requested','claimed')", (pid, user()['id'])).fetchone()
     if not p: abort(404)
     return p
 
@@ -788,7 +928,8 @@ def topup_order(pid):
     """Открытая заявка: реквизиты для оплаты можно открыть снова в любой момент."""
     p = my_pending(pid)
     pack = next((x for x in PACKS if x['id'] == p['pack']), {'credits': p['credits'], 'uah': p['rub']})
-    return render_template('pay_pending.html', user=user(), pack=pack, contact=PAY_CONTACT, back='', order=f'NK-{pid}', pid=pid)
+    return render_template('pay_pending.html', user=user(), pack=pack, contact=PAY_CONTACT, back='', order=f'NK-{pid}', pid=pid,
+                           claimed=p['status'] == 'claimed')
 
 
 @app.post('/topup/paid')
@@ -796,7 +937,9 @@ def topup_order(pid):
 def topup_paid():
     """«Я оплатил(а)»: владелец сразу получает сообщение и проверяет поступление."""
     p = my_pending(int(request.form.get('pid') or 0))
-    notify(f"💸 Нейрокадр: {user()['email']} пишет, что оплатил заказ NK-{p['id']}: {p['credits']}⚡ за {p['rub']} ₴. Начислить: {BASE_URL}/admin")
+    if p['status'] == 'requested':  # владельцу пишем один раз на заказ, повторные нажатия не шлют уведомлений
+        db().execute("UPDATE payments SET status='claimed' WHERE id=?", (p['id'],)); db().commit()
+        notify(f"💸 Нейрокадр: {user()['email']} пишет, что оплатил заказ NK-{p['id']}: {p['credits']}⚡ за {p['rub']} ₴. Начислить: {BASE_URL}/admin")
     flash('Спасибо! Проверим оплату и начислим ⚡ в течение часа в рабочее время.', 'ok')
     return redirect(url_for('topup'))
 
@@ -804,7 +947,7 @@ def topup_paid():
 @app.post('/topup/cancel')
 @login_required
 def topup_cancel():
-    db().execute("UPDATE payments SET status='cancelled' WHERE user_id=? AND status='requested'", (user()['id'],)); db().commit()
+    db().execute("UPDATE payments SET status='cancelled' WHERE user_id=? AND status IN ('requested','claimed')", (user()['id'],)); db().commit()
     flash('Заявку отменили. Можно выбрать другой пакет.')
     return redirect(url_for('topup'))
 
@@ -817,7 +960,7 @@ def credit_payment(invoice_id, status):
             p = con.execute('SELECT * FROM payments WHERE invoice=?', (invoice_id,)).fetchone()
             if not p or p['status'] == 'paid': return p
             if status == 'success':
-                change_balance(con, p['user_id'], p['credits'], 'purchase', f"{p['rub']} ₴")
+                change_balance(con, p['user_id'], p['credits'], 'purchase', f"NK-{p['id']} · {p['rub']} ₴")
                 con.execute("UPDATE payments SET status='paid' WHERE id=?", (p['id'],)); con.commit()
                 em = con.execute('SELECT email FROM users WHERE id=?', (p['user_id'],)).fetchone()['email']
                 notify(f"✅ Оплата {p['rub']} ₴ от {em}: начислено {p['credits']}⚡")
@@ -847,6 +990,8 @@ def pay_return(pid):
         except Exception: log.exception('mono status')
     p = db().execute('SELECT * FROM payments WHERE id=?', (pid,)).fetchone()
     if p['status'] == 'paid': flash(f"Оплата прошла: +{p['credits']} ⚡", 'ok')
+    elif p['status'] in ('failure', 'expired', 'reversed'):  # карту отклонили или время вышло: так и говорим, не «обрабатывается»
+        flash('Оплата не прошла, деньги не списаны. Попробуйте ещё раз или другой картой.'); return redirect(url_for('topup'))
     else: flash('Оплата ещё обрабатывается. ⚡ придут сами, как только банк подтвердит.')
     return redirect(safe_next(session.pop('pay_back', ''), url_for('studio')))
 
@@ -864,10 +1009,17 @@ def admin():
             n = int(request.form.get('credits', 0)); uah = int(request.form.get('uah') or request.form.get('rub') or 0)
             if not t or not n: flash('Нет такого пользователя или 0 ⚡')
             else:
+                # номер заказа в истории баланса и в письме: покупатель сверит его со своей заявкой
+                op = con.execute("SELECT id FROM payments WHERE user_id=? AND status IN ('requested','claimed') ORDER BY ts DESC LIMIT 1", (t['id'],)).fetchone() if uah else None
+                order = f"NK-{op['id']}" if op else ''
                 with _lock:
-                    change_balance(con, t['id'], n, 'purchase' if uah else 'admin', f'{uah} ₴' if uah else 'admin')
-                    if uah: con.execute("UPDATE payments SET status='paid' WHERE id=(SELECT id FROM payments WHERE user_id=? AND status='requested' ORDER BY ts DESC LIMIT 1)", (t['id'],))
+                    change_balance(con, t['id'], n, 'purchase' if uah else 'admin', (f'{order} · {uah} ₴' if order else f'{uah} ₴') if uah else 'admin')
+                    if op: con.execute("UPDATE payments SET status='paid' WHERE id=?", (op['id'],))
                     con.commit()
+                if can_mail():
+                    what = f' за замовлення {order}' if order else ''
+                    try: send_mail(t['email'], f'Нейрокадр: +{n} ⚡ на балансі', f'Вітаємо! Ми нарахували +{n} ⚡{what}. Баланс: {BASE_URL}/topup\n\nЯкщо щось не так, просто відповідайте на цей лист.')
+                    except Exception: log.exception('grant mail')
                 flash(f"Начислено {n}⚡ → {t['email']}")
         elif act == 'model':
             con.execute('UPDATE models SET price=?, enabled=?, endpoint=? WHERE key=?',
@@ -890,11 +1042,11 @@ def admin():
 
 
 @app.get('/terms')
-def terms(): return render_template('terms.html', user=user())
+def terms(): return render_template('terms.html', user=user(), card_pay=PAY.enabled())
 
 
 @app.get('/privacy')
-def privacy(): return render_template('privacy.html', user=user())
+def privacy(): return render_template('privacy.html', user=user(), card_pay=PAY.enabled())
 
 
 _contact_ts = {}
@@ -915,7 +1067,7 @@ def contacts():
         db().execute('INSERT INTO messages(name,email,body,delivered,ts) VALUES(?,?,?,?,?)', (name, email, msg, int(ok), int(time.time())))
         db().commit()
         sent = True
-    return render_template('contacts.html', user=u, sent=sent)
+    return render_template('contacts.html', user=u, sent=sent, card_pay=PAY.enabled())
 
 
 @app.get('/health')
@@ -938,8 +1090,13 @@ def error_page(e):
 
 for _code in ERRORS: app.register_error_handler(_code, error_page)
 
-if not (PAY.enabled() or SELLER['tax_id']):
-    log.warning('Нет MONO_TOKEN и FOP_TAX_ID: на странице заявки не будет РНОКПП. Задайте FOP_TAX_ID (и FOP_IBAN) в окружении.')
+if not SELLER['tax_id']:
+    # ФОП без РНОКПП в подвале, оферте и на странице оплаты выглядит подозрительно: в бою переменная обязательна
+    (log.error if BASE_URL.startswith('https') else log.warning)(
+        'Не задан FOP_TAX_ID: на сайте не будет РНОКПП продавца. Задайте FOP_TAX_ID, FOP_IBAN, FOP_BANK и MONO_TOKEN в окружении.')
+
+if os.environ.get('NK_FAKE_GEN') == '1':  # локальная проверка без ключей: задачи идут и заканчиваются предсказуемо
+    import fakegen; fakegen.install(P)
 
 
 if os.environ.get('NK_WORKERS', '1') == '1':

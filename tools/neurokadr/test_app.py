@@ -1,6 +1,6 @@
 import io, json, os, subprocess, tempfile
 D = tempfile.mkdtemp()
-os.environ.update(SECRET_KEY='k', OWNER_EMAIL='boss@x.ru', DATA_DIR=D, NK_WORKERS='0', ELEVENLABS_API_KEY='el', FAL_KEY='fal', SIGNUP_BONUS='30')
+os.environ.update(SECRET_KEY='k', OWNER_EMAIL='boss@x.ru', DATA_DIR=D, NK_WORKERS='0', ELEVENLABS_API_KEY='el', FAL_KEY='fal', SIGNUP_BONUS='30', FOP_TAX_ID='1234567890')  # без РНОКПП пакеты не продаются
 import app as A, providers as P
 subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','sine=d=2','-c:a','libmp3lame',os.path.join(D,'s.mp3')],check=True)
 MP3 = open(os.path.join(D,'s.mp3'),'rb').read()
@@ -20,6 +20,15 @@ def fake_dl(url, path, max_mb=200):
     return path
 P.download = fake_dl
 A.Q.put = A.run_job  # выполнять задачи сразу
+# ⚡ в тексте страниц сервер меняет на SVG-иконку; в проверках ниже сравниваем по тексту, поэтому возвращаем «⚡»
+import re as _re
+_BOLT = _re.compile('\u202f?' + _re.escape(A.BOLT_SVG))
+class _Resp(A.app.response_class):
+    def get_data(self, as_text=False):
+        d = super().get_data(as_text)
+        return _BOLT.sub(lambda m_: (' ' if m_.group(0).startswith('\u202f') else '') + '⚡', d) if as_text else d
+A.app.response_class = _Resp
+assert A.bolt_html('<title>5 ⚡</title><p>5 ⚡</p><textarea>⚡</textarea>') == '<title>5 ⚡</title><p>5\u202f' + A.BOLT_SVG + '</p><textarea>⚡</textarea>'
 
 def client(email):
     c = A.app.test_client()
@@ -149,7 +158,7 @@ for who in (ju, jr):
     who.post('/studio/tts', data={'csrf':'t','text':'Привіт, це перевірка','voice':V,'model':'quality'})
     who.post('/studio/video', data={'csrf':'t','model':'seedance-lite-t2v','prompt':'bad','aspect':'9:16'})  # не хватит ⚡ -> flash
 jids = [x[0] for x in A.connect().execute("select j.id from jobs j join users u on u.id=j.user_id where u.email='ua@x.ru'").fetchall()]
-pages = ['/', '/login', '/signup', '/terms', '/privacy', '/studio', '/topup', '/history'] + \
+pages = ['/', '/login', '/signup', '/terms', '/privacy', '/prices', '/contacts', '/studio', '/topup', '/history'] + \
         [f'/studio?tab={x}' for x in ('clip', 'story', 'tts', 'sfx', 'image', 'video&mode=t2v', 'video&mode=i2v')] + [f'/job/{x}' for x in jids]
 for path in pages:
     hu = visible(ju.get(path).get_data(as_text=True))
@@ -158,7 +167,7 @@ for path in pages:
     bad = sorted(set(m.group(0) for m in re.finditer(r'\w*[ыэъёЫЭЪЁ]\w*', hu)))
     assert not bad, (path, bad[:10])
     for x in (hu, hr): assert '₽' not in x and 'руб' not in x.lower(), path
-assert 'Мультик з вашої історії' in ju.get('/studio').get_data(as_text=True) and 'Озвучити текст' in ju.get('/studio?tab=tts').get_data(as_text=True)
+assert 'Мультик з історії' in ju.get('/studio').get_data(as_text=True) and 'Озвучити текст' in ju.get('/studio?tab=tts').get_data(as_text=True)
 assert 'Сделать мультик' in jr.get('/studio?tab=story').get_data(as_text=True)
 # ошибки задач хранятся по-русски, показываются на языке пользователя
 A.connect().execute("update jobs set status='failed', error='Озвучка не удалась: quota' where id=?", (jids[0],)).connection.commit()
@@ -197,11 +206,12 @@ cn = client('nokey@x.ua'); bn = lambda: A.connect().execute("select balance from
 njobs = lambda: A.connect().execute("select count(*) from jobs j join users u on u.id=j.user_id where u.email='nokey@x.ua'").fetchone()[0]
 saved = {k: os.environ.pop(k) for k in ('ELEVENLABS_API_KEY', 'FAL_KEY')}
 cn.set_cookie('lang', 'uk')
+cn.get('/studio')  # приветствие после регистрации показано: дальше на вкладке видна строка «скоро» (при приветствии она не дублируется)
 # без ключа: одно сообщение «скоро заработает» с названием именно этой услуги, введённое не теряется
 for kind, data, msg in [('tts', {'text': 'Привіт озвучка', 'voice': V, 'model': 'quality'}, 'Озвучка скоро запрацює'),
                         ('sfx', {'prompt': 'дощ за рогом', 'seconds': '3'}, 'Звуки скоро запрацюють'),
-                        ('clip', {'text': 'Привіт ролик', 'voice': V, 'aspect': '9:16', 'bg': 'gradient'}, 'Готові ролики скоро запрацюють'),
-                        ('story', {'text': 'Жив собі кіт', 'voice': V, 'aspect': '9:16', 'template': 'anime'}, 'Мультики скоро запрацюють'),
+                        ('clip', {'text': 'Привіт ролик', 'voice': V, 'aspect': '9:16', 'bg': 'gradient'}, 'Готовий ролик скоро запрацює'),
+                        ('story', {'text': 'Жив собі кіт', 'voice': V, 'aspect': '9:16', 'template': 'anime'}, 'Мультик з історії скоро запрацює'),
                         ('image', {'model': 'flux-schnell', 'prompt': 'кіт у капелюсі'}, 'Картинки скоро запрацюють'),
                         ('video', {'model': 'seedance-lite-t2v', 'prompt': 'кіт біжить'}, 'Відео скоро запрацює')]:
     r = cn.post(f'/studio/{kind}', data={'csrf': 't', **data}); assert r.status_code == 302 and '/studio' in r.headers['Location'], kind
@@ -210,7 +220,7 @@ for kind, data, msg in [('tts', {'text': 'Привіт озвучка', 'voice':
     assert (data.get('text') or data.get('prompt')) in h, ('введённое пропало', kind)
 assert bn() == 30 and njobs() == 0
 h = cn.get('/studio?tab=tts').get_data(as_text=True)
-assert 'Скоро відкриється' in h and re.search(r'data-submit\s+aria-disabled="true"', h) and 'aria-describedby="soon-note"' in h
+assert 'Скоро запрацює' in h and re.search(r'data-submit\s+aria-disabled="true"', h) and 'aria-describedby="soon-note"' in h
 h = cn.get('/studio').get_data(as_text=True); assert h.count('tool--soon') == 7 and h.count('flash--soon') == 1
 os.environ.update(saved)
 
@@ -256,7 +266,7 @@ tb = h[h.index('class="tabbar"'):]; tb = tb[:tb.index('</nav>')]
 assert '/topup' in tb and '/contacts' in tb and '/logout' not in tb and 'Русский' not in tb
 assert 'action="/logout"' in h  # выход остался в подвале
 h = cn.get('/topup').get_data(as_text=True)
-for name in ('Мультик з вашої історії', 'Оживити фото', 'Відео з тексту', 'Звуки', 'Картинка'): assert name in h, name
+for name in ('Мультик з історії', 'Оживити фото', 'Відео з тексту', 'Звуки', 'Картинка'): assert name in h, name
 assert '≈' in h and 'href="/studio?tab=story"' in h
 assert 'og:image" content="http' in h
 
@@ -281,10 +291,10 @@ cp.post('/topup', data={'csrf': 't', 'pack': 'p550'})
 uid_p = A.connect().execute("select id from users where email='poor@x.ua'").fetchone()[0]
 rows = A.connect().execute("select * from payments where user_id=? and status='requested'", (uid_p,)).fetchall()
 assert len(rows) == 1 and rows[0]['pack'] == 'p550', [dict(x) for x in rows]
-h = cp.get('/topup').get_data(as_text=True); assert 'Скасувати заявку' in h and 'Історія ⚡' in h and 'Подарунок за реєстрацію' in h and 'вигідніше на 25%' in h
-assert 'href="/topup/order/' in h and 'Я оплатив(ла)' in h
+h = cp.get('/topup').get_data(as_text=True); assert 'Скасувати заявку' in h and 'Історія балансу' in h and 'Подарунок за реєстрацію' in h and 'на 25% вигідніше' in h
+assert 'href="/topup/order/' in h and 'Я оплатив(ла)' not in h  # без реквизитов платить пока нечем
 pid_open = A.connect().execute("select id from payments where user_id=? and status='requested'", (uid_p,)).fetchone()[0]
-assert 'Заявку прийнято' in cp.get(f'/topup/order/{pid_open}').get_data(as_text=True) and c.get(f'/topup/order/{pid_open}').status_code == 404
+assert 'Залишився один крок: оплата' in cp.get(f'/topup/order/{pid_open}').get_data(as_text=True) and c.get(f'/topup/order/{pid_open}').status_code == 404
 r = cp.post('/topup/paid', data={'csrf': 't', 'pid': str(pid_open)}); assert r.status_code == 302
 assert 'Перевіримо оплату' in cp.get('/topup').get_data(as_text=True)
 # реквизиты на странице заказа: IBAN и РНОКПП есть, значит можно платить сразу из банка
@@ -292,7 +302,10 @@ A.SELLER.update(iban='UA213223130000026007233566001', tax_id='1234567890')
 h = cp.get(f'/topup/order/{pid_open}').get_data(as_text=True)
 assert 'UA213223130000026007233566001' in h and '1234567890' in h and 'замовлення NK-' in h and 'data-copy' in h
 assert '1234567890' in A.app.test_client().get('/contacts').get_data(as_text=True)  # РНОКПП в контактах, когда задан
-A.SELLER.update(iban='', tax_id='')
+h = cp.get('/topup').get_data(as_text=True)  # уже сообщили об оплате: «проверяем», второй кнопки «Я оплатив(ла)» нет
+assert 'Перевіряємо оплату замовлення NK-' in h and 'Я оплатив(ла)' not in h
+n_claim = A.connect().execute("select count(*) from payments where id=? and status='claimed'", (pid_open,)).fetchone()[0]; assert n_claim == 1
+A.SELLER.update(iban='', tax_id='1234567890')
 cp.post('/topup/cancel', data={'csrf': 't'})
 assert not A.connect().execute("select 1 from payments where user_id=? and status='requested'", (uid_p,)).fetchone()
 assert 'pack--sel' in cp.get('/topup?pack=p1200').get_data(as_text=True)
@@ -329,5 +342,14 @@ assert r.status_code == 404 and 'Такої сторінки немає' in h an
 r = cw.get('/job/nonexistent'); assert r.status_code == 404 and 'Такої сторінки немає' in r.get_data(as_text=True)
 # ---- без аккаунта на телефоне: меню с ценами и помощью ----
 h = A.app.test_client().get('/terms').get_data(as_text=True); tb = h[h.index('class="tabbar"'):]
-assert '/#prices' in tb[:tb.index('</nav>')] and '/contacts' in tb[:tb.index('</nav>')]
+assert '/prices' in tb[:tb.index('</nav>')] and '/contacts' in tb[:tb.index('</nav>')]
+# ---- публичная страница цен, студия не работает: оплату не принимаем ----
+h = A.app.test_client().get('/prices').get_data(as_text=True); assert '199 ₴' in h and 'signup?next=' in h
+saved = {k: os.environ.pop(k) for k in ('ELEVENLABS_API_KEY', 'FAL_KEY')}
+h = cw.get('/topup').get_data(as_text=True); assert 'Оплату відкриємо разом із запуском' in h and 'Купити за' not in h
+r = cw.post('/topup', data={'csrf': 't', 'pack': 'p200'}); assert r.status_code == 302
+assert not A.connect().execute("select 1 from payments p join users u on u.id=p.user_id where u.email='hi@x.ua'").fetchone()
+os.environ.update(saved)
+# ---- мелкие суммы в гривнах с копейками, без «менше» ----
+assert A.uah_txt(2) == '≈ 0,7 ₴' and A.uah_txt(4) == '≈ 1,4 ₴' and A.uah_txt(550) == '≈ 199 ₴'
 print('all tests passed')

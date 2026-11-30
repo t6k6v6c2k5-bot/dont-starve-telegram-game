@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Админка · Нейрокадр{% endblock %}
 {% block body %}
-{% set ST = {'done':('Готово','ok'),'failed':('Не получилось','bad'),'queued':('В очереди','wait'),'running':('Делаем','wait'),'requested':('Ждёт оплаты','wait'),'cancelled':('Отменена','bad'),'paid':('Оплачено','ok')} %}
+{% set ST = {'done':('Готово','ok'),'failed':('Не получилось','bad'),'queued':('В очереди','wait'),'running':('Делаем','wait'),'requested':('Ждёт оплаты','wait'),'claimed':('Говорит, что оплатил','wait'),'cancelled':('Отменена','bad'),'paid':('Оплачено','ok')} %}
 <div class="admin">
 <div class="page-head"><div><h1>Админка</h1><p>Сводка за сутки, начисления и модели.</p></div></div>
 <dl class="stats">

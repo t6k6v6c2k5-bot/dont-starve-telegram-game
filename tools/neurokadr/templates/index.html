@@ -3,9 +3,9 @@
 {% block navlinks %}
 <nav class="nav__links" aria-label="{{ t('Разделы') }}">
   {% if user %}
-  <a href="/studio">{{ t('Студия') }}</a><a href="/history">{{ t('Мои файлы') }}</a><a href="/topup">{{ t('Пополнить') }}</a><a href="/contacts">{{ t('Помощь') }}</a>
+  <a href="/studio">{{ t('Студия') }}</a><a href="/history">{{ t('Мои файлы') }}</a>{{ m.money_link(selling or is_owner(user), '/') }}<a href="/contacts">{{ t('Помощь') }}</a>
   {% else %}
-  <a href="#tools">{{ t('Инструменты') }}</a><a href="#how">{{ t('Шаги') }}</a><a href="#prices">{{ t('Цены') }}</a><a href="/contacts">{{ t('Помощь') }}</a>
+  <a href="#tools">{{ t('Инструменты') }}</a><a href="#how">{{ t('Шаги') }}</a><a href="/prices">{{ t('Цены') }}</a><a href="/contacts">{{ t('Помощь') }}</a>
   {% endif %}
 </nav>
 {% endblock %}
@@ -18,16 +18,27 @@
       <div class="hero-text">
       <div class="hero-copy">
         <h1 id="h1">{{ t('ИИ-студия роликов для новичков') }}</h1>
+        {% if launching %}
+        {# студия ещё не работает: первый экран честно говорит об этом, до кнопки и до ряда услуг #}
+        <p class="hero__lead">{{ t('После запуска всё просто: вставляете текст, выбираете голос и фон, а через пару минут получаете MP4 с озвучкой и субтитрами.') }}</p>
+        {# понятно и тому, у кого ещё нет ⚡: когда запуск и что будет с подарком #}
+        <p class="status-pill" role="status">{{ m.ic('clock','sm') }}<span>{{ t('Запуск {when}.', when=LAUNCH_HINT) if LAUNCH_HINT else t('Запуск совсем скоро.') }} {{ t('Подарочные ⚡ подождут вас на балансе') }}</span></p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="{{ '/studio' if user else '/signup' }}"><span>{{ t('Посмотреть студию') if user else t('Получить {n} ⚡ в подарок', n=bonus) }}</span><svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          {% if not user %}<a class="btn btn--secondary" href="/prices">{{ t('Посмотреть цены') }}</a>{% endif %}
+        </div>
+        <p class="hero__fact"><span><b>{{ t('{n} ⚡ в подарок', n=bonus) }}</b> {{ t('после регистрации, карта не нужна.') }}{% if can_mail %} {{ t('О запуске напишем на почту.') }}{% endif %}</span></p>
+        {% else %}
         <p class="hero__lead">{{ t('Вставьте текст, выберите голос и фон. Через пару минут получите MP4 с живой озвучкой и субтитрами для Reels, TikTok или YouTube.') }}</p>
         <div class="btn-row">
-          <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}">{{ t('Сделать первый ролик') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-          {% if user %}<a class="btn btn--secondary" href="/studio">{{ t('Открыть студию') }}</a>{% else %}<a class="btn btn--secondary" href="#prices">{{ t('Посмотреть цены') }}</a>{% endif %}
+          <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}"><span>{{ t('Сделать первый ролик') }}</span><svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          {% if user %}<a class="btn btn--secondary" href="/studio">{{ t('Открыть студию') }}</a>{% else %}<a class="btn btn--secondary" href="/prices">{{ t('Посмотреть цены') }}</a>{% endif %}
         </div>
-        <p class="hero__fact"><span><b>{{ t('{n} ⚡ в подарок', n=bonus) }}</b> {{ t('после регистрации. Хватит на ролик или озвучку. Для мультика и видео пополните баланс от {u} ₴.', u=packs|map(attribute='uah')|min) }}</span></p>
-        <div class="hero__chips">{{ m.toolchips('', not user, none, 'grid') }}</div>
+        <p class="hero__fact"><span><b>{{ t('{n} ⚡ в подарок', n=bonus) }}</b> {% if selling %}{{ t('после регистрации. Хватит на ролик или озвучку. Для мультика и видео пополните баланс от {u} ₴.', u=packs|map(attribute='uah')|min) }}{% else %}{{ t('после регистрации. Хватит на ролик или озвучку.') }}{% endif %}</span></p>
+        {% endif %}
       </div>
 
-      <div class="app-frame" data-visual data-ui role="img" aria-label="{{ t('Мастер «Готовый ролик»: выбран голос Мария и фон «Закат», справа превью с субтитрами') }}">
+      <div class="app-frame" data-visual data-ui role="img" aria-label="{{ t('Мастер «Готовый ролик»: выбран голос «Мария» и фон «Закат», справа превью с субтитрами') }}">
         <div class="app-frame__bar"><i></i><i></i><i></i><span>{{ t('Готовый ролик') }}</span></div>
         <div class="app-frame__body">
           {# шаги отдельной строкой над превью: «4 Готово» не уходит под телефон #}
@@ -37,13 +48,13 @@
           <div>
             <div>
               <div class="mini-label">{{ t('Голос') }}</div>
-              <div class="voice-mini"><span class="av">{{ t('Мария')[0] }}</span><span><b>{{ t('Мария') }}</b><small>{{ t('Тёплый женский') }}</small></span><span class="pl"><svg aria-hidden="true"><use href="#i-play"/></svg></span></div>
+              <div class="voice-mini"><span class="av">{{ t('Мария')[0] }}</span><span><b>{{ t('Мария') }}</b><small>{{ t('женский · тёплый')|replace(' · ', ', ')|capitalize }}</small></span><span class="pl"><svg aria-hidden="true"><use href="#i-play"/></svg></span></div>
             </div>
             <div class="mt-20">
               <div class="mini-label">{{ t('Фон') }}</div>
               <div class="swatches"><i class="on g-sunset"></i><i class="g-ocean"></i><i class="g-mint"></i><i class="g-night"></i></div>
             </div>
-            <div class="fake-btn mt-22">{{ t('Сделать ролик') }} · {{ clip30 }} ⚡</div>
+            {% if launching %}<div class="fake-btn fake-btn--off mt-22">{{ t('Скоро заработает') }}</div>{% else %}<div class="fake-btn mt-22">{{ t('Сделать ролик') }} · {{ clip30 }} ⚡</div>{% endif %}
           </div>
           <div class="phone" data-aspect="9:16">
             <span class="wm">Нейрокадр</span>
@@ -60,15 +71,16 @@
     <div class="wrap">
       <div class="sec-head">
         <h2 id="tools-h">{{ t('Семь инструментов в одной студии') }}</h2>
-        <p class="muted">{{ t('Нажмите на карточку, всё уже настроено.') }}</p>
+        {% set soon = [] %}{% for key, icon, cls, title, desc in m.TOOLS if not (ready[key] and prices[key] is not none) %}{% set _ = soon.append(t(title)) %}{% endfor %}
+        {% set all_off = soon|length == m.TOOLS|length %}
+        {# о запуске здесь одна тихая метка у заголовка, а не жёлтая плашка и «скоро» на каждой плитке #}
+        <p class="muted">{% if all_off %}<span class="sec-tag">{{ m.ic('clock','sm') }}{{ t('после запуска') }}</span> {{ t('Посмотрите, что умеет студия.') }}{% elif soon %}{{ t('Скоро заработают: {list}. Остальное уже работает.', list=soon|join(', ')) }}{% else %}{{ t('Нажмите на карточку, всё уже настроено.') }}{% endif %}</p>
       </div>
-      {% set soon = [] %}{% for key, icon, cls, title, desc in m.TOOLS if not (ready[key] and prices[key] is not none) %}{% set _ = soon.append(t(title)) %}{% endfor %}
-      {% if soon %}<p class="flash flash--soon" role="status">{{ m.ic('alert') }}<span>{% if soon|length == m.TOOLS|length %}{{ t('Студия скоро заработает. Уже можно всё посмотреть, послушать голоса и зарегистрироваться.') }}{% else %}{{ t('Скоро заработают: {list}. Остальное уже работает.', list=soon|join(', ')) }}{% endif %}</span></p>{% endif %}
       <div class="tools tools--even" data-ui>
         {% set ot = t('от') ~ ' ' %}
         {% for key, icon, cls, title, desc in m.TOOLS %}
         {% set ok = ready[key] and prices[key] is not none %}
-        {% set pr %}{% if ok %}<span class="tool__cost">{{ ot if key in ('clip','story','tts','sfx','image') }}{{ prices[key] }} ⚡ <small class="uah">{{ uah_txt(prices[key]) }}</small></span>{% else %}<span class="tool__soon">{{ t('скоро') }}</span>{% endif %}{% endset %}
+        {% set pr %}{% if ok %}<span class="tool__cost">{{ ot if key in ('clip','story','tts','sfx','image') }}{{ prices[key] }} ⚡ <small class="uah">{{ uah_txt(prices[key]) }}</small></span><span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span>{% elif not all_off %}<span class="tool__soon">{{ m.ic('clock','sm') }}{{ t('скоро') }}</span>{% endif %}{% endset %}
         <a class="tool {{ cls }} {{ 'tool--hero' if loop.first }} {{ 'tool--soon' if not ok }}" href="{{ '/studio?tab=' ~ key if user else '/signup?next=' ~ ('/studio?tab=' ~ key)|urlencode }}">
           {% if loop.first %}
           <span class="tool__main">
@@ -76,14 +88,14 @@
             <h3>{{ t(title) }}</h3>
             <p>{{ t('Студия озвучит текст, подберёт фон и наложит субтитры.') }}</p>
 <span class="mini-steps" aria-hidden="true"><span>1 {{ t('Текст') }}</span><span>2 {{ t('Голос') }}</span><span>3 {{ t('Фон') }}</span><span>4 {{ t('Готово') }}</span></span>
-            <span class="tool__price">{{ pr }}<span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span></span>
+            <span class="tool__price">{{ pr }}</span>
           </span>
           <span class="phone g-ocean" data-ui data-aspect="9:16" aria-hidden="true"><span class="subs" data-style="neon" data-karaoke>{{ t('Три совета, как выспаться') }}</span></span>
           {% else %}
           <span class="tool__ico">{{ m.ic(icon) }}</span>
           <h3>{{ t(title) }}</h3>
           <p>{{ t(desc) }}</p>
-          <span class="tool__price">{{ pr }}<span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span></span>
+          <span class="tool__price">{{ pr }}</span>
           {% endif %}
         </a>
         {% endfor %}
@@ -109,7 +121,7 @@
         <div class="how__card">
           <div class="how__stage" data-ui><div class="how__ui"><div class="voice-mini"><span class="av">{{ t('Евгений')[0] }}</span><span><b>{{ t('Евгений') }}</b><small>{{ t('Рассказчик') }}</small></span><span class="pl"><svg aria-hidden="true"><use href="#i-play"/></svg></span></div></div></div>
           <span class="how__n"><b>2</b>{{ t('Голос') }}</span>
-          <p>{{ t('Шесть голосов для украинских текстов и два английских. Нажмите ▶ и послушайте до оплаты.') }}</p>
+          <p>{{ t('Шесть голосов для украинских текстов и два английских. Нажмите ▶ и послушайте до оплаты.') if previews_ok else t('Шесть голосов для украинских текстов и два английских. Послушать их можно будет после запуска.') }}</p>
         </div>
         <div class="how__card">
           <div class="how__stage" data-ui><div class="how__ui"><div class="swatches"><i class="g-sunset"></i><i class="on g-ocean"></i><i class="g-mint"></i><i class="g-night"></i></div></div></div>
@@ -120,12 +132,14 @@
           <div class="how__stage" data-ui><div class="how__ui"><div class="dl-mini"><span class="th"></span><span><b>{{ t('ролик') }}.mp4</b><small>{{ t('32 секунды') }}, 9:16</small></span></div>
             <div class="fake-btn mt-10">{{ m.ic('download', 'sm') }}{{ t('Скачать') }}</div></div></div>
           <span class="how__n"><b>4</b>{{ t('Готово') }}</span>
-          <p>{{ t('Цену видно до запуска. Ролик будет готов через пару минут.') }}</p>
+          <p>{{ t('Цену видно до того, как нажмёте кнопку. Ролик будет готов минуты через две.') }}</p>
         </div>
       </div>
       <ul class="flows">
-        <li><a href="{{ '/studio?tab=tts' if user else '/signup?next=' ~ '/studio?tab=tts'|urlencode }}"><span class="toolchip__ico t-tts">{{ m.ic('mic','sm') }}</span><b>{{ t('Озвучка') }}</b><span>{{ t('Вставили текст, выбрали голос, скачали MP3.') }}</span></a></li>
-        <li><a href="{{ '/studio?tab=story' if user else '/signup?next=' ~ '/studio?tab=story'|urlencode }}"><span class="toolchip__ico t-img">{{ m.ic('sparkle','sm') }}</span><b>{{ t('Мультик из вашей истории') }}</b><span>{{ t('Написали историю, выбрали стиль и голос, получили MP4.') }}</span></a></li>
+        {# две карточки одного вида: значок и название в строку, текст ниже #}
+        {% for key, ico, cls, ttl, txt in [('tts', 'mic', 't-tts', 'Озвучка', 'Вставили текст, выбрали голос, сохранили MP3.'), ('story', 'sparkle', 't-img', 'Мультик из истории', 'Написали историю, выбрали стиль и голос, получили MP4.')] %}
+        <li><a href="{{ '/studio?tab=' ~ key if user else '/signup?next=' ~ ('/studio?tab=' ~ key)|urlencode }}"><span class="flows__head"><span class="toolchip__ico {{ cls }}">{{ m.ic(ico,'sm') }}</span><b>{{ t(ttl) }}</b>{{ m.ic('arrow','sm') }}</span><span class="flows__txt">{{ t(txt) }}</span></a></li>
+        {% endfor %}
       </ul>
     </div>
   </section>
@@ -148,29 +162,19 @@
   <section class="section" id="prices" aria-labelledby="prices-h">
     <div class="wrap">
       <div class="sec-head">
-        <h2 id="prices-h">{{ t('Цены в гривнах. ⚡ не сгорают.') }}</h2>
-        <p class="muted">{{ t('Покупаете пакет ⚡ и тратите на что угодно. Подписки нет.') }}</p>
+        <h2 id="prices-h">{{ t('Пакеты ⚡ за гривны') }}</h2>
+        <p class="muted">{{ t('Покупаете пакет и тратите на что угодно. Подписки нет, купленное не сгорает.') }}</p>
       </div>
-      <div class="packs">
-        {% for p in packs %}{% set dest = '/topup?pack=' ~ p.id ~ '#sel' %}
-        <div class="pack {{ 'pack--hit' if p.hit }}">
-          {% if p.hit %}<span class="badge">{{ t('Популярный') }}</span>{% endif %}
-          <span class="pack__credits">{{ m.amount(p.credits) }}</span>
-          <span class="pack__price">{{ p.uah }} <small>₴</small></span>
-          <span class="pack__per">{{ t('{p} ₴ за 1 ⚡', p=p.per) }}{% if p.save > 0 %} <b>{{ t('выгоднее на {n}%', n=p.save) }}</b>{% endif %}</span>
-          <span class="pack__note">{{ t('≈ {n} {w} по 30 секунд или {v} озвучек по абзацу', n=p.clips, w=m.plural(p.clips, t('ролик'), t('ролика'), t('роликов'))|trim, v=p.voices) }}</span>
-          <a class="btn {{ 'btn--primary' if p.hit else 'btn--secondary' }}" href="{{ dest if user else '/signup?next=' ~ dest|urlencode }}">{{ t('Купить за {n} ₴', n=p.uah) }}</a>
-        </div>
-        {% endfor %}
-      </div>
+      {% if not selling %}{{ m.pay_soon(launching, can_mail) }}{% endif %}
+      {{ m.pack_links(packs, user, selling) }}
       <div class="price-grid">
         <div class="price-grid__list">{{ m.price_rows(prices, not user) }}</div>
         <div class="price-grid__side stack">
           <div class="note">{{ m.ic('shield') }}<span>{{ t('Если нейросеть не справилась, ⚡ сами вернутся на баланс. Платите только за готовый файл.') }} {{ t('Ролик на 30 секунд стоит около {n} ⚡. Озвучка: 1 ⚡ за 20 символов.', n=clip30) }}</span></div>
           {# как платим: до регистрации видно способ оплаты и возврат денег #}
           <div class="note paymethods">{{ m.ic('wallet') }}<div>
-            <p>{{ t('Оплата картой через monobank: Visa, Mastercard, Apple Pay, Google Pay.') if card_pay else t('Оплата переводом на счёт ФОП из приложения любого банка.') }} {{ t('Неиспользованные купленные ⚡ можно вернуть деньгами в течение 14 дней.') }}</p>
-            {% if card_pay %}<ul class="paylogos" role="list" aria-label="{{ t('Способы оплаты') }}"><li>monobank</li><li>Visa</li><li>Mastercard</li><li>Apple Pay</li><li>Google Pay</li></ul>{% endif %}
+            <p>{% if not selling %}{{ t('Оплата картой через monobank (Visa, Mastercard, Apple Pay, Google Pay) появится вместе с запуском.') }}{% elif card_pay %}{{ t('Оплата картой через monobank: Visa, Mastercard, Apple Pay, Google Pay.') }}{% else %}{{ t('Оплаты картой пока нет. Платите переводом на счёт ФОП из приложения любого банка.') }}{% endif %} {{ t('Неиспользованные купленные ⚡ можно вернуть деньгами в течение 14 дней.') }}</p>
+            {% if card_pay and selling %}<ul class="paylogos" role="list" aria-label="{{ t('Способы оплаты') }}"><li>monobank</li><li>Visa</li><li>Mastercard</li><li>Apple Pay</li><li>Google Pay</li></ul>{% endif %}
           </div></div>
           <p class="note">{{ m.ic('sparkle') }}<span>{{ t('На подарочных ⚡ в углу ролика маленькая надпись «Нейрокадр». После первой покупки её не будет.') }}</span></p>
         </div>
@@ -184,9 +188,9 @@
     <div class="closing__row">
       <div>
       <h2 class="closing__big" id="close-h">{{ t('Первый ролик за наш счёт') }}</h2>
-      <p class="closing__lead">{{ t('После регистрации на балансе сразу {n} ⚡. Карту привязывать не нужно.', n=bonus) }}</p>
+      <p class="closing__lead">{{ t('После регистрации на балансе сразу {n} ⚡. Карту привязывать не нужно.', n=bonus) }}{% if launching %} {{ t('Они подождут на балансе до запуска студии.') }}{% endif %}</p>
       <div class="btn-row">
-        <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}">{{ t('Сделать первый ролик') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="btn btn--primary" href="{{ ('/studio' if launching else '/studio?tab=clip') if user else '/signup' }}"><span>{{ (t('Посмотреть студию') if user else t('Зарегистрироваться')) if launching else t('Сделать первый ролик') }}</span><svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
         {% if not user %}<a class="btn btn--secondary" href="/login">{{ t('Войти в аккаунт') }}</a>{% endif %}
       </div>
       </div>
@@ -198,9 +202,9 @@
     <div class="foot">
       <div>
         <a class="logo" href="/"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" class="fill-action"><path d="M7 4.5v15l12.5-7.5z"/></svg></span>Нейрокадр</a>
-        <p class="legal">© 2026 Нейрокадр. {{ SELLER.name }}{% if SELLER.tax_id %}, {{ t('РНОКПП') }} {{ SELLER.tax_id }}{% endif %}, {{ SELLER.address }}</p>
+        <p class="legal">© 2026 Нейрокадр. {{ SELLER.name }}{% if SELLER.tax_id %}, {{ t('РНОКПП') }} {{ SELLER.tax_id }}{% endif %}, {{ t(SELLER.address) }}</p>
       </div>
-      <nav aria-label="{{ t('Ссылки') }}"><a href="#tools">{{ t('Инструменты') }}</a><a href="#prices">{{ t('Цены') }}</a><a href="/terms">{{ t('Оферта и правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a><a href="/contacts">{{ t('Помощь') }}</a><a href="/contacts#contacts">{{ t('Контакты') }}</a><a href="mailto:{{ SELLER.email }}">{{ SELLER.email }}</a><a href="https://t.me/ya_promptik" target="_blank" rel="noopener">Telegram</a></nav>
+      <nav aria-label="{{ t('Ссылки') }}"><a href="#tools">{{ t('Инструменты') }}</a><a href="/prices">{{ t('Цены') }}</a><a href="/terms">{{ t('Оферта и правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a><a href="/contacts">{{ t('Помощь и контакты') }}</a><a href="mailto:{{ SELLER.email }}">{{ SELLER.email }}</a><a href="https://t.me/{{ SELLER.tg }}" target="_blank" rel="noopener">Telegram</a></nav>
     </div>
   </div>
 </footer>
