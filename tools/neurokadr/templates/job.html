@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
 {% block title %}{{ t('Готово') if j.status == 'done' else t('Делаем') }} · Нейрокадр{% endblock %}
+{% set svc = 'bottom' if j.status != 'running' and j.status != 'queued' else none %}
 {% block body %}
-{% set KIND = {'clip':(t('Готовый ролик'),'clip','t-clip','clip'),'story':(t('Мультик по тексту'),'sparkle','t-img','story'),'tts':(t('Озвучка'),'mic','t-tts','tts'),'sfx':(t('Звук'),'sfx','t-sfx','sfx'),
-  'image':(t('Картинка'),'image','t-img','image'),'video_t2v':(t('Видео'),'video','t-vid','video&mode=t2v'),'video_i2v':(t('Оживлённое фото'),'photo','t-photo','video&mode=i2v')} %}
-{% set k = KIND.get(j.kind, (t('Файл'),'files','t-clip','home')) %}
+{% set kk = m.TOOL_NAMES.get(j.kind, ('Файл','files','t-clip','home')) %}
+{% set k = (t(kk[0]), kk[1], kk[2], kk[3]) %}
+{% set again = '/studio?tab=' ~ k[3] ~ '&from=' ~ j.id %}
 {% set title = j.title[:90] ~ ('…' if j.title|length > 90 else '') %}
 
 {% if j.status == 'done' %}
@@ -13,37 +14,39 @@
   <div class="player"><video src="/file/{{ j.id }}" controls playsinline preload="metadata"></video></div>
   {% elif j.mime.startswith('audio') %}
   <div class="player player--audio">
-    <div class="wave" aria-hidden="true">{% for h in [18,34,52,28,64,40,22,58,36,70,30,48,20,62,38,26,54,32,44,24] %}<i style="height:{{ h }}px"></i>{% endfor %}</div>
+    <div class="wave" aria-hidden="true">{% for h in range(20) %}<i></i>{% endfor %}</div>
     <audio src="/file/{{ j.id }}" controls preload="metadata"></audio>
   </div>
   {% else %}
   <div class="player"><img src="/file/{{ j.id }}" alt="{{ title }}"></div>
   {% endif %}
   <div class="result__side">
-    <span class="kind"><span class="tool__ico {{ k[2] }}" style="width:36px;height:36px;border-radius:11px">{{ m.ic(k[1], 'sm') }}</span>{{ k[0] }}<span class="status status--ok">{{ t('Готово') }}</span></span>
+    <span class="kind"><span class="tool__ico tool__ico--xs {{ k[2] }}">{{ m.ic(k[1], 'sm') }}</span>{{ k[0] }}<span class="status status--ok">{{ t('Готово') }}</span></span>
     <h1>{{ title }}</h1>
     <a class="btn btn--primary btn--xl btn--block" href="/file/{{ j.id }}?dl=1">{{ m.ic('download') }}{{ t('Скачать') }}</a>
-    <a class="btn btn--secondary btn--block" href="/studio?tab={{ k[3] }}">{{ m.ic('redo','sm') }}{{ t('Сделать ещё') }}</a>
+    <a class="btn btn--secondary btn--block" href="{{ again }}">{{ m.ic('redo','sm') }}{{ t('Сделать ещё') }}</a>
     <p class="hint">{{ t('Файл хранится 7 дней, потом удаляется сам. Скачайте его, если он нужен надолго.') }}</p>
   </div>
 </div>
 
 {% elif j.status == 'failed' %}
-<div class="state">
+<div class="state state--bad" role="alert" data-autofocus tabindex="-1">
   <span class="state__ico">{{ m.ic('alert') }}</span>
   <h1>{{ t('Не получилось') }}</h1>
   <p>{{ t(j.error or 'Нейросеть не справилась с этим заданием.') }}</p>
-  {% if j.cost and '⚡' not in (j.error or '') %}<p class="muted" style="font-size:15px">{{ t('Списанные {n} ⚡ уже вернулись на баланс.', n=j.cost) }}</p>{% endif %}
-  <div class="btn-row"><a class="btn btn--primary" href="/studio?tab={{ k[3] }}">{{ m.ic('redo','sm') }}{{ t('Попробовать ещё раз') }}</a><a class="btn btn--secondary" href="/studio">{{ t('Все инструменты') }}</a></div>
+  {% if j.cost and '⚡' not in (j.error or '') %}<p class="muted state__small">{{ t('Списанные {n} ⚡ уже вернулись на баланс.', n=j.cost) }}</p>{% endif %}
+  <div class="btn-row"><a class="btn btn--primary" href="{{ again }}">{{ m.ic('redo','sm') }}{{ t('Попробовать ещё раз') }}</a><a class="btn btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Написать нам') }}</a><a class="btn btn--secondary" href="/studio">{{ t('Все инструменты') }}</a></div>
+  <p class="hint">{{ t('Ваш текст сохранится, исправлять заново не придётся.') }}</p>
 </div>
 
 {% else %}
-<div class="state" data-job="{{ j.id }}" role="status">
+<div class="state" data-job="{{ j.id }}">
+  <p class="vh" role="status" data-job-status>{{ t('Задание в очереди.') if j.status == 'queued' else t('Нейросеть работает.') }}</p>
   <div class="loader" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <h1>{{ t('Собираем ролик') if j.kind == 'clip' else (t('Рисуем мультик') if j.kind == 'story' else t('Нейросеть работает')) }}</h1>
   <p>{% if j.kind.startswith('video') %}{{ t('Видео обычно готово за пару минут.') }}{% elif j.kind == 'story' %}{{ t('Обычно это 2–4 минуты.') }}{% elif j.kind == 'clip' %}{{ t('Обычно это меньше минуты.') }}{% else %}{{ t('Обычно это несколько секунд.') }}{% endif %} {{ t('Страница обновится сама.') }}</p>
-  <span class="timer">{{ t('Прошло') }} <span data-timer>0:00</span></span>
-  <p class="muted" style="font-size:15px">{{ t('Можно закрыть страницу. Готовый файл появится в «Моих файлах».') }}</p>
+  <span class="timer" aria-hidden="true">{{ t('Прошло') }} <span data-timer>0:00</span></span>
+  <p class="muted state__small">{{ t('Можно закрыть страницу. Готовый файл появится в «Моих файлах».') }}</p>
   <div class="btn-row"><a class="btn btn--secondary" href="/studio">{{ t('Пока сделать другое') }}</a></div>
 </div>
 {% endif %}

@@ -1,6 +1,6 @@
 """Провайдеры генерации: ElevenLabs (озвучка, звуки) и fal.ai (видео, картинки).
 Ключи только из окружения: ELEVENLABS_API_KEY, FAL_KEY. Ни один ключ не уходит в браузер."""
-import base64, os, time
+import base64, logging, os, time
 import requests
 
 EL = 'https://api.elevenlabs.io'
@@ -11,25 +11,36 @@ class ProviderError(Exception):
     """Ошибка провайдера с понятным пользователю текстом."""
 
 
+EL_DOWN = 'Озвучка временно недоступна.'
+FAL_DOWN = 'Картинки и видео временно недоступны.'
+
+
 def el_key():
     k = os.environ.get('ELEVENLABS_API_KEY', '')
-    if not k: raise ProviderError('Озвучка временно недоступна')
+    if not k: raise ProviderError(EL_DOWN)
     return k
 
 
 def fal_key():
     k = os.environ.get('FAL_KEY', '')
-    if not k: raise ProviderError('Генерация видео и картинок временно недоступна')
+    if not k: raise ProviderError(FAL_DOWN)
     return k
 
 
 def _el_error(r):
+    """Сырой ответ ElevenLabs (по-английски) пишем в лог, человеку показываем понятный текст."""
     try: d = r.json().get('detail')
     except ValueError: d = None
-    msg = d.get('message') if isinstance(d, dict) else str(d or r.text[:200])
-    if r.status_code in (401, 402) or 'quota' in str(msg).lower():
-        return ProviderError('Сервис озвучки перегружен, попробуйте позже')  # не раскрываем клиенту состояние нашего счёта
-    return ProviderError(f'Озвучка не удалась: {msg}')
+    msg = str(d.get('message') if isinstance(d, dict) else (d or r.text[:200]))
+    logging.getLogger('neurokadr').warning('elevenlabs %s: %s', r.status_code, msg)
+    low = msg.lower()
+    if r.status_code in (401, 402, 429) or r.status_code >= 500 or 'quota' in low or 'busy' in low:
+        return ProviderError('Сервис озвучки сейчас перегружен. Попробуйте через несколько минут.')  # не раскрываем клиенту состояние нашего счёта
+    if 'voice' in low and ('not found' in low or 'does not exist' in low):
+        return ProviderError('Этот голос сейчас недоступен. Выберите другой.')
+    if 'too long' in low or 'length' in low or 'characters' in low:
+        return ProviderError('Текст слишком длинный для одного раза. Сократите его.')
+    return ProviderError('Нейросеть не смогла обработать текст. Измените его немного и попробуйте ещё раз.')
 
 
 # ---------------- ElevenLabs ----------------
@@ -75,7 +86,8 @@ def fal_submit(endpoint, payload):
     r = requests.post(f'{FAL_QUEUE}/{endpoint}', json=payload, timeout=60,
                       headers={'Authorization': f'Key {fal_key()}'})
     if r.status_code >= 400:
-        raise ProviderError('Генерация не запустилась' + (': проверьте описание' if r.status_code == 422 else ''))
+        raise ProviderError('Нейросеть не поняла описание. Измените его немного и попробуйте ещё раз.' if r.status_code == 422
+                            else 'Нейросеть сейчас не отвечает. Попробуйте через минуту.')
     d = r.json()
     return {'request_id': d['request_id'], 'status_url': d.get('status_url'), 'response_url': d.get('response_url')}
 
@@ -93,11 +105,11 @@ def fal_poll(handle, endpoint, timeout_s=900):
         st = s.get('status')
         if st == 'COMPLETED':
             r = requests.get(resp_url, headers=h, timeout=60)
-            if r.status_code >= 400: raise ProviderError('Модель не смогла выполнить запрос (возможно, описание нарушает правила)')
+            if r.status_code >= 400: raise ProviderError('Нейросеть не справилась. Возможно, описание нарушает правила. Измените его и попробуйте ещё раз.')
             return r.json()
-        if st in ('FAILED', 'ERROR', 'CANCELLED'): raise ProviderError('Модель не смогла выполнить запрос')
+        if st in ('FAILED', 'ERROR', 'CANCELLED'): raise ProviderError('Нейросеть не справилась с этим заданием. Попробуйте ещё раз.')
         time.sleep(4)
-    raise ProviderError('Генерация заняла слишком долго, ⚡ возвращены')
+    raise ProviderError('Нейросеть думала слишком долго. ⚡ вернулись на баланс.')
 
 
 def first_media_url(result):
@@ -107,7 +119,7 @@ def first_media_url(result):
     if isinstance(result.get('image'), dict): return result['image'].get('url')
     for v in result.values():
         if isinstance(v, dict) and isinstance(v.get('url'), str): return v['url']
-    raise ProviderError('Модель вернула пустой результат')
+    raise ProviderError('Нейросеть вернула пустой файл. Попробуйте ещё раз.')
 
 
 def download(url, path, max_mb=200):
@@ -116,7 +128,7 @@ def download(url, path, max_mb=200):
         with open(path, 'wb') as f:
             for chunk in r.iter_content(1 << 16):
                 n += len(chunk)
-                if n > max_mb << 20: raise ProviderError('Файл результата слишком большой')
+                if n > max_mb << 20: raise ProviderError('Готовый файл получился слишком большим. Попробуйте ещё раз.')
                 f.write(chunk)
     return path
 

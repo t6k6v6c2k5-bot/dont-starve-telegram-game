@@ -158,7 +158,7 @@ for path in pages:
     bad = sorted(set(m.group(0) for m in re.finditer(r'\w*[ыэъёЫЭЪЁ]\w*', hu)))
     assert not bad, (path, bad[:10])
     for x in (hu, hr): assert '₽' not in x and 'руб' not in x.lower(), path
-assert 'Мультик за текстом' in ju.get('/studio').get_data(as_text=True) and 'Озвучити текст' in ju.get('/studio?tab=tts').get_data(as_text=True)
+assert 'Мультик з вашої історії' in ju.get('/studio').get_data(as_text=True) and 'Озвучити текст' in ju.get('/studio?tab=tts').get_data(as_text=True)
 assert 'Сделать мультик' in jr.get('/studio?tab=story').get_data(as_text=True)
 # ошибки задач хранятся по-русски, показываются на языке пользователя
 A.connect().execute("update jobs set status='failed', error='Озвучка не удалась: quota' where id=?", (jids[0],)).connection.commit()
@@ -179,4 +179,155 @@ keys |= set(re.findall(r"(?:ProviderError|flash)\('([^'{]*)'", open(A.__file__).
 missing = sorted(k for k in keys if k not in I.UK and re.search('[а-яА-ЯёЁ]', k) and not any(rx.fullmatch(k) for rx, _ in I.PATTERNS))
 missing = [k for k in missing if not k.startswith(('Нет такого', 'Модель сохранена'))]  # админка остаётся на русском
 assert len(keys) > 300 and not missing, (len(keys), missing)
+# названия услуг, ошибки по услугам, фильтры и примеры звуков: всё переведено (бренды не переводятся)
+BRANDS = {'Нейрокадр'}
+mac = open(os.path.join(os.path.dirname(os.path.abspath(A.__file__)), 'templates', '_macros.html')).read()
+keys2 = {x for tup in re.findall(r"\('[^']*', '[^']*', 't-[a-z]+', '([^']*)', '([^']*)'\)", mac) for x in tup}
+keys2 |= set(re.findall(r"\('([^']*)', '[a-z]+', 't-[a-z]+', '[^']*'\)", mac))
+keys2 |= set(A.DOWN.values()) | set(A.HISTORY_KINDS.values()) | set(A.SFX_EXAMPLES)
+keys2 |= set(re.findall(r"errors\['\w+'\] = '([^']*)'", open(A.__file__).read())) | set(A.DOWN_LATE.values())
+for f in ('contacts.html', 'studio.html', 'topup.html'):  # словари подписей внутри шаблонов (HOW, SOON, RS)
+    keys2 |= set(re.findall(r"'[a-z&=0-9]+': '([^']*[а-яё][^']*)'", open(os.path.join(os.path.dirname(os.path.abspath(A.__file__)), 'templates', f)).read()))
+assert len(keys2) > 40, len(keys2)
+missing2 = sorted(k for k in keys2 - BRANDS if k not in I.UK)
+assert not missing2, missing2
+
+# ---- услуга недоступна: задача не создаётся, ⚡ не списываются ----
+cn = client('nokey@x.ua'); bn = lambda: A.connect().execute("select balance from users where email='nokey@x.ua'").fetchone()[0]
+njobs = lambda: A.connect().execute("select count(*) from jobs j join users u on u.id=j.user_id where u.email='nokey@x.ua'").fetchone()[0]
+saved = {k: os.environ.pop(k) for k in ('ELEVENLABS_API_KEY', 'FAL_KEY')}
+cn.set_cookie('lang', 'uk')
+# без ключа: одно сообщение «скоро заработает» с названием именно этой услуги, введённое не теряется
+for kind, data, msg in [('tts', {'text': 'Привіт озвучка', 'voice': V, 'model': 'quality'}, 'Озвучка скоро запрацює'),
+                        ('sfx', {'prompt': 'дощ за рогом', 'seconds': '3'}, 'Звуки скоро запрацюють'),
+                        ('clip', {'text': 'Привіт ролик', 'voice': V, 'aspect': '9:16', 'bg': 'gradient'}, 'Готові ролики скоро запрацюють'),
+                        ('story', {'text': 'Жив собі кіт', 'voice': V, 'aspect': '9:16', 'template': 'anime'}, 'Мультики скоро запрацюють'),
+                        ('image', {'model': 'flux-schnell', 'prompt': 'кіт у капелюсі'}, 'Картинки скоро запрацюють'),
+                        ('video', {'model': 'seedance-lite-t2v', 'prompt': 'кіт біжить'}, 'Відео скоро запрацює')]:
+    r = cn.post(f'/studio/{kind}', data={'csrf': 't', **data}); assert r.status_code == 302 and '/studio' in r.headers['Location'], kind
+    h = cn.get(r.headers['Location']).get_data(as_text=True)
+    assert msg in h and 'тимчасово' not in h and 'Озвучка скоро' not in h.replace(msg if kind == 'tts' else '@@', ''), kind
+    assert (data.get('text') or data.get('prompt')) in h, ('введённое пропало', kind)
+assert bn() == 30 and njobs() == 0
+h = cn.get('/studio?tab=tts').get_data(as_text=True)
+assert 'Скоро відкриється' in h and re.search(r'data-submit\s+aria-disabled="true"', h) and 'aria-describedby="soon-note"' in h
+h = cn.get('/studio').get_data(as_text=True); assert h.count('tool--soon') == 7 and h.count('flash--soon') == 1
+os.environ.update(saved)
+
+# ---- «Спробувати ще раз» возвращает текст; чужую задачу подставить нельзя ----
+r = cn.post('/studio/tts', data={'csrf': 't', 'text': 'Мій особливий текст для перевірки', 'voice': A.VOICES[3][0], 'model': 'fast'})
+jt = r.headers['Location'].split('/')[-1]
+jp = cn.get(f'/job/{jt}').get_data(as_text=True); assert f'from={jt}' in jp
+h = cn.get(f'/studio?tab=tts&from={jt}').get_data(as_text=True)
+assert 'Мій особливий текст для перевірки</textarea>' in h and re.search(rf'value="{A.VOICES[3][0]}"[^>]*checked', h) and re.search(r'value="fast"\s*checked', h)
+assert 'Мій особливий текст' not in c.get(f'/studio?tab=tts&from={jt}').get_data(as_text=True)
+
+# ---- звуки: пример по-украински уходит в модель по-английски, заголовок остаётся как написал человек ----
+sfx_calls = []; P.sound_effect = lambda prompt, sec: (sfx_calls.append(prompt) or MP3)
+r = cn.post('/studio/sfx', data={'csrf': 't', 'prompt': 'Дощ за вікном', 'seconds': '2'})
+j = A.connect().execute('select * from jobs where id=?', (r.headers['Location'].split('/')[-1],)).fetchone()
+assert sfx_calls[-1] == A.SFX_EXAMPLES['Дождь за окном'] and j['title'] == 'Дощ за вікном' and j['status'] == 'done'
+cn.post('/studio/sfx', data={'csrf': 't', 'prompt': 'скрип старої підлоги', 'seconds': '2'}); assert sfx_calls[-1] == 'скрип старої підлоги'
+assert 'rain' not in cn.get('/studio?tab=sfx').get_data(as_text=True)
+
+# ---- регистрация: возвращает к выбранной услуге, ошибка сохраняет почту ----
+cx = A.app.test_client()
+with cx.session_transaction() as s_: s_['csrf'] = 't'
+r = cx.post('/signup?next=/studio?tab%3Dsfx', data={'email': 'bad-mail', 'password': '123', 'csrf': 't'})
+h = r.get_data(as_text=True); assert r.status_code == 400 and 'value="bad-mail"' in h and 'field__error show' in h
+r = cx.post('/signup?next=/studio?tab%3Dsfx', data={'email': 'next@x.ua', 'password': 'password1', 'agree': '1', 'csrf': 't'})
+assert r.headers['Location'].endswith('/studio?tab=sfx'), r.headers['Location']
+with cx.session_transaction() as s_: s_['csrf'] = 't'
+cy = A.app.test_client()
+with cy.session_transaction() as s_: s_['csrf'] = 't'
+r = cy.post('/signup?next=//evil.com', data={'email': 'evil@x.ua', 'password': 'password1', 'agree': '1', 'csrf': 't'})
+assert 'evil.com' not in r.headers['Location']
+r = A.app.test_client().get('/studio?tab=image'); assert 'tab%3Dimage' in r.headers['Location'] or 'tab=image' in r.headers['Location']
+
+# ---- мои файлы: фильтр по виду, ошибка и повтор видны в списке ----
+h = cn.get('/history?kind=sfx').get_data(as_text=True); assert 'Дощ за вікном' in h and 'Мій особливий текст' not in h
+h = cn.get('/history').get_data(as_text=True); assert 'Мій особливий текст' in h
+A.connect().execute("update jobs set status='failed', error='Звуки временно недоступны', cost=5 where title='Дощ за вікном'").connection.commit()
+h = cn.get('/history?kind=sfx').get_data(as_text=True); assert 'Звуки тимчасово недоступні' in h and '&amp;from=' in h
+
+# ---- нижнее меню: пополнение и помощь вместо выхода и языка; цены в гривнах ----
+h = cn.get('/studio').get_data(as_text=True)
+tb = h[h.index('class="tabbar"'):]; tb = tb[:tb.index('</nav>')]
+assert '/topup' in tb and '/contacts' in tb and '/logout' not in tb and 'Русский' not in tb
+assert 'action="/logout"' in h  # выход остался в подвале
+h = cn.get('/topup').get_data(as_text=True)
+for name in ('Мультик з вашої історії', 'Оживити фото', 'Відео з тексту', 'Звуки', 'Картинка'): assert name in h, name
+assert '≈' in h and 'href="/studio?tab=story"' in h
+assert 'og:image" content="http' in h
+
+# ---- ошибка запуска: текст, голос, режим и шаг сохраняются, ошибка стоит у кнопки ----
+saved = os.environ.get('ELEVENLABS_API_KEY')
+cp = client('poor@x.ua'); cp.set_cookie('lang', 'uk')
+h = cp.get('/studio?tab=story').get_data(as_text=True); assert 'Мультик коштує від' in h  # денег мало: видно на первом шаге
+long_txt = 'Довгий текст ролика, який людина писала десять хвилин. ' * 10
+r = cp.post('/studio/clip', data={'csrf': 't', 'text': long_txt, 'voice': A.VOICES[4][0], 'aspect': '1:1', 'bg': 'gradient', 'gradient': 'mint', 'style': 'neon'})
+h = cp.get(r.headers['Location']).get_data(as_text=True)
+assert 'data-at="4"' in h and long_txt.strip() in h and 'role="alert"' in h and 'Не вистачає ⚡' in h
+assert re.search(rf'value="{A.VOICES[4][0]}"[^>]*checked', h) and re.search(r'value="1:1"\s*checked', h) and re.search(r'value="g:mint"[^>]*checked', h)
+assert 'data-at="1"' in cp.get('/studio?tab=clip').get_data(as_text=True)  # черновик показывается один раз
+r = cp.post('/studio/video', data={'csrf': 't', 'model': 'seedance-lite-i2v', 'mode': 'i2v', 'prompt': 'усміхається'})
+assert 'mode=i2v' in r.headers['Location']
+h = cp.get(r.headers['Location']).get_data(as_text=True); assert 'Фото треба обрати ще раз' in h and 'усміхається' in h and 'name="mode" value="i2v"' in h
+
+# ---- пополнение: одна заявка, отмена, номер заказа, движение ⚡ ----
+r = cp.post('/topup', data={'csrf': 't', 'pack': 'p200'}); h = r.get_data(as_text=True)
+assert 'NK-' in h and '?text=' in h and 'ФОП' in h
+cp.post('/topup', data={'csrf': 't', 'pack': 'p550'})
+uid_p = A.connect().execute("select id from users where email='poor@x.ua'").fetchone()[0]
+rows = A.connect().execute("select * from payments where user_id=? and status='requested'", (uid_p,)).fetchall()
+assert len(rows) == 1 and rows[0]['pack'] == 'p550', [dict(x) for x in rows]
+h = cp.get('/topup').get_data(as_text=True); assert 'Скасувати заявку' in h and 'Історія ⚡' in h and 'Подарунок за реєстрацію' in h and 'вигідніше на 25%' in h
+assert 'href="/topup/order/' in h and 'Я оплатив(ла)' in h
+pid_open = A.connect().execute("select id from payments where user_id=? and status='requested'", (uid_p,)).fetchone()[0]
+assert 'Заявку прийнято' in cp.get(f'/topup/order/{pid_open}').get_data(as_text=True) and c.get(f'/topup/order/{pid_open}').status_code == 404
+r = cp.post('/topup/paid', data={'csrf': 't', 'pid': str(pid_open)}); assert r.status_code == 302
+assert 'Перевіримо оплату' in cp.get('/topup').get_data(as_text=True)
+# реквизиты на странице заказа: IBAN и РНОКПП есть, значит можно платить сразу из банка
+A.SELLER.update(iban='UA213223130000026007233566001', tax_id='1234567890')
+h = cp.get(f'/topup/order/{pid_open}').get_data(as_text=True)
+assert 'UA213223130000026007233566001' in h and '1234567890' in h and 'замовлення NK-' in h and 'data-copy' in h
+assert '1234567890' in A.app.test_client().get('/contacts').get_data(as_text=True)  # РНОКПП в контактах, когда задан
+A.SELLER.update(iban='', tax_id='')
+cp.post('/topup/cancel', data={'csrf': 't'})
+assert not A.connect().execute("select 1 from payments where user_id=? and status='requested'", (uid_p,)).fetchone()
+assert 'pack--sel' in cp.get('/topup?pack=p1200').get_data(as_text=True)
+
+# ---- регистрация: приветствие с подарком; помощь: сообщение сохраняется в базе ----
+cw = A.app.test_client(); cw.set_cookie('lang', 'uk')
+with cw.session_transaction() as s_: s_['csrf'] = 't'
+r = cw.post('/signup', data={'email': 'hi@x.ua', 'password': 'password1', 'agree': '1', 'csrf': 't'})
+assert 'Вітаємо! На балансі 30 ⚡' in cw.get(r.headers['Location']).get_data(as_text=True)
+with cw.session_transaction() as s_: s_['csrf'] = 't'
+h = cw.get('/contacts').get_data(as_text=True); assert 'Як користуватися' in h and h.count('howto__card') == 8 and 'tab=tts' in h
+A._contact_ts.clear()
+h = cw.post('/contacts', data={'csrf': 't', 'email': 'hi@x.ua', 'message': 'Де мої ⚡?'}).get_data(as_text=True)
+assert 'Повідомлення отримали' in h and A.connect().execute("select body from messages").fetchone()[0] == 'Де мої ⚡?'
+assert 'Де мої ⚡?' in boss.get('/admin').get_data(as_text=True)
+# со всех страниц до любой услуги одно касание
+for path in ('/history', '/terms', '/privacy', '/topup'):
+    assert 'tab=tts' in cw.get(path).get_data(as_text=True) and 'tab=video&amp;mode=i2v' in cw.get(path).get_data(as_text=True), path
+# ---- оплата картой: monobank и логотипы видны, реквизиты не главный путь ----
+os.environ['MONO_TOKEN'] = 'test'
+h = cw.get('/topup').get_data(as_text=True)
+assert 'захищену сторінку monobank' in h and 'Apple Pay' in h and 'paylogos' in h and 'надішлемо реквізити' not in h
+assert 'Оплата карткою через monobank' in A.app.test_client().get('/').get_data(as_text=True)
+del os.environ['MONO_TOKEN']
+
+# ---- без аккаунта: ссылка на услугу ведёт на регистрацию, после входа на этом устройстве на вход ----
+r = A.app.test_client().get('/studio?tab=tts'); assert '/signup?next=' in r.headers['Location'], r.headers['Location']
+assert '/signup?next=' in A.app.test_client().get('/topup').headers['Location']
+known = A.app.test_client(); known.set_cookie('nk_known', '1')
+assert '/login?next=' in known.get('/studio?tab=tts').headers['Location']
+# ---- страница ошибки: по-украински, с меню и всеми услугами ----
+r = A.app.test_client().get('/no-such-page'); h = r.get_data(as_text=True)
+assert r.status_code == 404 and 'Такої сторінки немає' in h and 'tab%3Dtts' in h and 'class="tabbar"' in h and 'Not Found' not in h
+r = cw.get('/job/nonexistent'); assert r.status_code == 404 and 'Такої сторінки немає' in r.get_data(as_text=True)
+# ---- без аккаунта на телефоне: меню с ценами и помощью ----
+h = A.app.test_client().get('/terms').get_data(as_text=True); tb = h[h.index('class="tabbar"'):]
+assert '/#prices' in tb[:tb.index('</nav>')] and '/contacts' in tb[:tb.index('</nav>')]
 print('all tests passed')

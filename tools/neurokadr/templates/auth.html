@@ -3,27 +3,40 @@
 {% block body %}
 <div class="auth">
   <div class="auth__aside">
-    <h2 style="font-size:clamp(28px,1.4vw + 18px,40px)">{{ t('Ваш первый ролик через пять минут') if mode == 'signup' else t('С возвращением') }}</h2>
-    <p class="muted" style="font-size:18px;margin-top:14px">{{ t('Регистрация займёт полминуты. Потом сразу откроется студия.') if mode == 'signup' else t('Ваши файлы и ⚡ на месте.') }}</p>
-    <div class="phone" aria-hidden="true" style="background:linear-gradient(160deg,#0b3d2e,#54c39a)"><span class="subs" data-style="yellow" data-karaoke>{{ t('Привет, это мой первый ролик') }}</span></div>
+    <div class="auth__copy">
+      <h2 class="auth__h">{{ t('Ваш первый ролик через пару минут') if mode == 'signup' else t('С возвращением') }}</h2>
+      <p class="auth__lead">{{ t('Регистрация займёт полминуты. Потом сразу откроется студия.') if mode == 'signup' else t('Ваши файлы и ⚡ на месте.') }}</p>
+    </div>
+    <div class="phone g-mint" aria-hidden="true"><span class="subs" data-style="yellow" data-karaoke>{{ t('Привет, это мой первый ролик') }}</span></div>
   </div>
   <div class="panel">
     <h1>{{ t('Регистрация') if mode == 'signup' else t('Вход') }}</h1>
-    {% if mode == 'signup' %}<div class="gift">{{ m.ic('gift') }}<span>{{ t('{n} ⚡ в подарок сразу после регистрации', n=bonus) }}</span></div>{% else %}<p class="muted" style="margin-bottom:24px">{{ t('Введите почту и пароль, с которыми регистрировались.') }}</p>{% endif %}
-    <form method="post">
+    {% if mode == 'signup' %}<div class="gift">{{ m.ic('gift') }}<span>{{ t('{n} ⚡ в подарок сразу после регистрации', n=bonus) }}<small>{{ t('Хватит на ролик или озвучку.') }}</small></span></div>{% else %}<p class="muted auth__sub">{{ t('Введите почту и пароль, с которыми регистрировались.') }}</p>{% endif %}
+    {% set errors = errors or {} %}
+    <form method="post" novalidate data-validate>
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <div class="field"><label class="lbl" for="email">{{ t('Почта') }}</label><input class="input" id="email" name="email" type="email" required autocomplete="email" inputmode="email" placeholder="name@gmail.com"></div>
+      {% set E1, E2, E5 = t('Исправьте {n} поле с ошибкой.'), t('Исправьте {n} поля с ошибками.'), t('Исправьте {n} полей с ошибками.') %}
+      <p class="vh" role="alert" data-err-summary data-tpl="{{ E5 }}" data-tpl-one="{{ E1 }}" data-tpl-few="{{ E2 }}">{% if errors %}{{ m.plural(errors|length, E1, E2, E5)|trim|replace('{n}', errors|length|string) }}{% endif %}</p>
+      <div class="field"><label class="lbl" for="email">{{ t('Почта') }}</label><input class="input" id="email" name="email" type="email" required autocomplete="email" inputmode="email" placeholder="name@gmail.com" value="{{ email or '' }}" aria-describedby="email-err" {% if errors.email %}aria-invalid="true"{% endif %}>
+        <p class="field__error {{ 'show' if errors.email }}" id="email-err" data-msg-empty="{{ t('Введите почту, например name@gmail.com.') }}" data-msg-bad="{{ t('Проверьте почту: нужен адрес вида name@gmail.com.') }}">{{ t(errors.email or 'Проверьте почту: нужен адрес вида name@gmail.com.') }}</p></div>
       <div class="field"><label class="lbl" for="pw">{{ t('Пароль') }}</label>
-        <div class="pw"><input class="input" id="pw" name="password" type="password" required minlength="8" autocomplete="{{ 'new-password' if mode == 'signup' else 'current-password' }}"{% if mode == 'signup' %} aria-describedby="pw-hint"{% endif %}>
+        <div class="pw"><input class="input" id="pw" name="password" type="password" required {% if mode == 'signup' %}minlength="8"{% endif %} autocomplete="{{ 'new-password' if mode == 'signup' else 'current-password' }}" aria-describedby="pw-err{% if mode == 'signup' %} pw-hint{% endif %}" {% if errors.password %}aria-invalid="true"{% endif %}>
           <button type="button" data-pw aria-label="{{ t('Показать пароль') }}" aria-pressed="false">{{ m.ic('eye') }}</button></div>
+        <p class="field__error {{ 'show' if errors.password }}" id="pw-err" data-msg-empty="{{ t('Введите пароль.') }}" data-msg-short="{{ t('Пароль нужен от 8 символов.') }}">{{ t(errors.password or 'Введите пароль.') }}</p>
         {% if mode == 'signup' %}<p class="hint" id="pw-hint">{{ t('Не короче 8 символов') }}</p>{% endif %}
       </div>
       {% if mode == 'signup' %}
-      <label class="check field"><input type="checkbox" name="agree" required><span>{{ t('Согласен с') }} <a class="link" href="/terms" target="_blank">{{ t('правилами') }}</a>: {{ t('не озвучиваю чужим голосом без согласия и не делаю обман, травлю или незаконный контент.') }}</span></label>
+      <div class="field agree">
+        {# ссылки на оферту и политику прямо в тексте галочки: отдельная ссылка «Прочитать правила» не нужна #}
+        <label class="check"><input type="checkbox" name="agree" required aria-describedby="agree-err agree-hint" {% if errors.agree %}aria-invalid="true"{% endif %}><span>{{ t('Принимаю') }} <a class="link" href="/terms" target="_blank">{{ t('публичную оферту') }}</a> {{ t('и соглашаюсь на') }} <a class="link" href="/privacy" target="_blank">{{ t('обработку персональных данных') }}</a>.</span></label>
+        <p class="field__error {{ 'show' if errors.agree }}" id="agree-err">{{ t('Поставьте галочку, что принимаете правила.') }}</p>
+        <p class="hint agree__hint" id="agree-hint">{{ t('Главное из правил: не озвучивать чужим голосом без согласия, не обманывать, не травить и не создавать незаконное.') }}</p>
+      </div>
       {% endif %}
-      <button class="btn btn--primary btn--block btn--xl" style="margin-top:8px">{{ t('Создать аккаунт') if mode == 'signup' else t('Войти') }}</button>
+      <button class="btn btn--primary btn--block btn--xl">{{ t('Создать аккаунт') if mode == 'signup' else t('Войти') }}</button>
     </form>
-    <p class="auth__switch">{% if mode == 'signup' %}{{ t('Уже есть аккаунт?') }} <a class="link" href="/login">{{ t('Войти') }}</a>{% else %}{{ t('Ещё нет аккаунта?') }} <a class="link" href="/signup">{{ t('Зарегистрироваться') }}</a>{% endif %}</p>
+    {% set q = ('?next=' ~ nxt|urlencode) if nxt else '' %}
+    <p class="auth__switch">{% if mode == 'signup' %}{{ t('Уже есть аккаунт?') }} <a class="textbtn textbtn--ink" href="/login{{ q }}">{{ t('Войти') }}</a>{% else %}{{ t('Ещё нет аккаунта?') }} <a class="textbtn textbtn--ink" href="/signup{{ q }}">{{ t('Зарегистрироваться') }}</a>{% endif %}</p>
   </div>
 </div>
 {% endblock %}

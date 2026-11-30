@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Админка · Нейрокадр{% endblock %}
 {% block body %}
-{% set ST = {'done':('Готово','ok'),'failed':('Ошибка','bad'),'queued':('В очереди','wait'),'running':('Делаем','wait'),'requested':('Ждёт оплаты','wait'),'paid':('Оплачено','ok')} %}
+{% set ST = {'done':('Готово','ok'),'failed':('Не получилось','bad'),'queued':('В очереди','wait'),'running':('Делаем','wait'),'requested':('Ждёт оплаты','wait'),'cancelled':('Отменена','bad'),'paid':('Оплачено','ok')} %}
 <div class="admin">
 <div class="page-head"><div><h1>Админка</h1><p>Сводка за сутки, начисления и модели.</p></div></div>
 <dl class="stats">
@@ -48,6 +48,13 @@
   </form>
   {% endfor %}
 </div>
+
+<h2 class="sec">Сообщения из формы «Помощь»</h2>
+<div class="panel"><div class="table-wrap"><table>
+  <tr><th>Когда</th><th>От кого</th><th>Сообщение</th><th>Telegram</th></tr>
+  {% for msg in messages %}<tr><td>{{ msg.ts|when }}</td><td>{{ msg.name }}<br><a class="link" href="mailto:{{ msg.email }}">{{ msg.email }}</a></td><td>{{ msg.body }}</td><td>{{ 'дошло' if msg.delivered else 'не дошло, ответьте отсюда' }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Сообщений пока нет</td></tr>{% endfor %}
+</table></div></div>
 
 <h2 class="sec">Последние задачи</h2>
 <div class="panel"><div class="table-wrap"><table>

@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}{{ t(heading) }} · Нейрокадр{% endblock %}
+{% block body %}
+<div class="state state--wide state--left error-page">
+  <span class="state__ico state__ico--empty">{{ m.ic('help' if code == 404 else 'alert') }}</span>
+  <p class="muted">{{ t('Ошибка {n}', n=code) }}</p>
+  <h1>{{ t(heading) }}</h1>
+  <p>{{ t(text) }}</p>
+  <div class="btn-row">
+    {% if user %}<a class="btn btn--primary" href="/studio">{{ m.ic('grid','sm') }}{{ t('Открыть студию') }}</a>{% else %}<a class="btn btn--primary" href="/signup">{{ t('Сделать первый ролик') }}</a>{% endif %}
+    <a class="btn btn--secondary" href="/">{{ m.ic('home','sm') }}{{ t('На главную') }}</a>
+    <a class="btn btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Помощь') }}</a>
+  </div>
+</div>
+<section class="svc svc--bottom" aria-labelledby="err-svc">
+  <h2 id="err-svc" class="svc__h">{{ t('Что сделать?') }}</h2>
+  {{ m.toolchips('', not user, t('Что сделать?')) }}
+</section>
+{% endblock %}

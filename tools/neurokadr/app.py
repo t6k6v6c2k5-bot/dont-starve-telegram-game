@@ -31,12 +31,20 @@ DB_PATH = os.path.join(DATA_DIR, 'neurokadr.db')
 SIGNUP_BONUS = int(os.environ.get('SIGNUP_BONUS', '30'))
 EL_RESERVE = int(os.environ.get('EL_RESERVE', '20000'))
 PAY_CONTACT = os.environ.get('PAY_CONTACT', 'https://t.me/ya_promptik')
+# реквизиты продавца для контактов, оферты и оплаты (пустые поля на сайте не показываются)
+# адрес один на весь сайт: подвалы, контакты, оферта и политика показывают одну и ту же строку
+SELLER = {'name': 'ФОП Головченко Вадим Ігорович', 'tax_id': os.environ.get('FOP_TAX_ID', ''),
+          'address': os.environ.get('FOP_ADDRESS') or 'м. Кривий Ріг, Україна', 'phone': os.environ.get('FOP_PHONE', ''),
+          'iban': os.environ.get('FOP_IBAN', '').replace(' ', ''), 'bank': os.environ.get('FOP_BANK', ''),
+          'email': os.environ.get('SUPPORT_EMAIL', 'rext2015@gmail.com'), 'tg': 'ya_promptik',
+          'hours': os.environ.get('SUPPORT_HOURS', '9:00–22:00')}
+LEGAL_DATE = '30.11.2026'  # дата редакции оферты и политики
 KEEP_DAYS = 7
 MAX_ACTIVE = 2
 _lock = threading.Lock()
 
 PACKS = [{'id': 'p200', 'credits': 200, 'uah': 89}, {'id': 'p550', 'credits': 550, 'uah': 199, 'hit': True},
-         {'id': 'p1200', 'credits': 1200, 'uah': 399}]  # цены в гривнах
+         {'id': 'p1200', 'credits': 1200, 'uah': 399}]  # цены в гривнах; hit = «Популярный»
 
 # Голоса: id ElevenLabs → описание. Превью берём из /v1/voices (бесплатно).
 VOICES = [
@@ -90,6 +98,7 @@ CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, user_id INTEGER, kind TEXT,
 CREATE TABLE IF NOT EXISTS models(key TEXT PRIMARY KEY, kind TEXT, title TEXT, endpoint TEXT, price INTEGER, enabled INTEGER, payload TEXT);
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, user_id INTEGER, pack TEXT, rub INTEGER, credits INTEGER, status TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, name TEXT, email TEXT, body TEXT, delivered INTEGER, ts INTEGER);
 """
 
 
@@ -121,12 +130,22 @@ def user():
 def is_owner(u): return bool(u) and u['role'] == 'owner'
 
 
+KNOWN = 'nk_known'  # cookie «на этом устройстве уже был аккаунт»: таких отправляем на вход, новых на регистрацию
+
+
 def login_required(f):
     @wraps(f)
     def w(*a, **k):
-        if not user(): return redirect(url_for('login', next=request.path))
+        if not user():
+            # человек по ссылке «/studio?tab=tts» ещё без аккаунта: сначала регистрация, там есть «Уже есть аккаунт? Войти»
+            return redirect(url_for('login' if request.cookies.get(KNOWN) else 'signup', next=request.full_path.rstrip('?')))
         return f(*a, **k)
     return w
+
+
+def remember_device(resp):
+    resp.set_cookie(KNOWN, '1', max_age=I.COOKIE_AGE, samesite='Lax', httponly=True, secure=app.config['SESSION_COOKIE_SECURE'])
+    return resp
 
 
 def owner_required(f):
@@ -142,7 +161,8 @@ def csrf_token():
     return session['csrf']
 
 
-app.jinja_env.globals.update(csrf_token=csrf_token, is_owner=is_owner, t=I.t, lang_url=I.lang_url, examples=I.examples)
+app.jinja_env.globals.update(csrf_token=csrf_token, is_owner=is_owner, t=I.t, lang_url=I.lang_url, examples=I.examples, uah=lambda n: uah(n),
+                             uah_txt=lambda n: uah_txt(n), SELLER=SELLER, LEGAL_DATE=LEGAL_DATE, MID_PACK=PACKS[1])
 app.jinja_env.filters['when'] = lambda ts: time.strftime('%d.%m %H:%M', time.localtime(int(ts or 0)))
 
 
@@ -195,10 +215,13 @@ def kv_set(k, v):
 
 
 def notify(text):
+    """Сообщение владельцу в Telegram. -> True, если дошло."""
     tok, chat = os.environ.get('TG_BOT_TOKEN'), os.environ.get('TG_OWNER_CHAT')
-    if not (tok and chat): log.info('notify (no TG): %s', text); return
-    try: requests.post(f'https://api.telegram.org/bot{tok}/sendMessage', data={'chat_id': chat, 'text': text}, timeout=10)
-    except requests.RequestException: log.warning('notify failed')
+    if not (tok and chat): log.info('notify (no TG): %s', text); return False
+    try:
+        r = requests.post(f'https://api.telegram.org/bot{tok}/sendMessage', data={'chat_id': chat, 'text': text}, timeout=10)
+        return r.ok
+    except requests.RequestException: log.warning('notify failed'); return False
 
 
 # ---------------- цены ----------------
@@ -218,6 +241,7 @@ def story_price(text, animate=False):
 def tts_price(text): return max(2, math.ceil(len(text) / 20))
 def sfx_price(sec): return 3 + math.ceil(float(sec or 5))
 CLIP_FEE = 5
+CLIP30 = tts_price('x' * 450) + CLIP_FEE  # ролик на 30 секунд: около 450 символов текста
 ASPECT_SIZE = {'9:16': 'portrait_16_9', '1:1': 'square_hd', '16:9': 'landscape_16_9'}
 
 
@@ -229,6 +253,80 @@ def model(key, kind=None):
 
 def models_of(kind):
     return db().execute('SELECT * FROM models WHERE enabled=1 AND kind LIKE ? ORDER BY price', (kind + '%',)).fetchall()
+
+
+# Одна цена «от» для каждой плитки: та же, что в студии, на главной и на странице пополнения.
+UAH_PER_CREDIT = PACKS[1]['uah'] / PACKS[1]['credits']  # средний пакет
+MIN_PACK_UAH = min(p['uah'] for p in PACKS)
+
+
+def uah(n):
+    """Сколько это примерно в гривнах (по среднему пакету)."""
+    return max(1, round((n or 0) * UAH_PER_CREDIT))
+
+
+def uah_txt(n):
+    """«≈ 3 ₴» или «меньше 1 ₴» для мелких сумм (словами, без значка «<»)."""
+    return I.t('меньше 1 ₴') if (n or 0) * UAH_PER_CREDIT < 1 else f'≈ {uah(n)} ₴'
+
+
+def pack_info():
+    """Пакеты с ценой за ⚡ и экономией относительно самого маленького."""
+    base = PACKS[0]['uah'] / PACKS[0]['credits']
+    out = []
+    for p in PACKS:
+        per = p['uah'] / p['credits']
+        out.append(dict(p, per=f'{per:.2f}'.replace('.', ','), save=round((1 - per / base) * 100),
+                        clips=p['credits'] // CLIP30, voices=p['credits'] // 10))
+    return out
+
+
+def _price(key, default):
+    r = db().execute('SELECT price FROM models WHERE key=?', (key,)).fetchone()
+    return r['price'] if r else default
+
+
+def tool_ready():
+    """Какие инструменты сейчас работают (есть ключ провайдера)."""
+    el, fal = bool(os.environ.get('ELEVENLABS_API_KEY')), bool(os.environ.get('FAL_KEY'))
+    return {'clip': el, 'tts': el, 'sfx': el, 'story': el and fal, 'image': fal and bool(models_of('image')),
+            'video&mode=t2v': fal and bool(models_of('video_t2v')), 'video&mode=i2v': fal and bool(models_of('video_i2v'))}
+
+
+def tool_prices():
+    """Минимальная цена каждого инструмента в ⚡ (None, если моделей нет)."""
+    mn = lambda kind: min((m['price'] for m in models_of(kind)), default=None)
+    return {'clip': CLIP_FEE + tts_price(''), 'story': STORY_FEE + tts_price('') + 3 * _price('flux-dev', 8),
+            'tts': tts_price(''), 'sfx': sfx_price(1), 'image': mn('image'),
+            'video&mode=t2v': mn('video_t2v'), 'video&mode=i2v': mn('video_i2v')}
+
+
+# цена зависит от длины текста или выбранной модели
+VARIES = ('clip', 'story', 'tts', 'sfx', 'image')
+# у каждой услуги своя понятная ошибка, когда провайдер недоступен
+_TRY = ' ⚡ не списаны. Попробуйте ещё раз через 10 минут.'  # ссылку «Написать нам» студия ставит рядом сама
+DOWN = {'tts': 'Озвучка временно недоступна.' + _TRY, 'sfx': 'Звуки временно недоступны.' + _TRY,
+        'clip': 'Готовые ролики временно недоступны.' + _TRY, 'story': 'Мультики временно недоступны.' + _TRY,
+        'image': 'Картинки временно недоступны.' + _TRY, 'video': 'Видео временно недоступно.' + _TRY}
+DOWN.update(video_t2v=DOWN['video'], video_i2v=DOWN['video'])
+# провайдер отказал уже после списания: ⚡ вернулись
+DOWN_LATE = {k: v.replace(' ⚡ не списаны.', ' ⚡ вернулись на баланс.') for k, v in DOWN.items()}
+# примеры звуков: подпись (рус. и укр.) → описание для модели на английском
+SFX_EXAMPLES = {
+    'Дождь за окном': 'rain hitting a window, calm, night', 'Шаги по снегу': 'footsteps on fresh snow, slow',
+    'Хлопок двери': 'wooden door slams shut', 'Аплодисменты': 'small crowd applause, cheering',
+    'Лай собаки': 'a dog barks twice in a yard',
+}
+_SFX_MAP = {k.lower(): v for k, v in SFX_EXAMPLES.items()} | {I.UK[k].lower(): v for k, v in SFX_EXAMPLES.items() if k in I.UK}
+
+
+def sfx_prompt(text):
+    return _SFX_MAP.get(text.strip(' .!').lower(), text)
+
+
+def safe_next(nxt, default):
+    nxt = nxt or ''
+    return nxt if nxt.startswith('/') and not nxt.startswith('//') and '\\' not in nxt else default
 
 
 _voice_cache = {'t': 0, 'v': {}}
@@ -268,7 +366,7 @@ def save_upload(fs):
     if not fs or not fs.filename: return None
     try:
         im = ImageOps.exif_transpose(Image.open(fs.stream)).convert('RGB')
-    except Exception: raise P.ProviderError('Не получилось открыть картинку (нужен JPG, PNG или WEBP)')
+    except Exception: raise P.ProviderError('Не получилось открыть картинку. Нужен JPG, PNG или WEBP.')
     im.thumbnail((2048, 2048)); name = f'{uuid.uuid4().hex}.jpg'; im.save(os.path.join(UPLOADS, name), quality=90)
     return name
 
@@ -322,7 +420,8 @@ def run_job(job_id):
             con = connect(); con.execute("UPDATE jobs SET status='done', file=?, mime=?, finished=? WHERE id=?",
                                          (os.path.basename(out), mime, int(time.time()), job_id)); con.commit(); con.close()
     except Exception as e:  # noqa: BLE001 — любую ошибку показываем понятно и возвращаем ⚡
-        msg = str(e) if isinstance(e, P.ProviderError) else 'Что-то сломалось на нашей стороне. ⚡ уже вернулись на баланс'
+        msg = str(e) if isinstance(e, P.ProviderError) else 'Что-то сломалось на нашей стороне. ⚡ уже вернулись на баланс.'
+        if msg in (P.EL_DOWN, P.FAL_DOWN): msg = DOWN_LATE.get(j['kind'], msg)
         log.exception('job %s failed', job_id)
         with _lock:
             con = connect(); con.execute("UPDATE jobs SET status='failed', error=?, finished=? WHERE id=?", (msg, int(time.time()), job_id))
@@ -395,7 +494,7 @@ def janitor():
 def start_workers():
     con = connect()  # задачи, прерванные перезапуском, — в ошибку с возвратом ⚡
     for j in con.execute("SELECT * FROM jobs WHERE status IN ('queued','running')").fetchall():
-        con.execute("UPDATE jobs SET status='failed', error='Сервер перезапускался, и задача прервалась. ⚡ вернулись на баланс' WHERE id=?", (j['id'],))
+        con.execute("UPDATE jobs SET status='failed', error='Сервер перезапускался, и задача прервалась. ⚡ вернулись на баланс.' WHERE id=?", (j['id'],))
         if j['cost']: change_balance(con, j['user_id'], j['cost'], 'refund', j['id'])
     con.commit(); con.close()
     for _ in range(int(os.environ.get('WORKERS', '3'))): threading.Thread(target=worker, daemon=True).start()
@@ -405,10 +504,11 @@ def start_workers():
 def create_job(kind, title, params, cost):
     u = user(); con = db()
     active = con.execute("SELECT COUNT(*) FROM jobs WHERE user_id=? AND status IN ('queued','running')", (u['id'],)).fetchone()[0]
-    if active >= MAX_ACTIVE and not is_owner(u): flash('У вас уже идут две задачи. Дождитесь, пока одна закончится, и запускайте следующую'); return None
+    if active >= MAX_ACTIVE and not is_owner(u): raise P.ProviderError('У вас уже идут две задачи. Дождитесь, пока одна закончится, и запускайте следующую.')
     job_id = uuid.uuid4().hex[:16]
     with _lock:
-        if not change_balance(con, u['id'], -cost, 'job', job_id): con.rollback(); flash(f'Не хватает ⚡: на это нужно {cost}. Пополните баланс, и всё получится'); return None
+        if not change_balance(con, u['id'], -cost, 'job', job_id):
+            con.rollback(); raise P.ProviderError(f'Не хватает ⚡: на это нужно {cost}. Пополните баланс, и всё получится.')
         con.execute('INSERT INTO jobs(id,user_id,kind,title,status,params,cost,created) VALUES(?,?,?,?,?,?,?,?)',
                     (job_id, u['id'], kind, title[:80], 'queued', json.dumps(params, ensure_ascii=False), 0 if is_owner(u) else cost, int(time.time())))
         con.commit()
@@ -417,17 +517,37 @@ def create_job(kind, title, params, cost):
 
 
 # ---------------- страницы ----------------
+SAMPLES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'samples')
+
+
+def samples():
+    """Настоящие примеры результатов для лендинга: положите mp3/mp4 в static/samples (имя файла станет подписью)."""
+    if not os.path.isdir(SAMPLES_DIR): return []
+    out = []
+    for f in sorted(os.listdir(SAMPLES_DIR))[:3]:
+        ext = f.rsplit('.', 1)[-1].lower()
+        if ext in ('mp3', 'mp4'):
+            out.append({'src': f'/static/samples/{f}', 'kind': 'audio' if ext == 'mp3' else 'video',
+                        'title': os.path.splitext(f)[0].replace('_', ' ').lstrip('0123456789 -')})
+    return out
+
+
 @app.get('/')
-def index(): return render_template('index.html', user=user(), packs=PACKS, bonus=SIGNUP_BONUS)
+def index(): return render_template('index.html', user=user(), packs=pack_info(), bonus=SIGNUP_BONUS, prices=tool_prices(), ready=tool_ready(),
+                                    clip30=CLIP30, card_pay=PAY.enabled(), samples=samples(), mid_pack=PACKS[1])
 
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
+    nxt = safe_next(request.args.get('next'), url_for('studio', tab='clip'))
     if request.method == 'POST':
-        email, pw = request.form['email'].strip().lower(), request.form['password']
-        if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email) or len(pw) < 8:
-            flash('Проверьте почту и пароль: пароль нужен от 8 символов'); return redirect(url_for('signup'))
-        if not request.form.get('agree'): flash('Поставьте галочку, что согласны с правилами'); return redirect(url_for('signup'))
+        email, pw = request.form.get('email', '').strip().lower(), request.form.get('password', '')
+        errors = {}
+        if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email): errors['email'] = 'Проверьте почту: нужен адрес вида name@gmail.com.'
+        if len(pw) < 8: errors['password'] = 'Пароль нужен от 8 символов.'
+        if not request.form.get('agree'): errors['agree'] = 'Поставьте галочку, что принимаете правила.'
+        if errors:
+            return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS, email=email, errors=errors, nxt=nxt), 400
         role = 'owner' if OWNER_EMAIL and email == OWNER_EMAIL else 'user'
         con = db()
         try:
@@ -436,10 +556,11 @@ def signup():
                                   (email, generate_password_hash(pw), role, int(time.time())))
                 change_balance(con, cur.lastrowid, SIGNUP_BONUS, 'bonus'); con.commit()
         except sqlite3.IntegrityError:
-            flash('Эта почта уже зарегистрирована. Войдите с ней'); return redirect(url_for('login'))
+            flash('Эта почта уже зарегистрирована. Войдите с ней.'); return redirect(url_for('login', next=nxt))
         session.clear(); session['uid'] = cur.lastrowid
-        return redirect(url_for('studio'))
-    return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS)
+        if role != 'owner': flash(f'Добро пожаловать! На балансе {SIGNUP_BONUS} ⚡, этого хватит на первый ролик.', 'gift')
+        return remember_device(redirect(nxt))
+    return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS, email='', errors={}, nxt=nxt)
 
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -448,10 +569,10 @@ def login():
         u = db().execute('SELECT * FROM users WHERE email=?', (request.form['email'].strip().lower(),)).fetchone()
         if u and check_password_hash(u['pw'], request.form['password']):
             session.clear(); session['uid'] = u['id']
-            nxt = request.args.get('next', '')
-            return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else url_for('studio'))
-        flash('Почта или пароль не подходят. Проверьте и попробуйте ещё раз')
-    return render_template('auth.html', mode='login', user=None, bonus=SIGNUP_BONUS)
+            return remember_device(redirect(safe_next(request.args.get('next'), url_for('studio'))))
+        flash('Неправильная почта или пароль. Проверьте и попробуйте ещё раз.')
+    return render_template('auth.html', mode='login', user=None, bonus=SIGNUP_BONUS, email=request.form.get('email', '').strip(),
+                           errors={}, nxt=safe_next(request.args.get('next'), ''))
 
 
 @app.post('/logout')
@@ -464,7 +585,23 @@ def studio():
     tab = request.args.get('tab', 'home')  # без вкладки: плитки инструментов
     prev = voice_previews()
     voices = [{'id': v[0], 'name': I.t(v[1]), 'desc': I.t(v[2]), 'fem': v[2].startswith('женский'), 'preview': prev.get(v[0])} for v in VOICES]
-    return render_template('studio.html', user=user(), tab=tab, voices=voices, tts_models=TTS_MODELS,
+    prefill, launch_err, start = {}, None, 1
+    draft = kv_pop(f"draft:{user()['id']}")
+    if draft and draft.get('tab') == tab:  # запуск не удался: возвращаем всё, что человек ввёл, и показываем ошибку у кнопки
+        prefill, launch_err = draft.get('form') or {}, draft.get('err')
+        prefill['photo_again'] = draft.get('photo')
+        start = 3 if prefill.get('bg') == 'upload' else 4
+    src = request.args.get('from')
+    if src:  # «Попробовать ещё раз» и «Сделать ещё»: возвращаем то, что человек уже писал
+        j = db().execute('SELECT kind, params FROM jobs WHERE id=? AND user_id=?', (src, user()['id'])).fetchone()
+        if j:
+            p = json.loads(j['params'] or '{}')
+            prefill = {k: p[k] for k in ('text', 'prompt', 'voice', 'style', 'aspect', 'model', 'template', 'gradient', 'bg_prompt', 'seconds')
+                       if p.get(k) not in (None, '')}
+            if j['kind'] == 'sfx' and p.get('label'): prefill['prompt'] = p['label']
+    return render_template('studio.html', user=user(), tab=tab, voices=voices, tts_models=TTS_MODELS, prefill=prefill,
+                           launch_err=launch_err, start=start, story_min=tool_prices()['story'],
+                           prices=tool_prices(), ready=tool_ready(), varies=VARIES, min_pack=MIN_PACK_UAH,
                            images=models_of('image'), t2v=models_of('video_t2v'), i2v=models_of('video_i2v'),
                            gradients=list(R.GRADIENTS), styles=list(R.STYLES), clip_fee=CLIP_FEE,
                            story_templates=STORY_TEMPLATES, story_fee=STORY_FEE,
@@ -475,8 +612,8 @@ def studio():
 
 def _text(name, maxlen):
     t = re.sub(r'\s+', ' ', request.form.get(name, '')).strip()
-    if not t: raise P.ProviderError('Поле с текстом пустое. Напишите хотя бы пару слов')
-    if len(t) > maxlen: raise P.ProviderError(f'Текст слишком длинный. Влезает до {maxlen} символов, сократите немного')
+    if not t: raise P.ProviderError('Поле с текстом пустое. Напишите хотя бы пару слов.')
+    if len(t) > maxlen: raise P.ProviderError(f'Текст слишком длинный. Влезает до {maxlen} символов, сократите немного.')
     return t
 
 
@@ -485,19 +622,22 @@ def _text(name, maxlen):
 def submit(kind):
     f = request.form
     try:
+        # ключа нет: на странице уже висит «скоро заработает», второе сообщение не нужно
+        if kind in ('tts', 'sfx', 'clip', 'story') and not os.environ.get('ELEVENLABS_API_KEY'): raise P.ProviderError('')
+        if kind in ('image', 'video', 'story') and not os.environ.get('FAL_KEY'): raise P.ProviderError('')
         if kind == 'tts':
             text = _text('text', 3000); voice = f.get('voice'); mdl = f.get('model', 'quality')
             if voice not in VOICE_IDS or mdl not in TTS_MODELS: abort(400)
-            if not el_capacity_ok(): raise P.ProviderError('Озвучка временно недоступна, попробуйте позже')
+            if not el_capacity_ok(): raise P.ProviderError(DOWN['tts'])
             jid = create_job('tts', text, {'text': text, 'voice': voice, 'model': mdl}, tts_price(text))
         elif kind == 'sfx':
             prompt = _text('prompt', 300); sec = min(10, max(1, int(f.get('seconds', 5))))
-            if not el_capacity_ok(): raise P.ProviderError('Звуки временно недоступны, попробуйте позже')
-            jid = create_job('sfx', prompt, {'prompt': prompt, 'seconds': sec}, sfx_price(sec))
+            if not el_capacity_ok(): raise P.ProviderError(DOWN['sfx'])
+            jid = create_job('sfx', prompt, {'prompt': sfx_prompt(prompt), 'label': prompt, 'seconds': sec}, sfx_price(sec))
         elif kind == 'clip':
             text = _text('text', 1200); voice = f.get('voice'); aspect = f.get('aspect', '9:16')
             if voice not in VOICE_IDS or aspect not in R.SIZES: abort(400)
-            if not el_capacity_ok(): raise P.ProviderError('Озвучка временно недоступна, попробуйте позже')
+            if not el_capacity_ok(): raise P.ProviderError(DOWN['clip'])
             bg = f.get('bg', 'gradient'); image = None; bg_prompt = ''
             cost = tts_price(text) + CLIP_FEE
             if bg == 'upload': image = save_upload(request.files.get('image')) or None
@@ -510,8 +650,7 @@ def submit(kind):
         elif kind == 'story':
             text = _text('text', 900); voice = f.get('voice'); aspect = f.get('aspect', '9:16'); tpl = f.get('template')
             if voice not in VOICE_IDS or aspect not in R.SIZES or tpl not in STORY_TEMPLATES: abort(400)
-            if not os.environ.get('FAL_KEY'): raise P.ProviderError('Мультики скоро откроются')
-            if not el_capacity_ok(): raise P.ProviderError('Озвучка временно недоступна, попробуйте позже')
+            if not el_capacity_ok(): raise P.ProviderError(DOWN['story'])
             animate = bool(f.get('animate'))
             u = user(); wm = '' if is_owner(u) or has_paid(db(), u['id']) else 'Нейрокадр'
             jid = create_job('story', text, {'text': text, 'voice': voice, 'aspect': aspect, 'template': tpl, 'animate': animate,
@@ -524,12 +663,33 @@ def submit(kind):
             params = {'prompt': prompt, 'model': m['key'], 'aspect': f.get('aspect', '9:16')}
             if m['kind'] == 'video_i2v':
                 params['image'] = save_upload(request.files.get('image'))
-                if not params['image']: raise P.ProviderError('Загрузите фото, которое нужно оживить')
+                if not params['image']: raise P.ProviderError('Загрузите фото, которое нужно оживить.')
             jid = create_job(m['kind'], prompt, params, m['price'])
         else: abort(404)
     except P.ProviderError as e:
-        flash(str(e)); return redirect(url_for('studio', tab=kind))
-    return redirect(url_for('job_page', job_id=jid)) if jid else redirect(url_for('studio', tab=kind))
+        save_draft(kind, f, str(e))
+        return redirect(url_for('studio', tab=kind, mode=(f.get('mode') if kind == 'video' else None) or None))
+    return redirect(url_for('job_page', job_id=jid))
+
+
+DRAFT_FIELDS = ('text', 'prompt', 'voice', 'model', 'aspect', 'template', 'seconds', 'style', 'gradient', 'bg', 'bg_prompt', 'motion', 'mode')
+
+
+def save_draft(kind, f, err):
+    """Запуск не удался: сохраняем введённое на сервере (в cookie длинный текст не влезет)."""
+    form = {k: f.get(k)[:3000] for k in DRAFT_FIELDS if f.get(k)}
+    # файл браузер второй раз не отправит: просим выбрать фото заново
+    photo = bool(err) and ((kind == 'video' and 'i2v' in form.get('model', '')) or (kind == 'clip' and form.get('bg') == 'upload'))
+    kv_set(f"draft:{user()['id']}", json.dumps({'tab': kind, 'form': form, 'err': err or None, 'photo': photo}, ensure_ascii=False))
+
+
+def kv_pop(k):
+    v = kv_get(k)
+    if v is None: return None
+    with _lock:
+        con = connect(); con.execute('DELETE FROM kv WHERE k=?', (k,)); con.commit(); con.close()
+    try: return json.loads(v)
+    except ValueError: return None
 
 
 def my_job(job_id):
@@ -561,32 +721,92 @@ def job_file(job_id):
 @app.get('/history')
 @login_required
 def history():
-    jobs = db().execute('SELECT * FROM jobs WHERE user_id=? ORDER BY created DESC LIMIT 60', (user()['id'],)).fetchall()
-    return render_template('history.html', user=user(), jobs=jobs, keep=KEEP_DAYS)
+    kind = request.args.get('kind', '')
+    if kind not in HISTORY_KINDS: kind = ''
+    q, a = 'SELECT * FROM jobs WHERE user_id=?', [user()['id']]
+    if kind: q += ' AND kind LIKE ?'; a.append(kind + '%')
+    jobs = db().execute(q + ' ORDER BY created DESC LIMIT 60', a).fetchall()
+    has_any = bool(jobs) or bool(db().execute('SELECT 1 FROM jobs WHERE user_id=? LIMIT 1', (user()['id'],)).fetchone())
+    return render_template('history.html', user=user(), jobs=jobs, keep=KEEP_DAYS, kind=kind, kinds=HISTORY_KINDS, has_any=has_any)
+
+
+# фильтры «Моих файлов» называются так же, как услуги в студии
+HISTORY_KINDS = {'clip': 'Готовый ролик', 'story': 'Мультик из вашей истории', 'tts': 'Озвучка', 'sfx': 'Звуки', 'image': 'Картинка',
+                 'video_t2v': 'Видео из текста', 'video_i2v': 'Оживить фото'}
 
 
 @app.route('/topup', methods=['GET', 'POST'])
 @login_required
 def topup():
     u = user()
+    back = safe_next(request.values.get('back'), '')
     if request.method == 'POST':
+        session['pay_back'] = back
         pack = next((p for p in PACKS if p['id'] == request.form.get('pack')), None)
         if not pack: abort(400)
-        # колонка в базе исторически называется rub, теперь в ней гривны
-        cur = db().execute('INSERT INTO payments(user_id,pack,rub,credits,status,ts) VALUES(?,?,?,?,?,?)',
-                           (u['id'], pack['id'], pack['uah'], pack['credits'], 'requested', int(time.time()))); db().commit()
+        con = db(); since = int(time.time()) - 3 * 86400
+        old = con.execute("SELECT * FROM payments WHERE user_id=? AND status='requested' AND ts>? ORDER BY ts DESC LIMIT 1",
+                          (u['id'], since)).fetchone()
+        if old and not PAY.enabled():  # одна открытая заявка: другой пакет просто меняет её
+            con.execute('UPDATE payments SET pack=?, rub=?, credits=?, ts=? WHERE id=?',
+                        (pack['id'], pack['uah'], pack['credits'], int(time.time()), old['id'])); con.commit(); pid = old['id']
+        else:
+            # колонка в базе исторически называется rub, теперь в ней гривны
+            pid = con.execute('INSERT INTO payments(user_id,pack,rub,credits,status,ts) VALUES(?,?,?,?,?,?)',
+                              (u['id'], pack['id'], pack['uah'], pack['credits'], 'requested', int(time.time()))).lastrowid; con.commit()
         if PAY.enabled():
             try:
-                inv, page = PAY.create_invoice(pack['uah'], f'nk-{cur.lastrowid}', f"Нейрокадр: {pack['credits']} ⚡",
-                                               f'{BASE_URL}/pay/return/{cur.lastrowid}', f'{BASE_URL}/pay/mono')
-                db().execute("UPDATE payments SET invoice=?, status='created' WHERE id=?", (inv, cur.lastrowid)); db().commit()
+                inv, page = PAY.create_invoice(pack['uah'], f'nk-{pid}', f"Нейрокадр: {pack['credits']} ⚡",
+                                               f'{BASE_URL}/pay/return/{pid}', f'{BASE_URL}/pay/mono')
+                con.execute("UPDATE payments SET invoice=?, status='created' WHERE id=?", (inv, pid)); con.commit()
                 return redirect(page)
             except Exception:
                 log.exception('mono invoice')
                 flash('Оплата картой сейчас не отвечает. Мы получили заявку и свяжемся с вами.')
-        notify(f"💰 Нейрокадр: {u['email']} хочет купить {pack['credits']}⚡ за {pack['uah']} ₴. Начислить: {BASE_URL}/admin")
-        return render_template('pay_pending.html', user=u, pack=pack, contact=PAY_CONTACT)
-    return render_template('topup.html', user=u, packs=PACKS, card_pay=PAY.enabled())
+        if not old or old['id'] != pid or old['pack'] != pack['id']:
+            notify(f"💰 Нейрокадр: заказ NK-{pid}, {u['email']} хочет купить {pack['credits']}⚡ за {pack['uah']} ₴. Начислить: {BASE_URL}/admin")
+        return render_template('pay_pending.html', user=u, pack=pack, contact=PAY_CONTACT, back=back, order=f'NK-{pid}', pid=pid)
+    pending = db().execute("SELECT * FROM payments WHERE user_id=? AND status='requested' AND ts>? ORDER BY ts DESC LIMIT 1",
+                           (u['id'], int(time.time()) - 3 * 86400)).fetchone()
+    ledger = db().execute('SELECT l.*, j.kind FROM ledger l LEFT JOIN jobs j ON j.id=l.ref WHERE l.user_id=? ORDER BY l.ts DESC, l.id DESC LIMIT 15',
+                          (u['id'],)).fetchall()
+    sel = request.args.get('pack') if request.args.get('pack') in {p['id'] for p in PACKS} else ''
+    return render_template('topup.html', user=u, packs=pack_info(), card_pay=PAY.enabled(), back=back, pending=pending,
+                           prices=tool_prices(), contact=PAY_CONTACT, ledger=ledger, sel=sel, clip30=CLIP30,
+                           paid=has_paid(db(), u['id']), mid_pack=PACKS[1])
+
+
+def my_pending(pid):
+    p = db().execute("SELECT * FROM payments WHERE id=? AND user_id=? AND status='requested'", (pid, user()['id'])).fetchone()
+    if not p: abort(404)
+    return p
+
+
+@app.get('/topup/order/<int:pid>')
+@login_required
+def topup_order(pid):
+    """Открытая заявка: реквизиты для оплаты можно открыть снова в любой момент."""
+    p = my_pending(pid)
+    pack = next((x for x in PACKS if x['id'] == p['pack']), {'credits': p['credits'], 'uah': p['rub']})
+    return render_template('pay_pending.html', user=user(), pack=pack, contact=PAY_CONTACT, back='', order=f'NK-{pid}', pid=pid)
+
+
+@app.post('/topup/paid')
+@login_required
+def topup_paid():
+    """«Я оплатил(а)»: владелец сразу получает сообщение и проверяет поступление."""
+    p = my_pending(int(request.form.get('pid') or 0))
+    notify(f"💸 Нейрокадр: {user()['email']} пишет, что оплатил заказ NK-{p['id']}: {p['credits']}⚡ за {p['rub']} ₴. Начислить: {BASE_URL}/admin")
+    flash('Спасибо! Проверим оплату и начислим ⚡ в течение часа в рабочее время.', 'ok')
+    return redirect(url_for('topup'))
+
+
+@app.post('/topup/cancel')
+@login_required
+def topup_cancel():
+    db().execute("UPDATE payments SET status='cancelled' WHERE user_id=? AND status='requested'", (user()['id'],)); db().commit()
+    flash('Заявку отменили. Можно выбрать другой пакет.')
+    return redirect(url_for('topup'))
 
 
 def credit_payment(invoice_id, status):
@@ -626,8 +846,9 @@ def pay_return(pid):
         try: credit_payment(p['invoice'], PAY.invoice_status(p['invoice']).get('status', ''))  # вебхук мог ещё не дойти
         except Exception: log.exception('mono status')
     p = db().execute('SELECT * FROM payments WHERE id=?', (pid,)).fetchone()
-    flash(f"Оплата прошла: +{p['credits']} ⚡" if p['status'] == 'paid' else 'Оплата ещё обрабатывается. ⚡ придут сами, как только банк подтвердит.')
-    return redirect(url_for('studio'))
+    if p['status'] == 'paid': flash(f"Оплата прошла: +{p['credits']} ⚡", 'ok')
+    else: flash('Оплата ещё обрабатывается. ⚡ придут сами, как только банк подтвердит.')
+    return redirect(safe_next(session.pop('pay_back', ''), url_for('studio')))
 
 
 # ---------------- админка ----------------
@@ -664,7 +885,8 @@ def admin():
     return render_template('admin.html', user=user(), stats=stats, el=el, fal=bool(os.environ.get('FAL_KEY')),
                            models=con.execute('SELECT * FROM models ORDER BY kind, price').fetchall(),
                            payments=con.execute("SELECT p.*, u.email FROM payments p JOIN users u ON u.id=p.user_id ORDER BY p.ts DESC LIMIT 20").fetchall(),
-                           jobs=con.execute('SELECT j.*, u.email FROM jobs j JOIN users u ON u.id=j.user_id ORDER BY j.created DESC LIMIT 30').fetchall())
+                           jobs=con.execute('SELECT j.*, u.email FROM jobs j JOIN users u ON u.id=j.user_id ORDER BY j.created DESC LIMIT 30').fetchall(),
+                           messages=con.execute('SELECT * FROM messages ORDER BY ts DESC LIMIT 20').fetchall())
 
 
 @app.get('/terms')
@@ -684,16 +906,40 @@ def contacts():
     if request.method == 'POST':
         email = request.form.get('email', '').strip()[:120]; msg = request.form.get('message', '').strip()[:2000]
         ip = request.headers.get('X-Forwarded-For', request.remote_addr or '').split(',')[0]
-        if '@' not in email or not msg: flash('Укажите почту и текст сообщения'); return redirect(url_for('contacts'))
-        if time.time() - _contact_ts.get(ip, 0) < 60: flash('Подождите минуту перед следующим сообщением'); return redirect(url_for('contacts'))
+        if '@' not in email or not msg: flash('Введите почту и текст сообщения.'); return redirect(url_for('contacts'))
+        if time.time() - _contact_ts.get(ip, 0) < 60: flash('Подождите минуту перед следующим сообщением.'); return redirect(url_for('contacts'))
         _contact_ts[ip] = time.time()
-        notify(f"✉️ Нейрокадр, форма связи\nОт: {request.form.get('name', '').strip()[:80]} <{email}>\n\n{msg}")
+        name = request.form.get('name', '').strip()[:80]
+        ok = notify(f"✉️ Нейрокадр, форма связи\nОт: {name} <{email}>\n\n{msg}")
+        # сообщение всегда остаётся в базе и видно в админке, даже если Telegram не ответил
+        db().execute('INSERT INTO messages(name,email,body,delivered,ts) VALUES(?,?,?,?,?)', (name, email, msg, int(ok), int(time.time())))
+        db().commit()
         sent = True
     return render_template('contacts.html', user=u, sent=sent)
 
 
 @app.get('/health')
 def health(): return 'ok'
+
+
+# страницы ошибок: по-украински, с шапкой, меню и всеми услугами, а не английское «Not Found»
+ERRORS = {400: ('Запрос не прошёл', 'Похоже, страница устарела. Обновите её и попробуйте ещё раз.'),
+          404: ('Такой страницы нет', 'Возможно, ссылка устарела или в адресе опечатка. Всё нужное есть в студии.'),
+          500: ('Что-то сломалось на нашей стороне', 'Мы уже знаем об ошибке. Попробуйте ещё раз через минуту.')}
+
+
+def error_page(e):
+    code = getattr(e, 'code', 500) or 500
+    try: u = user()
+    except Exception: u = None
+    h, p = ERRORS.get(code, ERRORS[500])
+    return render_template('error.html', user=u, code=code, heading=h, text=p), code
+
+
+for _code in ERRORS: app.register_error_handler(_code, error_page)
+
+if not (PAY.enabled() or SELLER['tax_id']):
+    log.warning('Нет MONO_TOKEN и FOP_TAX_ID: на странице заявки не будет РНОКПП. Задайте FOP_TAX_ID (и FOP_IBAN) в окружении.')
 
 
 if os.environ.get('NK_WORKERS', '1') == '1':

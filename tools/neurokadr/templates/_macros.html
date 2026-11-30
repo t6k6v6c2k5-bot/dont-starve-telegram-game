@@ -2,35 +2,66 @@
 {% macro zap() %}<svg class="bolt" aria-hidden="true"><use href="#i-bolt"/></svg><span class="vh">⚡</span>{% endmacro %}
 {% macro amount(n) %}<span class="num">{{ n }}</span>{{ zap() }}{% endmacro %}
 
-{# инструменты студии: ключ вкладки, иконка, класс цвета, название, коротко #}
+{# инструменты студии: ключ вкладки, иконка, класс цвета, название, коротко. Единственный источник названий. #}
 {% set TOOLS = [
   ('clip', 'clip', 't-clip', 'Готовый ролик', 'Текст, голос, фон и субтитры. На выходе MP4.'),
-  ('story', 'sparkle', 't-img', 'Мультик по тексту', 'Напишите историю: нейросеть нарисует сцены и озвучит.'),
+  ('story', 'sparkle', 't-img', 'Мультик из вашей истории', 'Напишите сказку или историю. Нейросеть нарисует её в выбранном стиле и озвучит.'),
   ('tts', 'mic', 't-tts', 'Озвучка', 'Живой голос из вашего текста. MP3 за пару секунд.'),
   ('sfx', 'sfx', 't-sfx', 'Звуки', 'Дождь, шаги, хлопок двери. Опишите словами.'),
-  ('image', 'image', 't-img', 'Картинки', 'Обложка или фон по описанию.'),
+  ('image', 'image', 't-img', 'Картинка', 'Обложка или фон по описанию.'),
   ('video&mode=t2v', 'video', 't-vid', 'Видео из текста', 'Опишите сцену и получите клип на 5 секунд.'),
-  ('video&mode=i2v', 'photo', 't-photo', 'Оживить фото', 'Загрузите снимок, и он начнёт двигаться.'),
+  ('video&mode=i2v', 'photo', 't-vid', 'Оживить фото', 'Загрузите снимок, и он начнёт двигаться.'),
 ] %}
+{# короткие подписи на кнопках-переключателях, чтобы ряд не переносился; полное название остаётся в заголовке #}
+{% set CHIP = {'story': 'Мультик'} %}
+{# вид задачи → (название, иконка, цвет, вкладка студии) #}
+{% set TOOL_NAMES = {
+  'clip': ('Готовый ролик', 'clip', 't-clip', 'clip'), 'story': ('Мультик из вашей истории', 'sparkle', 't-img', 'story'),
+  'tts': ('Озвучка', 'mic', 't-tts', 'tts'), 'sfx': ('Звуки', 'sfx', 't-sfx', 'sfx'), 'image': ('Картинка', 'image', 't-img', 'image'),
+  'video_t2v': ('Видео из текста', 'video', 't-vid', 'video&mode=t2v'), 'video_i2v': ('Оживить фото', 'photo', 't-vid', 'video&mode=i2v'),
+} %}
 
-{% macro voice_picks(voices) %}
+{# ряд кнопок-инструментов: переход между услугами в одно касание.
+   variant '' — ровный ряд из 7 (на телефоне листается вбок, текущая услуга видна);
+   variant 'grid' — сетка в 2 колонки, «Готовый ролик» во всю ширину: все 7 видны сразу, без пустых клеток #}
+{% macro toolchips(cur='', anon=false, label=none, variant='') %}
+<nav class="toolchips {{ 'toolchips--grid' if variant == 'grid' }}" aria-label="{{ label or t('Все инструменты') }}">
+{% for key, icon, cls, title, desc in TOOLS %}<a class="toolchip {{ cls }}" href="{{ ('/signup?next=' ~ ('/studio?tab=' ~ key)|urlencode) if anon else '/studio?tab=' ~ key }}" {% if key == cur %}aria-current="page"{% endif %}><span class="toolchip__ico">{{ ic(icon, 'sm') }}</span><span class="toolchip__t">{{ t(CHIP.get(key, title)) }}</span></a>{% endfor %}
+</nav>
+{% endmacro %}
+
+{# «Что сколько стоит»: строка на каждую услугу, цена в ⚡ и примерно в гривнах; строка ведёт в инструмент #}
+{% macro price_rows(prices, anon=false) %}{% set link = true %}
+<ul class="rows rows--links">
+{% for key, icon, cls, title, desc in TOOLS %}{% set p = prices[key] %}
+  <li>{% if link %}<a href="{{ ('/signup?next=' ~ ('/studio?tab=' ~ key)|urlencode) if anon else '/studio?tab=' ~ key }}">{% else %}<span class="rows__in">{% endif %}<span class="rows__name"><span class="toolchip__ico {{ cls }}">{{ ic(icon, 'sm') }}</span>{{ t(title) }}</span>
+    <b>{% if p is none %}{{ t('скоро') }}{% else %}{{ t('от') ~ ' ' if key in ('clip','story','tts','sfx','image') }}{{ p }} ⚡ <small>{{ uah_txt(p) }}</small>{% endif %}</b>{% if link %}{{ ic('arrow', 'sm') }}</a>{% else %}</span>{% endif %}</li>
+{% endfor %}
+</ul>
+<p class="hint">{{ t('Цену в гривнах показываем примерно, по пакету {c} ⚡ за {u} ₴.', c=MID_PACK.credits, u=MID_PACK.uah) }}</p>
+{% endmacro %}
+
+{# кнопка «послушать» стоит рядом с карточкой, а не внутри label: у радиокнопки чистое имя #}
+{% macro voice_picks(voices, sel=none) %}
 <div class="voices" role="radiogroup" aria-label="{{ t('Голос') }}">
 {% for v in voices %}{% set fem = v.fem %}
-  <label class="pick voice" style="--tbg:var({{ '--t-vid' if fem else '--t-tts' }});--tfg:var({{ '--t-vid-i' if fem else '--t-tts-i' }})">
-    <input type="radio" name="voice" value="{{ v.id }}" data-name="{{ v.name }}" {% if loop.first %}checked{% endif %}>
+  <div class="voice {{ 'voice--fem' if fem else 'voice--male' }} {{ 'has-listen' if v.preview }}">
+  <label class="pick">
+    <input type="radio" name="voice" value="{{ v.id }}" data-name="{{ v.name }}" {% if (sel and v.id == sel) or (not sel and loop.first) %}checked{% endif %}>
     <span class="pick__box">
       <span class="av" aria-hidden="true">{{ v.name[0] }}</span>
       <span class="vtxt"><b>{{ v.name }}</b><small>{{ v.desc|replace(' · ', ', ')|capitalize }}</small></span>
-      {% if v.preview %}<button type="button" class="listen" data-src="{{ v.preview }}" aria-label="{{ t('Послушать голос {name}', name=v.name) }}">
-        <svg class="i-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="i-pause" aria-hidden="true"><use href="#i-pause"/></svg></button>{% endif %}
     </span>
   </label>
+  {% if v.preview %}<button type="button" class="listen" data-src="{{ v.preview }}" aria-label="{{ t('Послушать голос {name}', name=v.name) }}">
+    <svg class="i-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="i-pause" aria-hidden="true"><use href="#i-pause"/></svg></button>{% endif %}
+  </div>
 {% endfor %}
 </div>
 {% endmacro %}
 
 {% macro aspect_picks(sel='9:16') %}
-<div class="picks aspects" style="--cols:3" role="radiogroup" aria-label="{{ t('Формат') }}">
+<div class="picks picks--3 aspects" role="radiogroup" aria-label="{{ t('Формат') }}">
 {% for v, ttl, s, c in [('9:16','Вертикальный','Reels, TikTok, Shorts','s916'),('1:1','Квадрат','Пост в ленту','s11'),('16:9','Широкий','YouTube','s169')] %}
   <label class="pick"><input type="radio" name="aspect" value="{{ v }}" {% if v == sel %}checked{% endif %}>
     <span class="pick__box"><i class="shape {{ c }}" aria-hidden="true"></i><span><b>{{ t(ttl)|replace('Верти', 'Верти­') }}</b><small>{{ t(s) }}</small></span></span></label>
@@ -41,4 +72,5 @@
 {% macro plural(n, one, few, many) %}{% set n10 = n % 10 %}{% set n100 = n % 100 %}{{ one if n10 == 1 and n100 != 11 else (few if n10 in (2,3,4) and n100 not in (12,13,14) else many) }}{% endmacro %}
 
 {# переключатель языка: текущий язык отмечен aria-current #}
-{% macro langswitch(lang) %}<span class="langsw" role="group" aria-label="{{ t('Язык сайта') }}">{% for code, lbl, name in [('uk','UA','Українська'),('ru','RU','Русский')] %}<a href="{{ lang_url(code) }}" hreflang="{{ code }}" lang="{{ code }}" title="{{ name }}" {% if code == lang %}aria-current="true"{% endif %}>{{ lbl }}</a>{% endfor %}</span>{% endmacro %}
+{# имя ссылки для диктора: «UA Українська»; на телефоне текущий язык тоже виден, но не активен #}
+{% macro langswitch(lang) %}<span class="langsw" role="group" aria-label="{{ t('Язык сайта') }}">{% for code, lbl, name in [('uk','UA','Українська'),('ru','RU','Русский')] %}<a href="{{ lang_url(code) }}" hreflang="{{ code }}" lang="{{ code }}" title="{{ name }}" {% if code == lang %}aria-current="true"{% endif %}>{{ lbl }}<span class="vh"> {{ name }}</span></a>{% endfor %}</span>{% endmacro %}
