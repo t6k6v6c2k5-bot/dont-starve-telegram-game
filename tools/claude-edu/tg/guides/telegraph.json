@@ -53,5 +53,10 @@
   "path": "CHto-na-samom-dele-vnutri-tvoej-magnitoly-Claude--ADB-11-30",
   "url": "https://telegra.ph/CHto-na-samom-dele-vnutri-tvoej-magnitoly-Claude--ADB-11-30",
   "title": "🚗 Что на самом деле внутри твоей магнитолы (Claude + ADB)"
+ },
+ "pcb": {
+  "path": "Claude-proektiruet-pechatnuyu-platu-KiCad--MCP-11-30",
+  "url": "https://telegra.ph/Claude-proektiruet-pechatnuyu-platu-KiCad--MCP-11-30",
+  "title": "🔌 Claude проектирует печатную плату (KiCad + MCP)"
  }
 }

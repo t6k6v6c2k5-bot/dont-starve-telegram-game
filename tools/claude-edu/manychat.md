@@ -104,3 +104,12 @@ Claude Desktop: Настройки → Developer → Edit Config:
 7. Сон и пульс с Garmin — garmin_mcp
 8. Minecraft — mindcraft
 Пошаговые инструкции для новичков к каждому — в закрепе канала: t.me/ya_promptik/7
+
+## ep13 — печатная плата (Claude + KiCad)
+Держи 👇 Как Claude проектирует печатную плату для твоего устройства
+1) Поставь KiCad 10 (kicad.org) и включи: Настройки → Plugins → Enable KiCad API.
+2) Поставь uv и подключи сервер: claude mcp add kicad -- uvx kicad-mcp-pro (по умолчанию только чтение).
+3) Отдельная папка проекта под git, опиши Claude устройство: питание, датчики, размер.
+4) Проверь схему сам по даташитам, выгрузи Gerber и закажи на заводе.
+Пошагово: https://telegra.ph/Claude-proektiruet-pechatnuyu-platu-KiCad--MCP-11-30
+Все инструкции: t.me/ya_promptik
