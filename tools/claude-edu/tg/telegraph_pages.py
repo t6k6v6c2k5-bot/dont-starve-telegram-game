@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Convert tg/guides/*.html (Telegram HTML) to Telegraph pages; create or edit them.
 Token: ~/.config/promptik/telegraph.json (never commit). Page URLs saved to tg/guides/telegraph.json."""
-import json, os, re, html, requests
+import json, os, re, html, sys, requests
 from html.parser import HTMLParser
 D = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(D, 'guides')
 TOK = json.load(open(os.path.expanduser('~/.config/promptik/telegraph.json')))['result']['access_token']
@@ -49,7 +49,9 @@ def convert(src, base_url):
                   ' и Instagram ', {'tag': 'a', 'attrs': {'href': 'https://instagram.com/ya.promptik'}, 'children': ['@ya.promptik']}, '.']})
     return title, nodes
 
+ONLY = sys.argv[1:]  # e.g. telegraph_pages.py telescope — only new pages, avoids FLOOD_WAIT
 for g in ORDER:
+    if ONLY and g not in ONLY: continue
     f = os.path.join(G, g + '.html')
     if not os.path.exists(f): continue
     title, nodes = convert(open(f).read(), pages.get('base', {}).get('url'))
@@ -61,7 +63,7 @@ for g in ORDER:
     pages[g] = {'path': r['result']['path'], 'url': r['result']['url'], 'title': title}
     json.dump(pages, open(OUT, 'w'), ensure_ascii=False, indent=1); print(g, pages[g]['url'])
 # second pass: pages created before base existed need the real Шаг 0 link
-if 'base' in pages:
+if 'base' in pages and not ONLY:
     for g in ORDER[1:]:
         if g in pages and '{BASE}' in open(os.path.join(G, g + '.html')).read():
             title, nodes = convert(open(os.path.join(G, g + '.html')).read(), pages['base']['url'])

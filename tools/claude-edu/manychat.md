@@ -121,5 +121,5 @@ Claude Desktop: Настройки → Developer → Edit Config:
 3) Подключи: claude mcp add stellarium -- npx -y stellarium-mcp (или в конфиг Claude Desktop: "command": "npx", "args": ["-y", "stellarium-mcp"]).
 4) Спроси: «Я в [город]. Что красивого видно сегодня ночью? Наведи Stellarium».
 Настоящие телескопы-роботы (StellarDock) — платно: Claude составит план, бронируешь сам.
-Пошагово: TELEGRAPH_URL_TELESCOPE
+Пошагово: https://telegra.ph/Claude-i-teleskop-plan-nochi-nablyudenij-Stellarium--MCP-11-30
 Все инструкции: t.me/ya_promptik
