@@ -125,4 +125,58 @@ assert A2.connect().execute('select status from payments where id=?', (p['id'],)
 A2.PAY.invoice_status = lambda inv: {'status': 'success'}
 assert cm.get(f"/pay/return/{p['id']}").status_code == 302
 del os.environ['MONO_TOKEN']
+
+# ---- языки: украинский по умолчанию, русский по ?lang=ru и cookie ----
+import re, glob
+import i18n as I
+RU_ONLY = re.compile('[ыэъёЫЭЪЁ]')
+def visible(html):  # текст без комментариев, скриптов и адресов почты
+    html = re.sub(r'<!--.*?-->|<script.*?</script>', '', html, flags=re.S)
+    return re.sub(r'\S+@\S+', '', html)
+anon = A.app.test_client()
+h = anon.get('/').get_data(as_text=True)
+assert '<html lang="uk"' in h and 'Зробити перший ролик' in h and 'Сделать первый ролик' not in h, 'главная не на украинском'
+r = anon.get('/?lang=ru'); h = r.get_data(as_text=True)
+assert '<html lang="ru"' in h and 'Сделать первый ролик' in h
+assert 'lang=ru' in r.headers.get('Set-Cookie', '') and 'Max-Age=31536000' in r.headers['Set-Cookie']
+h = anon.get('/').get_data(as_text=True); assert '<html lang="ru"' in h, 'cookie lang не запомнился'
+assert '<html lang="uk"' in anon.get('/?lang=uk').get_data(as_text=True) and '<html lang="uk"' in anon.get('/terms').get_data(as_text=True)
+assert '<html lang="uk"' in anon.get('/?lang=xx').get_data(as_text=True)  # неизвестный язык игнорируется
+# украинская версия: нет русских букв (ы, э, ъ, ё) и рублей ни на одной странице
+ju = client('ua@x.ru'); ju.set_cookie('lang', 'uk')
+jr = client('ru@x.ru'); jr.set_cookie('lang', 'ru')
+for who in (ju, jr):
+    who.post('/studio/tts', data={'csrf':'t','text':'Привіт, це перевірка','voice':V,'model':'quality'})
+    who.post('/studio/video', data={'csrf':'t','model':'seedance-lite-t2v','prompt':'bad','aspect':'9:16'})  # не хватит ⚡ -> flash
+jids = [x[0] for x in A.connect().execute("select j.id from jobs j join users u on u.id=j.user_id where u.email='ua@x.ru'").fetchall()]
+pages = ['/', '/login', '/signup', '/terms', '/privacy', '/studio', '/topup', '/history'] + \
+        [f'/studio?tab={x}' for x in ('clip', 'story', 'tts', 'sfx', 'image', 'video&mode=t2v', 'video&mode=i2v')] + [f'/job/{x}' for x in jids]
+for path in pages:
+    hu = visible(ju.get(path).get_data(as_text=True))
+    hr = jr.get(path).get_data(as_text=True) if not path.startswith('/job/') else '<html lang="ru"'
+    assert '<html lang="uk"' in hu and '<html lang="ru"' in hr, path
+    bad = sorted(set(m.group(0) for m in re.finditer(r'\w*[ыэъёЫЭЪЁ]\w*', hu)))
+    assert not bad, (path, bad[:10])
+    for x in (hu, hr): assert '₽' not in x and 'руб' not in x.lower(), path
+assert 'Мультик за текстом' in ju.get('/studio').get_data(as_text=True) and 'Озвучити текст' in ju.get('/studio?tab=tts').get_data(as_text=True)
+assert 'Сделать мультик' in jr.get('/studio?tab=story').get_data(as_text=True)
+# ошибки задач хранятся по-русски, показываются на языке пользователя
+A.connect().execute("update jobs set status='failed', error='Озвучка не удалась: quota' where id=?", (jids[0],)).connection.commit()
+assert 'Не вдалося озвучити: quota' in ju.get(f'/job/{jids[0]}').get_data(as_text=True)
+assert I.UK.get('Модель не смогла выполнить запрос') and A.app.test_request_context('/?lang=uk')
+with A.app.test_request_context('/'):
+    A._lang()
+    assert I.t('Не хватает ⚡: на это нужно 60. Пополните баланс, и всё получится').startswith('Не вистачає ⚡: на це потрібно 60')
+    assert I.t('Текст слишком длинный. Влезает до 900 символов, сократите немного') == 'Текст задовгий. Вміщується до 900 символів, трохи скоротіть'
+# у каждого ключа t('…') в шаблонах и у подписей из app.py есть перевод
+keys = set()
+for f in glob.glob(os.path.join(os.path.dirname(os.path.abspath(A.__file__)), 'templates', '*.html')):
+    if f.endswith('admin.html'): continue
+    keys |= set(re.findall(r"\bt\('([^']*)'", open(f).read()))
+keys |= {x for v in A.VOICES for x in v[1:]} | {x for v in A.STORY_TEMPLATES.values() for x in (v[0], v[2])}
+keys |= {v[1] for v in A.TTS_MODELS.values()} | {m[2] for m in A.DEFAULT_MODELS}
+keys |= set(re.findall(r"(?:ProviderError|flash)\('([^'{]*)'", open(A.__file__).read() + open(P.__file__).read()))
+missing = sorted(k for k in keys if k not in I.UK and re.search('[а-яА-ЯёЁ]', k) and not any(rx.fullmatch(k) for rx, _ in I.PATTERNS))
+missing = [k for k in missing if not k.startswith(('Нет такого', 'Модель сохранена'))]  # админка остаётся на русском
+assert len(keys) > 300 and not missing, (len(keys), missing)
 print('all tests passed')

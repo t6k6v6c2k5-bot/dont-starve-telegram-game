@@ -4,6 +4,11 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* тексты интерфейса: язык берём из <html lang> */
+  var TX = {
+    uk: { pick: 'Оберіть фото', show: 'Показати пароль', hide: 'Сховати пароль', sec: 'с', secs: ['секунду', 'секунди', 'секунд'], text: 'Тут з’явиться ваш текст' },
+    ru: { pick: 'Выберите фото', show: 'Показать пароль', hide: 'Скрыть пароль', sec: 'с', secs: ['секунду', 'секунды', 'секунд'], text: 'Здесь появится ваш текст' }
+  }[document.documentElement.lang === 'ru' ? 'ru' : 'uk'];
 
 
 
@@ -64,7 +69,7 @@
     ['dragleave', 'drop'].forEach(function (t) { d.addEventListener(t, function () { d.classList.remove('is-over'); }); });
     inp.addEventListener('change', function () {
       var f = inp.files && inp.files[0]; var old = $('img.thumb', d); if (old) old.remove();
-      if (!f) { d.classList.remove('has-file'); b.textContent = 'Выберите фото'; return; }
+      if (!f) { d.classList.remove('has-file'); b.textContent = TX.pick; return; }
       d.classList.add('has-file'); b.textContent = f.name.length > 28 ? f.name.slice(0, 26) + '…' : f.name;
       var err = document.getElementById(inp.getAttribute('aria-describedby')); if (err) err.classList.remove('show');
       if (/^image\//.test(f.type)) {
@@ -77,7 +82,7 @@
 
   /* ---------- цены и проверка форм ---------- */
   function plural(n, a, b, c) { var d = n % 10, h = n % 100; return d === 1 && h !== 11 ? a : (d >= 2 && d <= 4 && (h < 12 || h > 14) ? b : c); }
-  function setSecs(scope, n) { $$('[data-secs-word]', scope).forEach(function (w) { w.textContent = plural(n, 'секунду', 'секунды', 'секунд'); }); }
+  function setSecs(scope, n) { $$('[data-secs-word]', scope).forEach(function (w) { w.textContent = plural(n, TX.secs[0], TX.secs[1], TX.secs[2]); }); }
   function clean(v) { return (v || '').replace(/\s+/g, ' ').trim(); }
   function ttsPrice(t) { return Math.max(2, Math.ceil(clean(t).length / 20)); }
 
@@ -110,7 +115,7 @@
       var short = p > bal;
       cost.forEach(function (c) { c.classList.toggle('is-short', short); });
       if (submit && !submit.dataset.busy) submit.setAttribute('aria-disabled', short ? 'true' : 'false');
-      var so = $('[data-sec-out]', form); if (so) so.textContent = $('[data-seconds]', form).value + ' с';
+      var so = $('[data-sec-out]', form); if (so) so.textContent = $('[data-seconds]', form).value + ' ' + TX.sec;
     }
     form._update = update;
     form.addEventListener('input', update); form.addEventListener('change', update);
@@ -198,7 +203,7 @@
     var lastText = null;
     wz.addEventListener('input', function () {
       var t = clean($('[data-text]', wz).value);
-      if (t !== lastText) { lastText = t; splitWords(pSubs, t ? t.split(' ').slice(0, 8).join(' ') : 'Здесь появится ваш текст'); }
+      if (t !== lastText) { lastText = t; splitWords(pSubs, t ? t.split(' ').slice(0, 8).join(' ') : (pSubs.dataset.placeholder || TX.text)); }
       syncAll();
     });
     wz.addEventListener('change', syncAll);
@@ -210,7 +215,7 @@
   $$('[data-pw]').forEach(function (b) {
     b.addEventListener('click', function () {
       var i = b.parentNode.querySelector('input'); var show = i.type === 'password';
-      i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль'); b.setAttribute('aria-pressed', show);
+      i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? TX.hide : TX.show); b.setAttribute('aria-pressed', show);
     });
   });
 

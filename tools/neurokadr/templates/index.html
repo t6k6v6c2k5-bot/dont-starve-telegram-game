@@ -1,9 +1,9 @@
 {% extends 'base.html' %}
 {% block bodyclass %}landing {{ "app" if user }}{% endblock %}
 {% block navlinks %}
-<nav class="nav__links" aria-label="Разделы">
-  <a href="#tools">Инструменты</a><a href="#how">Шаги</a><a href="#prices">Цены</a>
-  {% if user %}<a href="/studio">Студия</a>{% endif %}
+<nav class="nav__links" aria-label="{{ t('Разделы') }}">
+  <a href="#tools">{{ t('Инструменты') }}</a><a href="#how">{{ t('Шаги') }}</a><a href="#prices">{{ t('Цены') }}</a>
+  {% if user %}<a href="/studio">{{ t('Студия') }}</a>{% endif %}
 </nav>
 {% endblock %}
 {% block main %}
@@ -14,35 +14,35 @@
     <div class="wrap">
       <div class="hero-text">
       <div class="hero-copy">
-        <h1 id="h1">ИИ-студия роликов для новичков</h1>
-        <p class="hero__lead">Вставьте текст, выберите голос и фон. Через минуту получите MP4 с живой озвучкой и субтитрами для Reels, TikTok или YouTube.</p>
+        <h1 id="h1">{{ t('ИИ-студия роликов для новичков') }}</h1>
+        <p class="hero__lead">{{ t('Вставьте текст, выберите голос и фон. Через минуту получите MP4 с живой озвучкой и субтитрами для Reels, TikTok или YouTube.') }}</p>
         <div class="btn-row">
-          <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}">Сделать первый ролик<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-          <a class="btn btn--secondary" href="#prices">Посмотреть цены</a>
+          <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}">{{ t('Сделать первый ролик') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn--secondary" href="#prices">{{ t('Посмотреть цены') }}</a>
         </div>
-        <p class="hero__fact"><span><b>{{ bonus }} ⚡ в подарок</b> после регистрации. Этого хватит на первый ролик.</span></p>
+        <p class="hero__fact"><span><b>{{ t('{n} ⚡ в подарок', n=bonus) }}</b> {{ t('после регистрации. Этого хватит на первый ролик.') }}</span></p>
       </div>
 
-      <div class="app-frame" data-visual data-ui role="img" aria-label="Мастер «Готовый ролик»: выбран голос Мария и фон Закат, справа превью с субтитрами">
-        <div class="app-frame__bar"><i></i><i></i><i></i><span>Готовый ролик</span></div>
+      <div class="app-frame" data-visual data-ui role="img" aria-label="{{ t('Мастер «Готовый ролик»: выбран голос Мария и фон Закат, справа превью с субтитрами') }}">
+        <div class="app-frame__bar"><i></i><i></i><i></i><span>{{ t('Готовый ролик') }}</span></div>
         <div class="app-frame__body">
           <div>
             <ol class="steps" aria-hidden="true">
-              <li class="is-done"><b>✓</b>Текст</li><li class="is-done"><b>✓</b>Голос</li><li class="is-now"><b>3</b>Фон</li><li><b>4</b>Готово</li>
+              <li class="is-done"><b>✓</b>{{ t('Текст') }}</li><li class="is-done"><b>✓</b>{{ t('Голос') }}</li><li class="is-now"><b>3</b>{{ t('Фон') }}</li><li><b>4</b>{{ t('Готово') }}</li>
             </ol>
             <div style="margin-top:22px">
-              <div class="mini-label">Голос</div>
-              <div class="voice-mini"><span class="av">М</span><span><b>Мария</b><small>Тёплый женский</small></span><span class="pl"><svg aria-hidden="true"><use href="#i-play"/></svg></span></div>
+              <div class="mini-label">{{ t('Голос') }}</div>
+              <div class="voice-mini"><span class="av">{{ t('Мария')[0] }}</span><span><b>{{ t('Мария') }}</b><small>{{ t('Тёплый женский') }}</small></span><span class="pl"><svg aria-hidden="true"><use href="#i-play"/></svg></span></div>
             </div>
             <div style="margin-top:20px">
-              <div class="mini-label">Фон</div>
+              <div class="mini-label">{{ t('Фон') }}</div>
               <div class="swatches"><i class="on" style="background:linear-gradient(160deg,#ff5a36,#2f1b5c)"></i><i style="background:linear-gradient(160deg,#0f2027,#2c86a8)"></i><i style="background:linear-gradient(160deg,#0b3d2e,#54c39a)"></i><i style="background:linear-gradient(160deg,#0b0b14,#2a2a4a)"></i></div>
             </div>
-            <div class="fake-btn" style="margin-top:22px">Сделать ролик · 27 ⚡</div>
+            <div class="fake-btn" style="margin-top:22px">{{ t('Сделать ролик') }} · 27 ⚡</div>
           </div>
           <div class="phone" data-aspect="9:16">
             <span class="wm">Нейрокадр</span>
-            <div class="subs" data-style="yellow" data-karaoke>Знаешь, почему кошки мурлычут? Учёные спорят до сих пор.</div>
+            <div class="subs" data-style="yellow" data-karaoke>{{ t('Знаешь, почему кошки мурлычут? Учёные спорят до сих пор.') }}</div>
             <span class="play"><i></i>0:07</span>
           </div>
         </div>
@@ -54,26 +54,26 @@
   <section class="section" id="tools" aria-labelledby="tools-h">
     <div class="wrap">
       <div class="sec-head">
-        <h2 id="tools-h">Шесть инструментов в одной студии</h2>
-        <p class="muted">Каждый открывается одной кнопкой. Настройки уже выставлены, менять их не обязательно.</p>
+        <h2 id="tools-h">{{ t('Семь инструментов в одной студии') }}</h2>
+        <p class="muted">{{ t('Каждый открывается одной кнопкой. Настройки уже выставлены, менять их не обязательно.') }}</p>
       </div>
       <div class="tools tools--even" data-ui>
-        {% set prices = {'clip':'от 7', 'tts':'от 2', 'sfx':'от 4', 'image':'от 3', 'video&mode=t2v':'60', 'video&mode=i2v':'60'} %}
+        {% set ot = t('от') %}{% set prices = {'clip':ot ~ ' 7', 'story':ot ~ ' 31', 'tts':ot ~ ' 2', 'sfx':ot ~ ' 4', 'image':ot ~ ' 3', 'video&mode=t2v':'60', 'video&mode=i2v':'60'} %}
         {% for key, icon, cls, title, desc in m.TOOLS %}
         <a class="tool {{ cls }} {{ 'tool--hero' if loop.first }}" href="{{ '/studio?tab=' ~ key if user else '/signup' }}">
           {% if loop.first %}
           <span class="tool__main">
             <span class="tool__ico">{{ m.ic(icon) }}</span>
-            <h3>{{ title }}</h3>
-            <p>Студия озвучит текст, подберёт фон и наложит субтитры.</p>
-<span class="mini-steps" aria-hidden="true"><span>1 Текст</span><span>2 Голос</span><span>3 Фон</span><span>4 Готово</span></span>
-            <span class="tool__price">{{ prices[key] }} ⚡ за ролик<span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span></span>
+            <h3>{{ t(title) }}</h3>
+            <p>{{ t('Студия озвучит текст, подберёт фон и наложит субтитры.') }}</p>
+<span class="mini-steps" aria-hidden="true"><span>1 {{ t('Текст') }}</span><span>2 {{ t('Голос') }}</span><span>3 {{ t('Фон') }}</span><span>4 {{ t('Готово') }}</span></span>
+            <span class="tool__price">{{ prices[key] }} ⚡ {{ t('за ролик') }}<span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span></span>
           </span>
-          <span class="phone" data-ui data-aspect="9:16" style="background:linear-gradient(160deg,#0f2027,#2c86a8)" aria-hidden="true"><span class="subs" data-style="neon" data-karaoke>Три совета, как выспаться</span></span>
+          <span class="phone" data-ui data-aspect="9:16" style="background:linear-gradient(160deg,#0f2027,#2c86a8)" aria-hidden="true"><span class="subs" data-style="neon" data-karaoke>{{ t('Три совета, как выспаться') }}</span></span>
           {% else %}
           <span class="tool__ico">{{ m.ic(icon) }}</span>
-          <h3>{{ title }}</h3>
-          <p>{{ desc }}</p>
+          <h3>{{ t(title) }}</h3>
+          <p>{{ t(desc) }}</p>
           <span class="tool__price">{{ prices[key] }} ⚡<span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span></span>
           {% endif %}
         </a>
@@ -85,33 +85,33 @@
   <section class="section section--alt" id="how" aria-labelledby="how-h">
     <div class="wrap">
       <div class="sec-head">
-        <h2 id="how-h">Готовый ролик за четыре шага</h2>
-        <p class="muted">Мастер ведёт по шагам и на каждом просит одно действие. Запутаться негде.</p>
+        <h2 id="how-h">{{ t('Готовый ролик за четыре шага') }}</h2>
+        <p class="muted">{{ t('Мастер ведёт по шагам и на каждом просит одно действие. Запутаться негде.') }}</p>
       </div>
       <div class="how">
         <div class="how__card">
           <div class="how__stage" data-ui><div class="how__ui">
-            <div class="mini-text">Знаешь, почему кошки мурлычут? Учёные спорят до сих пор<span class="caret"></span></div>
-            <div style="margin-top:10px"><span class="chip">{{ m.ic('sparkle', 'sm') }}Вставить пример</span></div>
+            <div class="mini-text">{{ t('Знаешь, почему кошки мурлычут? Учёные спорят до сих пор') }}<span class="caret"></span></div>
+            <div style="margin-top:10px"><span class="chip">{{ m.ic('sparkle', 'sm') }}{{ t('Вставить пример') }}</span></div>
           </div></div>
-          <span class="how__n"><b>1</b>Текст</span>
-          <p>Вставьте свой текст или возьмите готовый пример.</p>
+          <span class="how__n"><b>1</b>{{ t('Текст') }}</span>
+          <p>{{ t('Вставьте свой текст или возьмите готовый пример.') }}</p>
         </div>
         <div class="how__card">
-          <div class="how__stage" data-ui><div class="how__ui"><div class="voice-mini"><span class="av">Е</span><span><b>Евгений</b><small>Рассказчик</small></span><span class="pl"><svg aria-hidden="true"><use href="#i-play"/></svg></span></div></div></div>
-          <span class="how__n"><b>2</b>Голос</span>
-          <p>Восемь голосов. Нажмите ▶ и послушайте до покупки.</p>
+          <div class="how__stage" data-ui><div class="how__ui"><div class="voice-mini"><span class="av">{{ t('Евгений')[0] }}</span><span><b>{{ t('Евгений') }}</b><small>{{ t('Рассказчик') }}</small></span><span class="pl"><svg aria-hidden="true"><use href="#i-play"/></svg></span></div></div></div>
+          <span class="how__n"><b>2</b>{{ t('Голос') }}</span>
+          <p>{{ t('Восемь голосов. Нажмите ▶ и послушайте до покупки.') }}</p>
         </div>
         <div class="how__card">
           <div class="how__stage" data-ui><div class="how__ui"><div class="swatches"><i style="background:linear-gradient(160deg,#ff5a36,#2f1b5c)"></i><i class="on" style="background:linear-gradient(160deg,#0f2027,#2c86a8)"></i><i style="background:linear-gradient(160deg,#0b3d2e,#54c39a)"></i><i style="background:linear-gradient(160deg,#0b0b14,#2a2a4a)"></i></div></div></div>
-          <span class="how__n"><b>3</b>Фон</span>
-          <p>Цветной градиент, своё фото или картинка от нейросети.</p>
+          <span class="how__n"><b>3</b>{{ t('Фон') }}</span>
+          <p>{{ t('Цветной градиент, своё фото или картинка от нейросети.') }}</p>
         </div>
         <div class="how__card">
-          <div class="how__stage" data-ui><div class="how__ui"><div class="dl-mini"><span class="th"></span><span><b>ролик.mp4</b><small>32 секунды, 9:16</small></span></div>
-            <div class="fake-btn" style="margin-top:10px">{{ m.ic('download', 'sm') }}Скачать</div></div></div>
-          <span class="how__n"><b>4</b>Готово</span>
-          <p>Цену видно до запуска. Ролик собирается за минуту.</p>
+          <div class="how__stage" data-ui><div class="how__ui"><div class="dl-mini"><span class="th"></span><span><b>{{ t('ролик') }}.mp4</b><small>{{ t('32 секунды') }}, 9:16</small></span></div>
+            <div class="fake-btn" style="margin-top:10px">{{ m.ic('download', 'sm') }}{{ t('Скачать') }}</div></div></div>
+          <span class="how__n"><b>4</b>{{ t('Готово') }}</span>
+          <p>{{ t('Цену видно до запуска. Ролик собирается за минуту.') }}</p>
         </div>
       </div>
     </div>
@@ -120,29 +120,29 @@
   <section class="section" id="prices" aria-labelledby="prices-h">
     <div class="wrap">
       <div class="sec-head">
-        <h2 id="prices-h">Цены в гривнах. ⚡ не сгорают.</h2>
-        <p class="muted">Покупаете пакет ⚡ и тратите на что угодно. Подписки нет.</p>
+        <h2 id="prices-h">{{ t('Цены в гривнах. ⚡ не сгорают.') }}</h2>
+        <p class="muted">{{ t('Покупаете пакет ⚡ и тратите на что угодно. Подписки нет.') }}</p>
       </div>
       <div class="packs">
         {% for p in packs %}
         <div class="pack {{ 'pack--hit' if p.hit }}">
-          {% if p.hit %}<span class="badge">Выгодно</span>{% endif %}
+          {% if p.hit %}<span class="badge">{{ t('Выгодно') }}</span>{% endif %}
           <span class="pack__credits">{{ m.amount(p.credits) }}</span>
           <span class="pack__price">{{ p.uah }} <small>₴</small></span>
-          <span class="pack__note">Примерно {{ p.credits // 25 }} {{ m.plural(p.credits // 25, 'ролик', 'ролика', 'роликов') }} по 30 секунд</span>
-          <a class="btn {{ 'btn--primary' if p.hit else 'btn--secondary' }}" href="{{ '/topup' if user else '/signup' }}">Купить за {{ p.uah }} ₴</a>
+          <span class="pack__note">{{ t('Примерно {n} {w} по 30 секунд', n=p.credits // 25, w=m.plural(p.credits // 25, t('ролик'), t('ролика'), t('роликов'))|trim) }}</span>
+          <a class="btn {{ 'btn--primary' if p.hit else 'btn--secondary' }}" href="{{ '/topup' if user else '/signup' }}">{{ t('Купить за {n} ₴', n=p.uah) }}</a>
         </div>
         {% endfor %}
       </div>
       <div class="price-grid">
         <ul class="rows">
-          <li><span>Ролик на 30 секунд</span><b>около 25 ⚡</b></li>
-          <li><span>Озвучка</span><b>1 ⚡ за 20 символов</b></li>
-          <li><span>Звук</span><b>от 4 ⚡</b></li>
-          <li><span>Картинка</span><b>от 3 ⚡</b></li>
-          <li><span>Видео на 5 секунд</span><b>от 60 ⚡</b></li>
+          <li><span>{{ t('Ролик на 30 секунд') }}</span><b>{{ t('около 25 ⚡') }}</b></li>
+          <li><span>{{ t('Озвучка') }}</span><b>{{ t('1 ⚡ за 20 символов') }}</b></li>
+          <li><span>{{ t('Звук') }}</span><b>{{ t('от') }} 4 ⚡</b></li>
+          <li><span>{{ t('Картинка') }}</span><b>{{ t('от') }} 3 ⚡</b></li>
+          <li><span>{{ t('Видео на 5 секунд') }}</span><b>{{ t('от') }} 60 ⚡</b></li>
         </ul>
-        <div class="note">{{ m.ic('shield') }}<span>Если нейросеть не справилась, ⚡ сами вернутся на баланс. Платите только за готовый файл.</span></div>
+        <div class="note">{{ m.ic('shield') }}<span>{{ t('Если нейросеть не справилась, ⚡ сами вернутся на баланс. Платите только за готовый файл.') }}</span></div>
       </div>
     </div>
   </section>
@@ -152,16 +152,16 @@
   <div class="wrap">
     <div class="closing__row">
       <div>
-      <h2 class="closing__big" id="close-h">Первый ролик за наш счёт</h2>
-      <p class="closing__lead">После регистрации на балансе сразу {{ bonus }} ⚡. Карту привязывать не нужно.</p>
+      <h2 class="closing__big" id="close-h">{{ t('Первый ролик за наш счёт') }}</h2>
+      <p class="closing__lead">{{ t('После регистрации на балансе сразу {n} ⚡. Карту привязывать не нужно.', n=bonus) }}</p>
       <div class="btn-row">
-        <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}">Сделать первый ролик<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-        {% if not user %}<a class="btn btn--secondary" href="/login">Войти в аккаунт</a>{% endif %}
+        <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}">{{ t('Сделать первый ролик') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        {% if not user %}<a class="btn btn--secondary" href="/login">{{ t('Войти в аккаунт') }}</a>{% endif %}
       </div>
       </div>
       <div class="closing__pic" data-ui aria-hidden="true">
-        <span class="phone" style="background:linear-gradient(160deg,#ff5a36,#2f1b5c)"><span class="wm">Нейрокадр</span><span class="subs" data-style="yellow" data-karaoke>Это мой первый ролик, и он готов</span></span>
-        <span class="phone" style="background:linear-gradient(160deg,#0b0b14,#2a2a4a)"><span class="subs" data-style="neon" data-karaoke>Попробуй, это быстро</span></span>
+        <span class="phone" style="background:linear-gradient(160deg,#ff5a36,#2f1b5c)"><span class="wm">Нейрокадр</span><span class="subs" data-style="yellow" data-karaoke>{{ t('Это мой первый ролик, и он готов') }}</span></span>
+        <span class="phone" style="background:linear-gradient(160deg,#0b0b14,#2a2a4a)"><span class="subs" data-style="neon" data-karaoke>{{ t('Попробуй, это быстро') }}</span></span>
       </div>
     </div>
     <div class="foot">
@@ -169,7 +169,7 @@
         <a class="logo" href="/"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" style="fill:var(--action)"><path d="M7 4.5v15l12.5-7.5z"/></svg></span>Нейрокадр</a>
         <p class="legal">© 2026 Нейрокадр. ФОП Головченко Вадим Ігорович, Україна</p>
       </div>
-      <nav aria-label="Ссылки"><a href="#tools">Инструменты</a><a href="#prices">Цены</a><a href="/terms">Правила</a><a href="/privacy">Конфиденциальность</a></nav>
+      <nav aria-label="{{ t('Ссылки') }}"><a href="#tools">{{ t('Инструменты') }}</a><a href="#prices">{{ t('Цены') }}</a><a href="/terms">{{ t('Правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a></nav>
     </div>
   </div>
 </footer>

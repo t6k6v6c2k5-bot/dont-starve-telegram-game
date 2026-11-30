@@ -14,14 +14,14 @@
 ] %}
 
 {% macro voice_picks(voices) %}
-<div class="voices" role="radiogroup" aria-label="Голос">
-{% for v in voices %}{% set fem = v.desc.startswith('женский') %}
+<div class="voices" role="radiogroup" aria-label="{{ t('Голос') }}">
+{% for v in voices %}{% set fem = v.fem %}
   <label class="pick voice" style="--tbg:var({{ '--t-vid' if fem else '--t-tts' }});--tfg:var({{ '--t-vid-i' if fem else '--t-tts-i' }})">
     <input type="radio" name="voice" value="{{ v.id }}" data-name="{{ v.name }}" {% if loop.first %}checked{% endif %}>
     <span class="pick__box">
       <span class="av" aria-hidden="true">{{ v.name[0] }}</span>
       <span class="vtxt"><b>{{ v.name }}</b><small>{{ v.desc|replace(' · ', ', ')|capitalize }}</small></span>
-      {% if v.preview %}<button type="button" class="listen" data-src="{{ v.preview }}" aria-label="Послушать голос {{ v.name }}">
+      {% if v.preview %}<button type="button" class="listen" data-src="{{ v.preview }}" aria-label="{{ t('Послушать голос {name}', name=v.name) }}">
         <svg class="i-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="i-pause" aria-hidden="true"><use href="#i-pause"/></svg></button>{% endif %}
     </span>
   </label>
@@ -30,12 +30,15 @@
 {% endmacro %}
 
 {% macro aspect_picks(sel='9:16') %}
-<div class="picks aspects" style="--cols:3" role="radiogroup" aria-label="Формат">
-{% for v, t, s, c in [('9:16','Вертикальный','Reels, TikTok, Shorts','s916'),('1:1','Квадрат','Пост в ленту','s11'),('16:9','Широкий','YouTube','s169')] %}
+<div class="picks aspects" style="--cols:3" role="radiogroup" aria-label="{{ t('Формат') }}">
+{% for v, ttl, s, c in [('9:16','Вертикальный','Reels, TikTok, Shorts','s916'),('1:1','Квадрат','Пост в ленту','s11'),('16:9','Широкий','YouTube','s169')] %}
   <label class="pick"><input type="radio" name="aspect" value="{{ v }}" {% if v == sel %}checked{% endif %}>
-    <span class="pick__box"><i class="shape {{ c }}" aria-hidden="true"></i><span><b>{{ t }}</b><small>{{ s }}</small></span></span></label>
+    <span class="pick__box"><i class="shape {{ c }}" aria-hidden="true"></i><span><b>{{ t(ttl)|replace('Верти', 'Верти­') }}</b><small>{{ t(s) }}</small></span></span></label>
 {% endfor %}
 </div>
 {% endmacro %}
 
 {% macro plural(n, one, few, many) %}{% set n10 = n % 10 %}{% set n100 = n % 100 %}{{ one if n10 == 1 and n100 != 11 else (few if n10 in (2,3,4) and n100 not in (12,13,14) else many) }}{% endmacro %}
+
+{# переключатель языка: текущий язык отмечен aria-current #}
+{% macro langswitch(lang) %}<span class="langsw" role="group" aria-label="{{ t('Язык сайта') }}">{% for code, lbl, name in [('uk','UA','Українська'),('ru','RU','Русский')] %}<a href="{{ lang_url(code) }}" hreflang="{{ code }}" lang="{{ code }}" title="{{ name }}" {% if code == lang %}aria-current="true"{% endif %}>{{ lbl }}</a>{% endfor %}</span>{% endmacro %}

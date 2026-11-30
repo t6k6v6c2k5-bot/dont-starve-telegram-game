@@ -1,15 +1,15 @@
 {% extends 'base.html' %}
-{% block title %}Заявка принята · Нейрокадр{% endblock %}
+{% block title %}{{ t('Заявка принята') }} · Нейрокадр{% endblock %}
 {% block body %}
 <div class="state" style="align-items:flex-start;text-align:left">
   <span class="state__ico state__ico--ok">{{ m.ic('check') }}</span>
-  <h1>Заявка принята</h1>
-  <p>Пакет <b>{{ pack.credits }} ⚡</b> за <b>{{ pack.uah }} ₴</b>. Осталось три шага:</p>
+  <h1>{{ t('Заявка принята') }}</h1>
+  <p>{{ t('Пакет') }} <b>{{ pack.credits }} ⚡</b> {{ t('за') }} <b>{{ pack.uah }} ₴</b>. {{ t('Осталось три шага:') }}</p>
   <ol class="paysteps">
-    <li><b>1</b><span>Напишите нам в Telegram, кнопка ниже.</span></li>
-    <li><b>2</b><span>Оплатите по реквизитам, которые мы пришлём.</span></li>
-    <li><b>3</b><span>В течение часа ⚡ придут на аккаунт {{ user.email }}.</span></li>
+    <li><b>1</b><span>{{ t('Напишите нам в Telegram, кнопка ниже.') }}</span></li>
+    <li><b>2</b><span>{{ t('Оплатите по реквизитам, которые мы пришлём.') }}</span></li>
+    <li><b>3</b><span>{{ t('В течение часа ⚡ придут на аккаунт {email}.', email=user.email) }}</span></li>
   </ol>
-  <div class="btn-row" style="justify-content:flex-start"><a class="btn btn--primary" href="{{ contact }}" target="_blank" rel="noopener">Написать для оплаты</a><a class="btn btn--secondary" href="/studio">Вернуться в студию</a></div>
+  <div class="btn-row" style="justify-content:flex-start"><a class="btn btn--primary" href="{{ contact }}" target="_blank" rel="noopener">{{ t('Написать для оплаты') }}</a><a class="btn btn--secondary" href="/studio">{{ t('Вернуться в студию') }}</a></div>
 </div>
 {% endblock %}

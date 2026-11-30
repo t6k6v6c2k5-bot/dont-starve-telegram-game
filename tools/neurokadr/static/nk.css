@@ -703,3 +703,9 @@ html.m-enter .hero-text > *{animation:none}
 @media (max-width:1023px){.wizard>.steps{order:-2}.wizard[data-at="3"] .wizard__side,.wizard[data-at="4"] .wizard__side{order:-1}}
 
 @media (max-width:480px){.aspects .pick__box b{font-size:14px;overflow-wrap:anywhere}.aspects .pick__box small{font-size:12px}}
+/* переключатель языка UA / RU */
+.langsw{display:inline-flex;align-items:center;padding:3px;border-radius:999px;border:1px solid var(--line);background:var(--card);flex:none}
+.langsw a{display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:36px;padding:0 8px;border-radius:999px;font:600 13px/1 var(--font);letter-spacing:.02em;color:var(--muted);text-decoration:none;transition:color .2s,background-color .2s}
+.langsw a:hover{color:var(--ink)}
+.langsw a[aria-current]{background:var(--ink);color:var(--bg)}
+@media (max-width:639px){.langsw a{min-width:34px;padding:0 6px}.nav .wrap{gap:12px}.nav__end{gap:6px}.balance{padding:0 12px}}

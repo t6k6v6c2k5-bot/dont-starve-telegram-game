@@ -1,39 +1,39 @@
 {% extends 'base.html' %}
-{% block title %}Пополнить баланс · Нейрокадр{% endblock %}
+{% block title %}{{ t('Пополнить баланс') }} · Нейрокадр{% endblock %}
 {% block body %}
 <div class="page-head">
   <div>
-    <h1>Пополнить ⚡</h1>
-    <p>Цены в гривнах. ⚡ не сгорают, подписки нет.</p>
+    <h1>{{ t('Пополнить ⚡') }}</h1>
+    <p>{{ t('Цены в гривнах. ⚡ не сгорают, подписки нет.') }}</p>
   </div>
-  <span class="balance-big">У вас {{ m.zap() }}<span class="num">{{ '∞' if is_owner(user) else user.balance }}</span></span>
+  <span class="balance-big">{{ t('У вас') }} {{ m.zap() }}<span class="num">{{ '∞' if is_owner(user) else user.balance }}</span></span>
 </div>
 <div class="packs">
   {% for p in packs %}
   <form class="pack {{ 'pack--hit' if p.hit }}" method="post">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="pack" value="{{ p.id }}">
-    {% if p.hit %}<span class="badge">Выгодно</span>{% endif %}
+    {% if p.hit %}<span class="badge">{{ t('Выгодно') }}</span>{% endif %}
     <span class="pack__credits">{{ m.amount(p.credits) }}</span>
     <span class="pack__price">{{ p.uah }} <small>₴</small></span>
-    <span class="pack__note">Примерно {{ p.credits // 25 }} {{ m.plural(p.credits // 25, 'ролик', 'ролика', 'роликов') }} по 30 секунд</span>
-    <button class="btn {{ 'btn--primary' if p.hit else 'btn--secondary' }} btn--block">Купить за {{ p.uah }} ₴</button>
+    <span class="pack__note">{{ t('Примерно {n} {w} по 30 секунд', n=p.credits // 25, w=m.plural(p.credits // 25, t('ролик'), t('ролика'), t('роликов'))|trim) }}</span>
+    <button class="btn {{ 'btn--primary' if p.hit else 'btn--secondary' }} btn--block">{{ t('Купить за {n} ₴', n=p.uah) }}</button>
   </form>
   {% endfor %}
 </div>
 <div class="price-grid">
   <div>
-    <h2 style="font-size:24px;margin-bottom:8px">Что сколько стоит</h2>
+    <h2 style="font-size:24px;margin-bottom:8px">{{ t('Что сколько стоит') }}</h2>
     <ul class="rows">
-      <li><span>Ролик на 30 секунд</span><b>около 25 ⚡</b></li>
-      <li><span>Озвучка</span><b>1 ⚡ за 20 символов</b></li>
-      <li><span>Звук</span><b>от 4 ⚡</b></li>
-      <li><span>Картинка</span><b>от 3 ⚡</b></li>
-      <li><span>Видео на 5 секунд</span><b>от 60 ⚡</b></li>
+      <li><span>{{ t('Ролик на 30 секунд') }}</span><b>{{ t('около 25 ⚡') }}</b></li>
+      <li><span>{{ t('Озвучка') }}</span><b>{{ t('1 ⚡ за 20 символов') }}</b></li>
+      <li><span>{{ t('Звук') }}</span><b>{{ t('от') }} 4 ⚡</b></li>
+      <li><span>{{ t('Картинка') }}</span><b>{{ t('от') }} 3 ⚡</b></li>
+      <li><span>{{ t('Видео на 5 секунд') }}</span><b>{{ t('от') }} 60 ⚡</b></li>
     </ul>
   </div>
   <div class="stack">
-    <div class="note">{{ m.ic('shield') }}<span>Если генерация не удалась, ⚡ сами вернутся на баланс.</span></div>
-    <p class="hint">Оплата картой на сайте скоро появится. Пока после выбора пакета мы пришлём реквизиты, а ⚡ начислим в течение часа после оплаты.</p>
+    <div class="note">{{ m.ic('shield') }}<span>{{ t('Если генерация не удалась, ⚡ сами вернутся на баланс.') }}</span></div>
+    <p class="hint">{% if card_pay %}{{ t('Оплата картой через monobank: Visa, Mastercard, Apple Pay и Google Pay. ⚡ придут сразу после оплаты.') }}{% else %}{{ t('Оплата картой на сайте скоро появится. Пока после выбора пакета мы пришлём реквизиты, а ⚡ начислим в течение часа после оплаты.') }}{% endif %}</p>
   </div>
 </div>
 {% endblock %}

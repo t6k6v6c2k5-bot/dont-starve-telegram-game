@@ -1,44 +1,47 @@
 {% import '_macros.html' as m %}<!doctype html>
-<html lang="ru" data-type="software" data-radius="round" data-buttons="pill">
+<html lang="{{ lang }}" data-type="software" data-radius="round" data-buttons="pill">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>document.documentElement.classList.add('js','m-enter')</script>
-<title>{% block title %}Нейрокадр: студия ИИ-роликов для новичков{% endblock %}</title>
-<meta name="description" content="{% block description %}Вставьте текст, выберите голос и фон и получите MP4 с озвучкой и субтитрами. Ещё озвучка, звуки, картинки и видео по описанию.{% endblock %}">
+<title>{% block title %}{{ t('Нейрокадр: студия ИИ-роликов для новичков') }}{% endblock %}</title>
+<meta name="description" content="{% block description %}{{ t('Вставьте текст, выберите голос и фон и получите MP4 с озвучкой и субтитрами. Ещё озвучка, звуки, картинки и видео по описанию.') }}{% endblock %}">
 <meta name="page-type" content="software"><meta name="site-kind" content="software">
 <meta name="theme-color" content="#f8f7f4">
-<meta property="og:title" content="Нейрокадр: студия ИИ-роликов для новичков">
-<meta property="og:description" content="Текст превращается в ролик с живым голосом и субтитрами. 30 ⚡ в подарок после регистрации.">
+<meta property="og:title" content="{{ t('Нейрокадр: студия ИИ-роликов для новичков') }}">
+<meta property="og:locale" content="{{ 'uk_UA' if lang == 'uk' else 'ru_UA' }}">
+<meta property="og:description" content="{{ t('Текст превращается в ролик с живым голосом и субтитрами. 30 ⚡ в подарок после регистрации.') }}">
 <meta property="og:type" content="website"><meta property="og:image" content="/static/share.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/static/icon.svg">
+<link rel="alternate" hreflang="uk" href="{{ lang_url('uk') }}"><link rel="alternate" hreflang="ru" href="{{ lang_url('ru') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/nk.css?v=4">
+<link rel="stylesheet" href="/static/nk.css?v=5">
 </head>
 <body class="{% block bodyclass %}{{ 'app' if user else '' }}{% endblock %}">
 {% include '_icons.html' %}
 {% set here = request.path %}
 <header class="nav">
   <div class="wrap">
-    <a class="skip-link" href="#top">Перейти к содержимому</a>
-    <a class="logo" href="/" aria-label="Нейрокадр, на главную"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></span>Нейрокадр</a>
+    <a class="skip-link" href="#top">{{ t('Перейти к содержимому') }}</a>
+    <a class="logo" href="/" aria-label="{{ t('Нейрокадр, на главную') }}"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg></span>Нейрокадр</a>
     {% block navlinks %}
     {% if user %}
-    <nav class="nav__links" aria-label="Разделы">
-      <a href="/studio" {% if here.startswith('/studio') or here.startswith('/job') %}aria-current="page"{% endif %}>Студия</a>
-      <a href="/history" {% if here == '/history' %}aria-current="page"{% endif %}>Мои файлы</a>
-      {% if is_owner(user) %}<a href="/admin" {% if here == '/admin' %}aria-current="page"{% endif %}>Админка</a>{% endif %}
+    <nav class="nav__links" aria-label="{{ t('Разделы') }}">
+      <a href="/studio" {% if here.startswith('/studio') or here.startswith('/job') %}aria-current="page"{% endif %}>{{ t('Студия') }}</a>
+      <a href="/history" {% if here == '/history' %}aria-current="page"{% endif %}>{{ t('Мои файлы') }}</a>
+      {% if is_owner(user) %}<a href="/admin" {% if here == '/admin' %}aria-current="page"{% endif %}>{{ t('Админка') }}</a>{% endif %}
     </nav>
     {% endif %}
     {% endblock %}
     <div class="nav__end">
+      {{ m.langswitch(lang) }}
       {% if user %}
-        <a class="balance" href="/topup" aria-label="Баланс {{ 'без ограничений' if is_owner(user) else user.balance }}, пополнить">{{ m.zap() }}<span>{{ '∞' if is_owner(user) else user.balance }}</span><span class="plus" aria-hidden="true">{{ m.ic('plus') }}</span></a>
-        <form class="nav__hide-m" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="textbtn" aria-label="Выйти">{{ m.ic('logout', 'sm') }}Выйти</button></form>
+        <a class="balance" href="/topup" aria-label="{{ t('Баланс {b}, пополнить', b=(t('без ограничений') if is_owner(user) else user.balance)) }}">{{ m.zap() }}<span>{{ '∞' if is_owner(user) else user.balance }}</span><span class="plus" aria-hidden="true">{{ m.ic('plus') }}</span></a>
+        <form class="nav__hide-m" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="textbtn" aria-label="{{ t('Выйти') }}">{{ m.ic('logout', 'sm') }}{{ t('Выйти') }}</button></form>
       {% else %}
-        <a class="textbtn" href="/login">Войти</a>
-        <a class="btn btn--primary" href="/signup">Сделать первый ролик</a>
+        <a class="textbtn" href="/login">{{ t('Войти') }}</a>
+        <a class="btn btn--primary" href="/signup">{{ t('Сделать первый ролик') }}</a>
       {% endif %}
     </div>
   </div>
@@ -47,27 +50,28 @@
 {% block main %}
 <main id="top" class="page">
   <div class="wrap {% block wrapclass %}{% endblock %}">
-    {% for msg in get_flashed_messages() %}<div class="flash" role="status">{{ m.ic('alert') }}<span>{{ msg }}</span></div>{% endfor %}
+    {% for msg in get_flashed_messages() %}<div class="flash" role="status">{{ m.ic('alert') }}<span>{{ t(msg) }}</span></div>{% endfor %}
     {% block body %}{% endblock %}
   </div>
 </main>
 <footer class="appfoot">
   <div class="wrap">
     <span>© 2026 Нейрокадр. ФОП Головченко Вадим Ігорович, Україна</span>
-    <a href="/terms">Правила</a><a href="/privacy">Конфиденциальность</a>
+    <a href="/terms">{{ t('Правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a>
   </div>
 </footer>
 {% endblock %}
 
 {% if user %}
-<nav class="tabbar" aria-label="Меню" style="--n:{{ 4 if is_owner(user) else 3 }}">
-  <a href="/studio" {% if here.startswith('/studio') or here.startswith('/job') %}aria-current="page"{% endif %}>{{ m.ic('grid') }}Студия</a>
-  <a href="/history" {% if here == '/history' %}aria-current="page"{% endif %}>{{ m.ic('files') }}Мои файлы</a>
-  {% if is_owner(user) %}<a href="/admin" {% if here == '/admin' %}aria-current="page"{% endif %}>{{ m.ic('shield') }}Админка</a>{% endif %}
-  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>{{ m.ic('logout') }}Выйти</button></form>
+<nav class="tabbar" aria-label="{{ t('Меню') }}" style="--n:{{ 5 if is_owner(user) else 4 }}">
+  <a href="/studio" {% if here.startswith('/studio') or here.startswith('/job') %}aria-current="page"{% endif %}>{{ m.ic('grid') }}{{ t('Студия') }}</a>
+  <a href="/history" {% if here == '/history' %}aria-current="page"{% endif %}>{{ m.ic('files') }}{{ t('Мои файлы') }}</a>
+  {% if is_owner(user) %}<a href="/admin" {% if here == '/admin' %}aria-current="page"{% endif %}>{{ m.ic('shield') }}{{ t('Админка') }}</a>{% endif %}
+  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>{{ m.ic('logout') }}{{ t('Выйти') }}</button></form>
+  <a href="{{ lang_url('ru' if lang == 'uk' else 'uk') }}" hreflang="{{ 'ru' if lang == 'uk' else 'uk' }}" lang="{{ 'ru' if lang == 'uk' else 'uk' }}">{{ m.ic('globe') }}{{ 'Русский' if lang == 'uk' else 'Українська' }}</a>
 </nav>
 {% endif %}
-<script src="/static/nk.js?v=4" defer></script>
+<script src="/static/nk.js?v=5" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

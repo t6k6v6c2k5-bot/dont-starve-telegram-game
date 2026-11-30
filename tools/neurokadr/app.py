@@ -12,6 +12,7 @@ import requests
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import i18n as I
 import payments as PAY
 import providers as P
 import render as R
@@ -141,8 +142,24 @@ def csrf_token():
     return session['csrf']
 
 
-app.jinja_env.globals.update(csrf_token=csrf_token, is_owner=is_owner)
+app.jinja_env.globals.update(csrf_token=csrf_token, is_owner=is_owner, t=I.t, lang_url=I.lang_url, examples=I.examples)
 app.jinja_env.filters['when'] = lambda ts: time.strftime('%d.%m %H:%M', time.localtime(int(ts or 0)))
+
+
+@app.before_request
+def _lang():
+    g.lang, g.lang_set = I.detect()
+
+
+@app.after_request
+def _lang_cookie(resp):
+    if g.get('lang_set'):
+        resp.set_cookie(I.COOKIE, g.lang, max_age=I.COOKIE_AGE, samesite='Lax', secure=app.config['SESSION_COOKIE_SECURE'])
+    return resp
+
+
+@app.context_processor
+def _lang_ctx(): return {'lang': I.lang()}
 
 
 @app.before_request
@@ -315,7 +332,7 @@ def run_job(job_id):
 
 def scene_prompts(chunks, style):
     """Описания кадров на английском с одним и тем же героем. Без LLM — запасной вариант из текста сцен."""
-    sys = ('You turn a short Russian story into image prompts for consecutive frames of one animated video. '
+    sys = ('You turn a short Ukrainian or Russian story into image prompts for consecutive frames of one animated video. '
            'First invent ONE concise English description of the main character(s) (look, clothes, colours) and reuse it verbatim in every frame. '
            'Return ONLY a JSON array of strings, one per scene, each 25-45 words: who, what they do, where, camera framing. '
            'No text, letters or captions in the images. Keep it family-friendly.')
@@ -446,7 +463,7 @@ def logout(): session.clear(); return redirect(url_for('index'))
 def studio():
     tab = request.args.get('tab', 'home')  # без вкладки: плитки инструментов
     prev = voice_previews()
-    voices = [{'id': v[0], 'name': v[1], 'desc': v[2], 'preview': prev.get(v[0])} for v in VOICES]
+    voices = [{'id': v[0], 'name': I.t(v[1]), 'desc': I.t(v[2]), 'fem': v[2].startswith('женский'), 'preview': prev.get(v[0])} for v in VOICES]
     return render_template('studio.html', user=user(), tab=tab, voices=voices, tts_models=TTS_MODELS,
                            images=models_of('image'), t2v=models_of('video_t2v'), i2v=models_of('video_i2v'),
                            gradients=list(R.GRADIENTS), styles=list(R.STYLES), clip_fee=CLIP_FEE,
@@ -569,7 +586,7 @@ def topup():
                 flash('Оплата картой сейчас не отвечает. Мы получили заявку и свяжемся с вами.')
         notify(f"💰 Нейрокадр: {u['email']} хочет купить {pack['credits']}⚡ за {pack['uah']} ₴. Начислить: {BASE_URL}/admin")
         return render_template('pay_pending.html', user=u, pack=pack, contact=PAY_CONTACT)
-    return render_template('topup.html', user=u, packs=PACKS)
+    return render_template('topup.html', user=u, packs=PACKS, card_pay=PAY.enabled())
 
 
 def credit_payment(invoice_id, status):
