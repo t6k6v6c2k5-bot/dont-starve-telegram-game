@@ -13,5 +13,7 @@
 💡 <a href="https://telegra.ph/Claude-upravlyaet-umnym-domom-Home-Assistant-11-29">Claude выключает свет дома</a>
 ⌚ <a href="https://telegra.ph/Claude-chitaet-tvoi-chasy-son-i-puls-11-29">Claude читает твои часы</a>
 ⛏ <a href="https://telegra.ph/Claude-igraet-s-toboj-v-Minecraft-mindcraft-11-29">Claude играет с тобой в Minecraft</a>
+🔋 <a href="https://telegra.ph/Kak-rastyanut-limit-Claude-3-oficialnyh-priyoma-11-30">Как растянуть лимит Claude</a>
+🚗 <a href="https://telegra.ph/CHto-na-samom-dele-vnutri-tvoej-magnitoly-Claude--ADB-11-30">Что внутри твоей магнитолы</a>
 
 Новые разборы каждый день 🔔
