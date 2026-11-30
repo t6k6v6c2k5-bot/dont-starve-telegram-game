@@ -92,3 +92,15 @@ Claude Desktop: Настройки → Developer → Edit Config:
 Только своё устройство, после работы выключи отладку по сети.
 Пошагово: https://telegra.ph/CHto-na-samom-dele-vnutri-tvoej-magnitoly-Claude--ADB-11-30
 Все инструкции: t.me/ya_promptik
+
+## ep14 — шпаргалка «8 проектов» (Директ, ≤1000 симв.)
+Привет! Держи все 8 проектов, которые подключают Claude к реальным вещам 👇
+1. Рации без интернета — MESH-API
+2. Ошибки машины — shadetree-ai
+3. Самолёты над домом — AetherLink SDR
+4. Телевизор — smartest-tv
+5. 3D-печать — openscad-mcp
+6. Умный дом — ha-mcp
+7. Сон и пульс с Garmin — garmin_mcp
+8. Minecraft — mindcraft
+Пошаговые инструкции для новичков к каждому — в закрепе канала: t.me/ya_promptik/7

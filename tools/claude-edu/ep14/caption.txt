@@ -1,0 +1,16 @@
+Напиши КЛОД — пришлю ссылки и бесплатные инструкции ко всем 8 проектам.
+
+Подключи Claude к реальным вещам (всё open-source и бесплатно):
+1. MESH-API — ИИ по рациям Meshtastic без интернета — github.com/mr-tbot/mesh-api
+2. shadetree-ai — Claude читает ошибки машины через OBD-II (только чтение) — github.com/iamneilroberts/shadetree-ai
+3. AetherLink SDR — видит самолёты над домом через RTL-SDR — github.com/N-Erickson/AetherLink-SDR-MCP
+4. smartest-tv — включает кино на телевизоре по просьбе — github.com/Hybirdss/smartest-tv
+5. openscad-mcp — чертит деталь для 3D-печати — github.com/RobertCoop/openscad-mcp
+6. ha-mcp — управляет умным домом Home Assistant из чата — github.com/homeassistant-ai/ha-mcp
+7. garmin_mcp — разбирает сон и пульс с часов Garmin — github.com/Taxuspt/garmin_mcp
+8. mindcraft — Claude играет с тобой в Minecraft Java — github.com/mindcraft-bots/mindcraft
+
+Сохрани, чтобы не потерять 📌
+Честно: для части проектов нужно железо (рация, адаптер OBD, приёмник SDR, принтер, часы) и 15–40 минут на установку.
+
+#claude #opensource #нейросети #github #ии
