@@ -94,6 +94,13 @@
         if ($('[data-bg]', form).value === 'ai') p += (+form.dataset.ai || 0);
         return p;
       }
+      if (kind === 'story') {
+        var L = clean(text.value).length, n = Math.max(3, Math.min(6, Math.ceil(L / 90)));
+        var an = $('[name=motion]:checked', form), anim = an && an.value === 'animate';
+        var ah = $('[data-animate]', form); if (ah) ah.value = anim ? '1' : '';
+        var sc = $('[data-sum="scenes"]', form); if (sc) sc.textContent = n;
+        return ttsPrice(text.value) + (+form.dataset.fee || 0) + n * ((+form.dataset.img || 8) + (anim ? (+form.dataset.anim || 60) : 0));
+      }
       var mdl = $('[name=model]:checked', form); return mdl ? +mdl.dataset.price || 0 : 0;
     }
     function update() {
@@ -151,6 +158,7 @@
     var preview = $('[data-preview]'), pSubs = $('[data-preview-subs]'), pImg = document.createElement('img');
     pImg.alt = ''; pImg.hidden = true; pImg.setAttribute('data-preview-img', ''); preview.insertBefore(pImg, preview.firstChild);
     var bgIn = $('[data-bg]', wz), grIn = $('[data-gradient]', wz);
+    var tplStyle = { cartoon: 'yellow', sketch: 'yellow', anime: 'neon', comic: 'yellow', cinema: 'white', fairy: 'white' };
 
     function go(n) {
       at = n; wz.dataset.at = n;
@@ -176,12 +184,13 @@
       if (v.indexOf('g:') === 0) { bgIn.value = 'gradient'; grIn.value = v.slice(2); preview.style.background = 'linear-gradient(160deg,' + t.dataset.c0 + ',' + t.dataset.c1 + ')'; pImg.hidden = true; }
       else { bgIn.value = v; preview.style.background = v === 'ai' ? 'linear-gradient(160deg,#3b3326,#8f5d00)' : '#2b2822'; pImg.hidden = !(v === 'upload' && pImg.getAttribute('src')); }
       $$('[data-show]', wz).forEach(function (x) { x.hidden = x.dataset.show !== v; });
-      $('[data-sum="bg"]', wz).textContent = t.dataset.label;
+      var sb = $('[data-sum="bg"]', wz); if (sb) sb.textContent = t.dataset.label;
     }
     function syncAll() {
       syncBg();
       var a = $('[name=aspect]:checked', wz); if (a) { preview.dataset.aspect = a.value; $('[data-sum="aspect"]', wz).textContent = a.value; }
       var st = $('[name=style]:checked', wz); if (st) pSubs.dataset.style = st.value;
+      var tp = $('[name=template]:checked', wz); if (tp) pSubs.dataset.style = tplStyle[tp.value] || 'yellow';
       var v = $('[name=voice]:checked', wz); if (v) $('[data-sum="voice"]', wz).textContent = v.dataset.name;
       var t = clean($('[data-text]', wz).value);
       $('[data-sum="secs"]', wz).textContent = t.length ? Math.max(1, Math.round(t.length / 15)) : 0;

@@ -11,7 +11,7 @@
   'seedance-lite-i2v': ('Оживить фото', 'Ваш снимок начнёт двигаться'),
   'kling-t2v': ('Видео с людьми', 'Лучше передаёт движение'),
 } %}
-{% set tool = {'clip':0,'tts':1,'sfx':2,'image':3,'video':4}.get(tab) %}
+{% set tool = {'clip':0,'story':1,'tts':2,'sfx':3,'image':4,'video':5}.get(tab) %}
 
 {% if tab == 'home' or tool is none %}
 {# ---------------- главный экран студии ---------------- #}
@@ -22,7 +22,7 @@
   </div>
 </div>
 {% set fromp = {
-  'clip': clip_fee + 2, 'tts': 2, 'sfx': 4,
+  'clip': clip_fee + 2, 'story': story_fee + 2 + 3 * story_img, 'tts': 2, 'sfx': 4,
   'image': (images|map(attribute='price')|min) if images else none,
   'video&mode=t2v': (t2v|map(attribute='price')|min) if t2v else none,
   'video&mode=i2v': (i2v|map(attribute='price')|min) if i2v else none } %}
@@ -52,13 +52,13 @@
 {% else %}
 {# ---------------- шапка инструмента ---------------- #}
 {% set mode = request.args.get('mode', '') %}
-{% set ti = m.TOOLS[tool] if tool < 4 else (m.TOOLS[5] if mode == 'i2v' else m.TOOLS[4]) %}
+{% set ti = m.TOOLS[tool] if tool < 5 else (m.TOOLS[6] if mode == 'i2v' else m.TOOLS[5]) %}
 <a class="back" href="/studio">{{ m.ic('back', 'sm') }}Все инструменты</a>
 <div class="page-head">
   <div class="title-ico"><span class="tool__ico {{ ti[2] }}">{{ m.ic(ti[1]) }}</span><h1>{{ ti[3] if tab != 'video' else 'Видео' }}</h1></div>
 </div>
 {% if not el_ready and tab in ('clip','tts','sfx') %}<div class="flash flash--soon">{{ m.ic('alert') }}<span>Голоса ещё подключаются. Загляните чуть позже, а пока посмотрите, как всё устроено.</span></div>{% endif %}
-{% if not fal_ready and tab in ('video','image') %}<div class="flash flash--soon">{{ m.ic('alert') }}<span>Картинки и видео скоро откроются. Пока можно сделать ролик или озвучку.</span></div>{% endif %}
+{% if not fal_ready and tab in ('video','image','story') %}<div class="flash flash--soon">{{ m.ic('alert') }}<span>Картинки и видео скоро откроются. Пока можно сделать ролик или озвучку.</span></div>{% endif %}
 
 {% if tab == 'clip' %}
 {# ---------------- мастер «Готовый ролик» ---------------- #}
@@ -160,6 +160,89 @@
       <div class="subs" data-style="yellow" data-karaoke data-preview-subs>Здесь появится ваш текст</div>
     </div>
     <p class="mini-label">Так будет выглядеть ролик</p>
+  </aside>
+</form>
+
+{% elif tab == 'story' %}
+{# ---------------- мастер «Мультик по тексту» ---------------- #}
+<form id="story" class="wizard" data-wizard data-at="1" data-price="story" data-fee="{{ story_fee }}" data-img="{{ story_img }}" data-anim="{{ story_anim }}" data-balance="{{ bal }}"
+      method="post" action="/studio/story" novalidate>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" value="template" data-bg>
+  <ol class="steps" data-steps>
+    <li class="is-now"><b>1</b>История</li><li><b>2</b>Стиль</li><li><b>3</b>Голос</li><li><b>4</b>Готово</li>
+  </ol>
+  <div class="wizard__main">
+
+    <section class="step is-active" data-step="1" aria-labelledby="t1">
+      <h2 id="t1">Расскажите историю</h2>
+      <p class="sub">Пара абзацев. Нейросеть разобьёт её на сцены и нарисует каждую.</p>
+      <label class="lbl" for="stxt">Текст истории</label>
+      <textarea class="textarea" id="stxt" name="text" maxlength="900" required aria-describedby="stxt-err" data-text
+        placeholder="Жил-был маленький робот, который боялся темноты…"></textarea>
+      <p class="field__error" id="stxt-err">Здесь пусто. Напишите историю или нажмите «Пример».</p>
+      <div class="counter"><span><span data-count>0</span> из 900 знаков</span><span>Мультик примерно на <b data-secs>0</b> <span data-secs-word>секунд</span></span></div>
+      <div class="examples" aria-label="Готовые истории">
+        <button type="button" class="ex" data-fill="#stxt" data-example="Жил-был маленький робот Бип, который боялся темноты. Каждый вечер он включал все лампочки в доме. Однажды свет погас во всём городе. Бип вышел на улицу и увидел звёзды. Оказалось, в темноте прячется самое красивое небо. С тех пор Бип каждый вечер смотрит на звёзды.">{{ m.ic('sparkle','sm') }}Пример: робот и звёзды</button>
+        <button type="button" class="ex" data-fill="#stxt" data-example="Котёнок Тимка нашёл во дворе огромный арбуз. Он позвал друзей: ёжика, белку и воробья. Вместе они покатили арбуз домой. По дороге арбуз укатился с горки прямо в речку. Друзья не растерялись, сели на него как на лодку и поплыли. Это был самый весёлый день лета.">{{ m.ic('sparkle','sm') }}Пример: котёнок и арбуз</button>
+        <button type="button" class="ex" data-fill="#stxt" data-example="Утро в нашей кофейне начинается в семь. Бариста Оля включает кофемашину и печёт круассаны. К восьми приходят первые гости, сонные, но улыбчивые. Каждый получает чашку и доброе слово. Заходи и ты, мы тебя ждём.">{{ m.ic('sparkle','sm') }}Пример: для бизнеса</button>
+      </div>
+      <div class="step-nav"><span></span><button type="button" class="btn btn--primary" data-next>Дальше: стиль<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    </section>
+
+    <section class="step" data-step="2" aria-labelledby="t2">
+      <h2 id="t2">Выберите стиль</h2>
+      <p class="sub">Так будут нарисованы все сцены.</p>
+      <div class="picks" style="--cols:3" role="radiogroup" aria-label="Стиль мультика">
+        {% for k, t in story_templates.items() %}
+        <label class="pick pick--col"><input type="radio" name="template" value="{{ k }}" data-label="{{ t[0] }}" {% if loop.first %}checked{% endif %}>
+          <span class="pick__box"><span style="font-size:34px;line-height:1" aria-hidden="true">{{ t[1] }}</span><b>{{ t[0] }}</b><small>{{ t[2] }}</small></span></label>
+        {% endfor %}
+      </div>
+      <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}Назад</button><button type="button" class="btn btn--primary" data-next>Дальше: голос<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    </section>
+
+    <section class="step" data-step="3" aria-labelledby="t3">
+      <h2 id="t3">Кто будет рассказывать?</h2>
+      <p class="sub">Нажмите ▶, чтобы послушать.</p>
+      {{ m.voice_picks(voices) }}
+      <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}Назад</button><button type="button" class="btn btn--primary" data-next>Дальше: проверить<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    </section>
+
+    <section class="step" data-step="4" aria-labelledby="t4">
+      <h2 id="t4">Почти готово</h2>
+      <p class="sub">Выберите формат и нажмите большую кнопку.</p>
+      {{ m.aspect_picks() }}
+      <h3 style="margin:24px 0 12px">Движение в сценах</h3>
+      <div class="picks" style="--cols:2" role="radiogroup" aria-label="Движение">
+        <label class="pick pick--col"><input type="radio" name="motion" value="camera" checked data-motion>
+          <span class="pick__box"><b>Камера плавно движется</b><small>Быстро и недорого</small></span></label>
+        <label class="pick pick--col"><input type="radio" name="motion" value="animate" data-motion>
+          <span class="pick__box"><b>Герои оживают</b><small>Настоящая анимация, +{{ story_anim }} ⚡ за сцену</small></span></label>
+      </div>
+      <input type="hidden" name="animate" value="" data-animate>
+      <dl class="summary">
+        <div><dt>Длина</dt><dd><span data-sum="secs">0</span> <span data-secs-word>секунд</span></dd></div>
+        <div><dt>Сцен</dt><dd data-sum="scenes">3</dd></div>
+        <div><dt>Голос</dt><dd data-sum="voice">{{ voices[0].name }}</dd></div>
+        <div><dt>Формат</dt><dd data-sum="aspect">9:16</dd></div>
+      </dl>
+      <div class="cost" data-cost>
+        <div><div class="cost__big"><span data-price-out>0</span> ⚡<small>спишется</small></div><div class="short-msg">Не хватает ⚡. <a class="link" href="/topup">Пополнить баланс</a></div></div>
+        <div class="cost__have">У вас <b>{{ '∞' if is_owner(user) else user.balance }} ⚡</b></div>
+      </div>
+      <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}Назад</button>
+        <button class="btn btn--primary btn--xl" data-submit {% if not fal_ready %}disabled{% endif %}>{{ m.ic('sparkle','sm') }}Сделать мультик · <span data-price-out>0</span> ⚡</button></div>
+      <p class="hint" style="text-align:right">Обычно 2–4 минуты. Если не получится, ⚡ вернутся.</p>
+    </section>
+  </div>
+
+  <aside class="wizard__side" aria-label="Превью">
+    <div class="phone" data-preview data-aspect="9:16" style="background:linear-gradient(160deg,#ffb36b,#c4400e)">
+      {% if not is_owner(user) %}<span class="wm">Нейрокадр</span>{% endif %}
+      <div class="subs" data-style="yellow" data-karaoke data-preview-subs>Здесь появится ваша история</div>
+    </div>
+    <p class="mini-label">Сцены нарисует нейросеть</p>
   </aside>
 </form>
 

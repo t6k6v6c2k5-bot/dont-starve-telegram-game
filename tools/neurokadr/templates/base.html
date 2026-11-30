@@ -14,7 +14,7 @@
 <link rel="icon" href="/static/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/nk.css?v=3">
+<link rel="stylesheet" href="/static/nk.css?v=4">
 </head>
 <body class="{% block bodyclass %}{{ 'app' if user else '' }}{% endblock %}">
 {% include '_icons.html' %}
@@ -67,7 +67,7 @@
   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>{{ m.ic('logout') }}Выйти</button></form>
 </nav>
 {% endif %}
-<script src="/static/nk.js?v=3" defer></script>
+<script src="/static/nk.js?v=4" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -119,3 +119,12 @@ def download(url, path, max_mb=200):
                 if n > max_mb << 20: raise ProviderError('Файл результата слишком большой')
                 f.write(chunk)
     return path
+
+
+def llm(prompt, system='', model=None, endpoint=None):
+    """Текстовая модель через fal (any-llm). -> строка ответа."""
+    ep = endpoint or os.environ.get('STORY_LLM_ENDPOINT', 'fal-ai/any-llm')
+    body = {'prompt': prompt, 'model': model or os.environ.get('STORY_LLM_MODEL', 'google/gemini-2.5-flash')}
+    if system: body['system_prompt'] = system
+    res = fal_poll(fal_submit(ep, body), ep, timeout_s=120)
+    return res.get('output') or res.get('text') or ''

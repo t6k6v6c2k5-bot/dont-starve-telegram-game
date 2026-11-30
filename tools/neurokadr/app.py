@@ -49,6 +49,22 @@ VOICES = [
     ('nPczCjzI2devNBz1zQrb', 'Brian', 'мужской · американский, глубокий'),
 ]
 VOICE_IDS = {v[0] for v in VOICES}
+# Шаблоны «Мультик»: стиль картинок (англ., для модели) и цвет субтитров
+STORY_TEMPLATES = {
+    'cartoon': ('Мультик', '🧸', '3D, как в мультфильмах студий', 'yellow',
+                '3D animated cartoon still, Pixar-like style, soft global illumination, expressive characters, vibrant colors'),
+    'sketch': ('Рисунок от руки', '✏️', 'Как у Промптика: карандаш и маркеры на бумаге', 'yellow',
+               'hand-drawn doodle illustration on warm off-white paper, black ink outlines, flat marker colors, simple cute characters, whiteboard explainer style'),
+    'anime': ('Аниме', '🌸', 'Яркое аниме, как в японских мультфильмах', 'neon',
+              'anime key visual, cel shading, detailed background, cinematic lighting'),
+    'comic': ('Комикс', '💥', 'Чёткие контуры, точки и сочные цвета', 'yellow',
+              'comic book panel, bold ink lines, halftone dots, saturated colors, dynamic composition'),
+    'cinema': ('Кино', '🎬', 'Как кадр из фильма', 'white',
+               'cinematic film still, photorealistic, shallow depth of field, dramatic lighting, 35mm'),
+    'fairy': ('Сказка на ночь', '🌙', 'Нежная акварель, как в детской книжке', 'white',
+              "watercolor children's book illustration, soft pastel colors, gentle light, cozy and magical"),
+}
+STORY_FEE, STORY_ANIM_MODEL = 5, 'seedance-lite-i2v'
 TTS_MODELS = {'quality': ('eleven_multilingual_v2', 'Лучшее качество'), 'fast': ('eleven_flash_v2_5', 'Быстро')}
 
 DEFAULT_MODELS = [
@@ -169,6 +185,19 @@ def notify(text):
 
 
 # ---------------- цены ----------------
+def story_scenes(text): return max(3, min(6, math.ceil(len(text) / 90)))
+
+
+def story_price(text, animate=False):
+    con = connect()
+    try:
+        img = con.execute("SELECT price FROM models WHERE key='flux-dev'").fetchone()
+        anim = con.execute('SELECT price, enabled FROM models WHERE key=?', (STORY_ANIM_MODEL,)).fetchone()
+    finally: con.close()
+    per = (img['price'] if img else 8) + ((anim['price'] if anim and anim['enabled'] else 60) if animate else 0)
+    return tts_price(text) + STORY_FEE + story_scenes(text) * per
+
+
 def tts_price(text): return max(2, math.ceil(len(text) / 20))
 def sfx_price(sec): return 3 + math.ceil(float(sec or 5))
 CLIP_FEE = 5
@@ -270,6 +299,8 @@ def run_job(job_id):
             R.assemble(out, a, ass, p['aspect'], bg_image=bg, gradient=p.get('gradient', 'night'), duration=R.media_duration(a) + 0.6)
             for x in (a, ass): os.path.exists(x) and os.remove(x)
             mime = 'video/mp4'
+        elif j['kind'] == 'story':
+            out, mime = run_story(job_id, p), 'video/mp4'
         with _lock:
             con = connect(); con.execute("UPDATE jobs SET status='done', file=?, mime=?, finished=? WHERE id=?",
                                          (os.path.basename(out), mime, int(time.time()), job_id)); con.commit(); con.close()
@@ -280,6 +311,51 @@ def run_job(job_id):
             con = connect(); con.execute("UPDATE jobs SET status='failed', error=?, finished=? WHERE id=?", (msg, int(time.time()), job_id))
             if j['cost']: change_balance(con, j['user_id'], j['cost'], 'refund', job_id)
             con.commit(); con.close()
+
+
+def scene_prompts(chunks, style):
+    """Описания кадров на английском с одним и тем же героем. Без LLM — запасной вариант из текста сцен."""
+    sys = ('You turn a short Russian story into image prompts for consecutive frames of one animated video. '
+           'First invent ONE concise English description of the main character(s) (look, clothes, colours) and reuse it verbatim in every frame. '
+           'Return ONLY a JSON array of strings, one per scene, each 25-45 words: who, what they do, where, camera framing. '
+           'No text, letters or captions in the images. Keep it family-friendly.')
+    try:
+        raw = P.llm('Scenes:\n' + '\n'.join(f'{i + 1}. {c}' for i, c in enumerate(chunks)), sys)
+        arr = json.loads(raw[raw.index('['):raw.rindex(']') + 1])
+        if isinstance(arr, list) and len(arr) == len(chunks): return [f'{x}. Style: {style}. No text.' for x in arr]
+    except Exception: log.warning('story llm failed, fallback')
+    return [f'{c}. Style: {style}. No text, no letters.' for c in chunks]
+
+
+def run_story(job_id, p):
+    tpl = STORY_TEMPLATES[p['template']]
+    mp3, words = P.tts(p['text'], p['voice'], TTS_MODELS['quality'][0])
+    a = os.path.join(FILES, f'{job_id}_voice.mp3'); open(a, 'wb').write(mp3)
+    scenes = R.split_scenes(words, p['scenes'])
+    chunks = [' '.join(w[0] for w in sc) for sc in scenes]
+    prompts = scene_prompts(chunks, tpl[4])
+    con = connect()
+    img_m = con.execute("SELECT * FROM models WHERE key='flux-dev'").fetchone()
+    anim_m = con.execute('SELECT * FROM models WHERE key=?', (STORY_ANIM_MODEL,)).fetchone(); con.close()
+    visuals = []
+    for i, pr in enumerate(prompts):
+        res = P.fal_poll(P.fal_submit(img_m['endpoint'], fill(img_m['payload'], prompt=pr, image_size=ASPECT_SIZE[p['aspect']])), img_m['endpoint'])
+        img = P.download(P.first_media_url(res), os.path.join(FILES, f'{job_id}_s{i}.jpg'))
+        if p.get('animate'):
+            res = P.fal_poll(P.fal_submit(anim_m['endpoint'], fill(anim_m['payload'], prompt='gentle natural motion, ' + pr[:300],
+                                                                      image_url=data_uri(img), aspect=p['aspect'])), anim_m['endpoint'])
+            img = P.download(P.first_media_url(res), os.path.join(FILES, f'{job_id}_s{i}.mp4'))
+        visuals.append(img)
+    end = R.media_duration(a) + 0.6
+    starts = [0.0] + [sc[0][1] for sc in scenes[1:]] + [end]
+    durs = [max(0.5, starts[i + 1] - starts[i]) for i in range(len(scenes))]
+    w, h = R.SIZES[p['aspect']]
+    ass = os.path.join(FILES, f'{job_id}.ass'); open(ass, 'w').write(R.make_ass(words, w, h, tpl[3], p.get('watermark', '')))
+    out = os.path.join(FILES, f'{job_id}.mp4')
+    R.assemble_scenes(out, a, ass, p['aspect'], visuals, durs)
+    for x in [a, ass, *visuals]:
+        if os.path.exists(x): os.remove(x)
+    return out
 
 
 def worker():
@@ -374,6 +450,9 @@ def studio():
     return render_template('studio.html', user=user(), tab=tab, voices=voices, tts_models=TTS_MODELS,
                            images=models_of('image'), t2v=models_of('video_t2v'), i2v=models_of('video_i2v'),
                            gradients=list(R.GRADIENTS), styles=list(R.STYLES), clip_fee=CLIP_FEE,
+                           story_templates=STORY_TEMPLATES, story_fee=STORY_FEE,
+                           story_img=(db().execute("SELECT price FROM models WHERE key='flux-dev'").fetchone() or {'price': 8})['price'],
+                           story_anim=(db().execute('SELECT price FROM models WHERE key=?', (STORY_ANIM_MODEL,)).fetchone() or {'price': 60})['price'],
                            fal_ready=bool(os.environ.get('FAL_KEY')), el_ready=bool(os.environ.get('ELEVENLABS_API_KEY')))
 
 
@@ -411,6 +490,15 @@ def submit(kind):
             jid = create_job('clip', text, {'text': text, 'voice': voice, 'aspect': aspect, 'style': f.get('style', 'yellow'),
                                             'gradient': f.get('gradient', 'night'), 'image': image, 'bg_prompt': bg_prompt,
                                             'watermark': wm}, cost)
+        elif kind == 'story':
+            text = _text('text', 900); voice = f.get('voice'); aspect = f.get('aspect', '9:16'); tpl = f.get('template')
+            if voice not in VOICE_IDS or aspect not in R.SIZES or tpl not in STORY_TEMPLATES: abort(400)
+            if not os.environ.get('FAL_KEY'): raise P.ProviderError('Мультики скоро откроются')
+            if not el_capacity_ok(): raise P.ProviderError('Озвучка временно недоступна, попробуйте позже')
+            animate = bool(f.get('animate'))
+            u = user(); wm = '' if is_owner(u) or has_paid(db(), u['id']) else 'Нейрокадр'
+            jid = create_job('story', text, {'text': text, 'voice': voice, 'aspect': aspect, 'template': tpl, 'animate': animate,
+                                             'scenes': story_scenes(text), 'watermark': wm}, story_price(text, animate))
         elif kind == 'image':
             prompt = _text('prompt', 800); m = model(f.get('model'), 'image')
             jid = create_job('image', prompt, {'prompt': prompt, 'model': m['key'], 'aspect': f.get('aspect', '9:16')}, m['price'])

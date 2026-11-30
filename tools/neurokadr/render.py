@@ -93,3 +93,49 @@ def media_duration(path):
     r = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path],
                        capture_output=True, text=True, timeout=60)
     return float(r.stdout.strip() or 0)
+
+
+def split_scenes(words, n):
+    """Делит слова озвучки на n сцен примерно равной длины, по возможности на границах предложений."""
+    if not words: return []
+    total = words[-1][2]; n = max(1, min(n, len(words)))
+    target = total / n; scenes, cur, start = [], [], 0.0
+    for i, w in enumerate(words):
+        cur.append(w)
+        left_words = len(words) - i - 1; left_scenes = n - len(scenes) - 1
+        end_sent = w[0][-1:] in '.!?…'
+        long_enough = w[2] - start >= target * (0.7 if end_sent else 1.25)
+        if left_scenes > 0 and left_words >= left_scenes and long_enough:
+            scenes.append(cur); cur = []; start = w[2]
+    if cur: scenes.append(cur)
+    return scenes
+
+
+def assemble_scenes(out, audio, ass_path, size, visuals, durations):
+    """visuals: список путей (jpg — плавный наезд/сдвиг камеры, mp4 — видео, зацикливается/обрезается),
+    durations: длительность каждой сцены в секундах. Сцены склеиваются встык, сверху субтитры."""
+    w, h = SIZES.get(size, SIZES['9:16'])
+    inputs, parts = [], []
+    moves = [("min(1+0.12*on/{f},1.12)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
+             ("max(1.12-0.12*on/{f},1)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
+             ("1.10", "(iw-iw/zoom)*on/{f}", "ih/2-(ih/zoom/2)"),
+             ("1.10", "(iw-iw/zoom)*(1-on/{f})", "ih/2-(ih/zoom/2)")]
+    for i, (v, d) in enumerate(zip(visuals, durations)):
+        f = max(1, int(round(d * 30)))
+        if v.endswith('.mp4'):
+            inputs += ['-stream_loop', '-1', '-i', v]
+            parts.append(f'[{i}:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=30,setsar=1,trim=duration={d:.3f},setpts=PTS-STARTPTS[s{i}]')
+        else:
+            inputs += ['-i', v]
+            z, x, y = (m.format(f=f) for m in moves[i % len(moves)])
+            parts.append(f"[{i}:v]scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
+                         f"zoompan=z='{z}':x='{x}':y='{y}':d={f}:s={w}x{h}:fps=30,setsar=1,trim=end_frame={f}[s{i}]")
+    n = len(visuals)
+    ass = ass_path.replace('\\', '/').replace(':', '\\:')
+    filt = ';'.join(parts) + ';' + ''.join(f'[s{i}]' for i in range(n)) + f"concat=n={n}:v=1:a=0[cat];[cat]ass='{ass}':fontsdir='{FONTS}',format=yuv420p[v]"
+    total = sum(durations)
+    cmd = ['ffmpeg', '-y', '-loglevel', 'error', *inputs, '-i', audio, '-filter_complex', filt,
+           '-map', '[v]', '-map', f'{n}:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21',
+           '-c:a', 'aac', '-b:a', '160k', '-t', f'{total:.2f}', '-movflags', '+faststart', out]
+    subprocess.run(cmd, check=True, timeout=1200)
+    return out

@@ -82,6 +82,31 @@ for path in ['/', '/topup', '/studio?tab=clip', '/history']:
 assert '199 ₴' in c.get('/topup').get_data(as_text=True) and '₴' in boss.get('/admin').get_data(as_text=True)
 assert A.connect().execute("select ref from ledger where reason='purchase'").fetchone()[0] == '199 ₴'
 for jid_ in [r[0] for r in A.connect().execute('select id from jobs where user_id=?', (uid,)).fetchall()]: assert c.get(f'/job/{jid_}').status_code == 200
+# ---- мультик по тексту ----
+A.P.llm = lambda prompt, system='': json.dumps([f'scene {i}' for i in range(prompt.count('\n'))])
+def fake_dl2(url, path, max_mb=200):
+    if path.endswith('.jpg'): subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=800x1200','-frames:v','1',path],check=True)
+    else: subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=640x360:d=2','-pix_fmt','yuv420p',path],check=True)
+    return path
+A.P.download = fake_dl2
+cs = client('story@x.ru'); A.connect().execute("update users set balance=1000 where email='story@x.ru'").connection.commit()
+bs = lambda: A.connect().execute("select balance from users where email='story@x.ru'").fetchone()[0]
+txt = 'Жил был кот. Он любил рыбу. Однажды он нашёл море! И стал капитаном.'
+WORDS[:] = [(w, i * 0.4, i * 0.4 + 0.35) for i, w in enumerate(txt.split())]
+for animate in ('', '1'):
+    b0 = bs(); n0 = len(calls)
+    r = cs.post('/studio/story', data={'csrf':'t','text':txt,'voice':V,'aspect':'9:16','template':'sketch','animate':animate})
+    assert r.status_code == 302, r.data[:200]
+    j = A.connect().execute('select * from jobs order by created desc, rowid desc limit 1').fetchone()
+    assert j['kind'] == 'story' and j['status'] == 'done', j['error']
+    assert b0 - bs() == A.story_price(txt, bool(animate)), (b0 - bs(), A.story_price(txt, bool(animate)))
+    fal_eps = [c[1] for c in calls[n0:] if c[0] == 'fal']
+    assert sum('flux' in e for e in fal_eps) == 3 and sum('image-to-video' in e for e in fal_eps) == (3 if animate else 0), fal_eps
+    assert 'hand-drawn doodle' in [c for c in calls[n0:] if c[0]=='fal' and 'flux' in c[1]][0][2]['prompt']
+    assert A.R.media_duration(os.path.join(A.FILES, j['file'])) > 3
+assert cs.post('/studio/story', data={'csrf':'t','text':txt,'voice':V,'aspect':'9:16','template':'hack'}).status_code == 400
+assert cs.get('/studio?tab=story').status_code == 200 and 'Мультик' in cs.get('/studio').get_data(as_text=True)
+
 # ---- оплата monobank ----
 import app as A2
 os.environ['MONO_TOKEN'] = 'test'

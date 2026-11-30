@@ -701,3 +701,5 @@ html.m-enter .hero-text > *{animation:none}
 @media (max-width:1023px){.wizard[data-at] .wizard__side{display:none}.wizard[data-at="3"] .wizard__side,.wizard[data-at="4"] .wizard__side{display:flex;order:0;align-items:center;gap:16px;padding:12px;border-radius:var(--r-md);background:var(--card);border:1px solid var(--line)}
 .wizard .wizard__side .phone,.wizard[data-at] .wizard__side .phone[data-aspect]{width:96px;max-width:96px;margin:0;flex:none}.wizard .wizard__side .phone .subs{font-size:10px}.wizard .wizard__side .phone .wm{display:none}.wizard__side .mini-label{margin:0;text-align:left;font-size:15px;color:var(--ink2)}}
 @media (max-width:1023px){.wizard>.steps{order:-2}.wizard[data-at="3"] .wizard__side,.wizard[data-at="4"] .wizard__side{order:-1}}
+
+@media (max-width:480px){.aspects .pick__box b{font-size:14px;overflow-wrap:anywhere}.aspects .pick__box small{font-size:12px}}
