@@ -307,9 +307,9 @@ def disposable(email):
 
 
 def client_ip():
-    # Railway стоит за прокси и дописывает настоящий адрес В КОНЕЦ X-Forwarded-For (первые элементы может подделать клиент)
+    # Railway стоит за прокси и кладёт адрес клиента в X-Real-IP (его клиент не подделает); запасной вариант — первый адрес X-Forwarded-For
     xff = [x.strip() for x in (request.headers.get('X-Forwarded-For') or '').split(',') if x.strip()]
-    return (request.headers.get('X-Real-IP') or (xff[-1] if xff else '') or request.remote_addr or '')[:64]
+    return (request.headers.get('X-Real-IP') or (xff[0] if xff else '') or request.remote_addr or '')[:64]
 
 
 def gift_for(con, email, ip):
