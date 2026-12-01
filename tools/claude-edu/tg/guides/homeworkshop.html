@@ -1,0 +1,80 @@
+<b>🛠 Подключи Claude к дому и мастерской, часть 3: 8 open-source проектов</b>
+
+<b>Что получится</b>
+Claude сам рисует вышивку и отправляет её на машинку, включает розетки, делает экран для e-ink дисплея, смотрит на солнечные панели и батареи, ищет слабые Zigbee-датчики, читает Bluetooth и сигналы с платы, печатает файлы.
+
+<b>Сложность · время · цена</b>
+Средне · 10–40 минут на проект · код бесплатный, платишь только за железо.
+
+<b>Что нужно</b>
+Только железо выбранного проекта: вышивальная машина (1), розетки/лампы TP-Link Tapo (2), дисплей TRMNL (3), Victron GX: Cerbo, Ekrano или Venus GX (4), Zigbee2MQTT с MQTT-брокером (5), Bluetooth на компьютере (6), USB логический анализатор (7), принтер (8).
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. ZigZag (вышивка)</b>
+Скачай программу для Mac, Windows или Linux: zigzag.diy. Открой её и подключи Claude Code:
+<pre>claude mcp add --transport http zigzag http://127.0.0.1:7878/mcp</pre>
+✅ Точка «MCP» внизу справа стала зелёной. Экспорт в PES, DST, EXP, JEF, VP3; Brother Skitch — по Bluetooth.
+
+<b>2. Tapo MCP (розетки и лампы)</b>
+Нужен компьютер на Linux (подойдёт Raspberry Pi) с Docker:
+<pre>docker run --rm --network host \
+ -e TAPO_MCP_USERNAME="почта_Tapo" \
+ -e TAPO_MCP_PASSWORD="пароль_Tapo" \
+ -e TAPO_MCP_DISCOVERY_TARGET="192.168.1.255" \
+ -e TAPO_MCP_API_KEY="придумай_ключ" \
+ ghcr.io/mihai-dinculescu/tapo-mcp:latest</pre>
+Адрес сервера: <code>http://IP:3000/mcp</code>, ключ — в заголовке <code>Authorization: Bearer</code>.
+✅ «Сколько энергии съела стиралка за месяц?» (розетки P110/P115).
+
+<b>3. TRMNL (e-ink экран)</b>
+В Claude Code:
+<pre>/plugin marketplace add usetrmnl/trmnl-agent-skills
+/plugin install trmnl@trmnl-agent-skills
+claude mcp add --transport http trmnl https://trmnl.com/mcp</pre>
+Потом <code>/mcp</code> → войди в аккаунт TRMNL.
+
+<b>4. victron-tcp (солнце и батареи)</b>
+На GX: MQTT включён по умолчанию (или Settings → Services → Modbus TCP). Нужен Node.js 18+:
+<pre>claude mcp add-json victron-tcp '{"type":"stdio","command":"npx","args":["-y","victron-tcp"]}'</pre>
+✅ «Найди мой Victron GX в сети и настрой».
+
+<b>5. zigbee2mqtt-mcp</b>
+Нужен Node.js 22+. В конфиг Claude Desktop:
+<code>"command": "npx", "args": ["-y", "zigbee2mqtt-mcp"], "env": {"Z2M_MQTT_URL": "mqtt://192.168.1.10:1883"}</code>
+Адрес — тот же, что <code>mqtt.server</code> в configuration.yaml.
+✅ «Какие датчики со слабой связью или севшей батарейкой?»
+
+<b>6. BLE MCP Server</b>
+<pre>pip install ble-mcp-server
+claude mcp add ble -- ble_mcp</pre>
+По умолчанию только читает. На Mac дай терминалу доступ к Bluetooth.
+✅ «Найди Bluetooth-устройства рядом».
+
+<b>7. sigrok MCP (логический анализатор)</b>
+Docker, анализатор по USB:
+<pre>claude mcp add sigrok -- docker run -i --rm --privileged ghcr.io/kenosinc/sigrok-mcp-server</pre>
+Некоторым анализаторам нужна прошивка — см. раздел Firmware в README.
+
+<b>8. mcp-printer</b>
+Только macOS и Linux, нужен Chrome или Chromium. В конфиг Claude Desktop:
+<code>"command": "npx", "args": ["-y", "mcp-printer"]</code>
+✅ «Распечатай README» — сначала покажет число страниц.
+
+<b>Проверка</b>
+<code>claude mcp list</code> → у нужного сервера ✓ Connected.
+
+<b>Если не работает</b>
+1. Claude не видит сервер → полностью перезапусти Claude Desktop.
+2. Нет связи с устройством → проверь IP и что оно в той же сети.
+3. <code>npx</code>/<code>pip</code>/<code>docker</code> не найдены → вернись к Шагу 0.
+
+<b>Честно об ограничениях</b>
+• Без своего железа не запустить.
+• Tapo MCP в Docker на Mac/Windows не найдёт устройства в сети — нужен Linux.
+• victron-tcp пока только читает данные.
+• Проекты делают энтузиасты, бывают ошибки. Технику включай под присмотром.
+• Claude официально доступен не во всех странах.
+
+<b>Ссылки</b>
+<a href="https://github.com/simpsoka/zigzag">zigzag</a> · <a href="https://github.com/mihai-dinculescu/tapo">tapo</a> · <a href="https://github.com/usetrmnl/trmnl-agent-skills">trmnl-agent-skills</a> · <a href="https://github.com/lubosstrejcek/victron-tcp">victron-tcp</a> · <a href="https://github.com/alexpfau/zigbee2mqtt-mcp">zigbee2mqtt-mcp</a> · <a href="https://github.com/es617/ble-mcp-server">ble-mcp-server</a> · <a href="https://github.com/KenosInc/sigrok-mcp-server">sigrok-mcp-server</a> · <a href="https://github.com/steveclarke/mcp-printer">mcp-printer</a>
