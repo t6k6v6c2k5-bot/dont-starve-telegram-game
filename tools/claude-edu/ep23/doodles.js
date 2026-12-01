@@ -120,3 +120,26 @@ function crack(x,y,s,t0,t1,out){P(`M${x-30*s} ${y-30*s} l ${20*s} ${18*s} l ${-6
 function hourglass(x,y,s,t0,t1,out){const d=`M${x-40*s} ${y-60*s} h ${80*s} l ${-34*s} ${60*s} l ${34*s} ${60*s} h ${-80*s} l ${34*s} ${-60*s} z`;
   F(d,t0,t1,'#fff6d8',out);F(`M${x-20*s} ${y+45*s} h ${40*s} l ${-20*s} ${-30*s} z`,t0,t1,'#e9c08f',out);F(`M${x-22*s} ${y-42*s} h ${44*s} l ${-22*s} ${30*s} z`,t0,t1,'#e9c08f',out);P(d,t0,t1,{strokeWidth:5},out);
   L(x-52*s,y-62*s,x+52*s,y-62*s,t0,t1,{strokeWidth:8,stroke:'#8b5e3c'},out);L(x-52*s,y+62*s,x+52*s,y+62*s,t0,t1,{strokeWidth:8,stroke:'#8b5e3c'},out);}
+
+// ep23: local copy of promptikCTA with fixed offsets ×0.8 so «пришлю инструкцию» finishes before the end
+function promptikCTA(S,W,tl,line,CX){
+  const o=99; scene(o);
+  T('Хочешь так же?',CX,380,92,S(line,0.0),S(line,0.48),{out:o});
+  R(100,500,710,200,S(line,0.48),S(line,0.8),{strokeWidth:5,fill:'#ffffff',fillStyle:'solid'},o);
+  C(185,600,96,S(line,0.72),S(line,0.88),{fill:'#f5c542',fillStyle:'solid',strokeWidth:4},o);
+  T('ты',185,616,46,S(line,0.8),S(line,0.96),{out:o});
+  const tk=Math.max(1.2,W(line,tl.lines[line].wt.length-3));
+  T('КЛОД',260,650,150,S(line,tk),S(line,tk+0.5),{anchor:'start',color:RED,out:o});
+  P('M270 684 Q 400 704 530 680',S(line,tk+0.5),S(line,tk+0.8),{stroke:YEL,strokeWidth:14,roughness:1.4},o);
+  P('M730 565 c -12 -22 -44 -10 -30 14 l 30 30 l 30 -30 c 14 -24 -18 -36 -30 -14',S(line,tk+0.8),S(line,tk+1.1),{stroke:RED,strokeWidth:4,fill:'#f7b4b4',fillStyle:'solid'},o);
+  const mx=230,my=1060,k=0.5;
+  const trn=(x,y)=>`${mx+(x-540)*k} ${my+(y-540)*k}`;
+  P(`M${trn(300,300)} C ${trn(300,220)} ${trn(360,180)} ${trn(440,180)} L ${trn(660,180)} C ${trn(760,180)} ${trn(800,230)} ${trn(800,310)} L ${trn(800,560)} C ${trn(800,640)} ${trn(750,690)} ${trn(660,690)} L ${trn(500,690)} L ${trn(380,800)} L ${trn(410,690)} C ${trn(340,690)} ${trn(300,640)} ${trn(300,560)} Z`,S(line,0.96),S(line,1.36),{fill:'#fff',fillStyle:'solid',strokeWidth:7},o);
+  E(mx+(470-540)*k,my+(420-540)*k,28,38,S(line,1.36),S(line,1.44),{fill:INK,fillStyle:'solid',strokeWidth:3},o);
+  E(mx+(630-540)*k,my+(420-540)*k,28,38,S(line,1.4),S(line,1.48),{fill:INK,fillStyle:'solid',strokeWidth:3},o);
+  E(mx+(420-540)*k,my+(520-540)*k,34,18,S(line,1.48),S(line,1.56),{fill:'#f7a8a0',fillStyle:'solid',stroke:'none'},o);
+  E(mx+(680-540)*k,my+(520-540)*k,34,18,S(line,1.48),S(line,1.56),{fill:'#f7a8a0',fillStyle:'solid',stroke:'none'},o);
+  P(`M${trn(480,540)} Q ${trn(550,610)} ${trn(620,540)}`,S(line,1.52),S(line,1.68),{strokeWidth:6},o);
+  T('пришлю',420,1010,72,S(line,1.84),S(line,2.16),{anchor:'start',out:o});
+  T('инструкцию',420,1090,72,S(line,2.08),S(line,2.48),{anchor:'start',out:o});
+}
