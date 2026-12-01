@@ -1,0 +1,14 @@
+Напиши КЛОД — пришлю ссылки и команды установки всех 5 скиллов 🎁
+
+Эти скиллы стоят у нас в Claude Code для дизайна сайтов. Порядок важен:
+1. UI UX Pro Max, дизайн-система под нишу: nextlevelbuilder/ui-ux-pro-max-skill
+2. Frontend Design от Anthropic, характер вместо шаблона: anthropics/skills
+3. Taste Skill, сборка страницы и проверка в браузере: Leonxlnx/taste-skill
+4. Скиллы Emil Kowalski, анимации и мелочи: emilkowalski/skills
+5. Impeccable, финальная проверка на приметы ИИ: pbakaus/impeccable
+По желанию: /qa из gstack (garrytan/gstack) гоняет готовый сайт в браузере.
+
+Сохрани, чтобы не потерять 📌
+Честно: без Claude Code не заработает. И это не магия: скиллы задают правила дизайна, а смотреть результат всё равно тебе.
+
+#claude #claudecode #вебдизайн #нейросети

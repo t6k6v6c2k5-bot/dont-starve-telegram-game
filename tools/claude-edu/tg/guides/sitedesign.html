@@ -1,0 +1,59 @@
+<b>🎨 Сайт от Claude без вида «сделано ИИ»: 5 скиллов и порядок установки</b>
+
+<b>Что получится</b>
+Claude Code начнёт делать сайты не по шаблону «фиолетовый градиент + три карточки»: сам подберёт палитру и шрифты под твою тему, соберёт страницу по строгим правилам, поправит анимации и в конце проверит, не осталось ли примет ИИ.
+
+<b>Сложность · время · цена</b>
+Легко · 10–15 минут · скиллы бесплатные (MIT/Apache-2.0); нужен Claude Code (платная подписка Claude или API).
+
+<b>Что нужно</b>
+• Компьютер (Windows, macOS или Linux) с Claude Code.
+• Node.js 22+ и Chrome/Edge/Chromium (для шагов 3 и 5).
+
+<b>Шаг 0: {BASE}</b>
+
+Команды с <code>/plugin</code> вводи внутри Claude Code (запусти <code>claude</code> в папке проекта). Ставь по порядку.
+
+<b>1. UI UX Pro Max: дизайн-система</b>
+<pre>/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill
+/plugin install ui-ux-pro-max@ui-ux-pro-max-skill</pre>
+Подбирает стиль, палитру, пару шрифтов и список «чего избегать» под твою нишу.
+
+<b>2. Frontend Design от Anthropic: характер</b>
+<pre>/plugin install frontend-design@claude-plugins-official</pre>
+Осознанные шрифты, первый экран про суть продукта, запрет на типичные приметы ИИ.
+
+<b>3. Taste Skill: сборка страницы</b>
+<pre>/plugin marketplace add Leonxlnx/taste-skill
+/plugin install taste-skill@taste-skill</pre>
+Один раздел на экран, настоящие фото, проверка страницы в браузере на 5 ширинах.
+
+<b>4. Скиллы Emil Kowalski: анимации и мелочи</b>
+<pre>/plugin marketplace add emilkowalski/skills
+/plugin install emil@emilkowalski</pre>
+Вызываются как <code>/emil:animate</code>, <code>/emil:review-animations</code>; Claude подхватывает их и сам.
+
+<b>5. Impeccable: финальная проверка</b>
+Это уже в обычном терминале, в папке проекта:
+<pre>npx impeccable install</pre>
+На вопрос про design hook ответь «да». Потом в Claude Code: <code>/impeccable init</code>, а перед запуском сайта <code>/impeccable critique</code> и <code>/impeccable polish</code>.
+
+<b>Бонус: проверка в браузере</b>
+gstack от Garry Tan (нужен Bun): <code>/plugin marketplace add garrytan/gstack</code>, затем <code>/plugin install gstack@gstack</code>. Команда <code>/qa</code> открывает сайт в настоящем браузере и чинит найденные баги.
+
+<b>Проверка</b>
+Перезапусти Claude Code или набери <code>/reload-plugins</code>. В <code>/plugin</code> → Installed должны быть ui-ux-pro-max, frontend-design, taste-skill, emil, impeccable.
+
+<b>Если не работает</b>
+1. Ошибка на marketplace add → сверь написание репозитория (Leonxlnx: в середине маленькая l).
+2. <code>npx</code> не найден → поставь Node.js 22+ (Шаг 0) и открой новое окно терминала.
+3. Скилл не срабатывает → назови его прямо: «используй taste-skill».
+
+<b>Честно об ограничениях</b>
+• Скиллы задают правила, а не делают дизайн за тебя: смотри результат глазами.
+• Шаги 1–3 пересекаются, все предлагают палитру. Если спорят, оставь решение шага 1.
+• Скиллы читают длинные инструкции, поэтому лимит тратится быстрее.
+• Claude официально доступен не во всех странах.
+
+<b>Ссылки</b>
+<a href="https://github.com/nextlevelbuilder/ui-ux-pro-max-skill">ui-ux-pro-max-skill</a> · <a href="https://github.com/anthropics/skills/tree/main/skills/frontend-design">frontend-design</a> · <a href="https://github.com/Leonxlnx/taste-skill">taste-skill</a> · <a href="https://github.com/emilkowalski/skills">emilkowalski/skills</a> · <a href="https://github.com/pbakaus/impeccable">impeccable</a> · <a href="https://github.com/garrytan/gstack">gstack</a>
