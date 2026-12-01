@@ -1,0 +1,16 @@
+Напиши КЛОД — пришлю ссылки и пошаговую инструкцию к каждому проекту 🎁
+
+Подключи Claude к дому и мастерской, часть 3 (всё open-source):
+1. ZigZag — рисует вышивку и отправляет на вышивальную машину (Brother и др.) — github.com/simpsoka/zigzag
+2. Tapo MCP — включает розетки и лампы TP-Link Tapo, показывает расход в кВт·ч — github.com/mihai-dinculescu/tapo
+3. TRMNL — делает экраны для e-ink дисплея TRMNL — github.com/usetrmnl/trmnl-agent-skills
+4. victron-tcp — видит солнечные панели, батареи и сеть Victron, работает без интернета — github.com/lubosstrejcek/victron-tcp
+5. zigbee2mqtt-mcp — находит слабые Zigbee-датчики и севшие батарейки — github.com/alexpfau/zigbee2mqtt-mcp
+6. BLE MCP Server — общается с Bluetooth-датчиками рядом — github.com/es617/ble-mcp-server
+7. sigrok MCP — читает сигналы I2C, SPI, UART логическим анализатором — github.com/KenosInc/sigrok-mcp-server
+8. mcp-printer — печатает файлы на домашнем принтере — github.com/steveclarke/mcp-printer
+
+Сохрани, чтобы не потерять 📌
+Честно: везде нужно своё железо (машинка, розетки, дисплей, Victron GX, анализатор) и компьютер с Claude Desktop или Claude Code; victron-tcp пока только читает данные, mcp-printer работает на macOS и Linux.
+
+#claude #opensource #умныйдом #мейкер #нейросети
