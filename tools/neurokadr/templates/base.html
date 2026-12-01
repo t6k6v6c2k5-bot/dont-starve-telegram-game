@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>document.documentElement.classList.add('js','m-enter')</script>
 <title>{% block title %}{{ t('Нейрокадр: студия ИИ-роликов для новичков') }}{% endblock %}</title>
-<meta name="description" content="{% block description %}{{ t('Вставьте текст, выберите голос и фон и получите MP4 с озвучкой и субтитрами. Ещё озвучка, звуки, картинки и видео по описанию.') }}{% endblock %}">
+<meta name="description" content="{% block description %}{{ t('Вставьте текст, выберите голос и получите MP4 с кадрами от нейросети, озвучкой и субтитрами. Ещё озвучка, звуки, картинки и видео по описанию.') }}{% endblock %}">
 <meta name="page-type" content="software"><meta name="site-kind" content="software">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f8f7f4" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#14120e" media="(prefers-color-scheme: dark)">
@@ -19,7 +19,7 @@
 <link rel="alternate" hreflang="uk" href="{{ lang_url('uk') }}"><link rel="alternate" hreflang="ru" href="{{ lang_url('ru') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/nk.css?v=15">
+<link rel="stylesheet" href="/static/nk.css?v=18">
 </head>
 <body class="{% block bodyclass %}{{ 'app' if user else '' }}{% endblock %}">
 {% include '_icons.html' %}
@@ -104,7 +104,7 @@
   <a href="/login" {% if here == '/login' %}aria-current="page"{% endif %}>{{ m.ic('login') }}{{ t('Войти') }}</a>
 </nav>
 {% endif %}
-<script src="/static/nk.js?v=13" defer></script>
+<script src="/static/nk.js?v=14" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

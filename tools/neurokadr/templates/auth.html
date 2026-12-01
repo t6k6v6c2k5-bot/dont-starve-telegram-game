@@ -16,7 +16,7 @@
       <ul class="auth__perks" role="list">
         <li>{{ m.ic('gift', 'sm') }}<span>{{ t('{n} ⚡ в подарок, карта не нужна', n=bonus) }}</span></li>
         <li>{{ m.ic('mic', 'sm') }}<span>{{ t('Живые голоса для украинских текстов') }}</span></li>
-        <li>{{ m.ic('clip', 'sm') }}<span>{{ t('Ролик с субтитрами в четыре шага') }}</span></li>
+        <li>{{ m.ic('clip', 'sm') }}<span>{{ t('Ролик с субтитрами в три шага') }}</span></li>
       </ul>
       {% endif %}
     </div>
@@ -52,7 +52,7 @@
       </div>
       {% endif %}
       <button class="btn btn--primary btn--block btn--xl">{{ t('Создать аккаунт') if mode == 'signup' else t('Войти') }}</button>
-      {% if mode == 'signup' %}<p class="hint auth__fine">{% if launching %}{{ t('Студия заработает совсем скоро, подарочные ⚡ сохранятся на балансе.') }}{% if can_mail %} {{ t('О запуске напишем на почту.') }}{% endif %}{% else %}{{ t('Хватит на ролик до 30 секунд.') }}{% endif %} {{ t('На подарочных ⚡ в углу ролика будет маленькая надпись «Нейрокадр».') }}</p>{% endif %}
+      {% if mode == 'signup' %}<p class="hint auth__fine">{% if launching %}{{ t('Студия заработает совсем скоро, подарочные ⚡ сохранятся на балансе.') }}{% if can_mail %} {{ t('О запуске напишем на почту.') }}{% endif %}{% elif gift_clip() %}{{ t('Хватит на ролик до 30 секунд.') }}{% else %}{{ t('Хватит на озвучку, звуки или картинки.') }}{% endif %} {{ t('На подарочных ⚡ в углу ролика будет маленькая надпись «Нейрокадр».') }}</p>{% endif %}
     </form>
     {% set q = ('?next=' ~ nxt|urlencode) if nxt else '' %}
     <p class="auth__switch">{% if mode == 'signup' %}{{ t('Уже есть аккаунт?') }} <a class="textbtn textbtn--ink" href="/login{{ q }}">{{ t('Войти') }}</a>{% else %}{{ t('Ещё нет аккаунта?') }} <a class="textbtn textbtn--ink" href="/signup{{ q }}">{{ t('Зарегистрироваться') }}</a>{% endif %}</p>

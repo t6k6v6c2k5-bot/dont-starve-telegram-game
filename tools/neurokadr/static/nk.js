@@ -94,8 +94,6 @@
       var err = document.getElementById(inp.getAttribute('aria-describedby')); if (err) err.classList.remove('show');
       if (/^image\//.test(f.type)) {
         var url = URL.createObjectURL(f), img = document.createElement('img'); img.className = 'thumb'; img.alt = ''; img.src = url; d.insertBefore(img, d.firstChild);
-        var pv = $('[data-preview-img]'); if (pv) { pv.src = url; }
-        d.dispatchEvent(new Event('nk:file', { bubbles: true }));
       }
     });
   });
@@ -143,11 +141,6 @@
         if (f.minLength > 0 && v.length < f.minLength) { bad.push(f); setErr(f, (err && err.dataset.msgShort) || TX.short); }
       });
       $$('[data-need-file]', root).forEach(function (f) { if (f.closest('[hidden]')) return; if (!f.files || !f.files.length) { bad.push(f); setErr(f); } });
-      if (form.hasAttribute('data-wizard') && (!scope || scope.dataset.step === '3')) {
-        var bgv = $('[data-bg]', form).value;
-        if (bgv === 'upload') { var fi = $('[name=image]', form); if (!fi.files || !fi.files.length) { bad.push(fi); setErr(fi); } }
-        if (bgv === 'ai') { var bp = $('[name=bg_prompt]', form); if (!clean(bp.value)) { bad.push(bp); setErr(bp); } }
-      }
       var sum = $('[data-err-summary]', form);  // одно сообщение для экранного диктора: сколько полей исправить
       if (sum) sum.textContent = bad.length ? plural(bad.length, sum.dataset.tplOne || sum.dataset.tpl, sum.dataset.tplFew || sum.dataset.tpl, sum.dataset.tpl).replace('{n}', bad.length) : '';
       if (bad.length) { var first = bad[0]; (first.type === 'file' ? first.closest('[data-drop]') || first : first).scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); try { first.focus({ preventScroll: true }); } catch (_) {} }
@@ -174,14 +167,10 @@
     function price() {
       if (kind === 'tts') return ttsPrice(text.value);
       if (kind === 'sfx') return 3 + Math.ceil(+$('[data-seconds]', form).value || 5);
-      if (kind === 'clip') {
-        var p = ttsPrice(text.value) + (+form.dataset.fee || 0);
-        if ($('[data-bg]', form).value === 'ai') p += (+form.dataset.ai || 0);
-        return p;
-      }
-      if (kind === 'story') {
+      // готовый ролик и мультик считаются одинаково: сцены × картинка (+ оживление) + озвучка + сбор
+      if (kind === 'story' || kind === 'clip') {
         var L = clean(text.value).length, n = Math.max(3, Math.min(6, Math.ceil(L / 90)));
-        var an = $('[name=motion]:checked', form), anim = an && an.value === 'animate';
+        var an = $('[name=motion]:checked', form), anim = (an && an.value === 'animate') || !!$('[name=animate]:checked', form);
         var ah = $('[data-animate]', form); if (ah) ah.value = anim ? '1' : '';
         var sc = $('[data-sum="scenes"]', form); if (sc) sc.textContent = n;
         return ttsPrice(text.value) + (+form.dataset.fee || 0) + n * ((+form.dataset.img || 8) + (anim ? (+form.dataset.anim || 60) : 0));
@@ -247,12 +236,8 @@
   var wz = $('[data-wizard]');
   if (wz) {
     var steps = $$('[data-step]', wz), marks = $$('[data-steps] li', wz), at = 1, startAt = +wz.dataset.at || 1;
-    var preview = $('[data-preview]'), pSubs = $('[data-preview-subs]'), pImg = document.createElement('img');
-    pImg.alt = ''; pImg.hidden = true; pImg.setAttribute('data-preview-img', ''); preview.insertBefore(pImg, preview.firstChild);
-    var bgIn = $('[data-bg]', wz), grIn = $('[data-gradient]', wz);
+    var preview = $('[data-preview]'), pSubs = $('[data-preview-subs]');
     var tplStyle = { cartoon: 'yellow', sketch: 'yellow', anime: 'neon', comic: 'yellow', cinema: 'white', fairy: 'white', custom: 'yellow' };
-    // свой цвет '#rrggbb' -> тёмный оттенок для второго конца градиента (как dark_of в render.py)
-    function dark(hex) { return '#' + [1, 3, 5].map(function (i) { return ('0' + Math.floor(parseInt(hex.substr(i, 2), 16) * 0.22).toString(16)).slice(-2); }).join(''); }
 
     var moved = false;  // первый показ страницы не прокручиваем, переходы между шагами да
     function go(n) {
@@ -283,23 +268,12 @@
     });
     wz.dataset.at = 1;
 
-    function syncBg() {
-      var t = $('[name=bgtile]:checked', wz); if (!t) return;
-      var v = t.value;
-      if (v.indexOf('g:') === 0) { bgIn.value = 'gradient'; grIn.value = v.slice(2); preview.style.background = 'linear-gradient(160deg,' + t.dataset.c0 + ',' + t.dataset.c1 + ')'; pImg.hidden = true; }
-      else if (v === 'color') { var c = $('[data-bg-color]', wz).value; bgIn.value = 'color'; preview.style.background = 'linear-gradient(160deg,' + c + ',' + dark(c) + ')'; pImg.hidden = true; }
-      else { bgIn.value = v; preview.style.background = v === 'ai' ? 'linear-gradient(160deg,#3b3326,#8f5d00)' : '#2b2822'; pImg.hidden = !(v === 'upload' && pImg.getAttribute('src')); }
-      $$('[data-show]', wz).forEach(function (x) { x.hidden = x.dataset.show !== v; });
-      var sb = $('[data-sum="bg"]', wz); if (sb) sb.textContent = t.dataset.label;
-    }
     function syncAll() {
-      syncBg();
       var a = $('[name=aspect]:checked', wz); if (a) { preview.dataset.aspect = a.value; $('[data-sum="aspect"]', wz).textContent = a.value; }
       var st = $('[name=style]:checked', wz); if (st) pSubs.dataset.style = st.value;
       var sc = $('[data-sub-color]', wz);
       if (sc) { pSubs.style.setProperty('--c', sc.value); $$('[data-own-sub]', wz).forEach(function (x) { x.style.setProperty('--c', sc.value); }); }
       var ss = $('[data-show-sub]', wz); if (ss) ss.hidden = !(st && st.value === 'custom');
-      var bc = $('[data-bg-color]', wz); if (bc) $$('[data-own-sw]', wz).forEach(function (x) { x.style.setProperty('--c', bc.value); });
       var tp = $('[name=template]:checked', wz); if (tp) pSubs.dataset.style = tplStyle[tp.value] || 'yellow';
       var ct = $('[data-show-tpl]', wz); if (ct) ct.hidden = !(tp && tp.value === 'custom');
       var v = $('[name=voice]:checked', wz); if (v) $('[data-sum="voice"]', wz).textContent = v.dataset.name;
@@ -318,16 +292,42 @@
       syncAll();
     });
     wz.addEventListener('change', syncAll);
-    wz.addEventListener('nk:file', function () { pImg.hidden = bgIn.value !== 'upload'; });
     syncAll();
     if (clean($('[data-text]', wz).value)) wz.dispatchEvent(new Event('input'));  // текст вернулся после «Спробувати ще раз»
     // запуск не удался: открываем шаг с кнопкой, всё введённое на месте, фокус на ошибке
     if (startAt > 1) {
       go(startAt);
       var wle = $('[data-launch-err]', wz);
-      if (wle && startAt === 4) setTimeout(function () { wle.scrollIntoView({ block: 'center' }); wle.focus({ preventScroll: true }); }, 50);
+      if (wle && startAt === steps.length) setTimeout(function () { wle.scrollIntoView({ block: 'center' }); wle.focus({ preventScroll: true }); }, 50);
     }
   }
+
+  /* ---------- первый экран: пример ролика. Без звука и по кругу; звук кнопкой; при «меньше движения» только постер и ▶ ---------- */
+  $$('[data-demo]').forEach(function (box) {
+    var v = $('[data-demo-video]', box), snd = $('[data-demo-sound]', box), play = $('[data-demo-play]', box);
+    var lbl = $('[data-demo-lbl]', box), ico = $('[data-demo-ico]', box);
+    if (!v || !snd) return;
+    v.removeAttribute('controls'); snd.hidden = false;  // без скрипта остаются обычные кнопки плеера
+    function sync() {
+      var on = !v.muted;
+      snd.setAttribute('aria-pressed', on ? 'true' : 'false');
+      lbl.textContent = on ? snd.dataset.on : snd.dataset.off; ico.textContent = on ? '🔇' : '🔊';
+      if (play) play.hidden = !v.paused;
+    }
+    function start() { var p = v.play(); if (p && p.catch) p.catch(function () { sync(); }); }
+    snd.addEventListener('click', function () { v.muted = !v.muted; if (v.paused) { v._userPaused = false; start(); } sync(); });
+    if (play) play.addEventListener('click', function () { v.muted = false; v._userPaused = false; start(); sync(); });
+    v.addEventListener('play', sync); v.addEventListener('pause', sync);
+    v.addEventListener('click', function () { v._userPaused = !v.paused; if (v.paused) start(); else v.pause(); });
+    if (reduce) { v.loop = false; v.addEventListener('ended', sync); sync(); return; }  // сам не запускаем
+    // играет, только пока виден: не тратим батарею и трафик, когда человек ушёл ниже
+    if (window.IntersectionObserver) {
+      new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { if (v.paused && !v._userPaused) start(); } else if (!v.paused) v.pause(); });
+      }, { threshold: 0.25 }).observe(v);
+    } else start();
+    sync();
+  });
 
   /* ---------- фокус на главном сообщении страницы (ошибка задачи) ---------- */
   var af = $('[data-autofocus]'); if (af) af.focus({ preventScroll: true });

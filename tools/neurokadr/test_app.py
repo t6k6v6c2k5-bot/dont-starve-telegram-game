@@ -1,4 +1,4 @@
-import io, json, os, subprocess, tempfile
+import io, json, os, re, subprocess, tempfile
 D = tempfile.mkdtemp()
 os.environ.update(SECRET_KEY='k', OWNER_EMAIL='boss@x.ru', DATA_DIR=D, NK_WORKERS='0', ELEVENLABS_API_KEY='el', FAL_KEY='fal', SIGNUP_BONUS='30', FOP_TAX_ID='1234567890')  # без РНОКПП пакеты не продаются
 import app as A, providers as P
@@ -49,12 +49,13 @@ j = A.connect().execute('select * from jobs where id=?', (jid,)).fetchone(); ass
 assert c.get(f'/file/{jid}').status_code == 200
 # чужой файл недоступен
 c2 = client('z@x.ru'); assert c2.get(f'/file/{jid}').status_code == 404 and c2.get(f'/job/{jid}').status_code == 404
-# готовый ролик с ИИ-фоном: настоящий ffmpeg
-r = c.post('/studio/clip', data={'csrf':'t','text':'Привет мир это тест.','voice':V,'aspect':'9:16','bg':'ai','bg_prompt':'кухня','style':'yellow','gradient':'night'})
-jid = r.headers['Location'].split('/')[-1]; j = A.connect().execute('select * from jobs where id=?', (jid,)).fetchone()
-assert j['status']=='done', j['error']; f = os.path.join(A.FILES, j['file']); assert A.R.media_duration(f) > 2
-assert json.loads(j['params'])['watermark'] == 'Нейрокадр'  # не платил -> водяной знак
-assert bal() == 27 - (2 + A.CLIP_FEE + 3), bal()
+# готовый ролик стоит как мультик: подарочных 27 ⚡ не хватает, задача не создаётся и ничего не списано
+assert A.clip_price('Привет мир это тест.') == A.story_price('Привет мир это тест.') == 2 + A.STORY_FEE + 3 * 8
+n_jobs = A.connect().execute('select count(*) from jobs where user_id=?', (uid,)).fetchone()[0]
+r = c.post('/studio/clip', data={'csrf':'t','text':'Привет мир это тест.','voice':V,'aspect':'9:16','style':'yellow'})
+assert r.status_code == 302 and '/studio' in r.headers['Location'] and bal() == 27
+assert A.connect().execute('select count(*) from jobs where user_id=?', (uid,)).fetchone()[0] == n_jobs
+assert 'Не вистачає ⚡' in c.get(r.headers['Location']).get_data(as_text=True)
 # видео-ошибка -> возврат
 b0 = bal(); r = c.post('/studio/video', data={'csrf':'t','model':'seedance-lite-t2v','prompt':'bad request','aspect':'9:16'})
 jid = r.headers['Location'].split('/')[-1]; j = A.connect().execute('select * from jobs where id=?', (jid,)).fetchone()
@@ -69,9 +70,47 @@ j = A.connect().execute('select * from jobs order by created desc, rowid desc li
 r = c.post('/studio/video', data={'csrf':'t','model':'seedance-lite-t2v','prompt':'кот на луне','aspect':'9:16'})
 j = A.connect().execute('select * from jobs order by created desc, rowid desc limit 1').fetchone(); assert j['status']=='done' and bal() == b1 - 60
 assert calls[-1][1].endswith('text-to-video') and calls[-1][2]['aspect_ratio'] == '9:16'
-# после покупки водяного знака нет
-r = c.post('/studio/clip', data={'csrf':'t','text':'Привет мир это тест.','voice':V,'aspect':'1:1','bg':'gradient','style':'neon','gradient':'ocean'})
-j = A.connect().execute('select * from jobs order by created desc, rowid desc limit 1').fetchone(); assert json.loads(j['params'])['watermark'] == ''
+# готовый ролик без шага «Фон»: кадры рисует нейросеть по тексту (как мультик), настоящий ffmpeg.
+# старые поля фона из черновиков и «Попробовать ещё раз» игнорируются; «Что показать» уходит в описание кадров
+llm_calls = []
+A.P.llm = lambda prompt, system='': (llm_calls.append((prompt, system)) or json.dumps([f'shot {i}' for i in range(len(re.findall(r'(?m)^\d+\. ', prompt)))]))
+ct = 'Знаєш, чому коти муркочуть? Вчені сперечаються досі. Одні кажуть, що так коти лікуються. Інші, що просто кличуть нас.'
+WORDS[:] = [(w, i * 0.4, i * 0.4 + 0.35) for i, w in enumerate(ct.split())]
+b2 = bal(); n0 = len(calls)
+r = c.post('/studio/clip', data={'csrf':'t','text':ct,'voice':V,'aspect':'1:1','style':'neon','visual':'нічне місто, неон, дощ',
+                                 'bg':'ai','bg_prompt':'кухня','gradient':'ocean','bg_color':'red;rm'})
+assert r.status_code == 302 and '/job/' in r.headers['Location'], r.headers.get('Location')
+j = A.connect().execute('select * from jobs order by created desc, rowid desc limit 1').fetchone(); pj = json.loads(j['params'])
+assert j['kind'] == 'clip' and j['status'] == 'done', j['error']
+assert A.R.media_duration(os.path.join(A.FILES, j['file'])) > 1.5
+assert pj['watermark'] == '' and pj['visual'] == 'нічне місто, неон, дощ' and not pj['animate']  # после покупки водяного знака нет
+assert not {'bg', 'bg_prompt', 'gradient', 'bg_color', 'image'} & set(pj), pj
+assert b2 - bal() == A.story_price(ct) == j['cost'], (b2 - bal(), j['cost'])
+fl = [x for x in calls[n0:] if x[0] == 'fal']
+assert len(fl) == 3 and all('flux/dev' in x[1] for x in fl) and fl[0][2]['image_size'] == 'square_hd', [x[1] for x in fl]
+assert 'нічне місто, неон, дощ' in llm_calls[-1][0] and 'voiceover script' in llm_calls[-1][1]  # подсказка в запросе к LLM
+assert fl[0][2]['prompt'].startswith('shot 0') and 'cinematic' in fl[0][2]['prompt']
+# без «Что показать» LLM всё равно описывает кадры; без LLM подсказка человека идёт в описание как есть
+r = c.post('/studio/clip', data={'csrf':'t','text':'Привет мир это тест.','voice':V,'aspect':'9:16'})
+assert 'What to show' not in llm_calls[-1][0]
+assert A.scene_prompts(['кіт'], A.CLIP_STYLE, visual='море', clip=True)[0].startswith('shot 0')
+A.P.llm = lambda prompt, system='': 1 / 0
+assert A.scene_prompts(['кіт'], A.CLIP_STYLE, visual='море', clip=True)[0].startswith('море. кіт')
+# «Оживить кадры»: как у мультика, +анимация за кадр
+def fake_dl_anim(url, path, max_mb=200):
+    if path.endswith('.jpg'): return fake_dl(url, path)
+    subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=640x360:d=2','-pix_fmt','yuv420p',path],check=True); return path
+b2 = bal(); n0 = len(calls); A.P.download = fake_dl_anim
+r = c.post('/studio/clip', data={'csrf':'t','text':ct,'voice':V,'aspect':'9:16','animate':'1'})
+j = A.connect().execute('select * from jobs order by created desc, rowid desc limit 1').fetchone()
+assert j['status'] == 'done' and b2 - bal() == A.story_price(ct, True), (j['error'], b2 - bal())
+assert sum('image-to-video' in x[1] for x in calls[n0:] if x[0] == 'fal') == 3
+A.P.download = fake_dl
+# старая задача из базы (с полями фона, без scenes) собирается без ошибок
+A.connect().execute("update jobs set params=? where id=?", (json.dumps({'text': 'Привет мир это тест.', 'voice': V, 'aspect': '9:16', 'style': 'yellow',
+    'gradient': 'night', 'image': None, 'bg_prompt': '', 'watermark': ''}), j['id'])).connection.commit()
+assert A.run_clip(j['id'] + 'x', json.loads(A.connect().execute('select params from jobs where id=?', (j['id'],)).fetchone()[0])).endswith('.mp4')
+WORDS[:] = [('Привет',0.0,0.4),('мир',0.5,0.9),('это',1.0,1.2),('тест.',1.3,1.8)]
 # владелец не платит
 r = boss.post('/studio/image', data={'csrf':'t','model':'flux-schnell','prompt':'кот','aspect':'1:1'})
 assert A.connect().execute("select balance from users where email='boss@x.ru'").fetchone()[0] == 0 or True
@@ -275,10 +314,13 @@ saved = os.environ.get('ELEVENLABS_API_KEY')
 cp = client('poor@x.ua'); cp.set_cookie('lang', 'uk')
 h = cp.get('/studio?tab=story').get_data(as_text=True); assert 'Мультик коштує від' in h  # денег мало: видно на первом шаге
 long_txt = 'Довгий текст ролика, який людина писала десять хвилин. ' * 10
-r = cp.post('/studio/clip', data={'csrf': 't', 'text': long_txt, 'voice': A.VOICES[4][0], 'aspect': '1:1', 'bg': 'gradient', 'gradient': 'mint', 'style': 'neon'})
+assert 'Ролик коштує від' in cp.get('/studio?tab=clip').get_data(as_text=True)
+r = cp.post('/studio/clip', data={'csrf': 't', 'text': long_txt, 'voice': A.VOICES[4][0], 'aspect': '1:1', 'bg': 'gradient', 'gradient': 'mint', 'style': 'neon',
+                                  'visual': 'гори в тумані', 'animate': '1'})
 h = cp.get(r.headers['Location']).get_data(as_text=True)
-assert 'data-at="4"' in h and long_txt.strip() in h and 'role="alert"' in h and 'Не вистачає ⚡' in h
-assert re.search(rf'value="{A.VOICES[4][0]}"[^>]*checked', h) and re.search(r'value="1:1"\s*checked', h) and re.search(r'value="g:mint"[^>]*checked', h)
+assert 'data-at="3"' in h and long_txt.strip() in h and 'role="alert"' in h and 'Не вистачає ⚡' in h
+assert re.search(rf'value="{A.VOICES[4][0]}"[^>]*checked', h) and re.search(r'value="1:1"\s*checked', h) and re.search(r'value="neon"[^>]*checked', h)
+assert 'value="гори в тумані"' in h and re.search(r'name="animate" value="1"\s*checked', h)
 assert 'data-at="1"' in cp.get('/studio?tab=clip').get_data(as_text=True)  # черновик показывается один раз
 r = cp.post('/studio/video', data={'csrf': 't', 'model': 'seedance-lite-i2v', 'mode': 'i2v', 'prompt': 'усміхається'})
 assert 'mode=i2v' in r.headers['Location']
@@ -370,15 +412,17 @@ assert bo() == b0 and 'Опишіть свій стиль' in h and 'value="cust
 # свой цвет фона и слова
 WORDS[:] = [('Привет', 0.0, 0.4), ('мир', 0.5, 0.9), ('это', 1.0, 1.2), ('тест.', 1.3, 1.8)]
 r = co.post('/studio/clip', data={'csrf': 't', 'text': 'Привет мир это тест.', 'voice': V, 'aspect': '9:16', 'bg': 'color', 'bg_color': '#FF8800',
-                                  'style': 'custom', 'sub_color': '#00ccff', 'gradient': 'night'})
+                                  'style': 'custom', 'sub_color': '#00ccff', 'gradient': 'night', 'visual': 'кухня ввечері'})
 j = A.connect().execute('select * from jobs order by created desc, rowid desc limit 1').fetchone(); pj = json.loads(j['params'])
-assert j['status'] == 'done' and pj['bg_color'] == '#ff8800' and pj['sub_color'] == '#00ccff', (j['error'], pj)
+assert j['status'] == 'done' and 'bg_color' not in pj and pj['sub_color'] == '#00ccff', (j['error'], pj)
 assert A.R.ass_color('#00ccff') == '&H00FFCC00&' and '&H00FFCC00&' in A.R.make_ass(WORDS, 1080, 1920, 'custom', '', color='#00ccff')
-for bad in ({'bg': 'color', 'bg_color': 'red;rm'}, {'style': 'custom', 'sub_color': 'url(x)'}, {'bg': 'video'}):
-    assert co.post('/studio/clip', data={'csrf': 't', 'text': 'Привіт', 'voice': V, 'aspect': '9:16', **bad}).status_code == 400, bad
+assert co.post('/studio/clip', data={'csrf': 't', 'text': 'Привіт', 'voice': V, 'aspect': '9:16', 'style': 'custom', 'sub_color': 'url(x)'}).status_code == 400
+for old in ({'bg': 'color', 'bg_color': 'red;rm'}, {'bg': 'video'}, {'bg': 'upload'}):  # старые поля фона: не ошибка, просто не читаются
+    assert '/job/' in co.post('/studio/clip', data={'csrf': 't', 'text': 'Привіт', 'voice': V, 'aspect': '9:16', **old}).headers['Location'], old
 assert co.post('/studio/image', data={'csrf': 't', 'model': 'flux-schnell', 'prompt': 'кіт', 'aspect': '4:3'}).status_code == 400
 h = co.get(f"/studio?tab=clip&from={j['id']}").get_data(as_text=True)
-assert 'value="color" data-label="Свій колір" checked' in h and 'value="#ff8800"' in h and 'value="custom" data-label="Свій колір" checked' in h
+assert 'value="custom" data-label="Свій колір" checked' in h and 'value="#00ccff"' in h and 'value="кухня ввечері"' in h
+assert 'name="bg' not in h and 'name="gradient"' not in h and 'Фон' not in visible(h) and 'Крок 3 з 3' in h  # шага «Фон» больше нет
 for tab_, own in (('clip', 'Свій текст'), ('story', 'Своя історія'), ('tts', 'Свій текст'), ('sfx', 'Свій звук'), ('image', 'Свій опис'), ('video', 'Свій опис')):
     h = co.get(f'/studio?tab={tab_}').get_data(as_text=True); assert 'data-own=' in h and own in h, tab_
 h = co.get('/studio?tab=story').get_data(as_text=True); assert 'Свій стиль' in h and 'name="custom_style"' in h and 'Петриківка' in h
@@ -444,10 +488,15 @@ jc = A.connect().execute('select * from jobs where id=?', (res['structuredConten
 assert jc['status'] == 'done' and json.loads(jc['params'])['custom_style'] == 'акварель' and jc['cost'] == A.story_price(txt) and 1000 - bm() == jc['cost']
 assert call('create_cartoon', story=txt, style='hack')['isError']
 WORDS[:] = [('Привет', 0.0, 0.4), ('мир', 0.5, 0.9), ('это', 1.0, 1.2), ('тест.', 1.3, 1.8)]
-res = call('create_clip', text='Привет мир это тест.', background='#112233', subtitles='#ffcc00', aspect='1:1')
-pj = json.loads(A.connect().execute('select params from jobs where id=?', (res['structuredContent']['job_id'],)).fetchone()[0])
-assert pj['bg_color'] == '#112233' and pj['sub_color'] == '#ffcc00' and pj['aspect'] == '1:1' and pj['watermark'] == 'Нейрокадр'
-assert call('create_clip', text='Привіт', background='rainbow')['isError']
+A.P.llm = lambda prompt, system='': (llm_calls.append((prompt, system)) or json.dumps([f'shot {i}' for i in range(len(re.findall(r'(?m)^\d+\. ', prompt)))]))
+b0 = bm(); res = call('create_clip', text='Привет мир это тест.', visual='осінній ліс, туман', subtitles='#ffcc00', aspect='1:1', background='rainbow')
+assert not res.get('isError'), res
+jc = A.connect().execute('select * from jobs where id=?', (res['structuredContent']['job_id'],)).fetchone(); pj = json.loads(jc['params'])
+assert jc['status'] == 'done' and pj['visual'] == 'осінній ліс, туман' and pj['sub_color'] == '#ffcc00' and pj['aspect'] == '1:1' and pj['watermark'] == 'Нейрокадр'
+assert jc['cost'] == A.story_price('Привет мир это тест.') == b0 - bm() and 'осінній ліс, туман' in llm_calls[-1][0]
+assert call('create_clip', text='Привіт', subtitles='rainbow')['isError']
+props = next(x for x in tools if x['name'] == 'create_clip')['inputSchema']['properties']
+assert 'visual' in props and not {'background', 'background_prompt'} & set(props), props
 # ключ в заголовке Authorization, неверный ключ, лимит запросов, новый ключ выключает старый
 r = mc.post('/mcp', data=json.dumps({'jsonrpc': '2.0', 'id': 7, 'method': 'ping'}), content_type='application/json', headers={'Authorization': f'Bearer {key}'})
 assert r.status_code == 200 and r.get_json()['id'] == 7
@@ -458,4 +507,10 @@ A.MCP_RATE = rate0; A._mcp_hits.clear()
 cm.post('/connect', data={'csrf': 't', 'act': 'new'}); assert rpc('ping').status_code == 401
 key2 = re.search(r'/mcp/(nk_[\w-]+)', cm.get('/connect').get_data(as_text=True)).group(1); assert rpc('ping', k=key2).status_code == 200
 cm.post('/connect', data={'csrf': 't', 'act': 'off'}); assert rpc('ping', k=key2).status_code == 401
+# ---- главная: пример ролика на первом экране вместо макета мастера, в «Примерах» только голоса ----
+h = A.app.test_client().get('/?lang=uk').get_data(as_text=True)
+assert 'data-demo-video' in h and h.count('samples/fox.mp4') == 1 and 'preload="metadata"' in h and 'autoplay' not in h
+assert 'Увімкнути звук' in h and 'aria-pressed="false"' in h and 'Цей мультик зроблено в Нейрокадрі' in h
+assert 'app-frame' not in h and 'Скоро запрацює' not in h and 'Готовий ролик за три кроки' in h and 'voices/' in h
+with A.app.test_request_context('/'): assert A.tool_prices()['clip'] == A.tool_prices()['story']
 print('all tests passed')

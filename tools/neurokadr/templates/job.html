@@ -50,7 +50,7 @@
   <p class="vh" role="status" data-job-status>{{ t('Задание в очереди.') if j.status == 'queued' else t('Нейросеть работает.') }}</p>
   <div class="loader" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <h1>{{ t('Собираем ролик') if j.kind == 'clip' else (t('Рисуем мультик') if j.kind == 'story' else t('Нейросеть работает')) }}</h1>
-  <p>{% if j.kind.startswith('video') %}{{ t('Видео обычно готово за пару минут.') }}{% elif j.kind == 'story' %}{{ t('Обычно это 2–4 минуты.') }}{% elif j.kind == 'clip' %}{{ t('Обычно это меньше минуты.') }}{% else %}{{ t('Обычно это несколько секунд.') }}{% endif %} {{ t('Страница обновится сама.') }}</p>
+  <p>{% if j.kind.startswith('video') %}{{ t('Видео обычно готово за пару минут.') }}{% elif j.kind in ('story', 'clip') %}{{ t('Обычно это 2–4 минуты.') }}{% else %}{{ t('Обычно это несколько секунд.') }}{% endif %} {{ t('Страница обновится сама.') }}</p>
   <span class="timer" aria-hidden="true">{{ t('Прошло') }} <span data-timer>0:00</span></span>
   <p class="muted state__small">{{ t('Можно закрыть страницу. Готовый файл появится в «Моих файлах».') }}</p>
   <div class="btn-row"><a class="btn btn--secondary" href="/studio">{{ t('Пока сделать другое') }}</a></div>
