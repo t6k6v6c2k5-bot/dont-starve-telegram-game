@@ -27,14 +27,14 @@
           <a class="btn btn--primary" href="{{ '/studio' if user else '/signup' }}"><span>{{ t('Посмотреть студию') if user else t('Получить {n} ⚡ в подарок', n=bonus) }}</span><svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           {% if not user %}<a class="btn btn--secondary" href="/prices">{{ t('Посмотреть цены') }}</a>{% endif %}
         </div>
-        <p class="hero__fact"><span><b>{{ t('{n} ⚡ в подарок', n=bonus) }}</b> {{ t('после регистрации, карта не нужна.') }}{% if can_mail %} {{ t('О запуске напишем на почту.') }}{% endif %}</span></p>
+        <p class="hero__fact"><span><b>{{ t('{n} ⚡ в подарок', n=bonus) }}</b> {{ t('после регистрации на озвучку, звуки и картинки. Карта не нужна.') }}{% if can_mail %} {{ t('О запуске напишем на почту.') }}{% endif %}</span></p>
         {% else %}
         <p class="hero__lead">{{ t('Вставьте текст и выберите голос. Нейросеть нарисует кадры, и через пару минут у вас MP4 с живой озвучкой и субтитрами для Reels, TikTok или YouTube.') }}</p>
         <div class="btn-row">
-          <a class="btn btn--primary" href="{{ '/studio?tab=clip' if user else '/signup' }}"><span>{{ t('Сделать первый ролик') }}</span><svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn--primary" href="{{ '/studio' if user else '/signup' }}"><span>{{ t('Сделать первый ролик') }}</span><svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           {% if user %}<a class="btn btn--secondary" href="/studio">{{ t('Открыть студию') }}</a>{% else %}<a class="btn btn--secondary" href="/prices">{{ t('Посмотреть цены') }}</a>{% endif %}
         </div>
-        <p class="hero__fact"><span><b>{{ t('{n} ⚡ в подарок', n=bonus) }}</b> {% if gift_clip() %}{% if selling %}{{ t('после регистрации. Хватит на ролик или озвучку. Для мультика и видео пополните баланс от {u} ₴.', u=packs|map(attribute='uah')|min) }}{% else %}{{ t('после регистрации. Хватит на ролик или озвучку.') }}{% endif %}{% elif selling %}{{ t('после регистрации. Хватит на озвучку, звуки или картинки. Для ролика и мультика пополните баланс от {u} ₴.', u=packs|map(attribute='uah')|min) }}{% else %}{{ t('после регистрации. Хватит на озвучку, звуки или картинки.') }}{% endif %}</span></p>
+        <p class="hero__fact"><span><b>{{ t('{n} ⚡ в подарок', n=bonus) }}</b> {% if selling %}{{ t('после регистрации, чтобы попробовать озвучку, звуки и картинки. Ролики, мультики и видео откроются после пополнения от {u} ₴.', u=packs|map(attribute='uah')|min) }}{% else %}{{ t('после регистрации, чтобы попробовать озвучку, звуки и картинки.') }}{% endif %}</span></p>
         {% endif %}
       </div>
 
@@ -67,7 +67,8 @@
         {% set ot = t('от') ~ ' ' %}
         {% for key, icon, cls, title, desc in m.TOOLS %}
         {% set ok = ready[key] and prices[key] is not none %}
-        {% set pr %}{% if ok %}<span class="tool__cost">{{ ot if key in ('clip','story','tts','sfx','image') }}{{ prices[key] }} ⚡ <small class="uah">{{ uah_txt(prices[key]) }}</small></span><span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span>{% elif not all_off %}<span class="tool__soon">{{ m.ic('clock','sm') }}{{ t('скоро') }}</span>{% endif %}{% endset %}
+        {% set after_pay = key.split('&')[0] in ('clip','story','video') and not paid %}
+        {% set pr %}{% if ok %}<span class="tool__pricebox"><span class="tool__cost">{{ ot if key in ('clip','story','tts','sfx','image') }}{{ prices[key] }} ⚡ <small class="uah">{{ uah_txt(prices[key]) }}</small></span>{% if after_pay %}<small class="tool__need tool__need--pay">{{ m.ic('lock','sm') }}{{ t('после пополнения') }}</small>{% endif %}</span><span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span>{% elif not all_off %}<span class="tool__soon">{{ m.ic('clock','sm') }}{{ t('скоро') }}</span>{% endif %}{% endset %}
         <a class="tool {{ cls }} {{ 'tool--hero' if loop.first }} {{ 'tool--soon' if not ok }}" href="{{ '/studio?tab=' ~ key if user else '/signup?next=' ~ ('/studio?tab=' ~ key)|urlencode }}">
           {% if loop.first %}
           <span class="tool__main">
@@ -158,7 +159,7 @@
             <p>{% if not selling %}{{ t('Оплата картой через monobank (Visa, Mastercard, Apple Pay, Google Pay) появится вместе с запуском.') }}{% elif card_pay %}{{ t('Оплата картой через monobank: Visa, Mastercard, Apple Pay, Google Pay.') }}{% else %}{{ t('Оплаты картой пока нет. Платите переводом на счёт ФОП из приложения любого банка.') }}{% endif %} {{ t('Неиспользованные купленные ⚡ можно вернуть деньгами в течение 14 дней.') }}</p>
             {% if card_pay and selling %}<ul class="paylogos" role="list" aria-label="{{ t('Способы оплаты') }}"><li>monobank</li><li>Visa</li><li>Mastercard</li><li>Apple Pay</li><li>Google Pay</li></ul>{% endif %}
           </div></div>
-          <p class="note">{{ m.ic('sparkle') }}<span>{{ t('На подарочных ⚡ в углу ролика маленькая надпись «Нейрокадр». После первой покупки её не будет.') }}</span></p>
+          <p class="note">{{ m.ic('gift') }}<span>{{ t(PAID_ONLY_MSG) }}</span></p>
         </div>
       </div>
     </div>
@@ -169,15 +170,15 @@
   <div class="wrap">
     <div class="closing__row">
       <div>
-      <h2 class="closing__big" id="close-h">{{ t('Первый ролик за наш счёт') if gift_clip() else t('Попробуйте за наш счёт') }}</h2>
-      <p class="closing__lead">{{ t('После регистрации на балансе сразу {n} ⚡. Карту привязывать не нужно.', n=bonus) }}{% if launching %} {{ t('Они подождут на балансе до запуска студии.') }}{% endif %}</p>
+      <h2 class="closing__big" id="close-h">{{ t('Попробуйте за наш счёт') }}</h2>
+      <p class="closing__lead">{{ t('После регистрации на балансе сразу {n} ⚡ на озвучку, звуки и картинки. Карту привязывать не нужно.', n=bonus) }}{% if launching %} {{ t('Они подождут на балансе до запуска студии.') }}{% endif %}</p>
       <div class="btn-row">
-        <a class="btn btn--primary" href="{{ ('/studio' if launching else '/studio?tab=clip') if user else '/signup' }}"><span>{{ (t('Посмотреть студию') if user else t('Зарегистрироваться')) if launching else t('Сделать первый ролик') }}</span><svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        <a class="btn btn--primary" href="{{ '/studio' if user else '/signup' }}"><span>{{ (t('Посмотреть студию') if user else t('Зарегистрироваться')) if launching else t('Сделать первый ролик') }}</span><svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
         {% if not user %}<a class="btn btn--secondary" href="/login">{{ t('Войти в аккаунт') }}</a>{% endif %}
       </div>
       </div>
       <div class="closing__pic" data-ui aria-hidden="true">
-        <span class="phone g-sunset"><span class="wm">Нейрокадр</span><span class="subs" data-style="yellow" data-karaoke>{{ t('Это мой первый ролик, и он готов') }}</span></span>
+        <span class="phone g-sunset"><span class="subs" data-style="yellow" data-karaoke>{{ t('Это мой первый ролик, и он готов') }}</span></span>
         <span class="phone g-night"><span class="subs" data-style="neon" data-karaoke>{{ t('Попробуйте, это быстро') }}</span></span>
       </div>
     </div>

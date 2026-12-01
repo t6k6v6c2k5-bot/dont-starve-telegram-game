@@ -48,6 +48,9 @@ _lock = threading.Lock()
 
 PACKS = [{'id': 'p200', 'credits': 200, 'uah': 89}, {'id': 'p550', 'credits': 550, 'uah': 199, 'hit': True},
          {'id': 'p1200', 'credits': 1200, 'uah': 399}]  # цены в гривнах; hit = «Популярный»
+# ролики, мультики и видео дорогие: только после первой покупки. Подарок за регистрацию идёт на озвучку, звуки и картинки
+PAID_ONLY = ('clip', 'story', 'video')
+PAID_ONLY_MSG = 'Ролики, мультики и видео открываются после первого пополнения. Подарочные ⚡ можно потратить на озвучку, звуки и картинки.'
 
 # Голоса: id ElevenLabs → описание. Превью берём из /v1/voices (бесплатно).
 VOICES = [
@@ -128,6 +131,15 @@ def connect():
     con = sqlite3.connect(DB_PATH, timeout=15); con.row_factory = sqlite3.Row; con.executescript(SCHEMA)
     if 'invoice' not in [r[1] for r in con.execute('PRAGMA table_info(payments)')]:
         con.execute('ALTER TABLE payments ADD COLUMN invoice TEXT'); con.commit()
+    if 'email_norm' not in [r[1] for r in con.execute('PRAGMA table_info(users)')]:
+        # защита подарка: нормализованная почта, IP регистрации и сколько ⚡ подарили
+        con.execute('ALTER TABLE users ADD COLUMN email_norm TEXT'); con.execute('ALTER TABLE users ADD COLUMN signup_ip TEXT')
+        con.execute('ALTER TABLE users ADD COLUMN gift INTEGER DEFAULT 0')
+        for r in con.execute('SELECT id, email FROM users').fetchall():
+            con.execute('UPDATE users SET email_norm=? WHERE id=?', (norm_email(r['email'] or ''), r['id']))
+        con.execute("UPDATE users SET gift=COALESCE((SELECT SUM(delta) FROM ledger l WHERE l.user_id=users.id AND l.reason='bonus'),0)")
+        con.execute('CREATE INDEX IF NOT EXISTS users_norm ON users(email_norm)')
+        con.execute('CREATE INDEX IF NOT EXISTS users_ip ON users(signup_ip, created)'); con.commit()
     if not con.execute('SELECT 1 FROM models LIMIT 1').fetchone():
         con.executemany('INSERT INTO models VALUES(?,?,?,?,?,?,?)', [(*m[:6], json.dumps(m[6])) for m in DEFAULT_MODELS]); con.commit()
     elif con.execute("SELECT 1 FROM models WHERE title LIKE '%FLUX%' OR title LIKE '%Seedance%' OR title LIKE '%Kling%' LIMIT 1").fetchone():
@@ -191,8 +203,8 @@ def csrf_token():
 app.jinja_env.globals.update(samples=lambda: samples(), csrf_token=csrf_token, is_owner=is_owner, t=I.t, lang_url=I.lang_url, examples=I.examples, uah=lambda n: uah(n),
                              uah_txt=lambda n: uah_txt(n), SELLER=SELLER, LEGAL_DATE=LEGAL_DATE, MID_PACK=PACKS[1],
                              tools_ready=lambda: ready_now(),  # для макросов: они не видят контекст страницы
-                             typical=lambda: {'clip': clip30(), 'story': story_price('x' * 450)},
-                             gift_clip=lambda: SIGNUP_BONUS >= clip30())  # хватит ли подарка на ролик до 30 секунд  # обычная цена: ролик и мультик на 30 секунд
+                             typical=lambda: {'clip': clip30(), 'story': story_price('x' * 450)},  # обычная цена: ролик и мультик на 30 секунд
+                             PAID_ONLY_MSG=PAID_ONLY_MSG, MIN_PACK=min(p['uah'] for p in PACKS))
 app.jinja_env.filters['when'] = lambda ts: time.strftime('%d.%m %H:%M', time.localtime(int(ts or 0)))
 
 # ⚡ в тексте страниц: одна SVG-иконка на весь сайт вместо эмодзи (у эмодзи свой цвет и размер в каждой системе).
@@ -265,7 +277,47 @@ def change_balance(con, uid, delta, reason, ref=''):
 
 
 def has_paid(con, uid):
+    # подарок за регистрацию пишется в историю как 'bonus' и сюда не считается
     return bool(con.execute("SELECT 1 FROM ledger WHERE user_id=? AND reason IN ('purchase','admin') AND delta>0 LIMIT 1", (uid,)).fetchone())
+
+
+def can_use(con, u, kind):
+    return kind not in PAID_ONLY or is_owner(u) or has_paid(con, u['id'])
+
+
+# ---------------- подарок за регистрацию: один на человека ----------------
+GIFTS_PER_IP = 2  # подарков с одного IP за сутки
+DISPOSABLE = {'mailinator.com', '10minutemail.com', 'guerrillamail.com', 'temp-mail.org', 'yopmail.com', 'trashmail.com', 'getnada.com',
+              'sharklasers.com', 'dispostable.com', 'maildrop.cc', 'tempmail.dev', 'emailondeck.com', 'mohmal.com', 'fakeinbox.com',
+              'throwawaymail.com'}
+
+
+def norm_email(e):
+    """Почта для проверки на повтор: a.b+x@gmail.com и ab@googlemail.com — один адрес, у остальных отрезаем +хвост."""
+    local, _, dom = (e or '').strip().lower().rpartition('@')
+    if not local: return (e or '').strip().lower()
+    local = local.split('+')[0] or local
+    if dom in ('gmail.com', 'googlemail.com'): local, dom = local.replace('.', ''), 'gmail.com'
+    return f'{local}@{dom}'
+
+
+def disposable(email):
+    dom = email.rpartition('@')[2].lower()
+    return any(dom == d or dom.endswith('.' + d) for d in DISPOSABLE)
+
+
+def client_ip():
+    # Railway стоит за прокси и дописывает настоящий адрес В КОНЕЦ X-Forwarded-For (первые элементы может подделать клиент)
+    xff = [x.strip() for x in (request.headers.get('X-Forwarded-For') or '').split(',') if x.strip()]
+    return (request.headers.get('X-Real-IP') or (xff[-1] if xff else '') or request.remote_addr or '')[:64]
+
+
+def gift_for(con, email, ip):
+    """Сколько ⚡ подарить: 0 для одноразовой почты и после {GIFTS_PER_IP} подарков с этого IP за сутки."""
+    if disposable(email): return 0
+    if ip and con.execute('SELECT COUNT(*) FROM users WHERE signup_ip=? AND gift>0 AND created>?',
+                          (ip, int(time.time()) - 86400)).fetchone()[0] >= GIFTS_PER_IP: return 0
+    return SIGNUP_BONUS
 
 
 def kv_get(k, default=None):
@@ -679,7 +731,8 @@ def samples():
 
 @app.get('/')
 def index(): return render_template('index.html', user=user(), packs=pack_info(), bonus=SIGNUP_BONUS, prices=tool_prices(), ready=tool_ready(),
-                                    clip30=clip30(), card_pay=PAY.enabled(), samples=samples(), mid_pack=PACKS[1], selling=selling_now())
+                                    clip30=clip30(), card_pay=PAY.enabled(), samples=samples(), mid_pack=PACKS[1], selling=selling_now(),
+                                    paid=bool(user()) and (is_owner(user()) or has_paid(db(), user()['id'])))
 
 
 def next_tool(nxt):
@@ -694,7 +747,7 @@ def next_tool(nxt):
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
-    nxt = safe_next(request.args.get('next'), url_for('studio', tab='clip'))
+    nxt = safe_next(request.args.get('next'), url_for('studio'))
     if request.method == 'POST':
         email, pw = request.form.get('email', '').strip().lower(), request.form.get('password', '')
         errors = {}
@@ -705,25 +758,25 @@ def signup():
             return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS, email=email, errors=errors, nxt=nxt,
                                    next_tool=next_tool(nxt)), 400
         role = 'owner' if OWNER_EMAIL and email == OWNER_EMAIL else 'user'
-        con = db()
+        con = db(); norm = norm_email(email); ip = client_ip()
         try:
             with _lock:
-                cur = con.execute('INSERT INTO users(email,pw,role,balance,created) VALUES(?,?,?,0,?)',
-                                  (email, generate_password_hash(pw), role, int(time.time())))
-                change_balance(con, cur.lastrowid, SIGNUP_BONUS, 'bonus'); con.commit()
+                # a.b+x@gmail.com и ab@gmail.com — одна почта: второй аккаунт не создаём
+                if con.execute('SELECT 1 FROM users WHERE email=? OR email_norm=?', (email, norm)).fetchone(): raise sqlite3.IntegrityError
+                gift = 0 if role == 'owner' else gift_for(con, email, ip)
+                cur = con.execute('INSERT INTO users(email,pw,role,balance,created,email_norm,signup_ip,gift) VALUES(?,?,?,0,?,?,?,?)',
+                                  (email, generate_password_hash(pw), role, int(time.time()), norm, ip, gift))
+                if gift: change_balance(con, cur.lastrowid, gift, 'bonus')
+                con.commit()
         except sqlite3.IntegrityError:
             flash('Эта почта уже зарегистрирована. Войдите с ней.'); return redirect(url_for('login', next=nxt))
         session.clear(); session['uid'] = cur.lastrowid
         if role != 'owner':
-            # точно говорим, на что хватит подарка: ролик до 30 секунд, если подарок его покрывает, иначе озвучка и картинки
-            if SIGNUP_BONUS >= clip30():
-                if any(tool_ready().values()): flash(f'Добро пожаловать! На балансе {SIGNUP_BONUS} ⚡, этого хватит на ролик до 30 секунд (с маленькой надписью «Нейрокадр» в углу).', 'gift')
-                # студия ещё не работает: не обещаем ролик сегодня, говорим, что ⚡ подождут запуска
-                elif can_mail(): flash(f'Добро пожаловать! {SIGNUP_BONUS} ⚡ уже на балансе и подождут запуска студии. Их хватит на ролик до 30 секунд. Напишем на почту, как только всё заработает.', 'gift')
-                else: flash(f'Добро пожаловать! {SIGNUP_BONUS} ⚡ уже на балансе и подождут запуска студии. Их хватит на ролик до 30 секунд.', 'gift')
-            elif any(tool_ready().values()): flash(f'Добро пожаловать! На балансе {SIGNUP_BONUS} ⚡, этого хватит на озвучку, звуки или картинки.', 'gift')
-            elif can_mail(): flash(f'Добро пожаловать! {SIGNUP_BONUS} ⚡ уже на балансе и подождут запуска студии. Их хватит на озвучку, звуки или картинки. Напишем на почту, как только всё заработает.', 'gift')
-            else: flash(f'Добро пожаловать! {SIGNUP_BONUS} ⚡ уже на балансе и подождут запуска студии. Их хватит на озвучку, звуки или картинки.', 'gift')
+            # подарок на пробу: озвучка, звуки и картинки. Ролики, мультики и видео после первой покупки
+            if not gift: flash('Добро пожаловать! Аккаунт готов. Подарочные ⚡ в этот раз не начислены, пополнить баланс можно в любой момент.', 'ok')
+            elif any(tool_ready().values()): flash(f'Добро пожаловать! На балансе {gift} ⚡, этого хватит на озвучку, звуки или картинки.', 'gift')
+            elif can_mail(): flash(f'Добро пожаловать! {gift} ⚡ уже на балансе и подождут запуска студии. Их хватит на озвучку, звуки или картинки. Напишем на почту, как только всё заработает.', 'gift')
+            else: flash(f'Добро пожаловать! {gift} ⚡ уже на балансе и подождут запуска студии. Их хватит на озвучку, звуки или картинки.', 'gift')
         return remember_device(redirect(nxt))
     return render_template('auth.html', mode='signup', user=None, bonus=SIGNUP_BONUS, email='', errors={}, nxt=nxt, next_tool=next_tool(nxt))
 
@@ -731,7 +784,9 @@ def signup():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        u = db().execute('SELECT * FROM users WHERE email=?', (request.form['email'].strip().lower(),)).fetchone()
+        em = request.form['email'].strip().lower()
+        u = db().execute('SELECT * FROM users WHERE email=?', (em,)).fetchone() or \
+            db().execute('SELECT * FROM users WHERE email_norm=? ORDER BY id LIMIT 1', (norm_email(em),)).fetchone()
         if u and check_password_hash(u['pw'], request.form['password']):
             session.clear(); session['uid'] = u['id']
             return remember_device(redirect(safe_next(request.args.get('next'), url_for('studio'))))
@@ -767,7 +822,7 @@ def studio():
                        if p.get(k) not in (None, '')}
             if j['kind'] == 'sfx' and p.get('label'): prefill['prompt'] = p['label']
     return render_template('studio.html', user=user(), tab=tab, voices=voices, tts_models=TTS_MODELS, prefill=prefill,
-                           launch_err=launch_err, start=start, story_min=tool_prices()['story'], paid=has_paid(db(), user()['id']),
+                           launch_err=launch_err, start=start, story_min=tool_prices()['story'], paid=has_paid(db(), user()['id']), paid_only=PAID_ONLY,
                            prices=tool_prices(), ready=tool_ready(), varies=VARIES, min_pack=MIN_PACK_UAH,
                            images=models_of('image'), t2v=models_of('video_t2v'), i2v=models_of('video_i2v'),
                            styles=list(R.STYLES), clip_min=tool_prices()['clip'],
@@ -814,6 +869,8 @@ def start_job(u, kind, f, files=None):
     # ключа нет: на странице уже висит «скоро заработает», второе сообщение не нужно
     if kind in ('tts', 'sfx', 'clip', 'story') and not os.environ.get('ELEVENLABS_API_KEY'): raise P.ProviderError('')
     if kind in ('image', 'video', 'story', 'clip') and not os.environ.get('FAL_KEY'): raise P.ProviderError('')
+    # ролики, мультики и видео только после первой покупки: ничего не списываем, задачу не создаём
+    if not can_use(db(), u, kind): raise P.ProviderError(PAID_ONLY_MSG)
     if kind == 'tts':
         text = _text(f, 'text', 3000); voice = f.get('voice'); mdl = f.get('model') or 'quality'
         if voice not in VOICE_IDS or mdl not in TTS_MODELS: raise BadInput('Unknown voice or model.')
@@ -1138,7 +1195,8 @@ def connect_page():
         return redirect(url_for('connect_page'))
     new = session.pop('new_key', None)
     row = db().execute('SELECT * FROM api_keys WHERE user_id=?', (u['id'],)).fetchone()
-    return render_template('connect.html', user=u, key=row, url=mcp_url(new) if new else None, base=BASE_URL)
+    return render_template('connect.html', user=u, key=row, url=mcp_url(new) if new else None, base=BASE_URL,
+                           paid=is_owner(u) or has_paid(db(), u['id']))
 
 
 def _schema(props, required=()):
@@ -1206,7 +1264,8 @@ MCP_TOOLS = [
      'inputSchema': _schema({'job_id': {'type': 'string', 'description': 'id from a create_* tool.'}}, ['job_id']), 'annotations': _RO},
 ]
 MCP_INSTRUCTIONS = ('Нейрокадр is a Ukrainian AI studio. Tools spend the user\'s ⚡ (internal credits) on their Neurokadr account, '
-                    'so say the price before expensive jobs (clips, cartoons, video). Paid jobs run in the background: call get_job until '
+                    'so say the price before expensive jobs (clips, cartoons, video). Clips, cartoons and video unlock after the user\'s first purchase; '
+                    'gift ⚡ from signup cover only voiceover, sounds and images. Paid jobs run in the background: call get_job until '
                     'status is done, then give the user the url. Failed jobs refund ⚡ automatically. Reply to the user in their language.')
 
 
@@ -1401,6 +1460,11 @@ def mcp(key=None):
 
 
 # ---------------- админка ----------------
+def short_ip(ip):
+    """IP в админке без последней части: 203.0.113.x, для IPv6 первые три группы. Фермы видно, адрес целиком не светим."""
+    ip = ip or ''
+    if ':' in ip: return ':'.join(ip.split(':')[:3]) + ':…'
+    return '.'.join(ip.split('.')[:3]) + '.x' if ip.count('.') == 3 else ip
 @app.route('/admin', methods=['GET', 'POST'])
 @login_required
 @owner_required
@@ -1442,7 +1506,12 @@ def admin():
                            models=con.execute('SELECT * FROM models ORDER BY kind, price').fetchall(),
                            payments=con.execute("SELECT p.*, u.email FROM payments p JOIN users u ON u.id=p.user_id ORDER BY p.ts DESC LIMIT 20").fetchall(),
                            jobs=con.execute('SELECT j.*, u.email FROM jobs j JOIN users u ON u.id=j.user_id ORDER BY j.created DESC LIMIT 30').fetchall(),
-                           messages=con.execute('SELECT * FROM messages ORDER BY ts DESC LIMIT 20').fetchall())
+                           messages=con.execute('SELECT * FROM messages ORDER BY ts DESC LIMIT 20').fetchall(),
+                           signups=con.execute("""SELECT u.email, u.created, u.gift, u.signup_ip, u.balance,
+                               EXISTS(SELECT 1 FROM ledger l WHERE l.user_id=u.id AND l.reason IN ('purchase','admin') AND l.delta>0) AS paid,
+                               (SELECT COUNT(*) FROM users x WHERE x.signup_ip=u.signup_ip AND x.signup_ip!='') AS same_ip
+                               FROM users u WHERE u.role!='owner' ORDER BY u.created DESC, u.id DESC LIMIT 50""").fetchall(),
+                           short_ip=short_ip)
 
 
 @app.get('/terms')
@@ -1461,7 +1530,7 @@ def contacts():
     u = user(); sent = False
     if request.method == 'POST':
         email = request.form.get('email', '').strip()[:120]; msg = request.form.get('message', '').strip()[:2000]
-        ip = request.headers.get('X-Forwarded-For', request.remote_addr or '').split(',')[0]
+        ip = client_ip()
         if '@' not in email or not msg: flash('Введите почту и текст сообщения.'); return redirect(url_for('contacts'))
         if time.time() - _contact_ts.get(ip, 0) < 60: flash('Подождите минуту перед следующим сообщением.'); return redirect(url_for('contacts'))
         _contact_ts[ip] = time.time()

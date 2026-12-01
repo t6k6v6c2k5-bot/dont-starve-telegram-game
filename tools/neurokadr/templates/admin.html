@@ -56,6 +56,15 @@
   {% else %}<tr><td colspan="4" class="muted">Сообщений пока нет</td></tr>{% endfor %}
 </table></div></div>
 
+<h2 class="sec">Регистрации и подарки</h2>
+<p class="sub">Подарок не даём на одноразовую почту и после двух подарков с одного IP за сутки. Много аккаунтов с одного IP без покупок похоже на ферму.</p>
+<div class="panel"><div class="table-wrap"><table>
+  <tr><th>Когда</th><th>Почта</th><th>Подарок</th><th>Покупка</th><th>IP</th><th>⚡</th></tr>
+  {% for s in signups %}<tr><td>{{ s.created|when }}</td><td>{{ s.email }}</td><td>{{ ('+' ~ s.gift ~ ' ⚡') if s.gift else 'нет' }}</td><td>{{ 'да' if s.paid else 'нет' }}</td>
+    <td>{{ short_ip(s.signup_ip) if s.signup_ip else 'нет' }}{% if s.same_ip > 1 %} <small class="muted">· {{ s.same_ip }} акк.</small>{% endif %}</td><td>{{ s.balance }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">Регистраций пока нет</td></tr>{% endfor %}
+</table></div></div>
+
 <h2 class="sec">Последние задачи</h2>
 <div class="panel"><div class="table-wrap"><table>
   <tr><th>Когда</th><th>Кто</th><th>Что</th><th>Статус</th><th>⚡</th></tr>
