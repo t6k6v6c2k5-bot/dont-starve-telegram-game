@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% set svc = 'bottom' %}
+{% block title %}{{ t('Пополнить баланс') }} · Нейрокадр{% endblock %}
+{% block body %}
+{% if pending %}
+{% if pending.claimed %}
+{# человек уже нажал «Я оплатил(а)»: говорим, что проверяем, повторной кнопки нет #}
+<div class="flash flash--ok flash--pending" role="status">{{ m.ic('clock') }}<div>
+  <p>{{ t('Проверяем оплату заказа {o}. {n} ⚡ придут в течение часа в рабочее время ({h}).', o='NK-' ~ pending.id, n=pending.credits, h=SELLER.hours) }}</p>
+  <div class="btn-row"><a class="btn btn--sm btn--secondary" href="/topup/order/{{ pending.id }}">{{ m.ic('wallet','sm') }}{{ t('Реквизиты заказа') }}</a><a class="btn btn--sm btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Написать нам') }}</a></div></div></div>
+{% else %}
+<div class="flash flash--soon flash--pending" role="status">{{ m.ic('alert') }}<div>
+  <p>{{ t('Заказ {o}: {n} ⚡ за {u} ₴ ждёт оплаты.', o='NK-' ~ pending.id, n=pending.credits, u=pending.uah) }}</p>
+  <div class="btn-row">
+    <a class="btn btn--sm btn--primary" href="/topup/order/{{ pending.id }}">{{ m.ic('wallet','sm') }}{{ t('Как оплатить') }}</a>
+    {# «Я оплатил(а)» только когда реквизиты уже на странице заказа: иначе платить пока нечем #}
+    {% if SELLER.iban and SELLER.tax_id %}<form method="post" action="/topup/paid"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="pid" value="{{ pending.id }}"><button class="btn btn--sm btn--secondary">{{ m.ic('check','sm') }}{{ t('Я оплатил(а)') }}</button></form>{% endif %}
+    <form method="post" action="/topup/cancel"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn btn--sm btn--secondary">{{ t('Отменить заявку') }}</button></form>
+  </div></div></div>
+{% endif %}
+{% endif %}
+<div class="page-head page-head--topup">
+  <div>
+    <h1>{{ t('Пополнить ⚡') if selling else t('Баланс ⚡') }}</h1>
+    {# без значков ⚡ посреди фразы: значок только рядом с числами #}
+    <p>{{ t('Пакеты молний продаём за гривны. Молнии не сгорают, подписки нет.') }}</p>
+  </div>
+</div>
+{% if not selling %}{{ m.pay_soon(launching, can_mail, none if is_owner(user) else user.balance) }}{% endif %}
+<ul class="packs" role="list">
+  {% for p in packs %}
+  <li class="pack {{ 'pack--hit' if p.hit }} {{ 'pack--sel' if sel == p.id }}" {% if sel == p.id %}id="sel"{% endif %}>
+    <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="pack" value="{{ p.id }}">{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+    {% if p.hit %}<span class="badge">{{ t('Популярный') }}</span>{% endif %}
+    <h2 class="pack__credits">{{ m.amount(p.credits) }}</h2>
+    <span class="pack__price">{{ p.uah }} <small>₴</small></span>
+    <span class="pack__per">{{ t('{p} ₴ за 1 ⚡', p=p.per) }}{% if p.save > 0 %} · <b>{{ t('на {n}% выгоднее', n=p.save) }}</b>{% endif %}</span>
+    <span class="pack__note" id="pn-{{ p.id }}">{{ t('≈ {n} {w} на 30 секунд или {v} озвучек (абзац текста)', n=p.clips, w=m.plural(p.clips, t('ролик'), t('ролика'), t('роликов'))|trim, v=p.voices) }}</span>
+    {% if selling %}<button class="btn {{ 'btn--primary' if p.hit or sel == p.id else 'btn--secondary' }} btn--block" aria-describedby="pn-{{ p.id }}" aria-label="{{ t('Купить {n} ⚡ за {u} ₴', n=p.credits, u=p.uah) }}">{{ t('Купить за {n} ₴', n=p.uah) }}</button>
+    {# оплата закрыта: кнопка остаётся в фокусе и объясняет почему (aria-disabled вместо disabled) #}
+    {# оплата закрыта: тихая метка, а не кнопка, чтобы её не нажимали #}
+    {% else %}<p class="pack__soon">{{ m.ic('clock','sm') }}{{ t('Оплата скоро') }}</p>{% endif %}
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{# одна плашка «как платим»: способ оплаты, оферта и возврат денег рядом с кнопками покупки. Пока оплата закрыта, её нет:
+   про оплату говорит одна жёлтая плашка выше #}
+{# оплата закрыта: одной строкой, как будем платить #}
+{% if not selling %}<p class="hint packs__after">{{ m.ic('wallet','sm') }}{{ t('Оплата будет картой через monobank: Visa, Mastercard, Apple Pay, Google Pay.') }}</p>{% endif %}
+{% if selling %}
+<div class="note paymethods">{{ m.ic('shield') }}<div>
+  {% if card_pay %}
+  <p>{{ t('Оплата через защищённую страницу monobank. Данные карты мы не видим. ⚡ придут сразу после оплаты.') }} {{ t('Квитанцию monobank пришлёт на почту.') }}</p>
+  <ul class="paylogos" role="list" aria-label="{{ t('Способы оплаты') }}"><li>monobank</li><li>Visa</li><li>Mastercard</li><li>Apple Pay</li><li>Google Pay</li></ul>
+  {% elif SELLER.iban and SELLER.tax_id %}
+  <p>{{ t('Оплаты картой пока нет. После выбора пакета покажем реквизиты: оплатить можно из приложения любого банка. ⚡ начислим в течение часа в рабочее время ({h}). Если не придут за 24 часа, вернём деньги.', h=SELLER.hours) }} {{ t('Квитанцию даст ваш банк.') }}</p>
+  {% else %}
+  <p>{{ t('Оплаты картой пока нет. После выбора пакета мы пришлём реквизиты ФОП для перевода. ⚡ начислим в течение часа в рабочее время ({h}). Если не придут за 24 часа, вернём деньги.', h=SELLER.hours) }} {{ t('Квитанцию даст ваш банк.') }}</p>
+  {% endif %}
+  <p>{{ t('Покупая пакет, вы принимаете') }} <a class="link" href="/terms#s5">{{ t('публичную оферту') }}</a>. {{ t('Неиспользованные купленные ⚡ можно вернуть деньгами в течение 14 дней.') }}</p>
+  {% if not paid and not is_owner(user) %}<p>{{ t('После первой покупки ролики и мультики будут без водяного знака «Нейрокадр».') }}</p>{% endif %}
+</div></div>
+{% endif %}
+<div class="price-grid">
+  <div class="price-grid__list">
+    <h2 class="sec-title">{{ t('Что сколько стоит') }}</h2>
+    {{ m.price_rows(prices) }}
+    <p class="hint">{{ t('Ролик на 30 секунд стоит около {n} ⚡. Озвучка: 1 ⚡ за 20 символов.', n=clip30) }}</p>
+  </div>
+  <div class="price-grid__side">
+    <div class="ledger">
+      <h2 class="sec-title">{{ t('История баланса') }}</h2>
+      <div class="note note--sm">{{ m.ic('shield') }}<span>{{ t('Если нейросеть не справилась, ⚡ сами вернутся на баланс.') }}</span></div>
+      {% set RS = {'bonus': 'Подарок за регистрацию', 'purchase': 'Покупка', 'admin': 'Начислено', 'refund': 'Возврат'} %}
+      {% if ledger %}
+      <ul class="rows" role="list">
+        {% for l in ledger %}{% set kk = m.TOOL_NAMES.get(l.kind or '', none) %}
+        {% set what %}{{ t(RS[l.reason]) if l.reason in RS else (t(kk[0]) if kk else t('Задание')) }}{% if l.reason == 'refund' and kk %}: {{ t(kk[0]) }}, {{ t('нейросеть не справилась') }}{% endif %}{% if l.reason == 'purchase' and l.ref %} · {{ l.ref }}{% endif %}{% endset %}
+        <li><span>{% if kk and l.reason in ('job', 'refund') %}<a class="ledger__what link" href="/job/{{ l.ref }}">{{ what }}</a>{% else %}<span class="ledger__what">{{ what }}</span>{% endif %}
+          <small>{{ l.ts|when }}</small></span>
+          <b class="{{ 'plus' if l.delta > 0 else 'minus' }}">{{ '+' if l.delta > 0 else '−' }}{{ l.delta|abs }} ⚡</b></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted">{{ t('Пока пусто.') }}</p>{% endif %}
+    </div>
+    <p class="hint hint--row">{{ t('Вопрос по оплате?') }} <a class="btn btn--sm btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Напишите нам') }}</a></p>
+  </div>
+</div>
+{% endblock %}

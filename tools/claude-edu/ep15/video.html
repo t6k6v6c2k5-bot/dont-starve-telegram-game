@@ -1,0 +1,561 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Hand;src:url(../demo/node_modules/@fontsource/caveat/files/caveat-cyrillic-700-normal.woff2)}
+@font-face{font-family:Hand;src:url(../demo/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2);unicode-range:U+0000-00FF,U+2026,U+00AB,U+00BB}
+@font-face{font-family:Cap;font-weight:800;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-cyrillic-800-normal.woff2)}
+@font-face{font-family:Cap;font-weight:800;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-latin-800-normal.woff2);unicode-range:U+0000-00FF,U+2014,U+2026,U+00AB,U+00BB}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#f6f1e7}
+svg{display:block}
+.hand{font-family:Hand;paint-order:stroke;stroke-linejoin:round}
+.capT{font-family:Cap;font-weight:800}
+.cap{font-family:Cap;font-weight:800;paint-order:stroke;stroke:#1d1d1d;stroke-width:15px;stroke-linejoin:round}
+</style></head>
+<body>
+<svg id="s" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <defs>
+    <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0.55  0 0 0 0 0.5  0 0 0 0 0.42  0 0 0 0.07 0"/></filter>
+    <filter id="ink"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.5"/></filter>
+    <filter id="capShadow"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity="0.35"/></filter>
+  </defs>
+  <rect width="1080" height="1920" fill="#f6f1e7"/>
+  <rect width="1080" height="1920" filter="url(#paper)"/>
+  <g id="cam"><g id="art" filter="url(#ink)"></g><g id="movers"></g></g>
+  <g id="caps" filter="url(#capShadow)"></g>
+  <g id="pen"></g>
+</svg>
+<script src="../demo/node_modules/roughjs/bundled/rough.js"></script>
+<script>
+const NS='http://www.w3.org/2000/svg', art=document.getElementById('art'), gen=rough.generator();
+const INK='#2b2b2b', RED='#e0483e', BLUE='#2f7dd1', YEL='#f5c542', GRN='#3aa76d', DGRN='#1f5e3a', WOOD='#7a5230';
+const items=[], movers=[], scenes=[]; let seedN=31; let SC=null;
+function scene(out){SC=document.createElementNS(NS,'g');art.appendChild(SC);scenes.push({g:SC,out});}
+function el(tag,attrs,parent=SC||art){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e}
+function draw(drawable,t0,t1,out){
+  const g=el('g',{}); const els=[];
+  for(const p of gen.toPaths(drawable)){
+    const e=el('path',{d:p.d,stroke:p.stroke,'stroke-width':p.strokeWidth,fill:p.fill||'none','stroke-linecap':'round','stroke-linejoin':'round'},g);
+    if(p.fill&&p.fill!=='none')e.dataset.fill=1;
+    els.push({el:e,len:e.getTotalLength()});
+  }
+  items.push({g,els,t0,t1,out});return g;
+}
+const o=(x={})=>Object.assign({roughness:1.1,bowing:0.9,stroke:INK,strokeWidth:5,seed:seedN++},x);
+const R=(x,y,w,h,t0,t1,opt,out)=>draw(gen.rectangle(x,y,w,h,o(opt)),t0,t1,out);
+const C=(x,y,d,t0,t1,opt,out)=>draw(gen.circle(x,y,d,o(opt)),t0,t1,out);
+const E=(x,y,w,h,t0,t1,opt,out)=>draw(gen.ellipse(x,y,w,h,o(opt)),t0,t1,out);
+const L=(x1,y1,x2,y2,t0,t1,opt,out)=>draw(gen.line(x1,y1,x2,y2,o(opt)),t0,t1,out);
+const P=(d,t0,t1,opt,out)=>draw(gen.path(d,o(opt)),t0,t1,out);
+function F(d,t0,t1,color,out,op=1){const g=el('g',{});el('path',{d,fill:color,opacity:op},g);items.push({g,els:[],flat:true,t0,t1,out});return g}
+function T(str,x,y,size,t0,t1,{color=INK,anchor='middle',out=99,rot=0,bold=1.4,font='hand'}={}){
+  const g=el('g',{}); const id='c'+items.length;
+  const cp=el('clipPath',{id},g); const r=el('rect',{x:0,y:y-size*1.1,width:0,height:size*1.7},cp);
+  const tx=el('text',{class:font==='cap'?'capT':'hand',x,y,'font-size':size,'text-anchor':anchor,fill:color,stroke:color,'stroke-width':bold,'clip-path':`url(#${id})`,transform:`rotate(${rot} ${x} ${y})`},g);
+  tx.textContent=str; items.push({g,text:{r,tx,y,size},t0,t1,out});return g;
+}
+function A(x1,y1,x2,y2,t0,t1,opt={},out,bend=0.15){const a=Math.atan2(y2-y1,x2-x1),h=30;
+  const mid=t0+(t1-t0)*0.75;
+  P(`M${x1} ${y1} Q ${(x1+x2)/2+(y2-y1)*bend} ${(y1+y2)/2-(x2-x1)*bend} ${x2} ${y2}`,t0,mid,opt,out);
+  P(`M${x2-h*Math.cos(a-0.5)} ${y2-h*Math.sin(a-0.5)} L${x2} ${y2} L${x2-h*Math.cos(a+0.5)} ${y2-h*Math.sin(a+0.5)}`,mid,t1,opt,out);}
+const lerp=(a,b,u)=>a+(b-a)*u;
+const sub=(t0,t1,a,b)=>[lerp(t0,t1,a),lerp(t0,t1,b)];
+
+/* ================= detailed doodles ================= */
+function grass(x,y,s,t0,t1,out){P(`M${x-14*s} ${y} q 4 ${-18*s} ${2*s} ${-26*s} M${x} ${y} q 0 ${-22*s} ${-2*s} ${-34*s} M${x+12*s} ${y} q 0 ${-16*s} ${8*s} ${-24*s}`,t0,t1,{stroke:GRN,strokeWidth:3.5},out)}
+function pine(x,y,s,t0,t1,out){
+  const [a,b]=sub(t0,t1,0,0.2);
+  F(`M${x-60*s} ${y+4} a ${60*s} ${12*s} 0 1 0 ${120*s} 0 a ${60*s} ${12*s} 0 1 0 ${-120*s} 0`,a,b,'#000',out,0.08);
+  const [e,f]=sub(t0,t1,0,0.15);
+  F(`M${x-8*s} ${y-42*s} h ${16*s} v ${44*s} h ${-16*s} z`,e,f,'#8b5e3c',out);
+  P(`M${x-8*s} ${y-40*s} L ${x-8*s} ${y} M ${x+8*s} ${y-40*s} L ${x+8*s} ${y}`,e,f,{stroke:WOOD,strokeWidth:4},out);
+  const tiers=[[0,200,70],[1,150,58],[2,100,44]];
+  tiers.forEach(([i,top,half],k)=>{const [c,d]=sub(t0,t1,0.1+k*0.22,0.32+k*0.22);
+    const base=y-40*s-i*55*s, apex=base-top*0.55*s;
+    const path=`M${x} ${apex} L ${x-half*s} ${base} Q ${x} ${base+14*s} ${x+half*s} ${base} Z`;
+    F(path,c,d,'#7cc47a',out);
+    F(`M${x} ${apex} L ${x+half*s} ${base} Q ${x+half*0.5*s} ${base+10*s} ${x+4} ${base+7*s} Z`,c,d,'#4e9a56',out);
+    P(path,c,d,{stroke:'#2f6b3a',strokeWidth:4.5},out);});
+}
+function radio(x,y,s,t0,t1,out,{lit=false}={}){
+  const w=110*s,h=170*s,r=16*s;
+  const body=`M${x-w/2+r} ${y-h/2} h ${w-2*r} a ${r} ${r} 0 0 1 ${r} ${r} v ${h-2*r} a ${r} ${r} 0 0 1 ${-r} ${r} h ${-(w-2*r)} a ${r} ${r} 0 0 1 ${-r} ${-r} v ${-(h-2*r)} a ${r} ${r} 0 0 1 ${r} ${-r} z`;
+  let [a,b]=sub(t0,t1,0,0.35);
+  F(body,a,b,'#ffd76a',out); F(`M${x+w/2-14*s} ${y-h/2+10*s} h ${10*s} v ${h-20*s} h ${-10*s} z`,a,b,'#e8b94a',out);
+  P(body,a,b,{strokeWidth:Math.max(3.5,5.5*s)},out);
+  [a,b]=sub(t0,t1,0.3,0.5); const ax=x+w*0.25, ay=y-h/2;
+  F(`M${ax-6*s} ${ay} h ${12*s} v ${-95*s} h ${-12*s} z`,a,b,'#3b3b3b',out);
+  P(`M${ax-6*s} ${ay} v ${-95*s} h ${12*s} v ${95*s}`,a,b,{strokeWidth:Math.max(3,4*s)},out);
+  [a,b]=sub(t0,t1,0.45,0.55);
+  C(ax,ay-102*s,Math.max(12,16*s),a,b,{fill:lit?RED:'#f28b82',fillStyle:'solid',strokeWidth:3},out);
+  [a,b]=sub(t0,t1,0.5,0.7);
+  const sx=x-w*0.36, sy=y-h*0.36, sw=w*0.72, sh=h*0.33;
+  F(`M${sx} ${sy} h ${sw} v ${sh} h ${-sw} z`,a,b,'#cdeedd',out);
+  P(`M${sx} ${sy} h ${sw} v ${sh} h ${-sw} z`,a,b,{strokeWidth:Math.max(3,4*s)},out);
+  if(s>=0.8){for(let i=0;i<3;i++)L(sx+8*s,sy+(14+i*14)*s,sx+sw-(10+i*14)*s,sy+(14+i*14)*s,lerp(a,b,0.5+i*0.15),lerp(a,b,0.7+i*0.1),{stroke:DGRN,strokeWidth:Math.max(2,3*s)},out);}
+  [a,b]=sub(t0,t1,0.7,0.82);
+  for(let i=0;i<3;i++)L(x-w*0.3,y+h*0.08+i*9*s,x+w*0.3,y+h*0.08+i*9*s,a,b,{strokeWidth:Math.max(2,3*s)},out);
+  for(let i=0;i<3;i++){const [c,d]=sub(t0,t1,0.82+i*0.05,0.88+i*0.05);
+    C(x-w*0.24+i*w*0.24,y+h*0.34,Math.max(9,20*s),c,d,{fill:i===1?RED:'#fff',fillStyle:'solid',strokeWidth:Math.max(2.5,3.5*s)},out);}
+  return {ax,ay:ay-102*s,top:y-h/2,bottom:y+h/2};
+}
+function waves(x,y,s,t0,t1,out,dir=1,color=BLUE){for(let i=1;i<=3;i++){const r=28*i*s;const [a,b]=sub(t0,t1,(i-1)/3,i/3);
+  P(`M${x+dir*r*0.55} ${y-r*0.8} Q ${x+dir*r*1.1} ${y} ${x+dir*r*0.55} ${y+r*0.8}`,a,b,{stroke:color,strokeWidth:5},out)}}
+function phoneNoSignal(x,y,s,t0,t1,out){
+  const w=120*s,h=230*s,r=18*s;
+  const body=`M${x-w/2+r} ${y-h/2} h ${w-2*r} a ${r} ${r} 0 0 1 ${r} ${r} v ${h-2*r} a ${r} ${r} 0 0 1 ${-r} ${r} h ${-(w-2*r)} a ${r} ${r} 0 0 1 ${-r} ${-r} v ${-(h-2*r)} a ${r} ${r} 0 0 1 ${r} ${-r} z`;
+  let [a,b]=sub(t0,t1,0,0.35);
+  F(body,a,b,'#3a3f4b',out); F(`M${x-w/2+9*s} ${y-h/2+24*s} h ${w-18*s} v ${h-48*s} h ${-(w-18*s)} z`,a,b,'#eef3fb',out);
+  P(body,a,b,{strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.35,0.45); L(x-14*s,y-h/2+12*s,x+14*s,y-h/2+12*s,a,b,{stroke:'#999',strokeWidth:4},out);
+  for(let i=0;i<4;i++){const [c,d]=sub(t0,t1,0.45+i*0.06,0.5+i*0.06);
+    R(x-34*s+i*18*s,y-30*s-i*16*s,11*s,26*s+i*16*s,c,d,{strokeWidth:3,stroke:'#888'},out);}
+  [a,b]=sub(t0,t1,0.75,1); L(x-46*s,y-86*s,x+42*s,y+22*s,a,b,{stroke:RED,strokeWidth:8},out);
+}
+function house(x,y,s,t0,t1,out,{cut=false}={}){
+  const w=240*s,h=180*s;
+  let [a,b]=sub(t0,t1,0,0.3);
+  F(`M${x-w/2} ${y-h} h ${w} v ${h} h ${-w} z`,a,b,cut?'#fff7ec':'#f3d2b3',out);
+  P(`M${x-w/2} ${y-h} h ${w} v ${h} h ${-w} z`,a,b,{strokeWidth:5},out);
+  if(!cut){[a,b]=sub(t0,t1,0.25,0.4);
+    for(let r=1;r<5;r++)for(let c=0;c<3;c++){const bx=x-w/2+20*s+c*70*s+(r%2)*30*s, by=y-h+r*34*s;
+      if(bx+28*s<x+w/2-10*s&&!(bx>x-50*s&&bx<x+30*s)&&!(bx>x+30*s&&by<y-80*s))L(bx,by,bx+28*s,by,lerp(a,b,0.1*c),lerp(a,b,0.1*c+0.5),{stroke:'#c98d63',strokeWidth:3},out);}}
+  [a,b]=sub(t0,t1,0.35,0.6);
+  const roof=`M${x-w/2-30*s} ${y-h} L ${x} ${y-h-130*s} L ${x+w/2+30*s} ${y-h} Z`;
+  F(roof,a,b,'#e86a55',out);
+  P(roof,a,b,{fill:'#b73f2f',fillStyle:'hachure',hachureGap:10*s+4,hachureAngle:-30,fillWeight:2.5,strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.55,0.7);
+  F(`M${x+60*s} ${y-h-65*s} v ${-90*s} h ${34*s} v ${60*s} z`,a,b,'#a5523f',out);
+  P(`M${x+60*s} ${y-h-65*s} v ${-90*s} h ${34*s} v ${60*s}`,a,b,{strokeWidth:4.5},out);
+  [a,b]=sub(t0,t1,0.75,1);
+  if(!cut)P(`M${x+77*s} ${y-h-165*s} c ${-20*s} ${-20*s} ${20*s} ${-35*s} 0 ${-55*s} c ${-18*s} ${-18*s} ${18*s} ${-30*s} ${4*s} ${-48*s}`,a,b,{stroke:'#9aa3ad',strokeWidth:5},out);
+  if(!cut){
+    [a,b]=sub(t0,t1,0.6,0.75);
+    F(`M${x-30*s} ${y} v ${-90*s} h ${60*s} v ${90*s} z`,a,b,'#8b5e3c',out);
+    P(`M${x-30*s} ${y} v ${-90*s} h ${60*s} v ${90*s}`,a,b,{strokeWidth:4.5},out);
+    C(x+18*s,y-45*s,Math.max(6,9*s),b,b+0.05,{fill:YEL,fillStyle:'solid',strokeWidth:2},out);
+    [a,b]=sub(t0,t1,0.7,0.9);
+    const wx=x+48*s, wy=y-150*s;
+    F(`M${wx} ${wy} h ${60*s} v ${55*s} h ${-60*s} z`,a,b,'#ffe9a8',out);
+    P(`M${wx} ${wy} h ${60*s} v ${55*s} h ${-60*s} z M${wx+30*s} ${wy} v ${55*s} M${wx} ${wy+27*s} h ${60*s}`,a,b,{strokeWidth:4},out);
+  }
+}
+function laptop(x,y,s,t0,t1,out){
+  let [a,b]=sub(t0,t1,0,0.4);
+  F(`M${x-85*s} ${y-12*s} v ${-115*s} h ${170*s} v ${115*s} z`,a,b,'#3a3f4b',out);
+  F(`M${x-75*s} ${y-20*s} v ${-98*s} h ${150*s} v ${98*s} z`,a,b,'#e8f1fd',out);
+  P(`M${x-85*s} ${y-12*s} v ${-115*s} h ${170*s} v ${115*s} z`,a,b,{strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.4,0.6);
+  F(`M${x-115*s} ${y} L ${x+115*s} ${y} L ${x+92*s} ${y-12*s} L ${x-92*s} ${y-12*s} Z`,a,b,'#b9bec8',out);
+  P(`M${x-115*s} ${y} L ${x+115*s} ${y} L ${x+92*s} ${y-12*s} L ${x-92*s} ${y-12*s} Z`,a,b,{strokeWidth:4.5},out);
+  [a,b]=sub(t0,t1,0.6,1);
+  R(x-62*s,y-108*s,80*s,22*s,a,lerp(a,b,0.5),{stroke:BLUE,strokeWidth:3,fill:'#cfe0fb',fillStyle:'solid'},out);
+  R(x-10*s,y-76*s,72*s,22*s,lerp(a,b,0.5),b,{stroke:GRN,strokeWidth:3,fill:'#d4efdc',fillStyle:'solid'},out);
+}
+function table(x,y,w,t0,t1,out){F(`M${x-w/2} ${y} h ${w} v 12 h ${-w} z`,t0,t1,'#b07a4c',out);
+  P(`M${x-w/2} ${y} h ${w} M${x-w/2+20} ${y+10} v 70 M${x+w/2-20} ${y+10} v 70`,t0,t1,{stroke:WOOD,strokeWidth:5},out)}
+function cloud(x,y,s,t0,t1,out){
+  const d=`M${x-150*s} ${y+40*s} C ${x-210*s} ${y+40*s} ${x-210*s} ${y-40*s} ${x-150*s} ${y-40*s} C ${x-140*s} ${y-110*s} ${x-40*s} ${y-120*s} ${x-10*s} ${y-70*s} C ${x+20*s} ${y-130*s} ${x+130*s} ${y-110*s} ${x+130*s} ${y-40*s} C ${x+200*s} ${y-40*s} ${x+200*s} ${y+40*s} ${x+140*s} ${y+40*s} Z`;
+  const [a,b]=sub(t0,t1,0,0.7);
+  F(d,a,b,'#ffffff',out); F(`M${x-150*s} ${y+40*s} C ${x-60*s} ${y+10*s} ${x+60*s} ${y+10*s} ${x+140*s} ${y+40*s} Z`,a,b,'#dbe6f5',out);
+  P(d,a,b,{strokeWidth:5.5},out);
+}
+function fireLogs(x,y,s,t0,t1,out){
+  for(let i=0;i<6;i++){const sx=x-80*s+i*32*s;const [a,b]=sub(t0,t1,i*0.07,i*0.07+0.12);
+    E(sx,y+8,30*s,20*s,a,b,{fill:'#a9a39a',fillStyle:'solid',strokeWidth:3.5},out);}
+  let [a,b]=sub(t0,t1,0.5,0.75);
+  F(`M${x-62*s} ${y-4*s} L ${x+48*s} ${y-34*s} L ${x+54*s} ${y-18*s} L ${x-56*s} ${y+12*s} Z`,a,b,'#9b6b43',out);
+  P(`M${x-62*s} ${y-4*s} L ${x+48*s} ${y-34*s} L ${x+54*s} ${y-18*s} L ${x-56*s} ${y+12*s} Z`,a,b,{stroke:WOOD,strokeWidth:4},out);
+  [a,b]=sub(t0,t1,0.75,1);
+  F(`M${x+62*s} ${y-4*s} L ${x-48*s} ${y-34*s} L ${x-54*s} ${y-18*s} L ${x+56*s} ${y+12*s} Z`,a,b,'#8b5e3c',out);
+  P(`M${x+62*s} ${y-4*s} L ${x-48*s} ${y-34*s} L ${x-54*s} ${y-18*s} L ${x+56*s} ${y+12*s} Z`,a,b,{stroke:WOOD,strokeWidth:4},out);
+}
+function flame(x,y,s,t0,t1,out){
+  const outer=`M${x} ${y-20*s} C ${x-70*s} ${y-50*s} ${x-30*s} ${y-120*s} ${x-8*s} ${y-170*s} C ${x+5*s} ${y-120*s} ${x+30*s} ${y-150*s} ${x+30*s} ${y-110*s} C ${x+70*s} ${y-80*s} ${x+40*s} ${y-30*s} ${x} ${y-20*s} Z`;
+  const inner=`M${x} ${y-28*s} C ${x-35*s} ${y-50*s} ${x-15*s} ${y-90*s} ${x} ${y-115*s} C ${x+10*s} ${y-85*s} ${x+35*s} ${y-55*s} ${x} ${y-28*s} Z`;
+  let [a,b]=sub(t0,t1,0,0.6); F(outer,a,b,'#ff8a3d',out); P(outer,a,b,{stroke:RED,strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.5,1); F(inner,a,b,'#ffd24a',out);
+  for(let i=0;i<3;i++)C(x-30*s+i*30*s,y-190*s-i*18*s,8,lerp(a,b,0.3*i),lerp(a,b,0.3*i+0.3),{stroke:'#ff8a3d',fill:'#ffd24a',fillStyle:'solid',strokeWidth:2.5},out);
+}
+function rain(x0,y0,w,h,n,t0,t1,out){for(let i=0;i<n;i++){const rx=x0+((i*137)%w), ry=y0+((i*251)%h);const [a,b]=sub(t0,t1,i/n,i/n+0.15);
+  L(rx,ry,rx-10,ry+30,a,b,{stroke:'#7aa7d8',strokeWidth:3.5,roughness:0.6},out);}}
+function birds(x,y,n,t0,t1,out){for(let i=0;i<n;i++){const [a,b]=sub(t0,t1,i/n,(i+1)/n);P(`M${x+i*46} ${y+(i%2)*18} q 12 -14 22 0 q 10 -14 22 0`,a,b,{strokeWidth:3.5},out)}}
+function sun(x,y,t0,t1,out){const [a,b]=sub(t0,t1,0,0.5);F(`M${x-38} ${y} a 38 38 0 1 0 76 0 a 38 38 0 1 0 -76 0`,a,b,'#ffd86b',out);C(x,y,76,a,b,{stroke:'#e8a92a',strokeWidth:4},out);
+  for(let i=0;i<8;i++){const g=i*Math.PI/4;const [c,d]=sub(t0,t1,0.5+i*0.06,0.56+i*0.06);L(x+52*Math.cos(g),y+52*Math.sin(g),x+70*Math.cos(g),y+70*Math.sin(g),c,d,{stroke:'#e8a92a',strokeWidth:4},out)}}
+function bubble(x,y,w,h,t0,t1,out,{fill='#fff',tailX=null,tailDir=1}={}){
+  const tx=tailX==null?x+40:tailX, td=tailDir;
+  const d=`M${x+22} ${y} h ${w-44} a 22 22 0 0 1 22 22 v ${h-44} a 22 22 0 0 1 -22 22 H ${tx+26} l ${td*18} 36 l ${-td*18-26} -36 H ${x+22} a 22 22 0 0 1 -22 -22 v ${-(h-44)} a 22 22 0 0 1 22 -22 z`;
+  F(d,lerp(t0,t1,0.55),t1,fill,out); return P(d,t0,t1,{strokeWidth:5},out);
+}
+function mover(pts,t0,t1,out,color=RED,r=18){
+  const g=el('g',{},document.getElementById('movers'));
+  el('circle',{r,fill:color,stroke:INK,'stroke-width':4},g);
+  el('path',{d:`M${-r*0.55} ${-r*0.25} L 0 ${r*0.2} L ${r*0.55} ${-r*0.25}`,stroke:'#fff','stroke-width':3,fill:'none'},g);
+  movers.push({g,pts,t0,t1,out});
+}
+function ground(x1,x2,y,t0,t1,out){F(`M${x1} ${y} h ${x2-x1} v 24 h ${-(x2-x1)} z`,t0,t1,'#e3ecd0',out);P(`M${x1} ${y} L ${x2} ${y}`,t0,t1,{stroke:'#7da86a',strokeWidth:5,roughness:1.6},out)}
+function mountain(pts,snow,t0,t1,out){const d='M'+pts.map(p=>p.join(' ')).join(' L ')+' Z';
+  const [a,b]=sub(t0,t1,0,0.6); F(d,a,b,'#cfc6b5',out); P(d,a,b,{strokeWidth:5,fill:'#a99f8c',fillStyle:'hachure',hachureGap:13,hachureAngle:50,fillWeight:2},out);
+  const [c,e]=sub(t0,t1,0.6,1); F(snow,c,e,'#ffffff',out); P(snow,c,e,{strokeWidth:4},out);}
+
+function smallCloud(x,y,s,t0,t1,out,fill='#ffffff',stroke='#8a96a8'){
+  const d=`M${x-60*s} ${y} c ${-30*s} 0 ${-30*s} ${-36*s} 0 ${-38*s} c ${6*s} ${-30*s} ${50*s} ${-34*s} ${62*s} ${-10*s} c ${16*s} ${-22*s} ${64*s} ${-12*s} ${58*s} ${18*s} c ${30*s} ${2*s} ${30*s} ${30*s} 0 ${30*s} z`;
+  F(d,t0,t1,fill,out); P(d,t0,t1,{stroke,strokeWidth:4},out);}
+function sky(t0,t1,out){smallCloud(200,330,0.9,t0,lerp(t0,t1,0.6),out); smallCloud(690,290,0.7,lerp(t0,t1,0.2),lerp(t0,t1,0.8),out); birds(420,300,3,lerp(t0,t1,0.5),t1,out);}
+function rainCloud(x,y,t0,t1,out){smallCloud(x,y,1.5,t0,t1,out,'#c9d3df','#5d6b7d');}
+
+/* ======================= EP03 DOODLES ======================= */
+function smallCloud(x,y,s,t0,t1,out,fill='#ffffff',stroke='#8a96a8'){
+  const d=`M${x-60*s} ${y} c ${-30*s} 0 ${-30*s} ${-36*s} 0 ${-38*s} c ${6*s} ${-30*s} ${50*s} ${-34*s} ${62*s} ${-10*s} c ${16*s} ${-22*s} ${64*s} ${-12*s} ${58*s} ${18*s} c ${30*s} ${2*s} ${30*s} ${30*s} 0 ${30*s} z`;
+  F(d,t0,t1,fill,out); P(d,t0,t1,{stroke,strokeWidth:4},out);}
+function car(x,y,s,t0,t1,out){ // y = ground under wheels, x = centre
+  const body=`M${x-230*s} ${y-40*s} L ${x-230*s} ${y-95*s} Q ${x-225*s} ${y-120*s} ${x-185*s} ${y-125*s} L ${x-120*s} ${y-130*s} L ${x-60*s} ${y-195*s} Q ${x-45*s} ${y-205*s} ${x-20*s} ${y-205*s} L ${x+90*s} ${y-205*s} Q ${x+115*s} ${y-205*s} ${x+130*s} ${y-190*s} L ${x+180*s} ${y-130*s} L ${x+215*s} ${y-122*s} Q ${x+240*s} ${y-115*s} ${x+240*s} ${y-90*s} L ${x+240*s} ${y-40*s} Z`;
+  let [a,b]=sub(t0,t1,0,0.35);
+  F(body,a,b,'#4f8fd6',out); F(`M${x-230*s} ${y-40*s} L ${x+240*s} ${y-40*s} L ${x+240*s} ${y-70*s} L ${x-230*s} ${y-70*s} Z`,a,b,'#3b74b5',out);
+  P(body,a,b,{strokeWidth:5.5},out);
+  [a,b]=sub(t0,t1,0.3,0.5);
+  const w1=`M${x-100*s} ${y-135*s} L ${x-50*s} ${y-188*s} L ${x+20*s} ${y-188*s} L ${x+20*s} ${y-135*s} Z`;
+  const w2=`M${x+35*s} ${y-135*s} L ${x+35*s} ${y-188*s} L ${x+95*s} ${y-188*s} Q ${x+110*s} ${y-186*s} ${x+120*s} ${y-175*s} L ${x+155*s} ${y-135*s} Z`;
+  F(w1,a,b,'#d8ecfb',out); F(w2,a,b,'#d8ecfb',out); P(w1,a,b,{strokeWidth:4},out); P(w2,a,b,{strokeWidth:4},out);
+  [a,b]=sub(t0,t1,0.45,0.6);
+  L(x+28*s,y-130*s,x+28*s,y-45*s,a,b,{strokeWidth:3.5},out); L(x-30*s,y-110*s,x-5*s,y-110*s,a,b,{strokeWidth:4},out); L(x+60*s,y-110*s,x+85*s,y-110*s,a,b,{strokeWidth:4},out);
+  F(`M${x+215*s} ${y-105*s} h ${24*s} v ${22*s} h ${-24*s} z`,a,b,'#ffe38a',out); P(`M${x+215*s} ${y-105*s} h ${24*s} v ${22*s} h ${-24*s} z`,a,b,{strokeWidth:3.5},out);
+  F(`M${x-230*s} ${y-105*s} h ${16*s} v ${20*s} h ${-16*s} z`,a,b,'#ff6b5b',out);
+  for(const wx of [x-130*s,x+140*s]){const [c,d]=sub(t0,t1,0.6,0.9);
+    F(`M${wx-48*s} ${y-40*s} a ${48*s} ${48*s} 0 1 0 ${96*s} 0 a ${48*s} ${48*s} 0 1 0 ${-96*s} 0`,c,d,'#2e2e2e',out);
+    C(wx,y-40*s,96*s,c,d,{strokeWidth:5},out);
+    C(wx,y-40*s,46*s,lerp(c,d,0.5),d,{fill:'#c9ced6',fillStyle:'solid',strokeWidth:4},out);
+    for(let k=0;k<5;k++){const g=k*Math.PI*2/5;L(wx,y-40*s,wx+18*s*Math.cos(g),y-40*s+18*s*Math.sin(g),lerp(c,d,0.7),d,{strokeWidth:2.5},out);}}
+}
+function engineIcon(x,y,s,t0,t1,out,color='#f39c12'){
+  const d=`M${x-60*s} ${y-20*s} h ${20*s} v ${-15*s} h ${25*s} v ${-12*s} h ${40*s} v ${12*s} h ${20*s} l ${15*s} ${15*s} h ${15*s} v ${-10*s} h ${12*s} v ${50*s} h ${-12*s} v ${-10*s} h ${-15*s} l ${-20*s} ${22*s} h ${-55*s} l ${-12*s} ${-12*s} h ${-13*s} v ${12*s} h ${-12*s} v ${-50*s} h ${12*s} z`;
+  F(d,t0,t1,color,out); P(d,t0,t1,{strokeWidth:5},out);
+}
+function adapter(x,y,s,t0,t1,out){ // OBD adapter: trapezoid plug + body + LED
+  let [a,b]=sub(t0,t1,0,0.5);
+  const plug=`M${x-70*s} ${y} L ${x+70*s} ${y} L ${x+58*s} ${y+38*s} L ${x-58*s} ${y+38*s} Z`;
+  F(plug,a,b,'#5a5f6b',out); P(plug,a,b,{strokeWidth:4.5},out);
+  for(let i=0;i<8;i++)L(x-52*s+i*15*s,y+8*s,x-52*s+i*15*s,y+30*s,lerp(a,b,0.5),b,{stroke:'#e7c46a',strokeWidth:3},out);
+  [a,b]=sub(t0,t1,0.4,0.9);
+  const body=`M${x-64*s} ${y} L ${x-64*s} ${y-80*s} Q ${x-64*s} ${y-100*s} ${x-44*s} ${y-100*s} L ${x+44*s} ${y-100*s} Q ${x+64*s} ${y-100*s} ${x+64*s} ${y-80*s} L ${x+64*s} ${y} Z`;
+  F(body,a,b,'#2f3440',out); P(body,a,b,{strokeWidth:5},out);
+  T('OBD',x,y-38*s,40*s,lerp(a,b,0.5),b,{color:'#ffffff',out,bold:0.8});
+  C(x+38*s,y-80*s,14*s,b-0.05,b,{fill:'#4fc3ff',fillStyle:'solid',stroke:'#4fc3ff',strokeWidth:2},out);
+}
+function btIcon(x,y,s,t0,t1,out){P(`M${x-18*s} ${y-18*s} L ${x+18*s} ${y+18*s} L ${x} ${y+36*s} L ${x} ${y-36*s} L ${x+18*s} ${y-18*s} L ${x-18*s} ${y+18*s}`,t0,t1,{stroke:BLUE,strokeWidth:6},out)}
+function steering(x,y,s,t0,t1,out){
+  let [a,b]=sub(t0,t1,0,0.4);
+  F(`M${x-300*s} ${y-60*s} Q ${x} ${y-120*s} ${x+300*s} ${y-60*s} L ${x+300*s} ${y+90*s} L ${x-300*s} ${y+90*s} Z`,a,b,'#4a4f5a',out);
+  P(`M${x-300*s} ${y-60*s} Q ${x} ${y-120*s} ${x+300*s} ${y-60*s} M${x-300*s} ${y+90*s} L ${x+300*s} ${y+90*s}`,a,b,{strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.3,0.8);
+  C(x,y-120*s,260*s,a,b,{strokeWidth:16*s+4,stroke:'#2b2b2b'},out);
+  P(`M${x-125*s} ${y-120*s} Q ${x} ${y-80*s} ${x+125*s} ${y-120*s} M${x} ${y-80*s} L ${x} ${y+8*s}`,lerp(a,b,0.4),b,{strokeWidth:12*s+3},out);
+  C(x,y-100*s,60*s,lerp(a,b,0.7),b,{fill:'#777',fillStyle:'solid',strokeWidth:4},out);
+}
+function sparkPlug(x,y,s,t0,t1,out){
+  let [a,b]=sub(t0,t1,0,0.5);
+  F(`M${x-14*s} ${y-130*s} h ${28*s} v ${60*s} h ${-28*s} z`,a,b,'#f2f2f2',out);
+  P(`M${x-14*s} ${y-130*s} h ${28*s} v ${60*s} h ${-28*s} z M${x-14*s} ${y-115*s} h ${28*s} M${x-14*s} ${y-100*s} h ${28*s} M${x-14*s} ${y-85*s} h ${28*s}`,a,b,{strokeWidth:4},out);
+  [a,b]=sub(t0,t1,0.4,1);
+  F(`M${x-26*s} ${y-70*s} h ${52*s} v ${26*s} h ${-52*s} z`,a,b,'#b9bec8',out); P(`M${x-26*s} ${y-70*s} h ${52*s} v ${26*s} h ${-52*s} z`,a,b,{strokeWidth:4},out);
+  P(`M${x-16*s} ${y-44*s} h ${32*s} v ${30*s} h ${-32*s} z M${x-16*s} ${y-34*s} l ${32*s} ${-6*s} M${x-16*s} ${y-24*s} l ${32*s} ${-6*s} M${x} ${y-14*s} v ${10*s} h ${14*s}`,a,b,{strokeWidth:3.5},out);
+}
+function coil(x,y,s,t0,t1,out){
+  let [a,b]=sub(t0,t1,0,0.6);
+  F(`M${x-34*s} ${y-150*s} h ${68*s} v ${40*s} h ${-68*s} z`,a,b,'#3a3f4b',out);
+  F(`M${x-16*s} ${y-110*s} h ${32*s} v ${100*s} h ${-32*s} z`,a,b,'#e05b4b',out);
+  P(`M${x-34*s} ${y-150*s} h ${68*s} v ${40*s} h ${-68*s} z M${x-16*s} ${y-110*s} h ${32*s} v ${100*s} h ${-32*s} z`,a,b,{strokeWidth:4},out);
+  [a,b]=sub(t0,t1,0.6,1); for(let i=0;i<4;i++)L(x-16*s,y-95*s+i*20*s,x+16*s,y-95*s+i*20*s,lerp(a,b,i/4),lerp(a,b,(i+1)/4),{strokeWidth:3},out);
+  F(`M${x+34*s} ${y-140*s} h ${26*s} v ${20*s} h ${-26*s} z`,a,b,'#555',out); P(`M${x+34*s} ${y-140*s} h ${26*s} v ${20*s} h ${-26*s} z`,a,b,{strokeWidth:3},out);
+  F(`M${x-8*s} ${y-10*s} h ${16*s} v ${22*s} h ${-16*s} z`,a,b,'#b9bec8',out); P(`M${x-8*s} ${y-10*s} h ${16*s} v ${22*s} h ${-16*s} z`,a,b,{strokeWidth:3},out);
+}
+function parkingSign(x,y,s,t0,t1,out){
+  let [a,b]=sub(t0,t1,0,0.4); L(x,y,x,y-200*s,a,b,{stroke:'#777',strokeWidth:7},out);
+  [a,b]=sub(t0,t1,0.3,0.8); F(`M${x-55*s} ${y-310*s} h ${110*s} v ${110*s} h ${-110*s} z`,a,b,'#2f7dd1',out);
+  P(`M${x-55*s} ${y-310*s} h ${110*s} v ${110*s} h ${-110*s} z`,a,b,{strokeWidth:5},out);
+  T('P',x,y-222*s,90*s,lerp(a,b,0.6),b,{color:'#ffffff',out,bold:1});
+}
+function chip(x,y,w,h,text,t0,t1,out,{fill='#fff',color=INK,size=46}={}){
+  F(`M${x} ${y} h ${w} v ${h} h ${-w} z`,t0,t0+0.12,fill,out);
+  P(`M${x+14} ${y} h ${w-28} q 14 0 14 14 v ${h-28} q 0 14 -14 14 h ${-(w-28)} q -14 0 -14 -14 v ${-(h-28)} q 0 -14 14 -14 z`,t0,t1,{strokeWidth:4},out);
+  T(text,x+w/2,y+h/2+size*0.33,size,lerp(t0,t1,0.5),t1+0.2,{color,out});
+}
+function promptikCTA(S,W,tl,line,CX){
+  const o=99; scene(o);
+  T('Хочешь так же?',CX,380,92,S(line,0),S(line,0.6),{out:o});
+  R(100,500,710,200,S(line,0.6),S(line,1.0),{strokeWidth:5,fill:'#ffffff',fillStyle:'solid'},o);
+  C(185,600,96,S(line,0.9),S(line,1.1),{fill:'#f5c542',fillStyle:'solid',strokeWidth:4},o);
+  T('ты',185,616,46,S(line,1.0),S(line,1.2),{out:o});
+  const tk=Math.max(1.2,W(line,tl.lines[line].wt.length-3));
+  T('КЛОД',260,650,150,S(line,tk),S(line,tk+0.5),{anchor:'start',color:RED,out:o});
+  P('M270 684 Q 400 704 530 680',S(line,tk+0.5),S(line,tk+0.8),{stroke:YEL,strokeWidth:14,roughness:1.4},o);
+  P('M730 565 c -12 -22 -44 -10 -30 14 l 30 30 l 30 -30 c 14 -24 -18 -36 -30 -14',S(line,tk+0.8),S(line,tk+1.1),{stroke:RED,strokeWidth:4,fill:'#f7b4b4',fillStyle:'solid'},o);
+  const mx=230,my=1060,k=0.5;
+  const trn=(x,y)=>`${mx+(x-540)*k} ${my+(y-540)*k}`;
+  P(`M${trn(300,300)} C ${trn(300,220)} ${trn(360,180)} ${trn(440,180)} L ${trn(660,180)} C ${trn(760,180)} ${trn(800,230)} ${trn(800,310)} L ${trn(800,560)} C ${trn(800,640)} ${trn(750,690)} ${trn(660,690)} L ${trn(500,690)} L ${trn(380,800)} L ${trn(410,690)} C ${trn(340,690)} ${trn(300,640)} ${trn(300,560)} Z`,S(line,1.2),S(line,1.7),{fill:'#fff',fillStyle:'solid',strokeWidth:7},o);
+  E(mx+(470-540)*k,my+(420-540)*k,28,38,S(line,1.7),S(line,1.8),{fill:INK,fillStyle:'solid',strokeWidth:3},o);
+  E(mx+(630-540)*k,my+(420-540)*k,28,38,S(line,1.75),S(line,1.85),{fill:INK,fillStyle:'solid',strokeWidth:3},o);
+  E(mx+(420-540)*k,my+(520-540)*k,34,18,S(line,1.85),S(line,1.95),{fill:'#f7a8a0',fillStyle:'solid',stroke:'none'},o);
+  E(mx+(680-540)*k,my+(520-540)*k,34,18,S(line,1.85),S(line,1.95),{fill:'#f7a8a0',fillStyle:'solid',stroke:'none'},o);
+  P(`M${trn(480,540)} Q ${trn(550,610)} ${trn(620,540)}`,S(line,1.9),S(line,2.1),{strokeWidth:6},o);
+  T('пришлю',420,1010,72,S(line,2.3),S(line,2.7),{anchor:'start',out:o});
+  T('инструкцию',420,1090,72,S(line,2.6),S(line,3.1),{anchor:'start',out:o});
+}
+
+/* ======================= EP15 DOODLES (robotic telescopes / night sky) ======================= */
+const NIGHT='#1c2244', NIGHT2='#2c3a7a', STARC='#fff3b0', NEB1='#e8609c', NEB2='#8f63d8', NEB3='#4cc6dc', NEB4='#ff9a5c';
+const DOME='#eef1f6', DOMES='#c3ccd9', WALL='#d6dbe3';
+function rbox(x,y,w,h,r=18){return `M${x+r} ${y} h ${w-2*r} q ${r} 0 ${r} ${r} v ${h-2*r} q 0 ${r} ${-r} ${r} h ${-(w-2*r)} q ${-r} 0 ${-r} ${-r} v ${-(h-2*r)} q 0 ${-r} ${r} ${-r} z`}
+function circ(cx,cy,r,ccw=false){return ccw?`M${cx-r} ${cy} a ${r} ${r} 0 1 1 ${2*r} 0 a ${r} ${r} 0 1 1 ${-2*r} 0 Z`:`M${cx-r} ${cy} a ${r} ${r} 0 1 0 ${2*r} 0 a ${r} ${r} 0 1 0 ${-2*r} 0 Z`}
+function rng(seed){let r=seed;return ()=>{r=(r*9301+49297)%233280;return r/233280}}
+// star field (flat group of dots + a few sparkles)
+function starField(x,y,w,h,n,t0,t1,out,seed=7){const g=el('g',{});const rnd=rng(seed*131+17);
+  for(let i=0;i<n;i++){const cx=x+rnd()*w, cy=y+rnd()*h, r=1.4+rnd()*2.8;el('circle',{cx,cy,r,fill:STARC,opacity:0.55+rnd()*0.45},g);}
+  for(let i=0;i<Math.max(2,n/14);i++){const cx=x+20+rnd()*(w-40), cy=y+20+rnd()*(h-40), s=7+rnd()*7;
+    el('path',{d:`M${cx} ${cy-s} Q ${cx} ${cy} ${cx+s} ${cy} Q ${cx} ${cy} ${cx} ${cy+s} Q ${cx} ${cy} ${cx-s} ${cy} Q ${cx} ${cy} ${cx} ${cy-s} Z`,fill:'#ffffff'},g);}
+  items.push({g,els:[],flat:true,t0,t1,out});}
+// dark sky panel with shadow, gradient band and stars
+function skyPanel(x,y,w,h,t0,t1,out,{stars=60,seed=3,shadow=true}={}){let [a,b]=sub(t0,t1,0,0.5);
+  if(shadow)F(rbox(x+12,y+14,w,h,24),a,b,'rgba(0,0,0,0.2)',out);
+  F(rbox(x,y,w,h,24),a,b,NIGHT,out);
+  F(`M${x} ${y+h*0.55} h ${w} v ${h*0.45-24} q 0 24 -24 24 h ${-(w-48)} q -24 0 -24 -24 z`,a,b,NIGHT2,out,0.55);
+  P(rbox(x,y,w,h,24),a,b,{strokeWidth:6},out);
+  starField(x+14,y+14,w-28,h-28,stars,lerp(t0,t1,0.4),t1,out,seed);}
+// helix-like nebula: glow, red outer ring, pink ring, cyan core, white star
+function nebula(cx,cy,s,t0,t1,out){let [a,b]=sub(t0,t1,0,0.6);
+  F(circ(cx,cy,170*s),a,b,NEB2,out,0.28);
+  F(circ(cx,cy,150*s)+circ(cx+6*s,cy-4*s,104*s,true),a,b,NEB4,out,0.75);
+  F(circ(cx,cy,122*s)+circ(cx+4*s,cy+2*s,64*s,true),lerp(a,b,0.3),b,NEB1,out,0.9);
+  F(circ(cx+4*s,cy+2*s,66*s),lerp(a,b,0.5),b,NEB3,out,0.55);
+  [a,b]=sub(t0,t1,0.5,1);
+  C(cx,cy,246*s,a,b,{stroke:'#ffc3dc',strokeWidth:3,roughness:2.2},out);
+  C(cx+4*s,cy+2*s,134*s,a,b,{stroke:'#c9f3fb',strokeWidth:3,roughness:2},out);
+  F(circ(cx+3*s,cy+1*s,9*s),a,b,'#ffffff',out);}
+// polaroid photo with nebula inside
+function photo(x,y,w,h,t0,t1,out,{label='',s=1,seed=5}={}){let [a,b]=sub(t0,t1,0,0.35);
+  F(rbox(x+14,y+16,w,h,12),a,b,'rgba(0,0,0,0.2)',out);
+  F(rbox(x,y,w,h,12),a,b,'#ffffff',out);P(rbox(x,y,w,h,12),a,b,{strokeWidth:5},out);
+  const ix=x+26,iy=y+26,iw=w-52,ih=h-(label?110:52);
+  F(rbox(ix,iy,iw,ih,6),a,b,NIGHT,out);starField(ix+8,iy+8,iw-16,ih-16,Math.round(iw*ih/5200),lerp(t0,t1,0.25),lerp(t0,t1,0.5),out,seed);
+  nebula(ix+iw/2,iy+ih/2,s,lerp(t0,t1,0.3),lerp(t0,t1,0.9),out);
+  if(label)T(label,x+w/2,y+h-34,Math.min(56,w/9),lerp(t0,t1,0.7),t1,{out});}
+// observatory: x = centre, y = ground
+function observatory(x,y,s,t0,t1,out,{label='',lblColor='#ffffff'}={}){let [a,b]=sub(t0,t1,0,0.5);
+  F(`M${x-110*s} ${y+6} a ${110*s} ${14*s} 0 1 0 ${220*s} 0 a ${110*s} ${14*s} 0 1 0 ${-220*s} 0`,a,b,'rgba(0,0,0,0.25)',out);
+  const wall=`M${x-80*s} ${y} v ${-80*s} h ${160*s} v ${80*s} z`;
+  F(wall,a,b,WALL,out);F(`M${x+30*s} ${y} v ${-80*s} h ${50*s} v ${80*s} z`,a,b,'#b9c0cc',out);P(wall,a,b,{strokeWidth:5},out);
+  F(`M${x-18*s} ${y} v ${-44*s} h ${36*s} v ${44*s} z`,a,b,'#7a5230',out);
+  [a,b]=sub(t0,t1,0.3,0.75);
+  // telescope tube sticking out of the slit
+  const tube=`M${x-6*s} ${y-150*s} L ${x+70*s} ${y-232*s} L ${x+92*s} ${y-212*s} L ${x+16*s} ${y-130*s} Z`;
+  F(tube,a,b,'#56627a',out);P(tube,a,b,{strokeWidth:4},out);
+  const dome=`M${x-92*s} ${y-80*s} A ${92*s} ${92*s} 0 0 1 ${x+92*s} ${y-80*s} Z`;
+  F(dome,a,b,DOME,out);F(`M${x+20*s} ${y-80*s} A ${92*s} ${92*s} 0 0 0 ${x+92*s} ${y-80*s} Z`,a,b,DOMES,out);
+  F(`M${x-12*s} ${y-82*s} L ${x+28*s} ${y-168*s} L ${x+52*s} ${y-152*s} L ${x+14*s} ${y-82*s} Z`,a,b,'#2a2f3a',out);
+  P(dome,a,b,{strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.75,1);
+  if(label)T(label,x,y+64*s+14,Math.max(40,52*s),a,b,{out,color:lblColor});}
+// dark mountain silhouette along the bottom of a sky panel
+function ridge(x,y,w,t0,t1,out){const d=`M${x} ${y} L ${x} ${y-60} L ${x+w*0.16} ${y-120} L ${x+w*0.3} ${y-70} L ${x+w*0.46} ${y-150} L ${x+w*0.62} ${y-80} L ${x+w*0.78} ${y-130} L ${x+w} ${y-60} L ${x+w} ${y} Z`;
+  F(d,t0,t1,'#141936',out);P(`M${x} ${y-60} L ${x+w*0.16} ${y-120} L ${x+w*0.3} ${y-70} L ${x+w*0.46} ${y-150} L ${x+w*0.62} ${y-80} L ${x+w*0.78} ${y-130} L ${x+w} ${y-60}`,t0,t1,{stroke:'#5b6aa8',strokeWidth:4},out);}
+// crescent moon (on dark background)
+function moon(x,y,r,t0,t1,out,bg=NIGHT){F(circ(x,y,r),t0,t1,'#ffe9a6',out);F(circ(x+r*0.45,y-r*0.3,r*0.85),t0,t1,bg,out);}
+// booking card
+function bookingCard(x,y,w,h,t0,t1,out){let [a,b]=sub(t0,t1,0,0.35);
+  F(rbox(x+10,y+12,w,h,18),a,b,'rgba(0,0,0,0.18)',out);
+  F(rbox(x,y,w,h,18),a,b,'#ffffff',out);F(`M${x+2} ${y+80} h ${w-4} v -60 q 0 -18 -18 -18 h ${-(w-40)} q -18 0 -18 18 z`,a,b,'#dfe7f3',out);P(rbox(x,y,w,h,18),a,b,{strokeWidth:5},out);
+  T('Бронь',x+30,y+60,46,a,b,{anchor:'start',out,font:'cap',bold:0,color:'#2d4a7a'});
+  [a,b]=sub(t0,t1,0.35,0.8);
+  T('02:00–03:00',x+30,y+150,52,a,lerp(a,b,0.5),{anchor:'start',out});
+  T('Чили · фильтры',x+30,y+220,44,lerp(a,b,0.5),b,{anchor:'start',out,color:'#5a6476'});
+  [a,b]=sub(t0,t1,0.8,1);
+  C(x+w-60,y+h-60,74,a,b,{fill:'#d4efdc',fillStyle:'solid',stroke:GRN,strokeWidth:5},out);
+  P(`M${x+w-78} ${y+h-60} l 14 14 l 26 -28`,a,b,{stroke:GRN,strokeWidth:7},out);}
+// red crosshair target
+function target(cx,cy,r,t0,t1,out){let [a,b]=sub(t0,t1,0,0.6);
+  C(cx,cy,r*2,a,b,{stroke:RED,strokeWidth:6,roughness:0.6},out);
+  [a,b]=sub(t0,t1,0.5,1);
+  [[0,-1],[0,1],[-1,0],[1,0]].forEach(([dx,dy],i)=>L(cx+dx*r*0.55,cy+dy*r*0.55,cx+dx*r*1.35,cy+dy*r*1.35,lerp(a,b,i/4),lerp(a,b,(i+1)/4),{stroke:RED,strokeWidth:6,roughness:0.5},out));}
+// small dark raw frame (faint)
+function rawFrame(x,y,w,h,t0,t1,out,seed){F(rbox(x,y,w,h,10),t0,t1,'#11152c',out);P(rbox(x,y,w,h,10),t0,t1,{strokeWidth:4},out);
+  starField(x+6,y+6,w-12,h-12,12,t0,t1,out,seed);F(circ(x+w/2,y+h/2,w*0.18),t0,t1,NEB1,out,0.35);}
+// asteroid rock
+function asteroid(x,y,s,t0,t1,out){const d=`M${x-40*s} ${y-8*s} Q ${x-36*s} ${y-34*s} ${x-8*s} ${y-36*s} Q ${x+22*s} ${y-42*s} ${x+38*s} ${y-16*s} Q ${x+50*s} ${y+10*s} ${x+26*s} ${y+30*s} Q ${x} ${y+44*s} ${x-24*s} ${y+30*s} Q ${x-46*s} ${y+18*s} ${x-40*s} ${y-8*s} Z`;
+  F(d,t0,t1,'#a39486',out);F(`M${x+6*s} ${y+30*s} Q ${x+36*s} ${y+18*s} ${x+38*s} ${y-12*s} Q ${x+50*s} ${y+10*s} ${x+26*s} ${y+30*s} Q ${x+14*s} ${y+38*s} ${x+6*s} ${y+30*s} Z`,t0,t1,'#7c6f63',out);
+  P(d,t0,t1,{strokeWidth:4,stroke:'#2b2b2b'},out);
+  C(x-12*s,y-10*s,18*s,lerp(t0,t1,0.5),t1,{fill:'#8a7d71',fillStyle:'solid',strokeWidth:2.5},out);C(x+14*s,y+10*s,12*s,lerp(t0,t1,0.5),t1,{fill:'#8a7d71',fillStyle:'solid',strokeWidth:2.5},out);}
+// measurement mark (yellow x)
+function mark(x,y,t0,t1,out){L(x-11,y-11,x+11,y+11,t0,t1,{stroke:YEL,strokeWidth:5,roughness:0.4},out);L(x+11,y-11,x-11,y+11,t0,t1,{stroke:YEL,strokeWidth:5,roughness:0.4},out);}
+// envelope to the Minor Planet Center
+function envelope(x,y,w,h,t0,t1,out){let [a,b]=sub(t0,t1,0,0.5);
+  F(rbox(x+10,y+12,w,h,12),a,b,'rgba(0,0,0,0.18)',out);F(rbox(x,y,w,h,12),a,b,'#fff7e0',out);P(rbox(x,y,w,h,12),a,b,{strokeWidth:5},out);
+  P(`M${x+8} ${y+10} L ${x+w/2} ${y+h*0.55} L ${x+w-8} ${y+10}`,lerp(a,b,0.5),b,{strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.5,1);
+  F(`M${x+w-100} ${y+22} h 70 v 50 h -70 z`,a,b,'#f39c12',out);P(`M${x+w-100} ${y+22} h 70 v 50 h -70 z`,a,b,{strokeWidth:3},out);
+  C(x+w-65,y+47,26,a,b,{fill:'#fff',fillStyle:'solid',strokeWidth:2},out);}
+// price tag with $
+function priceTag(x,y,s,t0,t1,out){const d=`M${x} ${y} l ${60*s} ${-50*s} h ${150*s} v ${100*s} h ${-150*s} z`;
+  F(`M${x+10} ${y+12} l ${60*s} ${-50*s} h ${150*s} v ${100*s} h ${-150*s} z`,t0,t1,'rgba(0,0,0,0.18)',out);
+  F(d,t0,t1,'#ffd23f',out);P(d,t0,t1,{strokeWidth:5},out);C(x+52*s,y,18*s,t0,t1,{fill:'#fff',fillStyle:'solid',strokeWidth:3},out);
+  T('$ / час',x+140*s,y+16*s,46*s,lerp(t0,t1,0.4),t1,{out,color:RED});}
+// big laptop with planetarium on the screen (x = centre, y = base)
+function planetLaptop(x,y,s,t0,t1,out){let [a,b]=sub(t0,t1,0,0.4);
+  const W2=170*s,H=230*s;
+  F(rbox(x-W2+12,y-H+12,2*W2,H,14),a,b,'rgba(0,0,0,0.18)',out);
+  F(rbox(x-W2,y-H,2*W2,H,14),a,b,'#3a3f4b',out);F(rbox(x-W2+16*s,y-H+16*s,2*W2-32*s,H-40*s,6),a,b,NIGHT,out);P(rbox(x-W2,y-H,2*W2,H,14),a,b,{strokeWidth:5},out);
+  F(`M${x-W2-40*s} ${y+22*s} L ${x+W2+40*s} ${y+22*s} L ${x+W2} ${y} L ${x-W2} ${y} Z`,a,b,'#b9bec8',out);
+  P(`M${x-W2-40*s} ${y+22*s} L ${x+W2+40*s} ${y+22*s} L ${x+W2} ${y} L ${x-W2} ${y} Z`,a,b,{strokeWidth:4.5},out);
+  [a,b]=sub(t0,t1,0.4,1);
+  const sx=x-W2+16*s, sy=y-H+16*s, sw=2*W2-32*s, sh=H-40*s;
+  starField(sx+6,sy+6,sw-12,sh-12,40,a,b,out,11);
+  F(`M${sx} ${sy+sh*0.8} Q ${sx+sw/2} ${sy+sh*0.68} ${sx+sw} ${sy+sh*0.8} V ${sy+sh} H ${sx} Z`,a,b,'#23402e',out);
+  const pts=[[0.18,0.3],[0.3,0.22],[0.42,0.34],[0.55,0.26],[0.68,0.4],[0.8,0.3]].map(([u,v])=>[sx+u*sw,sy+v*sh]);
+  P('M'+pts.map(p=>p.join(' ')).join(' L '),lerp(a,b,0.3),b,{stroke:'#8fb3ff',strokeWidth:3,roughness:0.4},out);
+  pts.forEach(([px,py],i)=>F(circ(px,py,5*s),lerp(a,b,0.3+i*0.1),lerp(a,b,0.4+i*0.1),'#ffffff',out));
+  T('Stellarium',sx+sw/2,sy+sh*0.62,30*s,lerp(a,b,0.5),b,{out,color:'#ffffff',font:'cap',bold:0});}
+// sleeping person in bed (x = left of bed, y = floor)
+function bed(x,y,s,t0,t1,out){let [a,b]=sub(t0,t1,0,0.5);
+  F(`M${x} ${y} v ${-150*s} h ${30*s} v ${80*s} h ${360*s} v ${-30*s} h ${30*s} v ${100*s} z`,a,b,'#b07a4c',out);
+  P(`M${x} ${y} v ${-150*s} h ${30*s} v ${80*s} h ${360*s} v ${-30*s} h ${30*s} v ${100*s} z`,a,b,{strokeWidth:5},out);
+  F(`M${x+40*s} ${y-70*s} q 0 -34 34 -34 h ${60*s} q 34 0 34 34 z`,a,b,'#ffffff',out);P(`M${x+40*s} ${y-70*s} q 0 -34 34 -34 h ${60*s} q 34 0 34 34 z`,a,b,{strokeWidth:4},out);
+  [a,b]=sub(t0,t1,0.4,0.8);
+  C(x+110*s,y-118*s,70*s,a,b,{fill:'#f3d2b5',fillStyle:'solid',strokeWidth:4},out);
+  P(`M${x+96*s} ${y-118*s} q 6 6 12 0 M${x+118*s} ${y-118*s} q 6 6 12 0`,a,b,{strokeWidth:3},out);
+  const bl=`M${x+130*s} ${y-70*s} Q ${x+150*s} ${y-130*s} ${x+250*s} ${y-120*s} Q ${x+350*s} ${y-112*s} ${x+392*s} ${y-90*s} L ${x+392*s} ${y-70*s} Z`;
+  F(bl,a,b,'#5b8fd6',out);P(bl,a,b,{strokeWidth:5},out);
+  [a,b]=sub(t0,t1,0.8,1);
+  T('z',x+190*s,y-190*s,44*s,a,lerp(a,b,0.4),{out,color:BLUE});T('z',x+230*s,y-230*s,58*s,lerp(a,b,0.3),lerp(a,b,0.7),{out,color:BLUE});T('Z',x+280*s,y-280*s,74*s,lerp(a,b,0.6),b,{out,color:BLUE});}
+// promptik small head (from ep13)
+function pHead(x,y,s,t0,t1,out){const d=rbox(x-70*s,y-60*s,140*s,120*s,30*s);
+  F(d,t0,lerp(t0,t1,0.5),'#ffffff',out);P(d,t0,lerp(t0,t1,0.6),{strokeWidth:5},out);
+  E(x-26*s,y-8*s,16*s,24*s,lerp(t0,t1,0.6),t1,{fill:INK,fillStyle:'solid',strokeWidth:2},out);E(x+26*s,y-8*s,16*s,24*s,lerp(t0,t1,0.6),t1,{fill:INK,fillStyle:'solid',strokeWidth:2},out);
+  P(`M${x-22*s} ${y+24*s} q ${22*s} ${18*s} ${44*s} 0`,lerp(t0,t1,0.7),t1,{strokeWidth:5},out);
+  E(x-48*s,y+16*s,18*s,10*s,lerp(t0,t1,0.7),t1,{fill:'#f7a8a0',fillStyle:'solid',stroke:'none'},out);E(x+48*s,y+16*s,18*s,10*s,lerp(t0,t1,0.7),t1,{fill:'#f7a8a0',fillStyle:'solid',stroke:'none'},out);}
+// reddit-like post card (from ep13)
+function redditTag(x,y,t0,t1,out,{votes=''}={}){const w=330,h=78;
+  F(rbox(x,y,w,h,20),t0,t1,'#ffffff',out);P(rbox(x,y,w,h,20),t0,t1,{strokeWidth:4},out);
+  C(x+38,y+39,40,t0,t1,{fill:'#ff4500',fillStyle:'solid',strokeWidth:3},out);
+  T('r/ClaudeAI'+(votes?' · '+votes:''),x+68,y+50,30,t0,t1,{anchor:'start',out,font:'cap',bold:0,color:'#ff4500'});}
+// yellow CTA sticker (cover + first ~3 s)
+function klodSticker(cx,y,t0,t1,out){const w=700,h=118,x=cx-w/2;
+  F(rbox(x+8,y+10,w,h,26),t0,t1,'rgba(0,0,0,0.18)',out);
+  F(rbox(x,y,w,h,26),t0,t1,'#ffd23f',out); P(rbox(x,y,w,h,26),t0,t1,{strokeWidth:6,roughness:0.8},out);
+  T('Инструкция бесплатно —',cx,y+50,44,t0,t1,{out,font:'cap',bold:0});
+  T('пиши КЛОД',cx,y+100,50,t0,t1,{out,font:'cap',bold:0,color:RED});}
+/* ======================= EP15 SCENES (Claude rents robotic telescopes) ======================= */
+const CX=455;
+window.setup=function(tl){
+  const S=(i,off=0)=>tl.lines[i].t0+(i>0?0.2:0)+off, END=i=>tl.lines[i].t1;
+  const W=(i,k)=>tl.lines[i].wt[Math.min(k,tl.lines[i].wt.length-1)]-tl.lines[i].t0-0.2;
+  // L0 cover: nebula photo "shot by Claude" + hook
+  let o=END(0); scene(o);
+  T('Нет телескопа?',CX,345,104,-1,-0.6,{color:RED,out:o});
+  T('Claude снимет космос сам',CX,440,64,-1,-0.6,{color:BLUE,out:o});
+  P(`M${CX-290} 470 Q ${CX} 492 ${CX+290} 464`,-1,-0.6,{stroke:YEL,strokeWidth:16,roughness:1.4},o);
+  photo(135,520,640,560,-1,-0.6,o,{label:'снял Claude',s:1.25,seed:4});
+  redditTag(470,535,-1,-0.6,o,{votes:'2862'});
+  klodSticker(CX,1135,-1,-0.6,o);
+  // L1 Claude shoots while you sleep
+  o=END(1); scene(o);
+  skyPanel(80,300,750,400,S(1,0),S(1,0.4),o,{stars:55,seed:8});
+  moon(730,380,44,S(1,0.2),S(1,0.45),o);
+  pHead(220,520,1.05,S(1,0.1),S(1,0.5),o);
+  T('Claude',220,640,52,S(1,0.3),S(1,0.6),{color:'#ffffff',out:o});
+  A(310,500,470,470,S(1,W(1,1)),S(1,W(1,1)+0.35),{stroke:YEL,strokeWidth:7},o,-0.2);
+  photo(500,360,250,290,S(1,W(1,1)+0.1),S(1,W(1,3)+0.2),o,{s:0.55,seed:9});
+  klodSticker(CX,1135,tl.lines[1].t0-0.05,tl.lines[1].t0-0.04,Math.min(o,3.35));
+  bed(150,1060,1.25,S(1,W(1,4)-0.15),S(1,W(1,6)+0.35),o);
+  // L2 rents robot telescopes in Chile, Spain, Utah
+  o=END(2); scene(o);
+  chip(190,300,530,100,'аренда по часам',S(2,W(2,0)),S(2,W(2,1)+0.3),o,{size:54,color:'#2d4a7a'});
+  skyPanel(70,440,770,690,S(2,0.1),S(2,0.5),o,{stars:70,seed:12});
+  ridge(70,1130,770,S(2,0.3),S(2,0.6),o);
+  observatory(210,1000,0.85,S(2,W(2,2)-0.1),S(2,W(2,4)),o,{label:'Чили'});
+  observatory(455,960,0.85,S(2,W(2,4)),S(2,W(2,5)+0.1),o,{label:'Испания'});
+  observatory(700,1000,0.85,S(2,W(2,5)+0.1),S(2,W(2,7)+0.2),o,{label:'Юта'});
+  // L3 picks the target, books the slot, stacks the frames
+  o=END(3); scene(o);
+  skyPanel(70,300,380,360,S(3,0),S(3,0.35),o,{stars:30,seed:21});
+  nebula(260,480,0.62,S(3,0.1),S(3,W(3,1)),o);
+  target(260,480,92,S(3,W(3,1)),S(3,W(3,2)+0.2),o);
+  T('цель',260,720,58,S(3,W(3,2)-0.1),S(3,W(3,2)+0.25),{out:o});
+  bookingCard(480,300,360,360,S(3,W(3,3)-0.1),S(3,W(3,4)+0.4),o);
+  [0,1,2].forEach(i=>rawFrame(90+i*36,800+i*36,190,190,S(3,W(3,6)-0.15+i*0.08),S(3,W(3,6)+0.05+i*0.08),o,30+i));
+  A(370,930,470,930,S(3,W(3,6)+0.15),S(3,W(3,7)),{stroke:BLUE,strokeWidth:8},o,0);
+  photo(500,780,330,370,S(3,W(3,7)-0.1),S(3,W(3,7)+0.55),o,{label:'снимок',s:0.72,seed:6});
+  // L4 three nights: 57 positions of 8 asteroids → Minor Planet Center
+  o=END(4); scene(o);
+  skyPanel(70,300,770,520,S(4,0),S(4,0.35),o,{stars:60,seed:33});
+  [0,1,2].forEach(i=>moon(150+i*90,370,30,S(4,W(4,i)-0.05),S(4,W(4,i)+0.2),o));
+  T('3 ночи',530,392,56,S(4,W(4,1)),S(4,W(4,2)+0.2),{color:'#ffffff',out:o});
+  asteroid(250,620,0.9,S(4,W(4,6)-0.2),S(4,W(4,7)),o);
+  asteroid(640,560,0.65,S(4,W(4,6)),S(4,W(4,7)+0.15),o);
+  [[120,700],[160,680],[200,662],[310,560],[350,540],[560,620],[600,600],[700,520],[740,500]].forEach(([mx,my],i)=>mark(mx,my,S(4,W(4,3)+i*0.06),S(4,W(4,3)+0.1+i*0.06),o));
+  T('57 замеров',CX,780,76,S(4,W(4,3)),S(4,W(4,5)),{color:YEL,out:o});
+  chip(250,860,410,96,'8 астероидов',S(4,W(4,6)),S(4,W(4,7)+0.2),o,{size:54});
+  A(455,970,455,1030,S(4,W(4,8)-0.1),S(4,W(4,8)+0.2),{stroke:BLUE,strokeWidth:8},o,0);
+  envelope(185,1040,540,240,S(4,W(4,8)),S(4,W(4,9)+0.3),o);
+  T('Центр малых планет',CX,1250,52,S(4,W(4,9)),S(4,W(4,11)+0.2),{out:o,color:'#2d4a7a'});
+  // L5 honest: telescope is paid, start with a free planetarium
+  o=END(5); scene(o);
+  T('Честно:',CX,370,92,S(5,0),S(5,0.35),{out:o});
+  observatory(250,720,1.05,S(5,W(5,1)-0.15),S(5,W(5,1)+0.3),o,{label:''});
+  priceTag(420,560,1.25,S(5,W(5,2)-0.1),S(5,W(5,2)+0.35),o);
+  A(455,760,455,830,S(5,W(5,3)),S(5,W(5,4)+0.1),{stroke:BLUE,strokeWidth:8},o,0);
+  planetLaptop(CX,1160,1.3,S(5,W(5,5)),S(5,W(5,8)),o);
+  chip(270,1215,370,92,'бесплатно',S(5,W(5,7)),S(5,W(5,7)+0.3),o,{size:56,color:GRN,fill:'#e6f6ea'});
+  // L6 CTA
+  promptikCTA(S,W,tl,6,CX);
+  buildCaps(tl);
+};
+/* ===== captions: manual chunks timed by real word starts ===== */
+const caps=document.getElementById('caps'); const CAP=[];
+function buildCaps(tl){
+  const keys=tl.keys.map(k=>k.toLowerCase());
+  tl.lines.forEach((ln,li)=>{let wi=0;
+    ln.chunks.forEach(([text,n],ci)=>{
+      const st=ci===0?(li===0?0.3:ln.t0):ln.wt[wi]-0.06; wi+=n;
+      const en=ci+1<ln.chunks.length?ln.wt[wi]-0.06:(li+1<tl.lines.length?tl.lines[li+1].t0:tl.duration);
+      const g=el('g',{},caps); const tx=el('text',{class:'cap',x:455,y:1400,'font-size':68,'text-anchor':'middle','word-spacing':'14'},g);
+      text.split(' ').forEach((w,i)=>{const s=el('tspan',{fill:keys.some(k=>w.toLowerCase().replace(/[«».,:?!…—]/g,'').trim().startsWith(k))?'#ffd23f':'#ffffff'},tx);s.textContent=(i?' ':'')+w;});
+      CAP.push({g,tx,t0:st,t1:en});});});
+  for(const c of CAP){const w=c.tx.getBBox().width; if(w>680)c.tx.setAttribute('font-size',Math.floor(68*680/w));}
+}
+
+/* ===== render ===== */
+const penG=el('g',{},document.getElementById('pen'));
+el('path',{d:'M0 0 L 26 -70 L 60 -60 L 34 10 Z',fill:'#f5c542',stroke:INK,'stroke-width':4},penG);
+el('path',{d:'M0 0 L 10 -26 L 22 -22 Z',fill:INK},penG);
+el('path',{d:'M26 -70 L 60 -60 L 66 -78 L 32 -88 Z',fill:'#e0483e',stroke:INK,'stroke-width':4},penG);
+const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,2.2), sm=u=>u<0?0:u>1?1:u*u*(3-2*u);
+const FADE=0.2;
+window.seek=function(t){
+  let tip=null;
+  for(const it of items){
+    const vis=t>=it.t0 && t<it.out+FADE;
+    it.g.style.opacity=vis?1:0; if(!vis)continue;
+    const p=ease((t-it.t0)/Math.max(0.01,it.t1-it.t0));
+    if(it.flat){it.g.style.opacity=Math.min(1,p*1.6);continue;}
+    if(it.text){const {r,tx}=it.text; const bb=tx.getBBox(); r.setAttribute('x',bb.x-10); r.setAttribute('width',(bb.width+30)*p);
+      if(p>0&&p<1)tip={x:bb.x+bb.width*p,y:it.text.y-it.text.size*0.25}; continue;}
+    const total=it.els.reduce((a,b)=>a+b.len,0); let acc=0; const done=total*p;
+    for(const s of it.els){
+      const seg=Math.max(0,Math.min(s.len,done-acc)); acc+=s.len;
+      if(s.el.dataset.fill){s.el.style.opacity=p>0.55?Math.min(1,(p-0.55)/0.35):0; continue;}
+      s.el.setAttribute('stroke-dasharray',`${s.len} ${s.len}`); s.el.setAttribute('stroke-dashoffset',s.len-seg);
+      if(seg>0&&seg<s.len&&p<1)tip=s.el.getPointAtLength(seg);
+    }
+  }
+  for(const sc of scenes){sc.g.style.opacity=t>sc.out?Math.max(0,1-(t-sc.out)/FADE):1;}
+  for(const m of movers){const vis=t>=m.t0&&t<m.out+FADE; m.g.style.opacity=vis?(t>m.out?1-(t-m.out)/FADE:1):0; if(!vis)continue;
+    const u=Math.min(1,Math.max(0,(t-m.t0)/(m.t1-m.t0)))*(m.pts.length-1); const i=Math.min(m.pts.length-2,Math.floor(u)), f=sm(u-i);
+    const [a,b]=[m.pts[i],m.pts[i+1]]; const top=Math.min(a[1],b[1])-170;
+    const x=(1-f)*(1-f)*a[0]+2*(1-f)*f*(a[0]+b[0])/2+f*f*b[0], y=(1-f)*(1-f)*a[1]+2*(1-f)*f*top+f*f*b[1];
+    m.g.setAttribute('transform',`translate(${x} ${y})`);}
+  const z=1+0.012*Math.sin(t*0.7);
+  document.getElementById('cam').setAttribute('transform',`translate(455 900) scale(${z}) translate(-455 -900)`);
+  for(const c of CAP){const on=t>=c.t0&&t<c.t1; c.g.style.opacity=on?1:0;
+    if(on){const q=Math.min(1,(t-c.t0)/0.12); c.g.setAttribute('transform',`translate(455 1400) scale(${0.88+0.12*q}) translate(-455 -1400)`);}}
+  penG.style.opacity=tip?1:0; if(tip)penG.setAttribute('transform',`translate(${tip.x} ${tip.y})`);
+};
+</script>
+</body></html>

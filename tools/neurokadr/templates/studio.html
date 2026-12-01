@@ -1,0 +1,478 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('Студия') }} · Нейрокадр{% endblock %}
+{% block body %}
+{% set bal = 999999 if is_owner(user) else user.balance %}
+{% set flux = images|selectattr('key', 'equalto', 'flux-schnell')|first %}
+{% set ai_price = flux.price if flux else 3 %}
+{% set FRIENDLY = {
+  'flux-schnell': (t('Быстро'), t('Готово за пару секунд')),
+  'flux-dev': (t('Качественнее'), t('Больше деталей, ждать чуть дольше')),
+  'seedance-lite-t2v': (t('Видео из текста'), t('Клип на 5 секунд по описанию')),
+  'seedance-lite-i2v': (t('Оживить фото'), t('Ваш снимок начнёт двигаться')),
+  'kling-t2v': (t('Видео с людьми'), t('Лучше передаёт движение')),
+} %}
+{% set tool = {'clip':0,'story':1,'tts':2,'sfx':3,'image':4,'video':5}.get(tab) %}
+{% set pf = prefill or {} %}
+{% set rate = '%.4f'|format(uah(1000) / 1000) %}
+{% set mode = request.args.get('mode', '') %}
+{% set vmode = mode if mode in ('t2v', 'i2v') else ('i2v' if pf.model and 'i2v' in pf.model else ('i2v' if i2v and not t2v else 't2v')) %}
+{% set curkey = ('video&mode=' ~ vmode) if tab == 'video' else tab %}
+{# услуга недоступна: кнопка запуска выключена, ⚡ не списываются #}
+{% set down = (tab in ('clip','tts','sfx') and not el_ready) or (tab == 'story' and not (el_ready and fal_ready))
+   or (tab == 'image' and (not images or not fal_ready)) or (tab == 'video' and (not (t2v or i2v) or not fal_ready)) %}
+{% set topup_url = '/topup?back=' ~ ('/studio?tab=' ~ curkey)|urlencode %}
+{% macro gobtn(icon, label) %}{% if down %}{{ m.ic('clock','sm') }}<span>{{ t('Скоро заработает') }}</span>{% else %}{{ m.ic(icon,'sm') }}<span>{{ label }}</span>{% endif %}{% endmacro %}
+{# кнопка запуска: когда услуга не работает, она остаётся в фокусе и объясняет почему (aria-disabled вместо disabled) #}
+{% macro offattr() %}{% if down %}aria-disabled="true" aria-describedby="soon-note" data-off{% endif %}{% endmacro %}
+{# объяснение «скоро» прямо у кнопки запуска: видно без прокрутки, на него ссылается aria-describedby кнопки #}
+{% set SOON = {'clip': 'Готовый ролик скоро заработает. ⚡ не списываются.', 'story': 'Мультик из истории скоро заработает. ⚡ не списываются.',
+  'tts': 'Озвучка скоро заработает. ⚡ не списываются.', 'sfx': 'Звуки скоро заработают. ⚡ не списываются.',
+  'image': 'Картинки скоро заработают. ⚡ не списываются.', 'video': 'Видео скоро заработает. ⚡ не списываются.',
+  'i2v': 'Оживление фото скоро заработает. ⚡ не списываются.'} %}
+{% set soon_txt = t(SOON['i2v' if tab == 'video' and vmode == 'i2v' else tab]) if tab in SOON else '' %}
+{% macro soonline(cls) %}{% if down %}<p class="{{ cls }}" id="soon-note" tabindex="-1">{{ m.ic('clock','sm') }}<span>{{ soon_txt }}{% if LAUNCH_HINT %} {{ t('Запуск {when}.', when=LAUNCH_HINT) }}{% endif %}{% if can_mail %} {{ t('О запуске напишем на почту.') }}{% endif %}</span></p>{% endif %}{% endmacro %}
+{# над формой одна строка «скоро»; если на странице уже есть сообщение (приветствие и т. п.), вторую жёлтую плашку не показываем #}
+{% set has_flash = get_flashed_messages()|length > 0 %}
+{% macro soontop() %}{% if down and not has_flash %}<div class="flash flash--soon flash--line" role="status" id="soon-top">{{ m.ic('alert') }}<span>{{ soon_txt }}</span></div>{% endif %}{% endmacro %}
+{# полоса запуска: когда услуга работает — цена и кнопка; когда нет — одна строка «Заработает после запуска · цена» и тихая кнопка #}
+{% macro bar(icon, label) %}<div class="submitbar {{ 'submitbar--soon' if down }}" data-cost>
+    {% if down %}<p class="submitbar__soon" id="soon-note" tabindex="-1">{{ m.ic('clock','sm') }}<span>{{ t('Заработает после запуска') }}<b>{{ caller() }}</b></span></p>
+    {% else %}<span class="total">{{ costword }}<b>{{ caller() }}</b></span>{% endif %}
+    {{ shortmsg(t('Пополнить')) }}
+    <button class="btn btn--primary" data-submit {{ offattr() }}>{{ gobtn(icon, label) }}</button>{{ topbtn('') }}
+  </div>{% endmacro %}
+{# справа от формы: как будет выглядеть результат. Звук — карточка с волной, картинка и видео — пустой кадр нужного формата #}
+{% macro outside(kind, fname, voice_lbl, aspect='9:16') %}<aside class="tool-side" aria-label="{{ t('Что получится') }}">
+  {% if kind == 'audio' %}<div class="out-audio" aria-hidden="true"><span class="wave">{% for i in range(18) %}<i></i>{% endfor %}</span>
+    <span class="out-audio__file"><span class="out-audio__play"><svg><use href="#i-play"/></svg></span><span><b>{{ fname }}</b>{% if voice_lbl %}<small>{{ voice_lbl }}: <span data-voice-out>{{ voices[0].name }}</span></small>{% endif %}</span></span></div>
+  {% else %}<div class="out-frame" data-out-frame data-aspect="{{ aspect }}" aria-hidden="true">{{ m.ic('image' if kind == 'image' else ('photo' if kind == 'photo' else 'video'), 'lg') }}{% if kind != 'image' %}<span class="out-frame__len">0:05</span>{% endif %}</div>{% endif %}
+  <p class="mini-label">{{ t('Здесь появится готовый файл') }}</p>
+</aside>{% endmacro %}
+{# пока нельзя запустить: куда пойти вместо этого, чтобы последний шаг не был тупиком #}
+{% macro meanwhile() %}{% if down %}<div class="btn-row meanwhile"><span class="muted">{{ t('Пока можно:') }}</span><a class="btn btn--sm btn--secondary" href="/prices">{{ m.ic('tag','sm') }}{{ t('Посмотреть цены') }}</a><a class="btn btn--sm btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Задать вопрос') }}</a></div>{% endif %}{% endmacro %}
+{# «Спишется» только когда услуга работает; пока нет, цена «после запуска» #}
+{% set costword = t('Будет стоить после запуска') if down else t('Спишется') %}
+{# голоса можно послушать, только если есть хоть одно превью #}
+{% set can_listen = voices|selectattr('preview')|list|length > 0 %}
+{# ошибка запуска: в потоке страницы над формой (не в липкой полосе), всё введённое на месте, рядом действие: повторить, написать нам или пополнить #}
+{% macro launcherr() %}{% if launch_err %}<div class="flash flash--bad flash--launch" role="alert" tabindex="-1" data-launch-err>{{ m.ic('alert') }}<div><p>{{ t(launch_err) }}{% if pf.photo_again %} {{ t('Фото нужно выбрать ещё раз.') }}{% endif %}</p>
+  <div class="btn-row">{% if '⚡:' in launch_err %}<a class="btn btn--sm btn--primary" href="{{ topup_url }}">{{ m.ic('plus','sm') }}{{ t('Пополнить') }}</a>{% else %}<button class="btn btn--sm btn--secondary" type="submit">{{ m.ic('redo','sm') }}{{ t('Попробовать ещё раз') }}</button>{% if 'через 10 минут' in launch_err %}<a class="btn btn--sm btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Написать нам') }}</a>{% endif %}{% endif %}</div></div></div>{% endif %}{% endmacro %}
+{# «Не хватает ⚡»: область для диктора всегда в документе, текст в неё ставит nk.js, когда ⚡ правда не хватает #}
+{% macro shortmsg(link) %}<span class="short-msg" role="status" data-short data-msg="{{ t('Не хватает ⚡.') }}" data-link="{{ link }}" data-href="{{ topup_url }}"></span>{% endmacro %}
+{% macro secs(word) %}<span data-secs-wrap {% if not pf.text %}hidden{% endif %}>{{ word }} <b data-secs>0</b> <span data-secs-word>{{ t('секунд') }}</span></span><span data-secs-empty {% if pf.text %}hidden{% endif %}>{{ t('Длительность появится, когда напишете текст') }}</span>{% endmacro %}
+{% macro topbtn(cls='btn--xl') %}<a class="btn btn--primary {{ cls }}" href="{{ topup_url }}" data-topup>{{ m.ic('plus','sm') }}<span>{{ t('Пополнить ⚡') }}</span></a>{% endmacro %}
+{% macro uahout(n) %}<span class="uah" data-uah-out>{{ uah_txt(n) }}</span>{% endmacro %}
+
+{% if tab == 'home' or tool is none %}
+{# ---------------- главный экран студии ---------------- #}
+<div class="page-head">
+  <div>
+    <h1>{{ t('Что будем делать?') }}</h1>
+    <p>{{ t('Нажмите на карточку. Дальше студия подскажет каждый шаг.') }}</p>
+    {% if not is_owner(user) and not paid %}<p class="hint">{{ t('Подарочных ⚡ хватит на ролик до 30 секунд с маленькой надписью «Нейрокадр» в углу.') }}</p>{% endif %}
+  </div>
+</div>
+{% set fromp = prices %}
+{% set soon = [] %}{% for key, icon, cls, title, desc in m.TOOLS if not (ready[key] and fromp[key] is not none) %}{% set _ = soon.append(t(title)) %}{% endfor %}
+{# «скоро» сразу под заголовком, до ряда услуг: первое, что видно на телефоне #}
+{% if soon %}<p class="flash flash--soon" role="status">{{ m.ic('alert') }}<span>{% if soon|length == m.TOOLS|length %}{{ t('Студия заработает {when}.', when=LAUNCH_HINT) if LAUNCH_HINT else t('Студия скоро заработает.') }} {{ t('Уже можно всё посмотреть и послушать голоса. ⚡ не списываются.') if previews_ok else t('Уже можно всё посмотреть. ⚡ не списываются.') }}{% if can_mail %} {{ t('О запуске напишем на почту.') }}{% endif %}{% else %}{{ t('Скоро заработают: {list}. Остальное уже работает.', list=soon|join(', ')) }}{% endif %}</span></p>{% endif %}
+{% set all_off = soon|length == m.TOOLS|length %}
+{# пока оплата закрыта, не зовём пополнять #}
+{% if selling and not is_owner(user) and prices.clip <= user.balance < 60 %}<div class="note note--row">{{ m.ic('wallet') }}<p>{{ t('{n} ⚡ хватит на ролик или озвучку. Для мультика и видео пополните баланс от {u} ₴.', n=user.balance, u=min_pack) }}</p><a class="btn btn--sm btn--secondary" href="/topup">{{ m.ic('plus','sm') }}{{ t('Пополнить') }}</a></div>{% endif %}
+<h2 class="vh">{{ t('Инструменты') }}</h2>
+<div class="tools tools--studio">
+  {% for key, icon, cls, title, desc in m.TOOLS %}
+  {% set ok = ready[key] and fromp[key] is not none %}
+  {% set locked = ok and fromp[key] > bal %}
+  <a class="tool {{ cls }} {{ 'tool--hero' if loop.first }} {{ 'tool--locked' if locked }} {{ 'tool--soon' if not ok }}" href="/studio?tab={{ key }}">
+    {% if loop.first %}
+    <span class="tool__main">
+      <span class="tool__top"><span class="tool__ico">{{ m.ic(icon) }}</span><span class="badge">{{ m.ic('sparkle', 'sm') }}{{ t('С этого стоит начать') }}</span></span>
+      <h3 class="tool__h">{{ t(title) }}</h3>
+      <p>{{ t('Вставьте текст, выберите голос и фон. Субтитры подсвечивают каждое слово под голос.') }}</p>
+      <span class="mini-steps" aria-hidden="true"><span>1 {{ t('Текст') }}</span><span>2 {{ t('Голос') }}</span><span>3 {{ t('Фон') }}</span><span>4 {{ t('Готово') }}</span></span>
+      <span class="tool__price">{% if ok %}<span class="tool__pricebox"><span class="tool__cost">{{ t('от') }} {{ fromp[key] }} ⚡ <small class="uah">{{ uah_txt(fromp[key]) }}</small></span>{% if locked %}<small class="tool__need">{{ t('Нужно пополнить') }}</small>{% endif %}</span><span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span>{% elif not all_off %}<span class="tool__soon">{{ m.ic('clock','sm') }}{{ t('скоро') }}</span>{% endif %}</span>
+    </span>
+    <span class="phone" data-aspect="9:16" aria-hidden="true"><span class="subs" data-style="yellow" data-karaoke>{{ t('Ваш текст станет роликом') }}</span></span>
+    {% else %}
+    <span class="tool__ico">{{ m.ic(icon) }}</span>
+    <h3 class="tool__h">{{ t(title) }}</h3>
+    <p>{{ t(desc) }}</p>
+    <span class="tool__price">{% if ok %}<span class="tool__pricebox"><span class="tool__cost">{{ t('от') ~ ' ' if key in varies }}{{ fromp[key] }} ⚡ <small class="uah">{{ uah_txt(fromp[key]) }}</small></span>{% if locked %}<small class="tool__need">{{ t('Нужно пополнить') }}</small>{% endif %}</span><span class="go" aria-hidden="true">{{ m.ic('arrow', 'sm') }}</span>{% elif not all_off %}<span class="tool__soon">{{ m.ic('clock','sm') }}{{ t('скоро') }}</span>{% endif %}</span>
+    {% endif %}
+  </a>
+  {% endfor %}
+  <div class="tool tool--help">
+    <span class="tool__ico t-tts">{{ m.ic('help') }}</span>
+    <div>
+      <h3 class="tool__h">{{ t('Не знаете, с чего начать?') }}</h3>
+      <p>{{ t('Начните с готового ролика. Ответы на вопросы и цены всегда под рукой.') }}</p>
+      <div class="btn-row"><a class="btn btn--sm btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Помощь') }}</a>{% if selling %}<a class="btn btn--sm btn--secondary" href="/topup">{{ m.ic('plus','sm') }}{{ t('Цены и пополнение') }}</a>{% else %}<a class="btn btn--sm btn--secondary" href="/prices">{{ m.ic('tag','sm') }}{{ t('Цены') }}</a>{% endif %}</div>
+    </div>
+  </div>
+</div>
+
+{% else %}
+{# ---------------- шапка инструмента ---------------- #}
+{% set ti = m.TOOLS[tool] if tool < 5 else (m.TOOLS[6] if vmode == 'i2v' else m.TOOLS[5]) %}
+{# заголовок без значка: та же услуга подсвечена в ряду ниже. Ряд услуг — единственный переключатель: одна строка, на телефоне листается вбок #}
+<h1 class="tool-title">{{ t(ti[3]) }}</h1>
+{{ m.toolchips(curkey, false, t('Другие инструменты'), 'switch') }}
+{# «скоро» один раз над формой: до кнопки запуска далеко #}
+{{ soontop() }}
+
+{% if tab == 'clip' %}
+{# ---------------- мастер «Готовый ролик» ---------------- #}
+<form id="clip" class="wizard" data-wizard data-at="{{ start }}" data-price="clip" data-rate="{{ rate }}" {% if down %}data-down{% endif %} data-fee="{{ clip_fee }}" data-ai="{{ ai_price }}" data-balance="{{ bal }}"
+      method="post" action="/studio/clip" enctype="multipart/form-data" novalidate>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <ol class="steps" data-steps>
+    {% for n, lbl in [(1, t('Текст')), (2, t('Голос')), (3, t('Фон')), (4, t('Готово'))] %}<li {% if n == 1 %}class="is-now" aria-current="step"{% endif %}><button type="button" class="steps__btn" disabled><b>{{ n }}</b>{{ lbl }}</button></li>{% endfor %}
+  </ol>
+  <div class="wizard__main">
+
+    <section class="step is-active" data-step="1" aria-labelledby="s1">
+      <h2 id="s1"><span class="vh">{{ t('Шаг {n} из 4', n=1) }}. </span>{{ t('Напишите текст') }}</h2>
+      <p class="sub">{{ t('Его прочитает голос, а слова появятся субтитрами.') }}</p>
+      <label class="lbl" for="txt">{{ t('Текст ролика') }}</label>
+      <textarea class="textarea" id="txt" name="text" maxlength="1200" required aria-describedby="txt-err" data-text
+        placeholder="{{ t('Например: Знаешь, почему кошки мурлычут?') }}">{{ pf.text or '' }}</textarea>
+      <p class="field__error" id="txt-err">{{ t('Здесь пусто. Напишите пару предложений или нажмите «Пример» ниже.') }}</p>
+      <div class="counter"><span><span data-count>0</span> {{ t('из 1200 символов') }}</span>{{ secs(t('Ролик примерно на')) }}</div>
+      {% if not is_owner(user) and not paid %}<p class="hint">{{ t('Подарочных ⚡ хватит на ролик до 30 секунд с маленькой надписью «Нейрокадр» в углу.') }}</p>{% endif %}
+      <div class="examples" aria-label="{{ t('Готовые тексты') }}">
+      {% for lbl, e in examples('clip') %}<button type="button" class="ex" data-fill="#txt" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+      </div>
+      <div class="step-nav"><span></span><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: голос') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    </section>
+
+    <section class="step" data-step="2" aria-labelledby="s2">
+      <h2 id="s2"><span class="vh">{{ t('Шаг {n} из 4', n=2) }}. </span>{{ t('Выберите голос') }}</h2>
+      <p class="sub">{{ t('Нажмите ▶, чтобы послушать. Понравился голос? Нажмите на карточку.') if can_listen else t('Нажмите на карточку голоса. Послушать голоса можно будет после запуска.') }}</p>
+      {{ m.voice_picks(voices, pf.voice) }}
+      <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}{{ t('Назад') }}</button><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: фон') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    </section>
+
+    <section class="step" data-step="3" aria-labelledby="s3">
+      <h2 id="s3"><span class="vh">{{ t('Шаг {n} из 4', n=3) }}. </span>{{ t('Фон и формат') }}</h2>
+      <p class="sub">{{ t('Что будет видно за субтитрами.') }}</p>
+      <input type="hidden" name="bg" value="gradient" data-bg>
+      <input type="hidden" name="gradient" value="sunset" data-gradient>
+      {% set pbg = pf.bg if pf.bg in ('upload', 'ai') else 'gradient' %}
+      <div class="bgs" role="radiogroup" aria-label="{{ t('Фон') }}">
+        {% set GR = {'sunset':(t('Закат'),'#ff5a36','#2f1b5c'),'ocean':(t('Океан'),'#0f2027','#2c86a8'),'mint':(t('Мята'),'#0b3d2e','#54c39a'),'night':(t('Ночь'),'#0b0b14','#2a2a4a')} %}
+        {% for g in ['sunset','ocean','mint','night'] if g in gradients %}
+        <label class="pick bg-tile"><input type="radio" name="bgtile" value="g:{{ g }}" data-label="{{ GR[g][0] }}" data-c0="{{ GR[g][1] }}" data-c1="{{ GR[g][2] }}" {% if pbg == 'gradient' and ((pf.gradient == g) or (pf.gradient not in GR and loop.first)) %}checked{% endif %}>
+          <span class="pick__box"><span class="sw g-{{ g }}"></span><b>{{ GR[g][0] }}<span>{{ t('бесплатно') }}</span></b></span></label>
+        {% endfor %}
+        <label class="pick bg-tile"><input type="radio" name="bgtile" value="upload" data-label="{{ t('Своё фото') }}" {% if pbg == 'upload' %}checked{% endif %}>
+          <span class="pick__box"><span class="sw">{{ m.ic('upload') }}</span><b>{{ t('Своё фото') }}<span>{{ t('бесплатно') }}</span></b></span></label>
+        {% if fal_ready %}<label class="pick bg-tile"><input type="radio" name="bgtile" value="ai" data-label="{{ t('Картинка от нейросети') }}" {% if pbg == 'ai' %}checked{% endif %}>
+          <span class="pick__box"><span class="sw sw--ai">{{ m.ic('sparkle') }}</span><b>{{ t('Картинка от нейросети') }}<span>+{{ ai_price }} ⚡</span></b></span></label>{% endif %}
+      </div>
+      <div data-show="upload" hidden class="mt-16">
+        {% if pf.photo_again %}<p class="hint hint--warn">{{ t('Фото нужно выбрать ещё раз.') }}</p>{% endif %}
+        <label class="drop" data-drop>
+          <input type="file" name="image" accept="image/jpeg,image/png,image/webp" aria-describedby="img-err">
+          {{ m.ic('upload') }}<b>{{ t('Выберите фото') }}</b><small>{{ t('JPG, PNG или WEBP, до 10 МБ') }}</small>
+        </label>
+        <p class="field__error" id="img-err">{{ t('Выберите фото для фона или вернитесь к цветному фону.') }}</p>
+      </div>
+      <div data-show="ai" hidden class="mt-16">
+        <label class="lbl" for="bgp">{{ t('Что нарисовать на фоне') }}</label>
+        <input class="input" id="bgp" name="bg_prompt" maxlength="400" aria-describedby="bgp-err" value="{{ pf.bg_prompt or '' }}" placeholder="{{ t('Уютная кухня вечером, тёплый свет') }}">
+        <p class="field__error" id="bgp-err">{{ t('Опишите фон парой слов, например «ночной город».') }}</p>
+        <div class="examples">
+      {% for lbl, e in examples('bg') %}<button type="button" class="ex" data-fill="#bgp" data-example="{{ e }}">{{ lbl }}</button>{% endfor %}</div>
+      </div>
+      <h3 class="sub-h">{{ t('Формат') }}</h3>
+      {{ m.aspect_picks(pf.aspect or '9:16') }}
+      <h3 class="sub-h">{{ t('Субтитры') }}</h3>
+      <div class="picks picks--3" role="radiogroup" aria-label="{{ t('Цвет субтитров') }}">
+        {% for s, lbl in [('yellow',t('Жёлтое слово')),('neon',t('Голубое слово')),('white',t('Все белые'))] %}
+        <label class="pick pick--dark"><input type="radio" name="style" value="{{ s }}" data-label="{{ lbl }}" {% if (pf.style == s) or (pf.style not in ('yellow','neon','white') and loop.first) %}checked{% endif %}>
+          <span class="pick__box"><b class="subs-demo">{{ t('ещё') }} <span class="sub-{{ s }}">{{ t('слово') }}</span></b><small>{{ lbl }}</small></span></label>
+        {% endfor %}
+      </div>
+      <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}{{ t('Назад') }}</button><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: проверить') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    </section>
+
+    <section class="step" data-step="4" aria-labelledby="s4">
+      <h2 id="s4"><span class="vh">{{ t('Шаг {n} из 4', n=4) }}. </span>{{ t('Так будет выглядеть ваш ролик') if down else t('Всё готово к запуску') }}</h2>
+      {% if not down %}<p class="sub">{{ t('Проверьте и нажмите большую кнопку.') }}</p>{% endif %}
+      <dl class="summary">
+        <div><dt>{{ t('Длительность') }}</dt><dd><span data-sum="secs">0</span> <span data-secs-word>{{ t('секунд') }}</span></dd></div>
+        <div><dt>{{ t('Голос') }}</dt><dd data-sum="voice">{{ voices[0].name }}</dd></div>
+        <div><dt>{{ t('Фон') }}</dt><dd data-sum="bg">{{ t('Закат') }}</dd></div>
+        <div><dt>{{ t('Формат') }}</dt><dd data-sum="aspect">9:16</dd></div>
+      </dl>
+      <div class="cost" data-cost>
+        <div><div class="cost__big"><span data-price-out>{{ clip_fee + 2 }}</span> ⚡<small>{{ t('будет стоить после запуска') if down else t('спишется') }}, {{ uahout(clip_fee + 2) }}</small></div>{{ shortmsg(t('Пополнить баланс')) }}</div>
+        <div class="cost__have">{{ t('У вас') }} <b>{{ '∞' if is_owner(user) else user.balance }} ⚡</b></div>
+      </div>
+      {{ launcherr() }}
+      {{ soonline('soon-inline') }}
+      <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}{{ t('Назад') }}</button>
+        <button class="btn btn--primary btn--xl" data-submit {{ offattr() }}>{% if down %}{{ gobtn('clip', '') }}{% else %}{{ m.ic('clip','sm') }}<span>{{ t('Сделать ролик') }} · <span data-price-out>{{ clip_fee + 2 }}</span> ⚡</span>{% endif %}</button>{{ topbtn() }}</div>
+      {{ meanwhile() }}
+      {% if not is_owner(user) %}<p class="hint">{{ t('На подарочных ⚡ в углу ролика маленькая надпись «Нейрокадр». После первой покупки её не будет.') }}</p>{% endif %}
+      {% if not down %}<p class="hint">{{ t('Обычно готово за пару минут. Если не получится, ⚡ вернутся.') }}</p>{% endif %}
+    </section>
+  </div>
+
+  <aside class="wizard__side" aria-label="{{ t('Превью ролика') }}">
+    <div class="phone" data-preview data-aspect="9:16">
+      {% if not is_owner(user) %}<span class="wm" aria-hidden="true">Нейрокадр</span>{% endif %}
+      <div class="subs" data-style="yellow" data-karaoke data-preview-subs data-placeholder="{{ t('Здесь появится ваш текст') }}">{{ t('Здесь появится ваш текст') }}</div>
+    </div>
+    <p class="mini-label">{{ t('Так будет выглядеть ролик') }}</p>
+  </aside>
+</form>
+
+{% elif tab == 'story' %}
+{# ---------------- мастер «Мультик из вашей истории» ---------------- #}
+<form id="story" class="wizard" data-wizard data-at="{{ start }}" data-price="story" data-rate="{{ rate }}" {% if down %}data-down{% endif %} data-fee="{{ story_fee }}" data-img="{{ story_img }}" data-anim="{{ story_anim }}" data-balance="{{ bal }}"
+      method="post" action="/studio/story" novalidate>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" value="template" data-bg>
+  <ol class="steps" data-steps>
+    {% for n, lbl in [(1, t('История')), (2, t('Стиль')), (3, t('Голос')), (4, t('Готово'))] %}<li {% if n == 1 %}class="is-now" aria-current="step"{% endif %}><button type="button" class="steps__btn" disabled><b>{{ n }}</b>{{ lbl }}</button></li>{% endfor %}
+  </ol>
+  <div class="wizard__main">
+
+    <section class="step is-active" data-step="1" aria-labelledby="t1">
+      <h2 id="t1"><span class="vh">{{ t('Шаг {n} из 4', n=1) }}. </span>{{ t('Расскажите историю') }}</h2>
+      <p class="sub">{{ t('Пара абзацев. Нейросеть разобьёт её на сцены и нарисует каждую.') }}</p>
+      {% set sv = samples()|selectattr('kind', 'equalto', 'video')|first %}
+      {% if sv %}<details class="sample-peek" open><summary>{{ m.ic('play','sm') }}{{ t('Посмотрите пример') }}</summary>
+        <div class="sample-peek__body"><video src="{{ sv.src }}" controls preload="none" playsinline{% if sv.poster %} poster="{{ sv.poster }}"{% endif %}></video>
+        <p class="muted">{{ t('Так выглядит готовый мультик: 4 сцены, озвучка и субтитры. Всё сделано в студии.') }}</p></div></details>{% endif %}
+      {% if not down and not is_owner(user) and bal < story_min %}<div class="flash flash--soon flash--money">{{ m.ic('alert') }}<div><p>{{ t('Мультик стоит от {n} ⚡, а у вас {b}. Пополните баланс, чтобы его запустить.', n=story_min, b=bal) }}</p><a class="btn btn--sm btn--primary" href="{{ topup_url }}">{{ m.ic('plus','sm') }}{{ t('Пополнить') }}</a></div></div>{% endif %}
+      <label class="lbl" for="stxt">{{ t('Текст истории') }}</label>
+      <textarea class="textarea" id="stxt" name="text" maxlength="900" required aria-describedby="stxt-err" data-text
+        placeholder="{{ t('Жил-был маленький робот, который боялся темноты…') }}">{{ pf.text or '' }}</textarea>
+      <p class="field__error" id="stxt-err">{{ t('Здесь пусто. Напишите историю или нажмите «Пример».') }}</p>
+      <div class="counter"><span><span data-count>0</span> {{ t('из 900 символов') }}</span>{{ secs(t('Мультик примерно на')) }}</div>
+      <div class="examples" aria-label="{{ t('Готовые истории') }}">
+      {% for lbl, e in examples('story') %}<button type="button" class="ex" data-fill="#stxt" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+      </div>
+      <div class="step-nav"><span></span><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: стиль') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    </section>
+
+    <section class="step" data-step="2" aria-labelledby="t2">
+      <h2 id="t2"><span class="vh">{{ t('Шаг {n} из 4', n=2) }}. </span>{{ t('Выберите стиль') }}</h2>
+      <p class="sub">{{ t('Так будут нарисованы все сцены.') }}</p>
+      <div class="picks picks--3" role="radiogroup" aria-label="{{ t('Стиль мультика') }}">
+        {% for k, st in story_templates.items() %}
+        <label class="pick pick--col"><input type="radio" name="template" value="{{ k }}" data-label="{{ t(st[0]) }}" {% if (pf.template == k) or (pf.template not in story_templates and loop.first) %}checked{% endif %}>
+          <span class="pick__box"><span class="pick__emoji" aria-hidden="true">{{ st[1] }}</span><b>{{ t(st[0]) }}</b><small>{{ t(st[2]) }}</small></span></label>
+        {% endfor %}
+      </div>
+      <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}{{ t('Назад') }}</button><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: голос') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    </section>
+
+    <section class="step" data-step="3" aria-labelledby="t3">
+      <h2 id="t3"><span class="vh">{{ t('Шаг {n} из 4', n=3) }}. </span>{{ t('Кто будет рассказывать?') }}</h2>
+      <p class="sub">{{ t('Нажмите ▶, чтобы послушать.') if can_listen else t('Нажмите на карточку голоса. Послушать голоса можно будет после запуска.') }}</p>
+      {{ m.voice_picks(voices, pf.voice) }}
+      <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}{{ t('Назад') }}</button><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: проверить') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    </section>
+
+    <section class="step" data-step="4" aria-labelledby="t4">
+      <h2 id="t4"><span class="vh">{{ t('Шаг {n} из 4', n=4) }}. </span>{{ t('Так будет выглядеть ваш мультик') if down else t('Почти готово') }}</h2>
+      <p class="sub">{{ t('Выберите формат.') if down else t('Выберите формат и нажмите большую кнопку.') }}</p>
+      {{ m.aspect_picks(pf.aspect or '9:16') }}
+      <h3 class="sub-h">{{ t('Движение в сценах') }}</h3>
+      <div class="picks picks--2" role="radiogroup" aria-label="{{ t('Движение') }}">
+        <label class="pick pick--col"><input type="radio" name="motion" value="camera" {% if pf.motion != 'animate' %}checked{% endif %} data-motion>
+          <span class="pick__box"><b>{{ t('Камера плавно движется') }}</b><small>{{ t('Быстро и недорого') }}</small></span></label>
+        <label class="pick pick--col"><input type="radio" name="motion" value="animate" {% if pf.motion == 'animate' %}checked{% endif %} data-motion>
+          <span class="pick__box"><b>{{ t('Герои оживают') }}</b><small>{{ t('Настоящая анимация, +{n} ⚡ за сцену', n=story_anim) }}</small></span></label>
+      </div>
+      <input type="hidden" name="animate" value="" data-animate>
+      <dl class="summary">
+        <div><dt>{{ t('Длина') }}</dt><dd><span data-sum="secs">0</span> <span data-secs-word>{{ t('секунд') }}</span></dd></div>
+        <div><dt>{{ t('Сцен') }}</dt><dd data-sum="scenes">3</dd></div>
+        <div><dt>{{ t('Голос') }}</dt><dd data-sum="voice">{{ voices[0].name }}</dd></div>
+        <div><dt>{{ t('Формат') }}</dt><dd data-sum="aspect">9:16</dd></div>
+      </dl>
+      <div class="cost" data-cost>
+        <div><div class="cost__big"><span data-price-out>0</span> ⚡<small>{{ t('будет стоить после запуска') if down else t('спишется') }}, {{ uahout(0) }}</small></div>{{ shortmsg(t('Пополнить баланс')) }}</div>
+        <div class="cost__have">{{ t('У вас') }} <b>{{ '∞' if is_owner(user) else user.balance }} ⚡</b></div>
+      </div>
+      {{ launcherr() }}
+      {{ soonline('soon-inline') }}
+      <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}{{ t('Назад') }}</button>
+        <button class="btn btn--primary btn--xl" data-submit {{ offattr() }}>{% if down %}{{ gobtn('sparkle', '') }}{% else %}{{ m.ic('sparkle','sm') }}<span>{{ t('Сделать мультик') }} · <span data-price-out>0</span> ⚡</span>{% endif %}</button>{{ topbtn() }}</div>
+      {{ meanwhile() }}
+      {% if not is_owner(user) %}<p class="hint">{{ t('На подарочных ⚡ в углу мультика маленькая надпись «Нейрокадр». После первой покупки её не будет.') }}</p>{% endif %}
+      {% if not down %}<p class="hint">{{ t('Обычно 2–4 минуты. Если не получится, ⚡ вернутся.') }}</p>{% endif %}
+    </section>
+  </div>
+
+  <aside class="wizard__side" aria-label="{{ t('Превью') }}">
+    <div class="phone g-story" data-preview data-aspect="9:16">
+      {% if not is_owner(user) %}<span class="wm" aria-hidden="true">Нейрокадр</span>{% endif %}
+      <div class="subs" data-style="yellow" data-karaoke data-preview-subs data-placeholder="{{ t('Здесь появится ваша история') }}">{{ t('Здесь появится ваша история') }}</div>
+    </div>
+    <p class="mini-label">{{ t('Сцены нарисует нейросеть') }}</p>
+  </aside>
+</form>
+
+{% elif tab == 'tts' %}
+{# ---------------- озвучка ---------------- #}
+<div class="tool-layout">
+<form method="post" action="/studio/tts" data-price="tts" data-rate="{{ rate }}" {% if down %}data-down{% endif %} data-balance="{{ bal }}" novalidate data-validate>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {{ launcherr() }}
+  <div class="panel">
+    <h2><label for="txt">{{ t('Текст для озвучки') }}</label></h2>
+    <p class="sub">{{ t('Паузы и интонацию голос расставит сам.') }}</p>
+    <textarea class="textarea" id="txt" name="text" maxlength="3000" required data-text aria-describedby="txt-err" placeholder="{{ t('Вставьте или напишите текст') }}">{{ pf.text or '' }}</textarea>
+    <p class="field__error" id="txt-err">{{ t('Здесь пусто. Напишите текст или возьмите пример.') }}</p>
+    <div class="counter"><span><span data-count>0</span> {{ t('из 3000 символов') }}</span><span>{{ t('1 ⚡ за 20 символов, минимум 2 ⚡') }}</span></div>
+    <p class="hint hint--ico">{{ m.ic('help','sm') }}<span>{{ t('Ударение можно показать большой буквой: зАмок') }}</span></p>
+    <div class="examples">
+      {% for lbl, e in examples('tts') %}<button type="button" class="ex" data-fill="#txt" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+    </div>
+  </div>
+  <div class="panel">
+    <h2>{{ t('Голос') }}</h2>
+    <p class="sub">{{ t('Нажмите ▶, чтобы послушать.') if can_listen else t('Нажмите на карточку голоса. Послушать голоса можно будет после запуска.') }}</p>
+    {{ m.voice_picks(voices, pf.voice) }}
+  </div>
+  <details class="panel more" {% if pf.model == 'fast' %}open{% endif %}>
+    <summary class="more__sum">{{ t('Дополнительно') }}<span class="muted">{{ t('можно не трогать') }}</span></summary>
+    <h3 id="tts-mode" class="sub-h">{{ t('Качество или скорость') }}</h3>
+    <p class="sub">{{ t('Цена одна и та же. Если не знаете, что выбрать, оставьте как есть.') }}</p>
+    <div class="picks picks--2" role="radiogroup" aria-labelledby="tts-mode">
+      {% for k, md in tts_models.items() %}
+      <label class="pick"><input type="radio" name="model" value="{{ k }}" {% if (pf.model == k) or (pf.model not in tts_models and loop.first) %}checked{% endif %}>
+        <span class="pick__box"><span><b>{{ t(md[1]) }}</b><small>{{ t('Звучит живее всего') if k == 'quality' else t('Готово за пару секунд') }}</small></span><span class="pick__tick">{{ m.ic('check') }}</span></span></label>
+      {% endfor %}
+    </div>
+  </details>
+  {% call bar('mic', t('Озвучить текст')) %}<span data-price-out>2</span> ⚡ {{ uahout(2) }}{% endcall %}
+</form>
+{{ outside('audio', t('озвучка') ~ '.mp3', t('Голос')) }}
+</div>
+
+{% elif tab == 'sfx' %}
+{# ---------------- звуки ---------------- #}
+<div class="tool-layout">
+<form method="post" action="/studio/sfx" data-price="sfx" data-rate="{{ rate }}" {% if down %}data-down{% endif %} data-balance="{{ bal }}" novalidate data-validate>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {{ launcherr() }}
+  <div class="panel">
+    <h2><label for="sfxp">{{ t('Какой нужен звук') }}</label></h2>
+    <p class="sub">{{ t('Опишите словами или нажмите на пример.') }}</p>
+    <input class="input" id="sfxp" name="prompt" maxlength="300" required data-text aria-describedby="sfx-err" value="{{ pf.prompt or '' }}" placeholder="{{ t('Например: дождь стучит в окно') }}">
+    <p class="field__error" id="sfx-err">{{ t('Опишите звук хотя бы парой слов.') }}</p>
+    <div class="examples">
+      {% for lbl in ['Дождь за окном', 'Шаги по снегу', 'Хлопок двери', 'Аплодисменты', 'Лай собаки'] %}
+      <button type="button" class="ex" data-fill="#sfxp" data-example="{{ t(lbl) }}">{{ m.ic('sfx','sm') }}{{ t(lbl) }}</button>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="panel">
+    <h2><label for="sec">{{ t('Длина звука') }}</label></h2>
+    <p class="sub">{{ t('От 1 до 10 секунд.') }}</p>
+    <div class="range"><input type="range" id="sec" name="seconds" min="1" max="10" value="{{ pf.seconds or 5 }}" data-seconds><output for="sec" data-sec-out>{{ pf.seconds or 5 }} {{ t('с') }}</output></div>
+  </div>
+  {% call bar('sfx', t('Создать звук')) %}<span data-price-out>8</span> ⚡ {{ uahout(8) }}{% endcall %}
+</form>
+{{ outside('audio', t('звук') ~ '.mp3', '') }}
+</div>
+
+{% elif tab == 'image' %}
+{# ---------------- картинки ---------------- #}
+<div class="tool-layout">
+<form method="post" action="/studio/image" data-price="model" data-rate="{{ rate }}" {% if down %}data-down{% endif %} data-balance="{{ bal }}" novalidate data-validate>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {{ launcherr() }}
+  <div class="panel">
+    <h2><label for="imgp">{{ t('Что нарисовать') }}</label></h2>
+    <p class="sub">{{ t('Кто или что на картинке, где это и в каком стиле.') }}</p>
+    <textarea class="textarea textarea--sm" id="imgp" name="prompt" maxlength="800" required data-text aria-describedby="imgp-err" placeholder="{{ t('Например: котёнок-космонавт на Луне, мультяшный стиль') }}">{{ pf.prompt or '' }}</textarea>
+    <p class="field__error" id="imgp-err">{{ t('Опишите картинку хотя бы парой слов.') }}</p>
+    <div class="examples">
+      {% for lbl, e in examples('image') %}<button type="button" class="ex" data-fill="#imgp" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+    </div>
+  </div>
+  <div class="panel">
+    <h2 id="img-q">{{ t('Качество') }}</h2>
+    <div class="picks picks--2 mt-12" role="radiogroup" aria-labelledby="img-q">
+      {% set img_keys = images|map(attribute='key')|list %}
+      {% for md in images %}
+      <label class="pick"><input type="radio" name="model" value="{{ md.key }}" data-price="{{ md.price }}" {% if (pf.model == md.key) or (pf.model not in img_keys and loop.first) %}checked{% endif %}>
+        <span class="pick__box"><span><b>{{ FRIENDLY.get(md.key, (t(md.title),''))[0] }}</b><small>{{ FRIENDLY.get(md.key, ('', ''))[1] }}</small></span><span class="pick__price pick__price--end">{{ md.price }} ⚡</span></span></label>
+      {% else %}<p class="muted">{{ t('Скоро.') }}</p>{% endfor %}
+    </div>
+  </div>
+  <div class="panel">
+    <h2>{{ t('Формат') }}</h2>
+    <div class="mt-12">{{ m.aspect_picks(pf.aspect or '9:16') }}</div>
+  </div>
+  {% call bar('image', t('Нарисовать картинку')) %}<span data-price-out>{{ images[0].price if images else 0 }}</span> ⚡ {{ uahout(images[0].price if images else 0) }}{% endcall %}
+</form>
+{{ outside('image', '', '', pf.aspect or '9:16') }}
+</div>
+
+{% elif tab == 'video' %}
+{# ---------------- видео ---------------- #}
+{# режим выбирают кнопки «Видео из текста» и «Оживить фото» над формой: здесь только модели этого режима #}
+{% set want_t2v = vmode == 't2v' or not i2v %}
+{% set vmodels = t2v if want_t2v else i2v %}
+<div class="tool-layout">
+<form method="post" action="/studio/video" enctype="multipart/form-data" data-price="model" data-rate="{{ rate }}" {% if down %}data-down{% endif %} data-balance="{{ bal }}" novalidate data-validate>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="mode" value="{{ 't2v' if want_t2v else 'i2v' }}">
+  {{ launcherr() }}
+  {% if not want_t2v %}
+  <div class="panel">
+    <h2>{{ t('Фото, которое оживить') }}</h2>
+    <p class="sub">{{ t('Лучше всего работают чёткие снимки, где один главный герой.') }}</p>
+    {% if pf.photo_again %}<p class="hint hint--warn">{{ t('Фото нужно выбрать ещё раз.') }}</p>{% endif %}
+    <label class="drop" data-drop>
+      <input type="file" name="image" accept="image/jpeg,image/png,image/webp" aria-describedby="vimg-err" data-need-file>
+      {{ m.ic('upload') }}<b>{{ t('Выберите фото') }}</b><small>{{ t('JPG, PNG или WEBP, до 10 МБ') }}</small>
+    </label>
+    <p class="field__error" id="vimg-err">{{ t('Сначала выберите фото, которое нужно оживить.') }}</p>
+  </div>
+  {% endif %}
+  <div class="panel">
+    <h2><label for="vp">{{ t('Что должно происходить') if want_t2v else t('Как должно двигаться фото') }}</label></h2>
+    <p class="sub">{{ t('Кто двигается и как ведёт себя камера. Реальных людей без их согласия не используйте.') }}</p>
+    <textarea class="textarea textarea--sm" id="vp" name="prompt" maxlength="800" required data-text aria-describedby="vp-err" placeholder="{{ t('Например: камера медленно приближается, волосы колышутся на ветру') }}">{{ pf.prompt or '' }}</textarea>
+    <p class="field__error" id="vp-err">{{ t('Опишите движение хотя бы парой слов.') }}</p>
+    <div class="examples">
+      {% for lbl, e in examples('video') %}<button type="button" class="ex" data-fill="#vp" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+    </div>
+  </div>
+  {% set vkeys = vmodels|map(attribute='key')|list %}
+  {% if vmodels|length > 1 %}
+  <div class="panel">
+    <h2 id="vid-q">{{ t('Качество') }}</h2>
+    <div class="picks picks--2 mt-12" role="radiogroup" aria-labelledby="vid-q">
+      {% for md in vmodels %}
+      <label class="pick"><input type="radio" name="model" value="{{ md.key }}" data-price="{{ md.price }}" {% if (pf.model == md.key) or (pf.model not in vkeys and loop.first) %}checked{% endif %}>
+        <span class="pick__box"><span><b>{{ FRIENDLY.get(md.key, (t(md.title),''))[0] }}</b><small>{{ FRIENDLY.get(md.key, ('',''))[1] }}</small></span><span class="pick__price pick__price--end">{{ md.price }} ⚡</span></span></label>
+      {% endfor %}
+    </div>
+  </div>
+  {% elif vmodels %}<div hidden><input type="radio" name="model" value="{{ vmodels[0].key }}" data-price="{{ vmodels[0].price }}" checked></div>
+  {% else %}<p class="muted">{{ t('Видео скоро появится.') }}</p>{% endif %}
+  {% if want_t2v %}
+  <div class="panel">
+    <h2>{{ t('Формат') }}</h2>
+    <div class="mt-12">{{ m.aspect_picks(pf.aspect or '9:16') }}</div>
+  </div>
+  {% endif %}
+  {% if not down %}<p class="hint hint--ico hint--bar">{{ m.ic('clock','sm') }}<span>{{ t('Видео будет готово через пару минут. Если не получится, ⚡ вернутся.') }}</span></p>{% endif %}
+  {% call bar('photo' if not want_t2v else 'video', t('Создать видео') if want_t2v else t('Оживить фото')) %}<span data-price-out>{{ vmodels[0].price if vmodels else 0 }}</span> ⚡ {{ uahout(vmodels[0].price if vmodels else 0) }}{% endcall %}
+</form>
+{{ outside('video' if want_t2v else 'photo', '', '', (pf.aspect or '9:16') if want_t2v else '9:16') }}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

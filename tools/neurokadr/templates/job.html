@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('Готово') if j.status == 'done' else t('Делаем') }} · Нейрокадр{% endblock %}
+{% set svc = 'bottom' if j.status != 'running' and j.status != 'queued' else none %}
+{% block body %}
+{% set kk = m.TOOL_NAMES.get(j.kind, ('Файл','files','t-clip','home')) %}
+{% set k = (t(kk[0]), kk[1], kk[2], kk[3]) %}
+{% set again = '/studio?tab=' ~ k[3] ~ '&from=' ~ j.id %}
+{% set title = j.title[:90] ~ ('…' if j.title|length > 90 else '') %}
+
+{% if j.status == 'done' %}
+<a class="back" href="/history">{{ m.ic('back','sm') }}{{ t('Мои файлы') }}</a>
+<div class="result">
+  {% if j.mime.startswith('video') %}
+  <div class="player"><video src="/file/{{ j.id }}" controls playsinline preload="metadata"></video></div>
+  {% elif j.mime.startswith('audio') %}
+  <div class="player player--audio">
+    <div class="wave" aria-hidden="true">{% for h in range(20) %}<i></i>{% endfor %}</div>
+    <audio src="/file/{{ j.id }}" controls preload="metadata"></audio>
+  </div>
+  {% else %}
+  <div class="player"><img src="/file/{{ j.id }}" alt="{{ title }}"></div>
+  {% endif %}
+  <div class="result__side">
+    <span class="kind"><span class="tool__ico tool__ico--xs {{ k[2] }}">{{ m.ic(k[1], 'sm') }}</span>{{ k[0] }}<span class="status status--ok">{{ t('Готово') }}</span></span>
+    <h1>{{ title }}</h1>
+    <a class="btn btn--primary btn--xl btn--block" href="/file/{{ j.id }}?dl=1">{{ m.ic('download') }}{{ t('Скачать') }}</a>
+    <a class="btn btn--secondary btn--block" href="{{ again }}">{{ m.ic('redo','sm') }}{{ t('Сделать ещё') }}</a>
+    <p class="hint">{{ t('Файл хранится 7 дней, потом удаляется сам. Скачайте его, если он нужен надолго.') }}</p>
+  </div>
+</div>
+
+{% elif j.status == 'failed' %}
+<div class="state state--bad" role="alert" data-autofocus tabindex="-1">
+  {# какая услуга и какой запрос не получились: человек сразу видит, о чём речь #}
+  <p class="kind kind--job"><span class="tool__ico tool__ico--xs {{ k[2] }}">{{ m.ic(k[1], 'sm') }}</span><span>{{ k[0] }}: <span class="kind__q">{{ title }}</span></span></p>
+  <h1>{{ t('Не получилось') }}</h1>
+  {# про возврат ⚡ говорит отдельная зелёная строка ниже: из текста ошибки это убираем, чтобы не повторять #}
+  {% set err = t(j.error or 'Нейросеть не справилась с этим заданием.') %}
+  {% if j.cost and refunded %}{% set err = err|replace(' ⚡ уже вернулись на баланс.', '')|replace(' ⚡ вернулись на баланс.', '')|replace(' ⚡ уже повернулися на баланс.', '')|replace(' ⚡ повернулися на баланс.', '') %}{% endif %}
+  <p>{{ err }}</p>
+  {# возврат всегда отдельной заметной строкой, даже если в тексте ошибки тоже есть ⚡ #}
+  {% if j.cost and refunded %}<p class="refund-ok" role="status">{{ m.ic('check','sm') }}<span>{{ t('Списанные {n} ⚡ уже вернулись на баланс.', n=j.cost) }}</span></p>{% endif %}
+  {% if not is_owner(user) %}<p class="state__bal">{{ t('Баланс сейчас:') }} <b>{{ user.balance }} ⚡</b></p>{% endif %}
+  <div class="btn-row"><a class="btn btn--primary" href="{{ again }}">{{ m.ic('redo','sm') }}{{ t('Попробовать ещё раз') }}</a><a class="btn btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Написать нам') }}</a><a class="btn btn--secondary" href="/studio">{{ t('Все инструменты') }}</a></div>
+  <p class="hint">{{ t('Ваш текст сохранится, писать заново не придётся.') }}</p>
+</div>
+
+{% else %}
+<div class="state" data-job="{{ j.id }}">
+  <p class="vh" role="status" data-job-status>{{ t('Задание в очереди.') if j.status == 'queued' else t('Нейросеть работает.') }}</p>
+  <div class="loader" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <h1>{{ t('Собираем ролик') if j.kind == 'clip' else (t('Рисуем мультик') if j.kind == 'story' else t('Нейросеть работает')) }}</h1>
+  <p>{% if j.kind.startswith('video') %}{{ t('Видео обычно готово за пару минут.') }}{% elif j.kind == 'story' %}{{ t('Обычно это 2–4 минуты.') }}{% elif j.kind == 'clip' %}{{ t('Обычно это меньше минуты.') }}{% else %}{{ t('Обычно это несколько секунд.') }}{% endif %} {{ t('Страница обновится сама.') }}</p>
+  <span class="timer" aria-hidden="true">{{ t('Прошло') }} <span data-timer>0:00</span></span>
+  <p class="muted state__small">{{ t('Можно закрыть страницу. Готовый файл появится в «Моих файлах».') }}</p>
+  <div class="btn-row"><a class="btn btn--secondary" href="/studio">{{ t('Пока сделать другое') }}</a></div>
+</div>
+{% endif %}
+{% endblock %}

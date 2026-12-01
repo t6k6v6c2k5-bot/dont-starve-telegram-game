@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% set svc = 'bottom' %}
+{% block title %}{{ t('Помощь и контакты') }} · Нейрокадр{% endblock %}
+{% block body %}
+{% set HOW = {
+  'clip': 'Вставьте текст, выберите голос и фон. Через пару минут скачаете MP4.',
+  'story': 'Напишите сказку, выберите стиль рисунка и голос. Получите мультик в MP4.',
+  'tts': 'Вставьте текст, выберите голос и скачайте MP3.',
+  'sfx': 'Напишите, какой нужен звук, например «дождь за окном», и выберите длину.',
+  'image': 'Опишите, что нарисовать: кто это, где и в каком стиле.',
+  'video&mode=t2v': 'Опишите сцену, и нейросеть снимет клип на 5 секунд.',
+  'video&mode=i2v': 'Загрузите фото и напишите, как оно должно двигаться.',
+} %}
+<div class="page-head">
+  <div>
+    <h1>{{ t('Помощь и контакты') }}</h1>
+    <p>{{ t('Как пользоваться студией, ответы на частые вопросы и наши контакты.') }}</p>
+  </div>
+</div>
+{# контакты сразу на первом экране, без прокрутки вниз #}
+<div class="btn-row contact-top">
+  <a class="btn btn--primary" href="https://t.me/{{ SELLER.tg }}" target="_blank" rel="noopener">{{ m.ic('send','sm') }}{{ t('Написать в Telegram') }}</a>
+  <a class="btn btn--secondary" href="mailto:{{ SELLER.email }}">{{ m.ic('mail','sm') }}{{ t('Написать на почту') }}</a>
+  <a class="btn btn--secondary" href="#contacts">{{ t('Все контакты') }}{{ m.ic('arrow','sm') }}</a>
+</div>
+
+<section class="help-sec" aria-labelledby="how-h">
+  <h2 id="how-h" class="sec-title">{{ t('Как пользоваться') }}</h2>
+  <ul class="howto" role="list">
+    {% for key, icon, cls, title, desc in m.TOOLS %}{% set off = not ready.get(key) %}
+    <li><a class="howto__card {{ cls }} {{ 'howto__card--soon' if off }}" href="{{ '/studio?tab=' ~ key if user else '/signup?next=' ~ ('/studio?tab=' ~ key)|urlencode }}">
+      <span class="toolchip__ico">{{ m.ic(icon, 'sm') }}</span>
+      <span><b>{{ t(title) }}{% if off %} <span class="toolchip__soon"><span class="vh">, </span>{{ t('скоро') }}</span>{% endif %}</b><span>{{ t(HOW[key]) }}</span></span>{{ m.ic('arrow', 'sm') }}</a></li>
+    {% endfor %}
+    {% if selling %}<li><a class="howto__card t-clip" href="{{ '/topup' if user else '/signup?next=%2Ftopup' }}">
+      <span class="toolchip__ico">{{ m.ic('plus', 'sm') }}</span>
+      <span><b>{{ t('Как пополнить ⚡') }}</b><span>{{ t('Выберите пакет на странице «Пополнить». Цены в гривнах, подписки нет.') }}</span></span>{{ m.ic('arrow', 'sm') }}</a></li>
+    {% else %}<li><a class="howto__card howto__card--soon t-clip" href="/prices">
+      <span class="toolchip__ico">{{ m.ic('tag', 'sm') }}</span>
+      <span><b>{{ t('Как пополнить ⚡') }} <span class="toolchip__soon"><span class="vh">, </span>{{ t('скоро') }}</span></b><span>{{ t('Оплата откроется вместе с запуском студии. Цены уже можно посмотреть.') }}</span></span>{{ m.ic('arrow', 'sm') }}</a></li>{% endif %}
+  </ul>
+</section>
+
+<section class="help-sec" aria-labelledby="faq-h">
+  <h2 id="faq-h" class="sec-title">{{ t('Частые вопросы') }}</h2>
+  <div class="faq">
+    {# пока оплата закрыта, вопрос «оплата прошла, а ⚡ нет» никому не нужен #}
+    {% if selling %}<details><summary>{{ t('Оплата прошла, а ⚡ не пришли') }}</summary>
+      <p>{% if card_pay %}{{ t('Картой через monobank ⚡ приходят сразу. Если оплачивали по реквизитам, начислим в течение часа в рабочее время ({h}). Не пришли за 24 часа? Напишите нам, и мы вернём деньги полностью.', h=SELLER.hours) }}{% else %}{{ t('Если оплачивали по реквизитам, начислим ⚡ в течение часа в рабочее время ({h}). Не пришли за 24 часа? Напишите нам, и мы вернём деньги полностью.', h=SELLER.hours) }}{% endif %}</p></details>{% endif %}
+    <details><summary>{{ t('Нейросеть не справилась') }}</summary>
+      <p>{{ t('Списанные ⚡ возвращаются на баланс сами. Измените текст или описание немного и нажмите «Попробовать ещё раз»: всё, что вы писали, сохранится.') }}</p></details>
+    <details><summary>{{ t('Что за надпись «Нейрокадр» на ролике?') }}</summary>
+      <p>{{ t('Это водяной знак на роликах и мультиках, сделанных на подарочные ⚡. После первой покупки его не будет.') }}</p></details>
+    <details><summary>{{ t('Как вернуть деньги?') }}</summary>
+      <p>{{ t('Неиспользованные купленные ⚡ можно вернуть деньгами в течение 14 дней после оплаты. Деньги придут на ту же карту или счёт, с которых вы платили, в течение 7 дней. Подарочные ⚡ деньгами не возвращаются.') }} <a class="link" href="mailto:{{ SELLER.email }}?subject={{ t('Возврат денег')|urlencode }}">{{ t('Написать на почту') }}</a></p></details>
+    <details><summary>{{ t('Как удалить аккаунт?') }}</summary>
+      <p>{{ t('Напишите нам с почты, на которую зарегистрирован аккаунт. Удалим его и все файлы в течение 3 дней.') }}</p></details>
+  </div>
+</section>
+
+<div class="help-grid">
+  <section id="contacts" aria-labelledby="ct-h">
+    <h2 id="ct-h" class="sec-title">{{ t('Контакты') }}</h2>
+    <p class="muted">{{ t('Отвечаем каждый день, {h}, обычно за 2–3 часа. На ночные сообщения отвечаем утром.', h=SELLER.hours) }}</p>
+    <div class="contact-cards">
+      <a class="contact-card" href="https://t.me/{{ SELLER.tg }}" target="_blank" rel="noopener"><span class="toolchip__ico t-tts">{{ m.ic('send', 'sm') }}</span><span><b>{{ t('Поддержка Нейрокадра в Telegram') }}</b><span>@{{ SELLER.tg }}{% if SELLER.tg == 'ya_promptik' %}, {{ t('это аккаунт создателя студии') }}{% endif %}</span></span>{{ m.ic('arrow', 'sm') }}</a>
+      <a class="contact-card" href="mailto:{{ SELLER.email }}"><span class="toolchip__ico t-clip">{{ m.ic('mail', 'sm') }}</span><span><b>{{ t('Почта поддержки') }}</b><span>{{ SELLER.email }}</span></span>{{ m.ic('arrow', 'sm') }}</a>
+      {% if SELLER.phone %}<a class="contact-card" href="tel:{{ SELLER.phone|replace(' ', '') }}"><span class="toolchip__ico t-sfx">{{ m.ic('phone', 'sm') }}</span><span><b>{{ t('Телефон') }}</b><span>{{ SELLER.phone }}</span></span>{{ m.ic('arrow', 'sm') }}</a>{% endif %}
+    </div>
+    <dl class="seller">
+      <div><dt>{{ t('Продавец') }}</dt><dd>{{ SELLER.name }}</dd></div>
+      {% if SELLER.tax_id %}<div><dt>{{ t('РНОКПП') }}</dt><dd>{{ SELLER.tax_id }}</dd></div>{% endif %}
+      <div><dt>{{ t('Адрес') }}</dt><dd>{{ t(SELLER.address) }}</dd></div>
+    </dl>
+    {% if not SELLER.tax_id %}<p class="hint">{{ t('Полные реквизиты ФОП появятся здесь вместе с открытием оплаты.') }}</p>{% endif %}
+  </section>
+
+  <section class="panel" aria-labelledby="form-h">
+    <h2 id="form-h" class="sec-title">{{ t('Написать нам') }}</h2>
+    {% if sent %}<p class="gift" role="status">{{ m.ic('check') }}<span>{{ t('Сообщение получили. Ответим на указанную почту.') }}</span></p>{% else %}
+    <form method="post" novalidate data-validate>
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="field"><label class="lbl" for="c-name">{{ t('Имя') }}</label><input class="input" id="c-name" name="name" maxlength="80" autocomplete="name"></div>
+      <div class="field"><label class="lbl" for="c-email">{{ t('Почта для ответа') }}</label><input class="input" id="c-email" name="email" type="email" required maxlength="120" autocomplete="email" value="{{ user.email if user else '' }}" aria-describedby="c-email-err">
+        <p class="field__error" id="c-email-err" data-msg-empty="{{ t('Введите почту, например name@gmail.com.') }}" data-msg-bad="{{ t('Проверьте почту: нужен адрес вида name@gmail.com.') }}">{{ t('Введите почту, например name@gmail.com.') }}</p></div>
+      <div class="field"><label class="lbl" for="c-msg">{{ t('Сообщение') }}</label><textarea class="input" id="c-msg" name="message" required maxlength="2000" rows="5" aria-describedby="c-msg-err"></textarea>
+        <p class="field__error" id="c-msg-err">{{ t('Напишите, чем помочь.') }}</p></div>
+      <button class="btn btn--primary btn--xl btn--block">{{ t('Отправить') }}</button>
+    </form>{% endif %}
+  </section>
+</div>
+{% endblock %}

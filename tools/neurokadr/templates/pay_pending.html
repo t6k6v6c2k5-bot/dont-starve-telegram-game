@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('Остался один шаг: оплата') }} · Нейрокадр{% endblock %}
+{% block body %}
+{% set msg = t('Заказ {o}: {n} ⚡ за {u} ₴, {email}', o=order, n=pack.credits, u=pack.uah, email=user.email) %}
+{# реквизиты на странице, только если у получателя есть IBAN и РНОКПП: иначе человек пишет нам, и мы присылаем их сами #}
+{% set direct = SELLER.iban and SELLER.tax_id %}
+{# назначение платежа для банка всегда по-украински #}
+{% set purpose = 'Оплата за доступ до сервісу Нейрокадр, замовлення ' ~ order %}
+<div class="state state--wide state--left">
+  {# заказ ещё не оплачен: значок ожидания, а не зелёная галочка #}
+  <span class="state__ico state__ico--wait">{{ m.ic('clock') }}</span>
+  <h1>{{ t('Остался один шаг: оплата') }}</h1>
+  <p class="order-line">{{ t('Заказ') }} <b class="num" id="req-order">{{ order }}</b> <button type="button" class="btn btn--sm btn--secondary" data-copy="#req-order" aria-label="{{ t('Скопировать номер заказа') }}">{{ m.ic('copy','sm') }}{{ t('Скопировать') }}</button></p>
+  <p>{{ pack.credits }} ⚡ {{ t('за') }} <b>{{ pack.uah }} ₴</b>. {{ t('⚡ придут, как только деньги поступят.') }}</p>
+  {% if direct %}
+  <h2 class="sec-title">{{ t('Реквизиты для оплаты') }}</h2>
+  <dl class="seller reqs">
+    <div><dt>{{ t('Получатель') }}</dt><dd>{{ SELLER.name }}</dd></div>
+    <div><dt>{{ t('РНОКПП') }}</dt><dd><span class="num">{{ SELLER.tax_id }}</span></dd></div>
+    <div><dt>IBAN</dt><dd><span class="num" id="req-iban">{{ SELLER.iban }}</span> <button type="button" class="btn btn--sm btn--secondary" data-copy="#req-iban" aria-label="{{ t('Скопировать IBAN') }}">{{ m.ic('copy','sm') }}{{ t('Скопировать') }}</button></dd></div>
+    {% if SELLER.bank %}<div><dt>{{ t('Банк') }}</dt><dd>{{ SELLER.bank }}</dd></div>{% endif %}
+    <div><dt>{{ t('Сумма') }}</dt><dd><b>{{ pack.uah }} ₴</b></dd></div>
+    <div><dt>{{ t('Назначение платежа') }}</dt><dd><span id="req-purpose">{{ purpose }}</span> <button type="button" class="btn btn--sm btn--secondary" data-copy="#req-purpose" aria-label="{{ t('Скопировать назначение платежа') }}">{{ m.ic('copy','sm') }}{{ t('Скопировать') }}</button></dd></div>
+  </dl>
+  <ol class="paysteps">
+    <li><b>1</b><span>{{ t('Откройте приложение своего банка и оплатите по реквизитам выше. Назначение платежа можно скопировать кнопкой.') }}</span></li>
+    <li><b>2</b><span>{{ t('Нажмите «Я оплатил(а)», и мы сразу проверим поступление.') }}</span></li>
+    <li><b>3</b><span>{{ t('В течение часа в рабочее время ⚡ придут на аккаунт {email}.', email=user.email) }}</span></li>
+  </ol>
+  {% else %}
+  <dl class="seller">
+    <div><dt>{{ t('Получатель') }}</dt><dd>{{ SELLER.name }}{% if SELLER.tax_id %}, {{ t('РНОКПП') }} {{ SELLER.tax_id }}{% endif %}</dd></div>
+    <div><dt>{{ t('Когда отвечаем') }}</dt><dd>{{ t('Каждый день {h}. Если напишете ночью, ответим утром.', h=SELLER.hours) }}</dd></div>
+  </dl>
+  <ol class="paysteps">
+    <li><b>1</b><span>{{ t('Нажмите «Написать в Telegram». Номер заказа уже вписан в сообщение.') }}</span></li>
+    <li><b>2</b><span>{{ t('Мы пришлём реквизиты ФОП, оплатите по ним переводом.') }}</span></li>
+    <li><b>3</b><span>{{ t('В течение часа в рабочее время ⚡ придут на аккаунт {email}.', email=user.email) }}</span></li>
+  </ol>
+  {% endif %}
+  <p class="note">{{ m.ic('shield') }}<span>{{ t('Если ⚡ не пришли за 24 часа после оплаты, вернём деньги полностью.') }}</span></p>
+  <div class="btn-row">
+    {% if direct %}
+    {% if claimed %}<p class="refund-ok">{{ m.ic('clock','sm') }}{{ t('Проверяем оплату') }}</p>{% else %}<form method="post" action="/topup/paid"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="pid" value="{{ pid }}"><button class="btn btn--primary">{{ m.ic('check','sm') }}{{ t('Я оплатил(а)') }}</button></form>{% endif %}
+    <a class="btn btn--secondary" href="{{ contact }}?text={{ msg|urlencode }}" target="_blank" rel="noopener">{{ m.ic('send','sm') }}{{ t('Написать в Telegram') }}</a>
+    {% else %}
+    <a class="btn btn--primary" href="{{ contact }}?text={{ msg|urlencode }}" target="_blank" rel="noopener">{{ m.ic('send','sm') }}{{ t('Написать в Telegram') }}</a>
+    <a class="btn btn--secondary" href="mailto:{{ SELLER.email }}?subject={{ ('Нейрокадр, ' ~ msg)|urlencode }}">{{ m.ic('mail','sm') }}{{ t('Написать на почту') }}</a>
+    {% endif %}
+    <a class="btn btn--secondary" href="{{ back or '/studio' }}">{{ t('Вернуться в студию') }}</a>
+  </div>
+  <form class="order-cancel" method="post" action="/topup/cancel"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="textbtn">{{ t('Отменить заявку') }}</button></form>
+</div>
+{% endblock %}

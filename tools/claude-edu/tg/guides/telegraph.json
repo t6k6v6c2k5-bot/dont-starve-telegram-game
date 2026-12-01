@@ -58,5 +58,10 @@
   "path": "Claude-proektiruet-pechatnuyu-platu-KiCad--MCP-11-30",
   "url": "https://telegra.ph/Claude-proektiruet-pechatnuyu-platu-KiCad--MCP-11-30",
   "title": "🔌 Claude проектирует печатную плату (KiCad + MCP)"
+ },
+ "telescope": {
+  "path": "Claude-i-teleskop-plan-nochi-nablyudenij-Stellarium--MCP-11-30",
+  "url": "https://telegra.ph/Claude-i-teleskop-plan-nochi-nablyudenij-Stellarium--MCP-11-30",
+  "title": "🔭 Claude и телескоп: план ночи наблюдений (Stellarium + MCP)"
  }
 }

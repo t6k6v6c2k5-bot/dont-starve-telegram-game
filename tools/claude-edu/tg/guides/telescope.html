@@ -1,0 +1,65 @@
+<b>🔭 Claude и телескоп: план ночи наблюдений (Stellarium + MCP)</b>
+
+<b>Что получится</b>
+Claude управляет бесплатным планетарием Stellarium на твоём компьютере: ищет, что красивого видно над тобой сегодня, во сколько оно взойдёт и как высоко поднимется, и сам наводит на это небо в программе. Это первый шаг к истории с Reddit, где Claude арендует настоящие телескопы-роботы.
+
+<b>Сложность · время · цена</b>
+Легко · 20–30 минут · Stellarium и плагин бесплатные, Claude Desktop работает и на бесплатном плане. Настоящий телескоп — отдельно и платно (см. шаг 6).
+
+<b>Что нужно</b>
+• Компьютер (Windows, macOS или Linux).
+• Claude Desktop или Claude Code.
+• Node.js LTS — nodejs.org.
+• Stellarium — stellarium.org (версия 23 или новее).
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. Поставь Stellarium</b>
+Скачай с <code>stellarium.org</code>, установи, запусти. Укажи свой город (окно «Местоположение», F6).
+✅ На экране небо над твоим городом.
+
+<b>2. Включи «пульт» Stellarium</b>
+Нажми <code>F2</code> → вкладка Plugins (Плагины) → Remote Control → отметь «Load at startup». Перезапусти Stellarium, снова <code>F2</code> → Remote Control → configure → отметь «Server enabled» и «Enable automatically on startup». Порт оставь <code>8090</code>.
+✅ В браузере открывается <code>http://localhost:8090</code> — страница пульта Stellarium.
+
+<b>3. Подключи плагин к Claude</b>
+Claude Code:
+<pre>claude mcp add stellarium -- npx -y stellarium-mcp</pre>
+Claude Desktop: Настройки → Developer → Edit Config, добавь в <code>mcpServers</code>:
+<pre>"stellarium": {
+  "command": "npx",
+  "args": ["-y", "stellarium-mcp"]
+}</pre>
+Полностью закрой Claude (Quit) и открой снова.
+✅ В списке инструментов Claude появился <code>stellarium</code>.
+
+<b>4. Спроси Claude про сегодняшнюю ночь</b>
+Пример: «Я в [мой город]. Что красивого видно сегодня после 22:00? Покажи время восхода и высоту, наведи Stellarium на лучший объект».
+✅ Claude отвечает списком, а Stellarium сам поворачивается к объекту.
+
+<b>5. Выйди на улицу</b>
+Сверь небо с экраном. Яркие планеты, Луну и Плеяды видно даже без телескопа, для туманностей нужен бинокль или телескоп.
+
+<b>6. (По желанию) Настоящий телескоп</b>
+Автор с Reddit арендует телескопы-роботы на StellarDock (Чили, Испания, Юта). Аренда платная, по подписке/кредитам. Попроси Claude составить план: объект, время, фильтры, выдержки, а бронируй на сайте сам. Свой код автор пока не выложил.
+
+<b>Проверка</b>
+Попроси: «Где сейчас Луна и когда она сядет?» — сверь с окном Stellarium.
+
+<b>Если не работает</b>
+1. Claude не видит Stellarium → Stellarium закрыт или сервер в Remote Control не включён. Проверь <code>http://localhost:8090</code>.
+2. Плагин не появился → Claude не перезапущен полностью, или нет Node.js: <code>node --version</code>.
+3. Windows, ошибка запуска npx → в конфиге замени на <code>"command": "cmd"</code>, <code>"args": ["/c", "npx", "-y", "stellarium-mcp"]</code>.
+4. Часть команд не работает → обнови Stellarium до свежей версии.
+
+<b>Честно об ограничениях</b>
+• Stellarium — это симуляция неба, а не фото. Настоящие снимки требуют телескопа или платной аренды.
+• Облака портят кадры даже у роботов.
+• stellarium-mcp — маленький проект одного автора (лицензия MIT).
+• Claude официально недоступен в России и ряде стран.
+
+<b>Ссылки</b>
+<a href="https://www.reddit.com/r/ClaudeAI/comments/1xkxsca/">История на Reddit</a>
+<a href="https://github.com/Alfredao/stellarium-mcp">stellarium-mcp на GitHub</a>
+<a href="https://stellarium.org">Stellarium</a>
+<a href="https://www.stellardock.net">StellarDock (аренда телескопов)</a>

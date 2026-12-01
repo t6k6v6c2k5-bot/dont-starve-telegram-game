@@ -1,0 +1,102 @@
+{% macro ic(n, cls='') %}<svg class="ico {{ cls }}" aria-hidden="true"><use href="#i-{{ n }}"/></svg>{% endmacro %}
+{% macro zap() %}<svg class="bolt" aria-hidden="true"><use href="#i-bolt"/></svg><span class="vh">⚡</span>{% endmacro %}
+{% macro amount(n) %}<span class="num">{{ n }}</span>{{ zap() }}{% endmacro %}
+
+{# инструменты студии: ключ вкладки, иконка, класс цвета, название, коротко. Единственный источник названий. #}
+{% set TOOLS = [
+  ('clip', 'clip', 't-clip', 'Готовый ролик', 'Текст, голос, фон и субтитры. На выходе MP4.'),
+  ('story', 'sparkle', 't-img', 'Мультик из истории', 'Напишите сказку или историю. Нейросеть нарисует её в выбранном стиле и озвучит.'),
+  ('tts', 'mic', 't-tts', 'Озвучка', 'Живой голос из вашего текста. MP3 за пару секунд.'),
+  ('sfx', 'sfx', 't-sfx', 'Звуки', 'Дождь, шаги, хлопок двери. Опишите словами.'),
+  ('image', 'image', 't-img', 'Картинка', 'Обложка или фон по описанию.'),
+  ('video&mode=t2v', 'video', 't-vid', 'Видео из текста', 'Опишите сцену и получите клип на 5 секунд.'),
+  ('video&mode=i2v', 'photo', 't-vid', 'Оживить фото', 'Загрузите снимок, и он начнёт двигаться.'),
+] %}
+{# вид задачи → (название, иконка, цвет, вкладка студии) #}
+{% set TOOL_NAMES = {
+  'clip': ('Готовый ролик', 'clip', 't-clip', 'clip'), 'story': ('Мультик из истории', 'sparkle', 't-img', 'story'),
+  'tts': ('Озвучка', 'mic', 't-tts', 'tts'), 'sfx': ('Звуки', 'sfx', 't-sfx', 'sfx'), 'image': ('Картинка', 'image', 't-img', 'image'),
+  'video_t2v': ('Видео из текста', 'video', 't-vid', 'video&mode=t2v'), 'video_i2v': ('Оживить фото', 'photo', 't-vid', 'video&mode=i2v'),
+} %}
+
+{# ряд кнопок-инструментов: переход между услугами в одно касание. Кнопки по ширине подписи, подпись в одну строку.
+   Обычный ряд переносится на новые строки; variant 'switch' (вкладки студии) — одна строка, на узком экране листается вбок.
+   «скоро» на кнопке только когда часть услуг уже работает: если не работает ничего, об этом говорит одна плашка на странице #}
+{% macro chips_nav(cur, anon, label, extra='') %}{% set rd = tools_ready() %}{% set all_off = not (rd.values()|select|list) %}<nav class="toolchips {{ extra }}" aria-label="{{ label or t('Все инструменты') }}">
+{% for key, icon, cls, title, desc in TOOLS %}{% set off = not rd.get(key) and not all_off %}<a class="toolchip {{ cls }} {{ 'toolchip--soon' if off }}" href="{{ ('/signup?next=' ~ ('/studio?tab=' ~ key)|urlencode) if anon else '/studio?tab=' ~ key }}" {% if key == cur %}aria-current="page"{% endif %}><span class="toolchip__ico">{{ ic(icon, 'sm') }}</span><span class="toolchip__t">{{ t(title) }}</span>{% if off %}<span class="toolchip__soon"><span class="vh">, </span>{{ t('скоро') }}</span>{% endif %}</a>{% endfor %}
+</nav>{% endmacro %}
+{% macro toolchips(cur='', anon=false, label=none, variant='') %}
+{{ chips_nav(cur, anon, label, 'toolchips--switch' if variant == 'switch' else '') }}
+{% endmacro %}
+
+{# ссылка на деньги в шапке: «Пополнить», когда продаём, иначе «Цены» (на странице баланса подсвечена «Баланс») #}
+{% macro money_link(sell, here) %}{% if sell %}<a href="/topup" {% if here == '/topup' %}aria-current="page"{% endif %}>{{ t('Пополнить') }}</a>{% elif here == '/topup' %}<a href="/topup" aria-current="page">{{ t('Баланс') }}</a>{% else %}<a href="/prices" {% if here == '/prices' %}aria-current="page"{% endif %}>{{ t('Цены') }}</a>{% endif %}{% endmacro %}
+
+{# оплата ещё не открыта: одна плашка с id, на неё ссылаются выключенные кнопки пакетов (aria-describedby) #}
+{% macro pay_soon(launching, can_mail=false, bal=none) %}<p class="flash flash--soon" role="status" id="pay-soon">{{ ic('alert') }}<span>{% if launching %}{{ t('Студия ещё не работает. Оплату откроем вместе с запуском, до этого денег не берём.') }}{% else %}{{ t('Оплату ещё настраиваем, до этого денег не берём.') }}{% endif %}{% if bal is not none %} {{ t('Ваши {n} ⚡ ждут на балансе.', n=bal) }}{% endif %}{% if launching and can_mail %} {{ t('О запуске напишем на почту.') }}{% endif %}</span></p>{% endmacro %}
+
+{# «Что сколько стоит»: строка на каждую услугу, цена в ⚡ и примерно в гривнах; строка ведёт в инструмент #}
+{% macro price_rows(prices, anon=false) %}{% set link = true %}{% set typ = typical() %}
+<ul class="rows rows--links">
+{% for key, icon, cls, title, desc in TOOLS %}{% set p = prices[key] %}
+  <li>{% if link %}<a href="{{ ('/signup?next=' ~ ('/studio?tab=' ~ key)|urlencode) if anon else '/studio?tab=' ~ key }}">{% else %}<span class="rows__in">{% endif %}<span class="rows__name"><span class="toolchip__ico {{ cls }}">{{ ic(icon, 'sm') }}</span>{{ t(title) }}</span>
+    {# ролик и мультик: главная цифра — обычная цена за 30 секунд, «от» мелко ниже #}
+    {% if p is not none and key in typ %}<span class="rows__price"><b>≈ {{ typ[key] }} ⚡ {{ t('за 30 с') }} <small>{{ uah_txt(typ[key]) }}</small></b><small>{{ t('от') }} {{ p }} ⚡</small></span>
+    {% else %}<b>{% if p is none %}{{ t('скоро') }}{% else %}{{ t('от') ~ ' ' if key in ('clip','story','tts','sfx','image') }}{{ p }} ⚡ <small>{{ uah_txt(p) }}</small>{% endif %}</b>{% endif %}{% if link %}{{ ic('arrow', 'sm') }}</a>{% else %}</span>{% endif %}</li>
+{% endfor %}
+</ul>
+<p class="hint">{{ t('Цены в гривнах примерные: считаем по пакету «{c} ⚡ / {u} ₴».', c=MID_PACK.credits, u=MID_PACK.uah) }}</p>
+{% endmacro %}
+
+{# пакеты ⚡ для главной и страницы цен: кнопка ведёт к оплате (без аккаунта через регистрацию) #}
+{% macro pack_links(packs, user, selling=true) %}
+<div class="packs">
+  {% for p in packs %}{% set dest = '/topup?pack=' ~ p.id ~ '#sel' %}
+  <div class="pack {{ 'pack--hit' if p.hit }}">
+    {% if p.hit %}<span class="badge">{{ t('Популярный') }}</span>{% endif %}
+    <span class="pack__credits">{{ amount(p.credits) }}</span>
+    <span class="pack__price">{{ p.uah }} <small>₴</small></span>
+    <span class="pack__per">{{ t('{p} ₴ за 1 ⚡', p=p.per) }}{% if p.save > 0 %} · <b>{{ t('на {n}% выгоднее', n=p.save) }}</b>{% endif %}</span>
+    <span class="pack__note">{{ t('≈ {n} {w} на 30 секунд или {v} озвучек (абзац текста)', n=p.clips, w=plural(p.clips, t('ролик'), t('ролика'), t('роликов'))|trim, v=p.voices) }}</span>
+    {% if selling %}<a class="btn {{ 'btn--primary' if p.hit else 'btn--secondary' }}" href="{{ dest if user else '/signup?next=' ~ dest|urlencode }}">{{ t('Купить за {n} ₴', n=p.uah) if user else t('Зарегистрироваться и купить') }}</a>
+    {# оплата закрыта: тихая метка, а не кнопка, чтобы её не нажимали #}
+    {% elif user %}<p class="pack__soon">{{ ic('clock', 'sm') }}{{ t('Оплата скоро') }}</p>
+    {% else %}<a class="btn {{ 'btn--primary' if p.hit else 'btn--secondary' }}" href="/signup">{{ t('Зарегистрироваться сейчас') }}</a>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{# кнопка «послушать» стоит рядом с карточкой, а не внутри label: у радиокнопки чистое имя #}
+{% macro voice_picks(voices, sel=none) %}
+<div class="voices" role="radiogroup" aria-label="{{ t('Голос') }}">
+{% for v in voices %}{% set fem = v.fem %}
+  <div class="voice {{ 'voice--fem' if fem else 'voice--male' }} {{ 'has-listen' if v.preview }}">
+  <label class="pick">
+    <input type="radio" name="voice" value="{{ v.id }}" data-name="{{ v.name }}" {% if (sel and v.id == sel) or (not sel and loop.first) %}checked{% endif %}>
+    <span class="pick__box">
+      <span class="av" aria-hidden="true">{{ v.name[0] }}</span>
+      <span class="vtxt"><b>{{ v.name }}{% if v.en %} <span class="tag" title="{{ t('Для английских текстов') }}">EN</span>{% endif %}</b><small>{{ v.desc|replace(' · ', ', ')|capitalize }}</small></span>
+    </span>
+  </label>
+  {% if v.preview %}<button type="button" class="listen" data-src="{{ v.preview }}" aria-label="{{ t('Послушать голос {name}', name=v.name) }}">
+    <svg class="i-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="i-pause" aria-hidden="true"><use href="#i-pause"/></svg></button>{% endif %}
+  </div>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro aspect_picks(sel='9:16') %}
+<div class="picks picks--3 aspects" role="radiogroup" aria-label="{{ t('Формат') }}">
+{% for v, ttl, s, c in [('9:16','Для телефона','Reels, TikTok, Shorts','s916'),('1:1','Квадрат','Пост в ленту','s11'),('16:9','Широкий','YouTube','s169')] %}
+  <label class="pick"><input type="radio" name="aspect" value="{{ v }}" {% if v == sel %}checked{% endif %}>
+    <span class="pick__box"><i class="shape {{ c }}" aria-hidden="true"></i><span><b>{{ t(ttl) }}</b><small>{{ t(s) }}</small></span></span></label>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro plural(n, one, few, many) %}{% set n10 = n % 10 %}{% set n100 = n % 100 %}{{ one if n10 == 1 and n100 != 11 else (few if n10 in (2,3,4) and n100 not in (12,13,14) else many) }}{% endmacro %}
+
+{# переключатель языка: текущий язык отмечен aria-current #}
+{# имя ссылки для диктора: «UA Українська»; на телефоне текущий язык тоже виден, но не активен #}
+{% macro langswitch(lang) %}<span class="langsw" role="group" aria-label="{{ t('Язык сайта') }}">{% for code, lbl, name in [('uk','UA','Українська'),('ru','RU','Русский')] %}<a href="{{ lang_url(code) }}" hreflang="{{ code }}" lang="{{ code }}" title="{{ name }}" {% if code == lang %}aria-current="true"{% endif %}>{{ lbl }}<span class="vh"> {{ name }}</span></a>{% endfor %}</span>{% endmacro %}
