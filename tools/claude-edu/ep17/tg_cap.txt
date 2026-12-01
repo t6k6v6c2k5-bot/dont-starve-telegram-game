@@ -1,0 +1,5 @@
+<b>🌊 Claude построил подводный мир в одном файле на 97 КБ</b>
+
+📖 <a href="TELEGRAPH_URL_OCEAN">Инструкция для новичков</a>
+🧰 Впервые? <a href="https://telegra.ph/SHag-0-podgotovka-kompyutera-11-29">Шаг 0: подготовка компьютера</a>
+#инструкция
