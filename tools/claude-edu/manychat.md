@@ -177,3 +177,13 @@ Claude Desktop: Настройки → Developer → Edit Config:
 5. Impeccable (проверка), в терминале: npx impeccable install
 Нужен Claude Code. Пошагово для новичков: https://telegra.ph/Sajt-ot-Claude-bez-vida-sdelano-II-5-skillov-i-poryadok-ustanovki-12-01
 Все инструкции: t.me/ya_promptik
+
+## ep20 — чековый принтер (Директ)
+Привет! Вот как Claude печатает тебе план на день 🧾
+1. Купи чековый термопринтер 58 мм с USB (напр. Xprinter XP-58IIH, ~$30, в Украине ~1600 ₴) и термобумагу. Краска не нужна.
+2. Нужен компьютер с Claude Code (проще Linux/macOS; на Windows — только сетевой принтер).
+3. Поставь бесплатный скилл tearoff: github.com/bennybuoy/tearoff
+4. Скажи Claude: «распечатай план на день» — лента с погодой и делами. Ещё списки покупок, рецепты, судоку.
+Нет принтера? Попробуй виртуальную ленту в браузере.
+Пошагово для новичков: https://telegra.ph/Claude-pechataet-plan-na-den-na-chekovom-printere-12-01
+Все инструкции: t.me/ya_promptik
