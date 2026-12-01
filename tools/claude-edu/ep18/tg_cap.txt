@@ -1,0 +1,5 @@
+<b>🤖 Подключи Claude к реальным вещам, часть 2: робопёс, iPhone, осциллограф и ещё 5 проектов</b>
+
+📖 <a href="https://telegra.ph/Podklyuchi-Claude-k-realnym-veshcham-chast-2-8-open-source-proektov-12-01">Пошаговая инструкция для новичков</a>
+🧰 Впервые? <a href="https://telegra.ph/SHag-0-podgotovka-kompyutera-11-29">Шаг 0: подготовка компьютера</a>
+#инструкция #шпаргалка

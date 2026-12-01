@@ -123,3 +123,57 @@ Claude Desktop: Настройки → Developer → Edit Config:
 Настоящие телескопы-роботы (StellarDock) — платно: Claude составит план, бронируешь сам.
 Пошагово: https://telegra.ph/Claude-i-teleskop-plan-nochi-nablyudenij-Stellarium--MCP-11-30
 Все инструкции: t.me/ya_promptik
+
+## ep16 — шпаргалка «8 бесплатных программ вместо платных» (Директ, ≤1000 симв.)
+Привет! Держи 8 бесплатных программ, в которых Claude работает сам 👇
+1. Photoshop → GIMP: github.com/gimp-mcp/gimp-mcp
+2. Illustrator → Inkscape: github.com/aravindev/inkscape_mcp
+3. AutoCAD → FreeCAD: github.com/neka-nat/freecad-mcp
+4. Zapier → n8n: github.com/czlonkowski/n8n-mcp
+5. Premiere Pro → Shotcut: github.com/matrodrigs/shotcut-mcp
+6. MS Office → LibreOffice: github.com/quazardous/nelson-mcp
+7. Audition → Audacity: github.com/xDarkzx/Audacity-MCP
+8. Sibelius → MuseScore: github.com/ghchen99/mcp-musescore
+Нужен компьютер и Claude Desktop или Claude Code. Каждая ставится за 5–15 минут.
+Пошагово для новичков: https://telegra.ph/8-besplatnyh-programm-vmesto-platnyh--i-Claude-rabotaet-v-nih-sam-12-01
+Все инструкции: t.me/ya_promptik
+
+## ep17 — подводный мир в одном HTML-файле (Claude Code, Abyssal Garden)
+Держи 👇 Подводный мир от Claude и как сделать свою игру
+1) Поплавай: в Chrome/Edge открой noniv.github.io/abyssal-garden → Dive in (WASD — плыть, мышь — смотреть).
+2) Своя игра: в чате claude.ai попроси «игру в одном HTML-файле: рыбка собирает жемчуг и уворачивается от медуз, управление стрелками, всё рисуй кодом».
+3) Улучшай по одной просьбе и скачай файл — работает без интернета.
+Код мира открыт (MIT): github.com/Noniv/abyssal-garden
+Пошагово: https://telegra.ph/Claude-i-podvodnyj-mir-igra-v-odnom-HTML-fajle-12-01
+Все инструкции: t.me/ya_promptik
+
+## ep18 — шпаргалка «Подключи Claude к реальным вещам, часть 2» (Директ, ≤1000 симв.)
+Привет! Держи 8 проектов, где Claude управляет настоящими вещами 👇
+1. iPhone через плату ESP32: github.com/onehumanbeing/esp32-iphone-agent
+2. Робопёс Unitree Go2: github.com/lpigeon/unitree-go2-mcp-server
+3. Робот Stack-chan: github.com/migratorywhale/stackchan-mcp
+4. Роботы на ROS: github.com/robotmcp/ros-mcp-server
+5. Прошивка Arduino/ESP32: github.com/jl-codes/platformio-mcp
+6. Осциллограф Rigol: github.com/erebusnz/rigol-mcp
+7. LED-лента WLED: github.com/timrogers/wld
+8. Экран лимитов Claude: github.com/zacharyinserra/deskhub
+Нужно своё железо и компьютер с Claude Desktop или Claude Code. Установка 15–60 минут.
+Пошагово для новичков: https://telegra.ph/Podklyuchi-Claude-k-realnym-veshcham-chast-2-8-open-source-proektov-12-01
+Все инструкции: t.me/ya_promptik
+
+## ep19 — карусель «Сайт от Claude без вида „сделано ИИ“: 5 скиллов» (Директ, ≤1000 симв.)
+Привет! Держи 5 скиллов для Claude Code, ставь по порядку 👇
+1. UI UX Pro Max (дизайн-система): github.com/nextlevelbuilder/ui-ux-pro-max-skill
+/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill
+/plugin install ui-ux-pro-max@ui-ux-pro-max-skill
+2. Frontend Design от Anthropic:
+/plugin install frontend-design@claude-plugins-official
+3. Taste Skill (сборка страницы):
+/plugin marketplace add Leonxlnx/taste-skill
+/plugin install taste-skill@taste-skill
+4. Emil Kowalski (анимации):
+/plugin marketplace add emilkowalski/skills
+/plugin install emil@emilkowalski
+5. Impeccable (проверка), в терминале: npx impeccable install
+Нужен Claude Code. Пошагово для новичков: https://telegra.ph/Sajt-ot-Claude-bez-vida-sdelano-II-5-skillov-i-poryadok-ustanovki-12-01
+Все инструкции: t.me/ya_promptik

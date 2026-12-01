@@ -1,0 +1,76 @@
+<b>🤖 Подключи Claude к реальным вещам, часть 2: 8 open-source проектов</b>
+
+<b>Что получится</b>
+Claude не только отвечает в чате, а сам действует: жмёт кнопки на iPhone, командует роботом, прошивает плату, меряет сигнал осциллографом, включает LED-ленту.
+
+<b>Сложность · время · цена</b>
+Средне · 15–60 минут на проект · код бесплатный, платишь только за железо.
+
+<b>Что купить</b>
+Только то, что нужно для выбранного проекта: плату Seeed XIAO ESP32S3 (1), робота (2–4), любую плату Arduino/ESP32 (5), осциллограф Rigol (6), контроллер с WLED и ленту (7), плату Waveshare ESP32-S3-Touch-LCD-4.3B (8).
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. ESP32 iPhone Agent</b>
+Прошей плату в Chrome на <code>manina.ai/install</code>, поставь приложение из TestFlight и пройди 4 шага настройки. Потом:
+<pre>claude mcp add esp32agent -- npx -y esp32agent mcp</pre>
+✅ Просьба «открой Настройки» выполняется на телефоне.
+
+<b>2. Unitree Go2</b>
+Ubuntu 22.04 + ROS 2 Humble, Go2 настроен по unitree_ros2. Затем:
+<pre>git clone https://github.com/lpigeon/unitree-go2-mcp-server.git</pre>
+В конфиг Claude Desktop: <code>"command": "uv", "args": ["--directory", "/путь/к/unitree-go2-mcp-server", "run", "server.py"]</code>.
+
+<b>3. Stack-chan</b>
+<pre>git clone https://github.com/migratorywhale/stackchan-mcp.git
+cd stackchan-mcp/firmware
+cp config.h.example src/config.h
+pio run -t upload</pre>
+В <code>src/config.h</code> впиши Wi-Fi и IP компьютера. Потом в корне <code>uv sync</code>, в <code>.env</code> — IP робота и ключ Fish Audio. Конфиги — в docs/mcp-client-setup.md.
+✅ «Посмотри вокруг» — робот фотографирует комнату.
+
+<b>4. ROS MCP Server</b>
+На машине робота: <code>sudo apt install ros-&lt;дистрибутив&gt;-rosbridge-server</code>, затем <code>ros2 launch rosbridge_server rosbridge_websocket_launch.xml</code>. У себя:
+<pre>claude mcp add ros-mcp -- uvx ros-mcp --transport=stdio</pre>
+
+<b>5. PlatformIO MCP</b>
+<pre>npm install -g platformio-mcp
+pio-agent devices</pre>
+✅ В списке видна подключённая плата. Дальше проси Claude собрать и прошить скетч.
+
+<b>6. rigol-mcp</b>
+<pre>git clone https://github.com/erebusnz/rigol-mcp
+cd rigol-mcp
+uv sync</pre>
+На осциллографе: Utility → IO Setting → LAN, запиши IP. В <code>.mcp.json</code>: <code>"command": "uv", "args": ["run", "rigol-mcp"]</code>, <code>"cwd"</code> — папка проекта, в env <code>RIGOL_IP</code>.
+
+<b>7. wld (WLED)</b>
+<pre>brew tap timrogers/tap && brew install wld
+wld add desk-light 192.168.1.100
+wld on</pre>
+IP возьми из приложения WLED. Windows: <code>cargo install wld</code>. В конфиг Claude Desktop: <code>"command": "wld", "args": ["mcp"]</code>.
+
+<b>8. Desk Hub</b> (компаньон только для Windows)
+Поставь uv и ESP-IDF 5.5, подключи плату в порт USB:
+<pre>git clone https://github.com/zacharyinserra/deskhub.git
+cd deskhub\companion
+uv run deskhub-setup</pre>
+На вопрос «Claude Code limits» ответь «да».
+
+<b>Проверка</b>
+<code>claude mcp list</code> → у нужного сервера ✓ Connected.
+
+<b>Если не работает</b>
+1. Claude не видит сервер → перезапусти Claude Desktop полностью.
+2. Нет связи с устройством → проверь IP и что оно в той же сети.
+3. <code>uvx</code>/<code>npx</code> не найдены → вернись к Шагу 0.
+
+<b>Честно об ограничениях</b>
+• Без своего железа проекты не запустить.
+• Робот Go2 дорогой; для ROS можно начать с симулятора.
+• Для голоса Stack-chan нужен ключ Fish Audio.
+• Проекты делают энтузиасты, бывают ошибки. Робот и ток — под твоим присмотром.
+• Claude официально доступен не во всех странах.
+
+<b>Ссылки</b>
+<a href="https://github.com/onehumanbeing/esp32-iphone-agent">esp32-iphone-agent</a> · <a href="https://github.com/lpigeon/unitree-go2-mcp-server">unitree-go2-mcp-server</a> · <a href="https://github.com/migratorywhale/stackchan-mcp">stackchan-mcp</a> · <a href="https://github.com/robotmcp/ros-mcp-server">ros-mcp-server</a> · <a href="https://github.com/jl-codes/platformio-mcp">platformio-mcp</a> · <a href="https://github.com/erebusnz/rigol-mcp">rigol-mcp</a> · <a href="https://github.com/timrogers/wld">wld</a> · <a href="https://github.com/zacharyinserra/deskhub">deskhub</a>

@@ -3,3 +3,4 @@ tools/claude-edu/*/out/frames/
 tools/claude-edu/*/out/qa/
 tools/claude-edu/*/out/c*.jpg
 tools/neurokadr/data/
+tools/claude-edu/*/src/

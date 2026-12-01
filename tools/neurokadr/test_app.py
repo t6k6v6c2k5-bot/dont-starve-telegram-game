@@ -30,15 +30,20 @@ class _Resp(A.app.response_class):
 A.app.response_class = _Resp
 assert A.bolt_html('<title>5 ⚡</title><p>5 ⚡</p><textarea>⚡</textarea>') == '<title>5 ⚡</title><p>5\u202f' + A.BOLT_SVG + '</p><textarea>⚡</textarea>'
 
+_ips = iter(range(1, 10000))
+def ip(): n = next(_ips); return {'X-Forwarded-For': f'10.0.{n // 250}.{n % 250}, 172.16.0.1'}  # каждому свой адрес: подарок с IP ограничен
 def client(email):
     c = A.app.test_client()
     with c.session_transaction() as s: s['csrf'] = 't'
-    r = c.post('/signup', data={'email': email, 'password': 'password1', 'agree': '1', 'csrf': 't'}); assert r.status_code == 302, r.status_code
+    r = c.post('/signup', data={'email': email, 'password': 'password1', 'agree': '1', 'csrf': 't'}, headers=ip()); assert r.status_code == 302, r.status_code
     with c.session_transaction() as s: s['csrf'] = 't'  # signup очищает сессию
     return c
 c = client('u@x.ru'); con = A.connect()
 uid = con.execute("select id from users where email='u@x.ru'").fetchone()[0]
 bal = lambda: A.connect().execute('select balance from users where id=?', (uid,)).fetchone()[0]
+def paid(email):  # первая покупка: ролики, мультики и видео открываются только после неё
+    A.connect().execute("insert into ledger(user_id,delta,reason,ref,ts) select id, 0, 'admin', 'test', 0 from users where email=?", (email,)).connection.commit()
+    con_ = A.connect(); con_.execute("update ledger set delta=1 where reason='admin' and ref='test'"); con_.commit()
 assert bal() == 30
 assert c.post('/studio/tts', data={'text':'x'}).status_code == 400  # csrf
 V = A.VOICES[0][0]
@@ -49,13 +54,14 @@ j = A.connect().execute('select * from jobs where id=?', (jid,)).fetchone(); ass
 assert c.get(f'/file/{jid}').status_code == 200
 # чужой файл недоступен
 c2 = client('z@x.ru'); assert c2.get(f'/file/{jid}').status_code == 404 and c2.get(f'/job/{jid}').status_code == 404
-# готовый ролик стоит как мультик: подарочных 27 ⚡ не хватает, задача не создаётся и ничего не списано
+# готовый ролик стоит как мультик. До первой покупки ролик не запускается: задачи нет, ничего не списано, текст на месте
 assert A.clip_price('Привет мир это тест.') == A.story_price('Привет мир это тест.') == 2 + A.STORY_FEE + 3 * 8
 n_jobs = A.connect().execute('select count(*) from jobs where user_id=?', (uid,)).fetchone()[0]
 r = c.post('/studio/clip', data={'csrf':'t','text':'Привет мир это тест.','voice':V,'aspect':'9:16','style':'yellow'})
 assert r.status_code == 302 and '/studio' in r.headers['Location'] and bal() == 27
 assert A.connect().execute('select count(*) from jobs where user_id=?', (uid,)).fetchone()[0] == n_jobs
-assert 'Не вистачає ⚡' in c.get(r.headers['Location']).get_data(as_text=True)
+h = c.get(r.headers['Location']).get_data(as_text=True)
+assert 'Ролики, мультики і відео відкриваються після першого поповнення' in h and 'Привет мир это тест.' in h and 'Поповнити від 89 ₴' in h
 # видео-ошибка -> возврат
 b0 = bal(); r = c.post('/studio/video', data={'csrf':'t','model':'seedance-lite-t2v','prompt':'bad request','aspect':'9:16'})
 jid = r.headers['Location'].split('/')[-1]; j = A.connect().execute('select * from jobs where id=?', (jid,)).fetchone()
@@ -137,7 +143,7 @@ def fake_dl2(url, path, max_mb=200):
     else: subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','testsrc2=s=640x360:d=2','-pix_fmt','yuv420p',path],check=True)
     return path
 A.P.download = fake_dl2
-cs = client('story@x.ru'); A.connect().execute("update users set balance=1000 where email='story@x.ru'").connection.commit()
+cs = client('story@x.ru'); A.connect().execute("update users set balance=1000 where email='story@x.ru'").connection.commit(); paid('story@x.ru')
 bs = lambda: A.connect().execute("select balance from users where email='story@x.ru'").fetchone()[0]
 txt = 'Жил был кот. Он любил рыбу. Однажды он нашёл море! И стал капитаном.'
 WORDS[:] = [(w, i * 0.4, i * 0.4 + 0.35) for i, w in enumerate(txt.split())]
@@ -207,7 +213,7 @@ for path in pages:
     assert not bad, (path, bad[:10])
     for x in (hu, hr): assert '₽' not in x and 'руб' not in x.lower(), path
 assert 'Мультик з історії' in ju.get('/studio').get_data(as_text=True) and 'Озвучити текст' in ju.get('/studio?tab=tts').get_data(as_text=True)
-assert 'Сделать мультик' in jr.get('/studio?tab=story').get_data(as_text=True)
+paid('ru@x.ru'); assert 'Сделать мультик' in jr.get('/studio?tab=story').get_data(as_text=True)
 # ошибки задач хранятся по-русски, показываются на языке пользователя
 A.connect().execute("update jobs set status='failed', error='Озвучка не удалась: quota' where id=?", (jids[0],)).connection.commit()
 assert 'Не вдалося озвучити: quota' in ju.get(f'/job/{jids[0]}').get_data(as_text=True)
@@ -284,12 +290,12 @@ cx = A.app.test_client()
 with cx.session_transaction() as s_: s_['csrf'] = 't'
 r = cx.post('/signup?next=/studio?tab%3Dsfx', data={'email': 'bad-mail', 'password': '123', 'csrf': 't'})
 h = r.get_data(as_text=True); assert r.status_code == 400 and 'value="bad-mail"' in h and 'field__error show' in h
-r = cx.post('/signup?next=/studio?tab%3Dsfx', data={'email': 'next@x.ua', 'password': 'password1', 'agree': '1', 'csrf': 't'})
+r = cx.post('/signup?next=/studio?tab%3Dsfx', data={'email': 'next@x.ua', 'password': 'password1', 'agree': '1', 'csrf': 't'}, headers=ip())
 assert r.headers['Location'].endswith('/studio?tab=sfx'), r.headers['Location']
 with cx.session_transaction() as s_: s_['csrf'] = 't'
 cy = A.app.test_client()
 with cy.session_transaction() as s_: s_['csrf'] = 't'
-r = cy.post('/signup?next=//evil.com', data={'email': 'evil@x.ua', 'password': 'password1', 'agree': '1', 'csrf': 't'})
+r = cy.post('/signup?next=//evil.com', data={'email': 'evil@x.ua', 'password': 'password1', 'agree': '1', 'csrf': 't'}, headers=ip())
 assert 'evil.com' not in r.headers['Location']
 r = A.app.test_client().get('/studio?tab=image'); assert 'tab%3Dimage' in r.headers['Location'] or 'tab=image' in r.headers['Location']
 
@@ -312,13 +318,13 @@ assert 'og:image" content="http' in h
 # ---- ошибка запуска: текст, голос, режим и шаг сохраняются, ошибка стоит у кнопки ----
 saved = os.environ.get('ELEVENLABS_API_KEY')
 cp = client('poor@x.ua'); cp.set_cookie('lang', 'uk')
-h = cp.get('/studio?tab=story').get_data(as_text=True); assert 'Мультик коштує від' in h  # денег мало: видно на первом шаге
+h = cp.get('/studio?tab=story').get_data(as_text=True); assert 'відкриваються після першого поповнення' in h and 'data-submit' not in h  # до покупки: видно на первом шаге
 long_txt = 'Довгий текст ролика, який людина писала десять хвилин. ' * 10
-assert 'Ролик коштує від' in cp.get('/studio?tab=clip').get_data(as_text=True)
+assert 'Поповнити від 89 ₴' in cp.get('/studio?tab=clip').get_data(as_text=True)
 r = cp.post('/studio/clip', data={'csrf': 't', 'text': long_txt, 'voice': A.VOICES[4][0], 'aspect': '1:1', 'bg': 'gradient', 'gradient': 'mint', 'style': 'neon',
                                   'visual': 'гори в тумані', 'animate': '1'})
 h = cp.get(r.headers['Location']).get_data(as_text=True)
-assert 'data-at="3"' in h and long_txt.strip() in h and 'role="alert"' in h and 'Не вистачає ⚡' in h
+assert 'data-at="3"' in h and long_txt.strip() in h and 'role="alert"' in h and 'відкриваються після першого поповнення' in h
 assert re.search(rf'value="{A.VOICES[4][0]}"[^>]*checked', h) and re.search(r'value="1:1"\s*checked', h) and re.search(r'value="neon"[^>]*checked', h)
 assert 'value="гори в тумані"' in h and re.search(r'name="animate" value="1"\s*checked', h)
 assert 'data-at="1"' in cp.get('/studio?tab=clip').get_data(as_text=True)  # черновик показывается один раз
@@ -355,7 +361,7 @@ assert 'pack--sel' in cp.get('/topup?pack=p1200').get_data(as_text=True)
 # ---- регистрация: приветствие с подарком; помощь: сообщение сохраняется в базе ----
 cw = A.app.test_client(); cw.set_cookie('lang', 'uk')
 with cw.session_transaction() as s_: s_['csrf'] = 't'
-r = cw.post('/signup', data={'email': 'hi@x.ua', 'password': 'password1', 'agree': '1', 'csrf': 't'})
+r = cw.post('/signup', data={'email': 'hi@x.ua', 'password': 'password1', 'agree': '1', 'csrf': 't'}, headers=ip())
 assert 'Вітаємо! На балансі 30 ⚡' in cw.get(r.headers['Location']).get_data(as_text=True)
 with cw.session_transaction() as s_: s_['csrf'] = 't'
 h = cw.get('/contacts').get_data(as_text=True); assert 'Як користуватися' in h and h.count('howto__card') == 8 and 'tab=tts' in h
@@ -395,7 +401,7 @@ os.environ.update(saved)
 # ---- мелкие суммы в гривнах с копейками, без «менше» ----
 assert A.uah_txt(2) == '≈ 0,7 ₴' and A.uah_txt(4) == '≈ 1,4 ₴' and A.uah_txt(550) == '≈ 199 ₴'
 # ---- «Свой вариант»: свой стиль мультика, свой цвет фона и субтитров, «Свій текст» у примеров ----
-co = client('own@x.ua'); co.set_cookie('lang', 'uk'); A.connect().execute("update users set balance=1000 where email='own@x.ua'").connection.commit()
+co = client('own@x.ua'); co.set_cookie('lang', 'uk'); A.connect().execute("update users set balance=1000 where email='own@x.ua'").connection.commit(); paid('own@x.ua')
 bo = lambda: A.connect().execute("select balance from users where email='own@x.ua'").fetchone()[0]
 WORDS[:] = [(w, i * 0.4, i * 0.4 + 0.35) for i, w in enumerate(txt.split())]
 b0 = bo(); n0 = len(calls)
@@ -478,6 +484,11 @@ os.environ['ELEVENLABS_API_KEY'] = saved
 b0 = bm(); res = call('create_image', prompt='bad picture', quality='fast')
 assert res['isError'] and res['structuredContent']['status'] == 'failed' and res['structuredContent']['error'] and bm() == b0, res
 assert A.connect().execute("select 1 from ledger where reason='refund' and ref=?", (res['structuredContent']['job_id'],)).fetchone()
+# до первой покупки ролики, мультики и видео через Claude тоже закрыты: тот же текст, ничего не списано, задачи нет
+for tool_, args_ in (('create_video', {'prompt': 'кіт біжить'}), ('create_clip', {'text': 'Привіт, світ'}), ('create_cartoon', {'story': 'Жив собі кіт'})):
+    n0j = nj(); res = call(tool_, **args_)
+    assert res['isError'] and res['content'][0]['text'].startswith('Ролики, мультики і відео відкриваються після першого поповнення') and bm() == b0 and nj() == n0j, (tool_, res)
+paid('mcp@x.ua')
 res = call('create_video', prompt='кіт біжить'); assert res['isError'] and 'Не вистачає ⚡' in res['content'][0]['text'] and bm() == b0  # 60 ⚡ нет
 # мультик со своим стилем и ролик со своим цветом через Claude
 A._mcp_hits.clear()
@@ -492,7 +503,7 @@ A.P.llm = lambda prompt, system='': (llm_calls.append((prompt, system)) or json.
 b0 = bm(); res = call('create_clip', text='Привет мир это тест.', visual='осінній ліс, туман', subtitles='#ffcc00', aspect='1:1', background='rainbow')
 assert not res.get('isError'), res
 jc = A.connect().execute('select * from jobs where id=?', (res['structuredContent']['job_id'],)).fetchone(); pj = json.loads(jc['params'])
-assert jc['status'] == 'done' and pj['visual'] == 'осінній ліс, туман' and pj['sub_color'] == '#ffcc00' and pj['aspect'] == '1:1' and pj['watermark'] == 'Нейрокадр'
+assert jc['status'] == 'done' and pj['visual'] == 'осінній ліс, туман' and pj['sub_color'] == '#ffcc00' and pj['aspect'] == '1:1' and pj['watermark'] == ''
 assert jc['cost'] == A.story_price('Привет мир это тест.') == b0 - bm() and 'осінній ліс, туман' in llm_calls[-1][0]
 assert call('create_clip', text='Привіт', subtitles='rainbow')['isError']
 props = next(x for x in tools if x['name'] == 'create_clip')['inputSchema']['properties']
@@ -513,4 +524,65 @@ assert 'data-demo-video' in h and h.count('samples/fox.mp4') == 1 and 'preload="
 assert 'Увімкнути звук' in h and 'aria-pressed="false"' in h and 'Цей мультик зроблено в Нейрокадрі' in h
 assert 'app-frame' not in h and 'Скоро запрацює' not in h and 'Готовий ролик за три кроки' in h and 'voices/' in h
 with A.app.test_request_context('/'): assert A.tool_prices()['clip'] == A.tool_prices()['story']
+
+# ---- подарок: только озвучка, звуки и картинки; ролики, мультики и видео после первой покупки ----
+cg = client('gift@x.ua'); cg.set_cookie('lang', 'uk')
+gid = A.connect().execute("select id from users where email='gift@x.ua'").fetchone()[0]
+bg = lambda: A.connect().execute('select balance from users where id=?', (gid,)).fetchone()[0]
+njg = lambda: A.connect().execute('select count(*) from jobs where user_id=?', (gid,)).fetchone()[0]
+assert bg() == 30 and not A.has_paid(A.connect(), gid)  # подарок в истории как 'bonus', покупкой не считается
+assert A.connect().execute("select reason from ledger where user_id=?", (gid,)).fetchone()[0] == 'bonus'
+for kind, data in (('tts', {'text': 'Привіт, це подарунок', 'voice': V, 'model': 'quality'}), ('sfx', {'prompt': 'дощ', 'seconds': '2'}),
+                   ('image', {'model': 'flux-schnell', 'prompt': 'кіт', 'aspect': '1:1'})):
+    r = cg.post(f'/studio/{kind}', data={'csrf': 't', **data}); assert '/job/' in r.headers['Location'], (kind, r.headers['Location'])
+b0, n0 = bg(), njg(); assert b0 < 30
+for kind, data in (('clip', {'text': 'Привіт ролик', 'voice': V, 'aspect': '9:16'}), ('story', {'text': 'Жив собі кіт', 'voice': V, 'aspect': '9:16', 'template': 'anime'}),
+                   ('video', {'model': 'seedance-lite-t2v', 'prompt': 'кіт біжить'}), ('video', {'model': 'seedance-lite-i2v', 'mode': 'i2v', 'prompt': 'кіт усміхається', 'image_url': 'https://x/i.jpg'})):
+    r = cg.post(f'/studio/{kind}', data={'csrf': 't', **data}); assert '/studio' in r.headers['Location'], kind
+    h = cg.get(r.headers['Location']).get_data(as_text=True)
+    assert 'Ролики, мультики і відео відкриваються після першого поповнення. Подарункові ⚡ можна витратити на озвучку, звуки та картинки.' in h, kind
+    assert (data.get('text') or data.get('prompt')) in h, ('чернетка зникла', kind)
+assert bg() == b0 and njg() == n0
+# интерфейс: на закрытых вкладках вместо кнопки запуска объяснение и «Поповнити від 89 ₴», на плитках «після поповнення»
+for tab_ in ('clip', 'story', 'video&mode=t2v', 'video&mode=i2v'):
+    h = cg.get(f'/studio?tab={tab_}').get_data(as_text=True)
+    assert 'class="paywall' in h and 'Поповнити від 89 ₴' in h and 'data-submit' not in h, tab_
+for tab_ in ('tts', 'sfx', 'image'): assert 'class="paywall' not in cg.get(f'/studio?tab={tab_}').get_data(as_text=True), tab_
+h = cg.get('/studio').get_data(as_text=True); assert h.count('після поповнення') == 4, h.count('після поповнення')
+assert 'після поповнення' in A.app.test_client().get('/?lang=uk').get_data(as_text=True)
+for path in ('/', '/prices', '/contacts', '/connect', '/topup', '/signup'):
+    hh = (A.app.test_client() if path in ('/signup',) else cg).get(path).get_data(as_text=True)
+    assert 'на ролик до 30 секунд' not in hh and 'водян' not in hh, path
+assert 'озвучку, звуки та картинки' in A.app.test_client().get('/signup?lang=uk').get_data(as_text=True)
+# владелец без покупок может всё
+r = boss.post('/studio/clip', data={'csrf': 't', 'text': 'Привет мир это тест.', 'voice': V, 'aspect': '9:16'}); assert '/job/' in r.headers['Location']
+assert 'class="paywall' not in boss.get('/studio?tab=clip').get_data(as_text=True)
+# после начисления от админа (без суммы, reason 'admin') ролик открыт
+boss.post('/admin', data={'csrf': 't', 'act': 'grant', 'email': 'gift@x.ua', 'credits': '100'})
+assert A.has_paid(A.connect(), gid) and 'class="paywall' not in cg.get('/studio?tab=clip').get_data(as_text=True)
+WORDS[:] = [('Привет', 0.0, 0.4), ('мир', 0.5, 0.9), ('это', 1.0, 1.2), ('тест.', 1.3, 1.8)]
+b0 = bg(); r = cg.post('/studio/clip', data={'csrf': 't', 'text': 'Привет мир это тест.', 'voice': V, 'aspect': '9:16'})
+assert '/job/' in r.headers['Location'] and bg() == b0 - A.clip_price('Привет мир это тест.')
+# ---- защита подарка: одна почта, не больше двух подарков с IP за сутки, одноразовая почта без подарка ----
+assert A.norm_email('A.B.C+promo@GoogleMail.com') == 'abc@gmail.com' and A.norm_email('a.b+x@ukr.net') == 'a.b@ukr.net'
+gift_of = lambda e: (A.connect().execute('select balance, gift from users where email=?', (e,)).fetchone() or (None, None))
+def signup(email, xff):
+    c_ = A.app.test_client(); c_.set_cookie('lang', 'uk')
+    with c_.session_transaction() as s_: s_['csrf'] = 't'
+    return c_, c_.post('/signup', data={'email': email, 'password': 'password1', 'agree': '1', 'csrf': 't'}, headers={'X-Forwarded-For': xff})
+c1, r = signup('ivan.petrenko@gmail.com', '203.0.113.7'); assert tuple(gift_of('ivan.petrenko@gmail.com')) == (30, 30)
+c2, r = signup('IvanPetrenko+free@googlemail.com', '198.51.100.9')  # та же почта Gmail иначе записана: отказ
+assert '/login' in r.headers['Location'] and gift_of('ivanpetrenko+free@googlemail.com')[0] is None
+assert 'Ця пошта вже зареєстрована' in c2.get(r.headers['Location']).get_data(as_text=True)
+r = c2.post('/login', data={'email': 'Ivan.Petrenko+x@gmail.com', 'password': 'password1', 'csrf': 't'}); assert r.status_code == 302  # войти можно любым написанием
+c3, r = signup('olha@ukr.net', '203.0.113.7, 10.0.0.1'); assert gift_of('olha@ukr.net')[0] == 30
+c4, r = signup('taras@ukr.net', '203.0.113.7'); assert tuple(gift_of('taras@ukr.net')) == (0, 0)  # третий с того же IP за сутки
+h = c4.get(r.headers['Location']).get_data(as_text=True); assert 'Подарункові ⚡ цього разу не нараховано' in h and 'На балансі 30' not in h
+assert not A.connect().execute("select 1 from ledger l join users u on u.id=l.user_id where u.email='taras@ukr.net'").fetchone()
+c5, r = signup('bot@mailinator.com', '192.0.2.44'); assert tuple(gift_of('bot@mailinator.com')) == (0, 0) and '/studio' in r.headers['Location']
+c6, r = signup('x@spam.yopmail.com', '192.0.2.45'); assert gift_of('x@spam.yopmail.com')[0] == 0
+A.connect().execute("update users set created=created-90000 where signup_ip='203.0.113.7'").connection.commit()  # через сутки снова можно
+c7, r = signup('mykola@ukr.net', '203.0.113.7'); assert gift_of('mykola@ukr.net')[0] == 30
+h = boss.get('/admin').get_data(as_text=True)
+assert 'Регистрации и подарки' in h and '203.0.113.x' in h and '203.0.113.7' not in h and 'taras@ukr.net' in h
 print('all tests passed')

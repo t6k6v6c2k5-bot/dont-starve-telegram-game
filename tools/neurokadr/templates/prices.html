@@ -25,7 +25,7 @@
       <p>{% if not selling %}{{ t('Оплата картой через monobank (Visa, Mastercard, Apple Pay, Google Pay) появится вместе с запуском.') }}{% elif card_pay %}{{ t('Оплата картой через monobank: Visa, Mastercard, Apple Pay, Google Pay.') }}{% else %}{{ t('Оплаты картой пока нет. Платите переводом на счёт ФОП из приложения любого банка.') }}{% endif %} {{ t('Неиспользованные купленные ⚡ можно вернуть деньгами в течение 14 дней.') }}</p>
       {% if card_pay and selling %}<ul class="paylogos" role="list" aria-label="{{ t('Способы оплаты') }}"><li>monobank</li><li>Visa</li><li>Mastercard</li><li>Apple Pay</li><li>Google Pay</li></ul>{% endif %}
     </div></div>
-    <p class="note">{{ m.ic('sparkle') }}<span>{{ t('На подарочных ⚡ в углу ролика маленькая надпись «Нейрокадр». После первой покупки её не будет.') }}</span></p>
+    <p class="note">{{ m.ic('gift') }}<span>{{ t('{n} ⚡ в подарок за регистрацию: на озвучку, звуки и картинки.', n=bonus) }} {{ t('Ролики, мультики и видео откроются после первого пополнения.') }}</span></p>
   </div>
 </div>
 {% endblock %}

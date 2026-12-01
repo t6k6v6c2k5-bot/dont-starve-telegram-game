@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Hand;src:url(../demo/node_modules/@fontsource/caveat/files/caveat-cyrillic-700-normal.woff2)}
+@font-face{font-family:Hand;src:url(../demo/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2);unicode-range:U+0000-00FF,U+2026,U+00AB,U+00BB,U+2192}
+@font-face{font-family:Cap;font-weight:700;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-cyrillic-700-normal.woff2)}
+@font-face{font-family:Cap;font-weight:700;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-latin-700-normal.woff2);unicode-range:U+0000-00FF,U+2014,U+2026,U+00AB,U+00BB,U+2192,U+2605}
+@font-face{font-family:Cap;font-weight:800;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-cyrillic-800-normal.woff2)}
+@font-face{font-family:Cap;font-weight:800;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-latin-800-normal.woff2);unicode-range:U+0000-00FF,U+2014,U+2026,U+00AB,U+00BB,U+2192,U+2605}
+@font-face{font-family:Cap;font-weight:900;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-cyrillic-900-normal.woff2)}
+@font-face{font-family:Cap;font-weight:900;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-latin-900-normal.woff2);unicode-range:U+0000-00FF,U+2014,U+2026,U+00AB,U+00BB,U+2192,U+2605}
+:root{--bg:#f6f1e7;--ink:#2b2b2b;--red:#e0483e;--yel:#f5c542;--blue:#2f7dd1;--grn:#3aa76d;--mut:#6b645a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg)}
+body{width:1080px;font-family:Cap,sans-serif;color:var(--ink)}
+.s{position:relative;width:1080px;height:1350px;overflow:hidden;background:var(--bg);padding:84px 80px 0}
+.ov{position:absolute;left:0;top:0;width:1080px;height:1350px;pointer-events:none;z-index:5}
+.cnt{position:absolute;top:44px;right:72px;font:800 30px Cap;color:var(--mut)}
+.hdl{position:absolute;bottom:42px;left:80px;font:800 30px Cap;color:var(--mut)}
+.hand{font-family:Hand}
+.mono{font-family:'JetBrains Mono',monospace;font-weight:700}
+.step{display:flex;align-items:center;gap:22px}
+.num{width:96px;height:96px;border-radius:50%;background:var(--red);color:#fff;font:900 60px/96px Cap;text-align:center;flex:none}
+.stepl{font:700 44px Hand;color:var(--red)}
+h1{font:900 88px/1.02 Cap;margin:30px 0 8px;letter-spacing:-1px}
+.meta{font:800 32px Cap;color:var(--mut)}
+.what{font:700 58px/1.08 Hand;color:var(--red);margin:34px 0 26px}
+ul.fx{list-style:none;padding:0;margin:0}
+ul.fx li{position:relative;padding-left:62px;font:700 44px/1.22 Cap;margin:0 0 36px}
+ul.fx li:before{content:"";position:absolute;left:0;top:6px;width:38px;height:38px;border-radius:50%;background:var(--yel)}
+ul.fx li:after{content:"";position:absolute;left:11px;top:14px;width:12px;height:20px;border:solid var(--ink);border-width:0 6px 6px 0;transform:rotate(40deg)}
+.bot{position:absolute;left:80px;right:80px;bottom:100px}
+.gh{font:800 36px Cap;margin-bottom:18px}
+.gh span{color:var(--blue)}
+.term{background:#2b2b2b;color:#f6f1e7;border-radius:22px;padding:20px 28px;font-size:28px;line-height:1.35}
+.term b{color:var(--yel);font-weight:700}
+.doodle{position:absolute;right:80px;top:98px;transform:scale(.72);transform-origin:top right}
+ul.fx li,.what,h1{text-wrap:balance}
+</style></head><body>
+
+<!-- 1 COVER -->
+<section class="s" id="s1">
+  <div class="cnt">1/8</div>
+  <div style="font:900 94px/1.0 Cap;letter-spacing:-1.5px;margin-top:26px;padding:0 40px">Сайт от Claude<br>без вида <span style="color:var(--red)">«сделано ИИ»</span></div>
+  <div class="hand" style="font-size:66px;color:var(--ink);margin:22px 40px 0" id="sub1">5 скиллов и порядок установки</div>
+  <div style="display:flex;gap:90px;justify-content:center;margin-top:60px;position:relative">
+    <!-- before -->
+    <div style="width:385px">
+      <div style="font:900 40px Cap;color:var(--red);text-align:center;margin-bottom:16px">✗ обычный от ИИ</div>
+      <div class="win rb" style="height:550px;background:#fff;border-radius:18px;overflow:hidden">
+        <div style="height:30px;background:#ece7dd;display:flex;gap:8px;align-items:center;padding-left:14px"><i style="width:12px;height:12px;border-radius:50%;background:#ccc"></i><i style="width:12px;height:12px;border-radius:50%;background:#ccc"></i><i style="width:12px;height:12px;border-radius:50%;background:#ccc"></i></div>
+        <div style="height:280px;background:linear-gradient(135deg,#8b5cf6,#3b82f6);color:#fff;text-align:center;padding-top:44px">
+          <div style="font:800 15px Cap;opacity:.9;letter-spacing:3px">✨ ИННОВАЦИИ</div>
+          <div style="font:800 36px/1.1 Cap;margin:14px 26px">Раскройте потенциал вашего бизнеса</div>
+          <div style="display:flex;gap:12px;justify-content:center;margin-top:24px"><span style="background:#fff;color:#6d28d9;border-radius:99px;padding:10px 22px;font:800 18px Cap">Начать</span><span style="border:2px solid #fff;border-radius:99px;padding:8px 20px;font:800 18px Cap">Узнать больше</span></div>
+        </div>
+        <div style="display:flex;gap:14px;justify-content:center;padding:40px 16px">
+          <div style="width:108px;height:150px;border-radius:16px;background:#f3f0ff;text-align:center;padding-top:16px"><div style="width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#8b5cf6,#3b82f6);margin:auto"></div><div style="height:10px;background:#ddd;border-radius:5px;margin:18px 14px 8px"></div><div style="height:10px;background:#e8e8e8;border-radius:5px;margin:0 22px"></div></div>
+          <div style="width:108px;height:150px;border-radius:16px;background:#f3f0ff;text-align:center;padding-top:16px"><div style="width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#8b5cf6,#3b82f6);margin:auto"></div><div style="height:10px;background:#ddd;border-radius:5px;margin:18px 14px 8px"></div><div style="height:10px;background:#e8e8e8;border-radius:5px;margin:0 22px"></div></div>
+          <div style="width:108px;height:150px;border-radius:16px;background:#f3f0ff;text-align:center;padding-top:16px"><div style="width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#8b5cf6,#3b82f6);margin:auto"></div><div style="height:10px;background:#ddd;border-radius:5px;margin:18px 14px 8px"></div><div style="height:10px;background:#e8e8e8;border-radius:5px;margin:0 22px"></div></div>
+        </div>
+      </div>
+    </div>
+    <!-- after -->
+    <div style="width:385px">
+      <div style="font:900 40px Cap;color:var(--grn);text-align:center;margin-bottom:16px">✓ после 5 скиллов</div>
+      <div class="win rb" style="height:550px;background:#1f1a16;border-radius:18px;overflow:hidden;position:relative">
+        <div style="height:30px;background:#ece7dd;display:flex;gap:8px;align-items:center;padding-left:14px"><i style="width:12px;height:12px;border-radius:50%;background:#ccc"></i><i style="width:12px;height:12px;border-radius:50%;background:#ccc"></i><i style="width:12px;height:12px;border-radius:50%;background:#ccc"></i></div>
+        <div style="display:flex;justify-content:space-between;padding:16px 22px;font:800 15px Cap;color:#e9dcc7"><span>ПЕКАРНЯ «ЗАКВАСКА»</span><span>меню · адрес</span></div>
+        <div style="position:absolute;left:0;right:0;top:70px;height:290px;background:radial-gradient(circle at 70% 55%,#f0a54a 0,#c4672c 22%,#6b3418 48%,#1f1a16 75%)"></div>
+        <svg style="position:absolute;left:140px;top:165px" width="230" height="140" viewBox="0 0 230 140"><ellipse cx="115" cy="80" rx="105" ry="52" fill="#d9893f"/><ellipse cx="115" cy="70" rx="95" ry="42" fill="#e8a65a"/><path d="M55 58 q20 -16 34 4 M100 48 q20 -16 34 4 M145 58 q20 -16 34 4" stroke="#8a4a1d" stroke-width="7" fill="none" stroke-linecap="round"/></svg>
+        <div style="position:absolute;left:24px;top:320px;right:24px;font:900 50px/0.98 Cap;color:#fbf3e4;letter-spacing:-1px">Хлеб из печи<br>к 7 утра</div>
+        <div style="position:absolute;left:24px;top:432px;font:700 20px/1.3 Cap;color:#cdbda4;width:340px">Садовая, 12. Печём с ночи.</div>
+        <div style="position:absolute;left:24px;bottom:22px;background:#f5c542;color:#1f1a16;font:900 19px Cap;padding:11px 20px;border-radius:6px">Заказать на завтра</div>
+      </div>
+    </div>
+    <svg style="position:absolute;left:460px;top:330px" width="80" height="60" id="arr1"></svg>
+  </div>
+  <div class="hdl">@ya.promptik</div>
+  <div style="position:absolute;right:72px;bottom:38px;font:700 44px Hand;color:var(--red)">листай →</div>
+</section>
+
+<!-- skill slides template filled by JS -->
+<div id="skills"></div>
+
+<!-- 7 ORDER -->
+<section class="s" id="s7">
+  <div class="cnt">7/8</div>
+  <h1 style="margin-top:10px;font-size:70px;white-space:nowrap">В каком порядке ставить</h1>
+  <div class="hand" style="font-size:50px;color:var(--red);margin-bottom:26px">от общего к мелочам</div>
+  <div id="pipe"></div>
+  <div class="hand" style="position:absolute;left:640px;top:790px;width:370px;font-size:42px;line-height:1.05;color:var(--blue);transform:rotate(-3deg)">+ по желанию:<br>/qa из gstack гоняет сайт в браузере</div>
+  <div class="rb" style="position:absolute;left:80px;right:80px;top:990px;padding:22px 30px;background:#fff8e1;border-radius:18px;font:700 34px/1.25 Cap">
+    <b style="font-weight:900">Почему так:</b> сначала решаешь, как сайт выглядит, потом собираешь и шлифуешь. Иначе будешь полировать то, что потом переделаешь.
+  </div>
+  <div style="position:absolute;left:80px;right:80px;top:1192px;font:700 30px/1.25 Cap;color:var(--mut)">Шаги 1–3 спорят о палитре? Оставь решение шага 1.</div>
+  <div class="hdl">@ya.promptik</div>
+</section>
+
+<!-- 8 CTA -->
+<section class="s" id="s8">
+  <div class="cnt">8/8</div>
+  <div style="font:900 92px/1.02 Cap;letter-spacing:-1px;margin-top:90px;text-align:center">Все 5 скиллов<br>одной памяткой</div>
+  <div id="sticker" style="margin:84px auto 0;width:820px;background:var(--yel);border:6px solid var(--ink);box-shadow:10px 10px 0 var(--ink);border-radius:26px;padding:46px 40px;text-align:center;transform:rotate(-2deg)">
+    <div style="font:900 96px/1 Cap;white-space:nowrap">Напиши КЛОД</div>
+    <div style="font:800 42px/1.25 Cap;margin-top:22px">пришлю ссылки и команды установки</div>
+  </div>
+  <div style="text-align:center;margin-top:120px;font:700 78px Hand"><span style="font-family:sans-serif;font-size:60px">📌</span> Сохрани, чтобы не потерять</div>
+  <div style="text-align:center;margin-top:50px;font:700 34px/1.3 Cap;color:var(--mut)">Нужен Claude Code. Скиллы задают правила,<br>вкус и проверку глазами не заменяют.</div>
+  <div class="hdl">@ya.promptik</div>
+</section>
+
+<script src="../demo/node_modules/roughjs/bundled/rough.js"></script>
+<script>
+const SK=[
+ {n:1,name:'UI UX Pro Max',meta:'nextlevelbuilder · MIT · 157k ★',what:'Сначала: дизайн-система под твою нишу',
+  fx:['Подбирает стиль, палитру и пару шрифтов под тип бизнеса','Пишет, чего избегать: например, фиолетовые ИИ-градиенты','Чек-лист перед сдачей: никаких эмодзи вместо иконок'],
+  gh:'nextlevelbuilder/ui-ux-pro-max-skill',cmd:['/plugin marketplace add','  nextlevelbuilder/ui-ux-pro-max-skill','/plugin install ui-ux-pro-max@ui-ux-pro-max-skill'],d:'pal'},
+ {n:2,name:'Frontend Design',meta:'Anthropic · Apache-2.0',what:'Даёт сайту характер вместо шаблона',
+  fx:['Шрифты выбирает осознанно, а не «как везде»','Запрещает приметы ИИ: одно слово курсивом, подписи капсом','Первый экран строит вокруг сути продукта'],
+  gh:'anthropics/skills → frontend-design',cmd:['/plugin install','  frontend-design@claude-plugins-official'],d:'type'},
+ {n:3,name:'Taste Skill',meta:'Leonxlnx · MIT · 124k ★',what:'Собирает страницу по жёстким правилам',
+  fx:['Один раздел на экран, ровные края','Настоящие фото и иконки брендов вместо заглушек','Сам проверяет страницу в браузере на 5 ширинах экрана'],
+  gh:'Leonxlnx/taste-skill',cmd:['/plugin marketplace add Leonxlnx/taste-skill','/plugin install taste-skill@taste-skill'],d:'grid'},
+ {n:4,name:'Emil Kowalski',meta:'emil-design-eng · MIT · 62k ★',what:'Анимации и мелочи, которые чувствуешь',
+  fx:['Правильные кривые: появление на ease-out, а не ease-in','Мягкая тень вместо жёсткой рамки','Убирает лишнее, например fade на каждом блоке'],
+  gh:'emilkowalski/skills',cmd:['/plugin marketplace add emilkowalski/skills','/plugin install emil@emilkowalski'],d:'curve'},
+ {n:5,name:'Impeccable',meta:'pbakaus · Apache-2.0 · 120k ★',what:'Финальная проверка на «ИИ-вид»',
+  fx:['62 правила ловят шаблоны: Inter везде, карточки в карточках','critique: оценка UX и что чинить первым','polish: последний проход перед запуском'],
+  gh:'pbakaus/impeccable',cmd:['# в терминале, в папке проекта:','npx impeccable install'],d:'check'},
+];
+const D={
+ pal:`<svg width="200" height="150"><g stroke="#2b2b2b" stroke-width="5"><circle cx="45" cy="45" r="32" fill="#e0483e"/><circle cx="110" cy="40" r="32" fill="#f5c542"/><circle cx="165" cy="70" r="28" fill="#3aa76d"/><circle cx="80" cy="110" r="30" fill="#2f7dd1"/><circle cx="145" cy="125" r="20" fill="#f6f1e7"/></g></svg>`,
+ type:`<svg width="200" height="150"><text x="10" y="120" font-family="Georgia,serif" font-size="128" font-weight="700" fill="#2b2b2b">A</text><text x="100" y="120" font-family="Cap" font-weight="900" font-size="110" fill="#e0483e">a</text></svg>`,
+ grid:`<svg width="200" height="150"><g stroke="#2b2b2b" stroke-width="5" fill="#fff"><rect x="10" y="10" width="180" height="40" rx="6"/><rect x="10" y="60" width="85" height="80" rx="6" fill="#f5c542"/><rect x="105" y="60" width="85" height="80" rx="6"/></g></svg>`,
+ curve:`<svg width="200" height="150"><path d="M15 135 H190 M15 135 V10" stroke="#9a948a" stroke-width="4" fill="none"/><path d="M15 135 C 40 30, 90 18, 190 15" stroke="#e0483e" stroke-width="8" fill="none" stroke-linecap="round"/><circle cx="190" cy="15" r="10" fill="#2b2b2b"/></svg>`,
+ check:`<svg width="200" height="150"><circle cx="80" cy="70" r="50" fill="#fff" stroke="#2b2b2b" stroke-width="8"/><path d="M118 108 L170 140" stroke="#2b2b2b" stroke-width="16" stroke-linecap="round"/><path d="M55 70 l18 18 l32 -36" stroke="#3aa76d" stroke-width="10" fill="none" stroke-linecap="round"/></svg>`,
+};
+const host=document.getElementById('skills');
+SK.forEach((k,i)=>{
+  const s=document.createElement('section');s.className='s';s.id='s'+(i+2);
+  s.innerHTML=`<div class="cnt">${i+2}/8</div>
+  <div class="step"><div class="num">${k.n}</div><div class="stepl">шаг ${k.n} из 5</div></div>
+  <div class="doodle">${D[k.d]}</div>
+  <h1>${k.name}</h1><div class="meta">${k.meta}</div>
+  <div class="what">${k.what}</div>
+  <ul class="fx">${k.fx.map(x=>`<li>${x}</li>`).join('')}</ul>
+  <div class="bot"><div class="gh">github: <span>${k.gh}</span></div>
+  <div class="term mono">${k.cmd.map(c=>c.startsWith('#')?`<span style="color:#9a948a">${c}</span>`:c.replace(/^(\/plugin|npx)/,'<b>$1</b>')).join('<br>').replace(/  /g,'&nbsp;&nbsp;')}</div></div>
+  <div class="hdl">@ya.promptik</div>`;
+  host.appendChild(s);
+});
+const P=[['UI UX Pro Max','система: палитра, шрифты'],['Frontend Design','характер вместо шаблона'],['Taste Skill','сборка страницы'],['Emil Kowalski','анимации и мелочи'],['Impeccable','проверка на «ИИ-вид»']];
+document.getElementById('pipe').innerHTML=P.map((p,i)=>`<div class="prow" style="display:flex;align-items:center;gap:26px;height:110px;margin-bottom:26px">
+ <div class="num" style="width:88px;height:88px;font-size:54px;line-height:88px">${i+1}</div>
+ <div><div style="font:900 50px/1 Cap">${p[0]}</div><div class="hand" style="font-size:44px;color:var(--mut);margin-top:4px">${p[1]}</div></div></div>`).join('');
+
+function overlays(){
+  document.querySelectorAll('section.s').forEach(s=>{
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','ov');svg.setAttribute('width',1080);svg.setAttribute('height',1350);s.appendChild(svg);
+    const rc=rough.svg(svg);const sb=s.getBoundingClientRect();
+    s.querySelectorAll('.rb').forEach(e=>{const r=e.getBoundingClientRect();
+      svg.appendChild(rc.rectangle(r.left-sb.left-4,r.top-sb.top-4,r.width+8,r.height+8,{stroke:'#2b2b2b',strokeWidth:5,roughness:1.4,seed:7}));});
+    s.querySelectorAll('.what').forEach(e=>{const r=e.getBoundingClientRect();
+      svg.appendChild(rc.line(r.left-sb.left,r.bottom-sb.top+4,r.left-sb.left+r.width,r.bottom-sb.top+2,{stroke:'#f5c542',strokeWidth:9,roughness:1.6,seed:3}));});
+    if(s.id==='s1'){const h=s.querySelector('#sub1').getBoundingClientRect();
+      svg.appendChild(rc.line(h.left-sb.left,h.bottom-sb.top+2,h.left-sb.left+h.width*0.98,h.bottom-sb.top-2,{stroke:'#f5c542',strokeWidth:10,roughness:1.5,seed:5}));
+      svg.appendChild(rc.line(512,880,568,880,{stroke:'#e0483e',strokeWidth:9,roughness:1,seed:2}));
+      svg.appendChild(rc.linearPath([[548,860],[570,880],[548,900]],{stroke:'#e0483e',strokeWidth:9,roughness:1,seed:2}));}
+    if(s.id==='s7'){const rows=[...s.querySelectorAll('.prow .num')];
+      rows.slice(0,-1).forEach((n,i)=>{const a=n.getBoundingClientRect(),b=rows[i+1].getBoundingClientRect();const x=a.left-sb.left+a.width/2;
+        const y1=a.bottom-sb.top+6,y2=b.top-sb.top-6;
+        svg.appendChild(rc.line(x,y1,x,y2,{stroke:'#e0483e',strokeWidth:6,roughness:0.8,seed:i+1}));
+        svg.appendChild(rc.linearPath([[x-12,y2-14],[x,y2],[x+12,y2-14]],{stroke:'#e0483e',strokeWidth:6,roughness:0.6,seed:i+1}));});}
+  });
+}
+</script>
+</body></html>

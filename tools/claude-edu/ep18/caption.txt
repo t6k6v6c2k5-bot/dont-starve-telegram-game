@@ -1,0 +1,16 @@
+Напиши КЛОД — пришлю ссылки и пошаговую инструкцию к каждому проекту 🎁
+
+Подключи Claude к реальным вещам, часть 2 (всё open-source):
+1. ESP32 iPhone Agent — плата за ~$7 жмёт кнопки на твоём iPhone — github.com/onehumanbeing/esp32-iphone-agent
+2. Unitree Go2 MCP — Claude командует робопсом — github.com/lpigeon/unitree-go2-mcp-server
+3. Stack-chan MCP — Claude получает тело настольного робота — github.com/migratorywhale/stackchan-mcp
+4. ROS MCP Server — управляет роботами на ROS — github.com/robotmcp/ros-mcp-server
+5. PlatformIO MCP — сам прошивает Arduino и ESP32 — github.com/jl-codes/platformio-mcp
+6. rigol-mcp — меряет сигнал осциллографом Rigol — github.com/erebusnz/rigol-mcp
+7. wld — включает LED-ленту на WLED — github.com/timrogers/wld
+8. Desk Hub — экран на столе с лимитами Claude — github.com/zacharyinserra/deskhub
+
+Сохрани, чтобы не потерять 📌
+Честно: везде нужно своё железо (плата, робот, осциллограф, лента) и компьютер с Claude Desktop или Claude Code, установка 15–60 минут.
+
+#claude #opensource #ардуино #esp32 #нейросети

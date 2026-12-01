@@ -1,0 +1,14 @@
+# ep18 — шпаргалка «Подключи Claude к реальным вещам, часть 2» (проверено 01.12.2026 через GitHub Search API + README с raw.githubusercontent.com)
+Сиквел ep14. Ни один проект не повторяет ep14/ep07 и опубликованные темы (Meshtastic, OBD, SDR, ТВ, OpenSCAD/3D-печать, Home Assistant, Garmin, Minecraft, KiCad, телескопы/Stellarium, магнитола/ADB).
+| # | репозиторий | лицензия | ★ | последний push | архив | что делает (по README) | что нужно |
+|---|---|---|---|---|---|---|---|
+| 1 | github.com/onehumanbeing/esp32-iphone-agent | MIT | 5 719 | 2026-12-01 | нет | ИИ-агент пользуется настоящим iPhone: плата ESP32 — «глаза» (AirPlay) и «руки» (мышь/клавиатура), без джейлбрейка; MCP для Claude Code: `claude mcp add esp32agent -- npx -y esp32agent mcp` | Seeed XIAO ESP32S3 (README: «$7 board»), приложение из TestFlight, прошивка из браузера Chrome/Edge |
+| 2 | github.com/lpigeon/unitree-go2-mcp-server | Apache-2.0 | 89 | 2026-06-10 | нет | управляет робопсом Unitree Go2 командами на естественном языке (через ROS 2) | сам робот Go2, Ubuntu 20.04/22.04, ROS 2 Humble/Foxy |
+| 3 | github.com/migratorywhale/stackchan-mcp | MIT | 104 | 2026-11-29 | нет | MCP-мост Claude ↔ настольный робот Stack-chan (M5Stack CoreS3): говорит, слушает, смотрит камерой, двигает головой | Stack-chan (~$99 в сборе по README), ключ Fish Audio для голоса, PlatformIO для прошивки |
+| 4 | github.com/robotmcp/ros-mcp-server | Apache-2.0 | 1 541 | 2026-11-30 | нет | подключает Claude к роботам на ROS/ROS 2 через rosbridge без правки кода робота | робот или симулятор с ROS, rosbridge; `claude mcp add ros-mcp -- uvx ros-mcp --transport=stdio` (docs/install/installation.md) |
+| 5 | github.com/jl-codes/platformio-mcp | MIT | 58 | 2026-11-07 | нет | PIO Agent / PlatformIO MCP: находит плату, собирает, прошивает, читает Serial (Arduino, ESP32 и др.) | плата + USB-кабель, PlatformIO, Node.js (`npm install -g platformio-mcp`) |
+| 6 | github.com/erebusnz/rigol-mcp | MIT | 46 | 2026-11-28 | нет | Claude управляет осциллографом Rigol (DS1000Z, DHO, MHO900) по LAN/USB: измерения, настройка, скриншоты | осциллограф Rigol, Python 3.11+, uv |
+| 7 | github.com/timrogers/wld | MIT | 8 | 2026-04-23 | нет | CLI + MCP (`wld mcp`) для LED-контроллеров WLED: вкл/выкл, яркость | контроллер на WLED (обычно ESP32/ESP8266 + лента), brew/cargo |
+| 8 | github.com/zacharyinserra/deskhub | MIT | 186 | 2026-12-01 | нет | экран на столе (Waveshare ESP32-S3-Touch-LCD-4.3B): лимиты Claude Code, оповещение «Claude ждёт ответа», погода, календарь, загрузка ПК | эта плата, ПК на Windows (компаньон), ESP-IDF 5.5, uv |
+Отклонены: HermannBjorgvin/Clawdmeter (нет лицензии), reolink/reolink-cli (бинарники под проприетарной EULA), DangJin/claudecode-ink-hud (нет лицензии), MAVLink-дроны (риск), roborock-mcp (архив), Kindle-дашборд (рекомендует джейлбрейк), IliaLarchenko/robot_MCP (последний push 08.2025).
+Звёзды — на 01.12.2026, все проекты не в архиве и обновлялись в 2026 году.

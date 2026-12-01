@@ -1266,3 +1266,14 @@ form.is-short [data-topup]{display:inline-flex}
 .g-clip{background:radial-gradient(120% 80% at 30% 20%,#5a6b7a 0%,#24303b 45%,#0e1216 100%)}
 
 .step .check + .summary{margin-top:16px}
+/* ролики, мультики и видео до первой покупки: объяснение и «Поповнити від 89 ₴» вместо кнопки запуска */
+.paywall{display:flex;gap:12px;align-items:flex-start;padding:16px 18px;border-radius:var(--r-md);background:var(--action-soft);color:var(--ink);font-size:15px;line-height:1.45;margin:16px 0 0}
+.paywall>.ico{flex:none;margin-top:2px;color:var(--badge-ink)}
+.paywall>div{display:grid;gap:12px;justify-items:start;min-width:0}
+.paywall p{margin:0}
+.paywall--top{margin:12px 0 20px}
+.tool__need .ico{width:14px;height:14px;margin-right:5px}
+.badge--lock .ico{width:14px;height:14px}
+@media (max-width:639px){.paywall .btn{width:100%;justify-content:center}}
+.tool__need--pay{position:static;min-height:24px;padding:0 9px;font-size:13px}
+.tool--hero .tool__need--pay{position:static}

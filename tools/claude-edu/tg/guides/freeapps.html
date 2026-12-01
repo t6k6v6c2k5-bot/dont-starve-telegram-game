@@ -1,0 +1,74 @@
+<b>🎨 8 бесплатных программ вместо платных — и Claude работает в них сам</b>
+
+<b>Что получится</b>
+Ставишь бесплатную программу и плагин (MCP-сервер), и Claude сам делает в ней работу по твоей просьбе: убирает фон, чертит деталь, монтирует ролик, чистит звук.
+
+<b>Сложность · время · цена</b>
+Средне · 5–15 минут на одну программу · программы и плагины бесплатные; нужен Claude Desktop или Claude Code.
+
+<b>Что нужно</b>
+• Компьютер (Windows, macOS или Linux), на телефоне не работает.
+• uv (для 1–3 и 8), Node.js (для 4), Git (для 3, 7, 8).
+
+<b>Шаг 0: {BASE}</b>
+
+Ставь только то, что нужно. Плагин работает, пока открыта сама программа.
+
+<b>1. GIMP вместо Photoshop</b>
+GIMP 3.2+ с gimp.org. Запусти и закрой GIMP один раз, затем:
+<pre>uvx gimp-mcp-plugin@latest install-plugin
+claude mcp add gimp-mcp -- uvx gimp-mcp-plugin@latest</pre>
+В GIMP открой картинку → Tools → MCP → Start MCP Server.
+✅ Просьба «убери фон» меняет картинку в GIMP.
+
+<b>2. Inkscape вместо Illustrator</b>
+Inkscape 1.4 с inkscape.org, затем:
+<pre>claude mcp add inkscape_mcp -s user -- uvx inkscape_mcp</pre>
+Перезапусти Inkscape. ✅ <code>claude mcp list</code> → inkscape_mcp ✓ Connected.
+
+<b>3. FreeCAD вместо AutoCAD</b>
+<pre>git clone https://github.com/neka-nat/freecad-mcp.git</pre>
+Папку <code>addon/FreeCADMCP</code> скопируй в папку Mod от FreeCAD (путь для своей системы — в docs/installation.md), перезапусти FreeCAD → верстак MCP Addon → Start RPC Server. В Claude Desktop: <code>"command": "uvx", "args": ["freecad-mcp"]</code>.
+
+<b>4. n8n вместо Zapier</b>
+<pre>npx n8n</pre>
+Редактор откроется на localhost:5678. Плагин в Claude Desktop: <code>"command": "npx", "args": ["n8n-mcp"]</code> и в env <code>"MCP_MODE": "stdio"</code> (+ N8N_API_URL и N8N_API_KEY из настроек n8n, чтобы правил твои сценарии).
+
+<b>5. Shotcut вместо Premiere Pro</b>
+Shotcut с shotcut.org и Python 3.10+. В Claude Code:
+<pre>/plugin marketplace add matrodrigs/shotcut-mcp
+/plugin install shotcut-mcp@matrodrigs</pre>
+Потом <code>/reload-plugins</code>. Для Claude Desktop — файл .mcpb со страницы Releases.
+
+<b>6. LibreOffice вместо MS Office</b>
+Скачай .oxt со страницы Releases nelson-mcp → в LibreOffice: Сервис → Управление расширениями → Добавить, перезапусти. Сервер: <code>http://localhost:8766/mcp</code>.
+<pre>claude mcp add --transport http nelson http://localhost:8766/mcp</pre>
+
+<b>7. Audacity вместо Audition</b>
+Нужен Audacity 3.x (в версии 4 скриптов нет).
+<pre>git clone https://github.com/xDarkzx/Audacity-MCP.git
+cd Audacity-MCP
+bash install.sh</pre>
+На Windows — <code>install.bat</code>. Установщик сам настроит Claude Desktop.
+
+<b>8. MuseScore вместо Sibelius</b>
+MuseScore 4.7+.
+<pre>git clone https://github.com/ghchen99/mcp-musescore.git
+cd mcp-musescore
+uv sync
+uv run fastmcp install claude-desktop server.py --name musescore --project .</pre>
+Файл <code>musescore-mcp-websocket.qml</code> положи в папку плагинов MuseScore, включи и запусти Plugins → MuseScore API Server.
+
+<b>Если не работает</b>
+1. Claude не видит плагин → перезапусти Claude Desktop полностью.
+2. «Connection refused» → не открыта программа или не запущен её сервер.
+3. <code>uvx</code> не найден → поставь uv (Шаг 0) и открой новое окно терминала.
+
+<b>Честно об ограничениях</b>
+• Это не копии платных программ 1:1: интерфейс другой, часть функций слабее.
+• Плагины делают энтузиасты: бывают ошибки, держи копию файлов.
+• n8n бесплатен при установке у себя; облачная версия платная.
+• Claude официально доступен не во всех странах.
+
+<b>Ссылки</b>
+<a href="https://github.com/gimp-mcp/gimp-mcp">gimp-mcp</a> · <a href="https://github.com/aravindev/inkscape_mcp">inkscape_mcp</a> · <a href="https://github.com/neka-nat/freecad-mcp">freecad-mcp</a> · <a href="https://github.com/czlonkowski/n8n-mcp">n8n-mcp</a> · <a href="https://github.com/matrodrigs/shotcut-mcp">shotcut-mcp</a> · <a href="https://github.com/quazardous/nelson-mcp">nelson-mcp</a> · <a href="https://github.com/xDarkzx/Audacity-MCP">Audacity-MCP</a> · <a href="https://github.com/ghchen99/mcp-musescore">mcp-musescore</a>
