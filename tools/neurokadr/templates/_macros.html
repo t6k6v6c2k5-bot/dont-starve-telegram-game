@@ -1,5 +1,7 @@
 {% macro ic(n, cls='') %}<svg class="ico {{ cls }}" aria-hidden="true"><use href="#i-{{ n }}"/></svg>{% endmacro %}
 {% macro zap() %}<svg class="bolt" aria-hidden="true"><use href="#i-bolt"/></svg><span class="vh">⚡</span>{% endmacro %}
+{# «Свой текст» рядом с готовыми примерами: убирает пример из поля и ставит туда курсор (свой текст не стирает) #}
+{% macro own_chip(target, label) %}<button type="button" class="ex ex--own" data-own="{{ target }}">{{ ic('pen', 'sm') }}{{ label }}</button>{% endmacro %}
 {% macro amount(n) %}<span class="num">{{ n }}</span>{{ zap() }}{% endmacro %}
 
 {# инструменты студии: ключ вкладки, иконка, класс цвета, название, коротко. Единственный источник названий. #}

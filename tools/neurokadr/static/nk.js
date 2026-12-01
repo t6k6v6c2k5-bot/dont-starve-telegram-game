@@ -73,6 +73,15 @@
     f.dispatchEvent(new Event('input', { bubbles: true })); f.focus();
   });
 
+  /* «Свой текст»: убираем готовый пример из поля и ставим курсор. То, что человек написал сам, не стираем */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-own]'); if (!b) return;
+    var f = $(b.dataset.own); if (!f) return;
+    var box = b.closest('.examples'), ex = box ? $$('[data-example]', box).map(function (x) { return x.dataset.example; }) : [];
+    if (ex.indexOf(f.value.trim()) >= 0) { f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); }
+    f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch (_) {}
+  });
+
   /* ---------- файлы: превью выбранного фото ---------- */
   $$('[data-drop]').forEach(function (d) {
     var inp = $('input[type=file]', d), b = $('b', d);
@@ -241,7 +250,9 @@
     var preview = $('[data-preview]'), pSubs = $('[data-preview-subs]'), pImg = document.createElement('img');
     pImg.alt = ''; pImg.hidden = true; pImg.setAttribute('data-preview-img', ''); preview.insertBefore(pImg, preview.firstChild);
     var bgIn = $('[data-bg]', wz), grIn = $('[data-gradient]', wz);
-    var tplStyle = { cartoon: 'yellow', sketch: 'yellow', anime: 'neon', comic: 'yellow', cinema: 'white', fairy: 'white' };
+    var tplStyle = { cartoon: 'yellow', sketch: 'yellow', anime: 'neon', comic: 'yellow', cinema: 'white', fairy: 'white', custom: 'yellow' };
+    // свой цвет '#rrggbb' -> тёмный оттенок для второго конца градиента (как dark_of в render.py)
+    function dark(hex) { return '#' + [1, 3, 5].map(function (i) { return ('0' + Math.floor(parseInt(hex.substr(i, 2), 16) * 0.22).toString(16)).slice(-2); }).join(''); }
 
     var moved = false;  // первый показ страницы не прокручиваем, переходы между шагами да
     function go(n) {
@@ -276,6 +287,7 @@
       var t = $('[name=bgtile]:checked', wz); if (!t) return;
       var v = t.value;
       if (v.indexOf('g:') === 0) { bgIn.value = 'gradient'; grIn.value = v.slice(2); preview.style.background = 'linear-gradient(160deg,' + t.dataset.c0 + ',' + t.dataset.c1 + ')'; pImg.hidden = true; }
+      else if (v === 'color') { var c = $('[data-bg-color]', wz).value; bgIn.value = 'color'; preview.style.background = 'linear-gradient(160deg,' + c + ',' + dark(c) + ')'; pImg.hidden = true; }
       else { bgIn.value = v; preview.style.background = v === 'ai' ? 'linear-gradient(160deg,#3b3326,#8f5d00)' : '#2b2822'; pImg.hidden = !(v === 'upload' && pImg.getAttribute('src')); }
       $$('[data-show]', wz).forEach(function (x) { x.hidden = x.dataset.show !== v; });
       var sb = $('[data-sum="bg"]', wz); if (sb) sb.textContent = t.dataset.label;
@@ -284,7 +296,12 @@
       syncBg();
       var a = $('[name=aspect]:checked', wz); if (a) { preview.dataset.aspect = a.value; $('[data-sum="aspect"]', wz).textContent = a.value; }
       var st = $('[name=style]:checked', wz); if (st) pSubs.dataset.style = st.value;
+      var sc = $('[data-sub-color]', wz);
+      if (sc) { pSubs.style.setProperty('--c', sc.value); $$('[data-own-sub]', wz).forEach(function (x) { x.style.setProperty('--c', sc.value); }); }
+      var ss = $('[data-show-sub]', wz); if (ss) ss.hidden = !(st && st.value === 'custom');
+      var bc = $('[data-bg-color]', wz); if (bc) $$('[data-own-sw]', wz).forEach(function (x) { x.style.setProperty('--c', bc.value); });
       var tp = $('[name=template]:checked', wz); if (tp) pSubs.dataset.style = tplStyle[tp.value] || 'yellow';
+      var ct = $('[data-show-tpl]', wz); if (ct) ct.hidden = !(tp && tp.value === 'custom');
       var v = $('[name=voice]:checked', wz); if (v) $('[data-sum="voice"]', wz).textContent = v.dataset.name;
       var t = clean($('[data-text]', wz).value);
       $('[data-sum="secs"]', wz).textContent = t.length ? Math.max(1, Math.round(t.length / 15)) : 0;

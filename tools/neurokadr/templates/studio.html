@@ -107,7 +107,7 @@
     <div>
       <h3 class="tool__h">{{ t('Не знаете, с чего начать?') }}</h3>
       <p>{{ t('Начните с готового ролика. Ответы на вопросы и цены всегда под рукой.') }}</p>
-      <div class="btn-row"><a class="btn btn--sm btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Помощь') }}</a>{% if selling %}<a class="btn btn--sm btn--secondary" href="/topup">{{ m.ic('plus','sm') }}{{ t('Цены и пополнение') }}</a>{% else %}<a class="btn btn--sm btn--secondary" href="/prices">{{ m.ic('tag','sm') }}{{ t('Цены') }}</a>{% endif %}</div>
+      <div class="btn-row"><a class="btn btn--sm btn--secondary" href="/contacts">{{ m.ic('help','sm') }}{{ t('Помощь') }}</a>{% if selling %}<a class="btn btn--sm btn--secondary" href="/topup">{{ m.ic('plus','sm') }}{{ t('Цены и пополнение') }}</a>{% else %}<a class="btn btn--sm btn--secondary" href="/prices">{{ m.ic('tag','sm') }}{{ t('Цены') }}</a>{% endif %}<a class="btn btn--sm btn--secondary" href="/connect">{{ m.ic('plug','sm') }}{{ t('Работать через Claude') }}</a></div>
     </div>
   </div>
 </div>
@@ -142,6 +142,7 @@
       {% if not is_owner(user) and not paid %}<p class="hint">{{ t('Подарочных ⚡ хватит на ролик до 30 секунд с маленькой надписью «Нейрокадр» в углу.') }}</p>{% endif %}
       <div class="examples" aria-label="{{ t('Готовые тексты') }}">
       {% for lbl, e in examples('clip') %}<button type="button" class="ex" data-fill="#txt" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+      {{ m.own_chip('#txt', t('Свой текст')) }}
       </div>
       <div class="step-nav"><span></span><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: голос') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
     </section>
@@ -158,17 +159,24 @@
       <p class="sub">{{ t('Что будет видно за субтитрами.') }}</p>
       <input type="hidden" name="bg" value="gradient" data-bg>
       <input type="hidden" name="gradient" value="sunset" data-gradient>
-      {% set pbg = pf.bg if pf.bg in ('upload', 'ai') else 'gradient' %}
+      {% set pbg = pf.bg if pf.bg in ('upload', 'ai', 'color') else ('color' if pf.bg_color and not pf.bg else 'gradient') %}
+      {% set bgc = pf.bg_color if pf.bg_color and pf.bg_color|length == 7 and pf.bg_color.startswith('#') else '#7c3aed' %}
       <div class="bgs" role="radiogroup" aria-label="{{ t('Фон') }}">
         {% set GR = {'sunset':(t('Закат'),'#ff5a36','#2f1b5c'),'ocean':(t('Океан'),'#0f2027','#2c86a8'),'mint':(t('Мята'),'#0b3d2e','#54c39a'),'night':(t('Ночь'),'#0b0b14','#2a2a4a')} %}
         {% for g in ['sunset','ocean','mint','night'] if g in gradients %}
         <label class="pick bg-tile"><input type="radio" name="bgtile" value="g:{{ g }}" data-label="{{ GR[g][0] }}" data-c0="{{ GR[g][1] }}" data-c1="{{ GR[g][2] }}" {% if pbg == 'gradient' and ((pf.gradient == g) or (pf.gradient not in GR and loop.first)) %}checked{% endif %}>
           <span class="pick__box"><span class="sw g-{{ g }}"></span><b>{{ GR[g][0] }}<span>{{ t('бесплатно') }}</span></b></span></label>
         {% endfor %}
+        <label class="pick bg-tile"><input type="radio" name="bgtile" value="color" data-label="{{ t('Свой цвет') }}" {% if pbg == 'color' %}checked{% endif %}>
+          <span class="pick__box"><span class="sw sw--own" data-own-sw style="--c:{{ bgc }}">{{ m.ic('pen') }}</span><b>{{ t('Свой цвет') }}<span>{{ t('бесплатно') }}</span></b></span></label>
         <label class="pick bg-tile"><input type="radio" name="bgtile" value="upload" data-label="{{ t('Своё фото') }}" {% if pbg == 'upload' %}checked{% endif %}>
           <span class="pick__box"><span class="sw">{{ m.ic('upload') }}</span><b>{{ t('Своё фото') }}<span>{{ t('бесплатно') }}</span></b></span></label>
         {% if fal_ready %}<label class="pick bg-tile"><input type="radio" name="bgtile" value="ai" data-label="{{ t('Картинка от нейросети') }}" {% if pbg == 'ai' %}checked{% endif %}>
           <span class="pick__box"><span class="sw sw--ai">{{ m.ic('sparkle') }}</span><b>{{ t('Картинка от нейросети') }}<span>+{{ ai_price }} ⚡</span></b></span></label>{% endif %}
+      </div>
+      <div data-show="color" hidden class="mt-16">
+        <label class="lbl" for="bgc">{{ t('Цвет фона') }}</label>
+        <span class="color-pick"><input type="color" id="bgc" name="bg_color" value="{{ bgc }}" data-bg-color><span>{{ t('Нажмите, чтобы выбрать. Фон плавно перейдёт от этого цвета к тёмному.') }}</span></span>
       </div>
       <div data-show="upload" hidden class="mt-16">
         {% if pf.photo_again %}<p class="hint hint--warn">{{ t('Фото нужно выбрать ещё раз.') }}</p>{% endif %}
@@ -183,16 +191,24 @@
         <input class="input" id="bgp" name="bg_prompt" maxlength="400" aria-describedby="bgp-err" value="{{ pf.bg_prompt or '' }}" placeholder="{{ t('Уютная кухня вечером, тёплый свет') }}">
         <p class="field__error" id="bgp-err">{{ t('Опишите фон парой слов, например «ночной город».') }}</p>
         <div class="examples">
-      {% for lbl, e in examples('bg') %}<button type="button" class="ex" data-fill="#bgp" data-example="{{ e }}">{{ lbl }}</button>{% endfor %}</div>
+      {% for lbl, e in examples('bg') %}<button type="button" class="ex" data-fill="#bgp" data-example="{{ e }}">{{ lbl }}</button>{% endfor %}
+      {{ m.own_chip('#bgp', t('Своё описание')) }}</div>
       </div>
       <h3 class="sub-h">{{ t('Формат') }}</h3>
       {{ m.aspect_picks(pf.aspect or '9:16') }}
       <h3 class="sub-h">{{ t('Субтитры') }}</h3>
-      <div class="picks picks--3" role="radiogroup" aria-label="{{ t('Цвет субтитров') }}">
+      {% set subc = pf.sub_color if pf.sub_color and pf.sub_color|length == 7 and pf.sub_color.startswith('#') else '#ff5ac8' %}
+      <div class="picks picks--2" role="radiogroup" aria-label="{{ t('Цвет субтитров') }}">
         {% for s, lbl in [('yellow',t('Жёлтое слово')),('neon',t('Голубое слово')),('white',t('Все белые'))] %}
-        <label class="pick pick--dark"><input type="radio" name="style" value="{{ s }}" data-label="{{ lbl }}" {% if (pf.style == s) or (pf.style not in ('yellow','neon','white') and loop.first) %}checked{% endif %}>
+        <label class="pick pick--dark"><input type="radio" name="style" value="{{ s }}" data-label="{{ lbl }}" {% if (pf.style == s) or (pf.style not in ('yellow','neon','white','custom') and loop.first) %}checked{% endif %}>
           <span class="pick__box"><b class="subs-demo">{{ t('ещё') }} <span class="sub-{{ s }}">{{ t('слово') }}</span></b><small>{{ lbl }}</small></span></label>
         {% endfor %}
+        <label class="pick pick--dark"><input type="radio" name="style" value="custom" data-label="{{ t('Свой цвет') }}" {% if pf.style == 'custom' %}checked{% endif %}>
+          <span class="pick__box"><b class="subs-demo">{{ t('ещё') }} <span class="sub-own" data-own-sub style="--c:{{ subc }}">{{ t('слово') }}</span></b><small>{{ t('Свой цвет') }}</small></span></label>
+      </div>
+      <div data-show-sub hidden class="mt-16">
+        <label class="lbl" for="subc">{{ t('Цвет слова, которое звучит') }}</label>
+        <span class="color-pick"><input type="color" id="subc" name="sub_color" value="{{ subc }}" data-sub-color><span>{{ t('Остальные слова будут белыми.') }}</span></span>
       </div>
       <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}{{ t('Назад') }}</button><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: проверить') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
     </section>
@@ -255,6 +271,7 @@
       <div class="counter"><span><span data-count>0</span> {{ t('из 900 символов') }}</span>{{ secs(t('Мультик примерно на')) }}</div>
       <div class="examples" aria-label="{{ t('Готовые истории') }}">
       {% for lbl, e in examples('story') %}<button type="button" class="ex" data-fill="#stxt" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+      {{ m.own_chip('#stxt', t('Своя история')) }}
       </div>
       <div class="step-nav"><span></span><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: стиль') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
     </section>
@@ -267,6 +284,16 @@
         <label class="pick pick--col"><input type="radio" name="template" value="{{ k }}" data-label="{{ t(st[0]) }}" {% if (pf.template == k) or (pf.template not in story_templates and loop.first) %}checked{% endif %}>
           <span class="pick__box"><span class="pick__emoji" aria-hidden="true">{{ st[1] }}</span><b>{{ t(st[0]) }}</b><small>{{ t(st[2]) }}</small></span></label>
         {% endfor %}
+        <label class="pick pick--col"><input type="radio" name="template" value="custom" data-label="{{ t('Свой стиль') }}" {% if pf.template == 'custom' %}checked{% endif %}>
+          <span class="pick__box"><span class="pick__emoji" aria-hidden="true">🎨</span><b>{{ t('Свой стиль') }}</b><small>{{ t('Опишите словами, как рисовать') }}</small></span></label>
+      </div>
+      <div data-show-tpl="custom" class="mt-16" {% if pf.template != 'custom' %}hidden{% endif %}>
+        <label class="lbl" for="cst">{{ t('Ваш стиль') }}</label>
+        <input class="input" id="cst" name="custom_style" maxlength="{{ style_max }}" required aria-describedby="cst-err" value="{{ pf.custom_style or '' }}" placeholder="{{ t('Например: пластилин, акварель, LEGO') }}">
+        <p class="field__error" id="cst-err">{{ t('Опишите стиль парой слов, например «пластилин».') }}</p>
+        <div class="examples">
+        {% for lbl, e in examples('style') %}<button type="button" class="ex" data-fill="#cst" data-example="{{ e }}">{{ lbl }}</button>{% endfor %}
+        </div>
       </div>
       <div class="step-nav"><button type="button" class="btn btn--secondary" data-prev>{{ m.ic('back','sm') }}{{ t('Назад') }}</button><button type="button" class="btn btn--primary" data-next>{{ t('Дальше: голос') }}<svg class="ico sm m-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
     </section>
@@ -334,6 +361,7 @@
     <p class="hint hint--ico">{{ m.ic('help','sm') }}<span>{{ t('Ударение можно показать большой буквой: зАмок') }}</span></p>
     <div class="examples">
       {% for lbl, e in examples('tts') %}<button type="button" class="ex" data-fill="#txt" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+      {{ m.own_chip('#txt', t('Свой текст')) }}
     </div>
   </div>
   <div class="panel">
@@ -365,13 +393,14 @@
   {{ launcherr() }}
   <div class="panel">
     <h2><label for="sfxp">{{ t('Какой нужен звук') }}</label></h2>
-    <p class="sub">{{ t('Опишите словами или нажмите на пример.') }}</p>
+    <p class="sub">{{ t('Опишите любой звук своими словами или нажмите на пример.') }}</p>
     <input class="input" id="sfxp" name="prompt" maxlength="300" required data-text aria-describedby="sfx-err" value="{{ pf.prompt or '' }}" placeholder="{{ t('Например: дождь стучит в окно') }}">
     <p class="field__error" id="sfx-err">{{ t('Опишите звук хотя бы парой слов.') }}</p>
     <div class="examples">
       {% for lbl in ['Дождь за окном', 'Шаги по снегу', 'Хлопок двери', 'Аплодисменты', 'Лай собаки'] %}
       <button type="button" class="ex" data-fill="#sfxp" data-example="{{ t(lbl) }}">{{ m.ic('sfx','sm') }}{{ t(lbl) }}</button>
       {% endfor %}
+      {{ m.own_chip('#sfxp', t('Свой звук')) }}
     </div>
   </div>
   <div class="panel">
@@ -397,6 +426,7 @@
     <p class="field__error" id="imgp-err">{{ t('Опишите картинку хотя бы парой слов.') }}</p>
     <div class="examples">
       {% for lbl, e in examples('image') %}<button type="button" class="ex" data-fill="#imgp" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+      {{ m.own_chip('#imgp', t('Своё описание')) }}
     </div>
   </div>
   <div class="panel">
@@ -447,6 +477,7 @@
     <p class="field__error" id="vp-err">{{ t('Опишите движение хотя бы парой слов.') }}</p>
     <div class="examples">
       {% for lbl, e in examples('video') %}<button type="button" class="ex" data-fill="#vp" data-example="{{ e }}">{{ m.ic('sparkle','sm') }}{{ lbl }}</button>{% endfor %}
+      {{ m.own_chip('#vp', t('Своё описание')) }}
     </div>
   </div>
   {% set vkeys = vmodels|map(attribute='key')|list %}

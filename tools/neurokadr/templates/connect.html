@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('Подключить к Claude') }} · Нейрокадр{% endblock %}
+{% block body %}
+{# коннектор Claude: личная ссылка с ключом, как её вставить и что потом говорить Claude #}
+{% set shown = url or (base ~ '/mcp/' ~ t('ВАШ_КЛЮЧ')) %}
+<div class="page-head">
+  <div>
+    <h1>{{ t('Подключить к Claude') }}</h1>
+    <p>{{ t('Подключите Нейрокадр к Claude и просите обычными словами: «Сделай мультик про ёжика». Claude сам запустит студию, а ⚡ спишутся с вашего баланса.') }}</p>
+  </div>
+</div>
+
+<section class="panel" aria-labelledby="key-h">
+  <h2 id="key-h" class="sec-title">{{ t('Ваша ссылка с ключом') }}</h2>
+  {% if url %}
+  <div class="keybox"><code id="mcp-url">{{ url }}</code><button type="button" class="btn btn--sm btn--primary" data-copy="#mcp-url" aria-label="{{ t('Скопировать ссылку') }}">{{ m.ic('copy','sm') }}{{ t('Скопировать') }}</button></div>
+  <p class="hint hint--warn">{{ t('Скопируйте ссылку сейчас: целиком мы покажем её только один раз. Потеряете, просто создайте новую.') }}</p>
+  {% elif key %}
+  <p>{{ t('Ключ создан {d}, заканчивается на …{tail}.', d=key.created|when, tail=key.tail) }}{% if key.last_used %} {{ t('Claude последний раз заходил {d}.', d=key.last_used|when) }}{% endif %}</p>
+  <p class="hint">{{ t('Целиком ссылку мы не храним. Если потеряли её, создайте новый ключ: старый сразу перестанет работать.') }}</p>
+  {% else %}
+  <p>{{ t('Ключа ещё нет. Создайте его, и здесь появится ссылка для Claude.') }}</p>
+  {% endif %}
+  <p class="hint">{{ t('Ссылка работает как пароль: с ней можно тратить ваши ⚡. Не публикуйте её и не отправляйте другим.') }}</p>
+  <div class="btn-row mt-16">
+    <form method="post" action="/connect"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="act" value="new">
+      <button class="btn {{ 'btn--secondary' if url else 'btn--primary' }}">{{ m.ic('plus' if not key else 'redo','sm') }}{{ t('Создать новый ключ') if key else t('Создать ключ') }}</button></form>
+    {% if key %}<form method="post" action="/connect"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="act" value="off">
+      <button class="btn btn--secondary">{{ t('Выключить ключ') }}</button></form>{% endif %}
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="how-h">
+  <h2 id="how-h" class="sec-title">{{ t('Как подключить') }}</h2>
+  <h3 class="sub-h">{{ t('Сайт claude.ai, приложение для телефона и Claude Desktop') }}</h3>
+  <ol class="connect-steps">
+    <li>{{ t('Откройте claude.ai и зайдите в Settings → Connectors.') }}</li>
+    <li>{{ t('Нажмите Add custom connector.') }}</li>
+    <li>{{ t('Название: Нейрокадр. В поле URL вставьте свою ссылку и нажмите Add.') }}</li>
+    <li>{{ t('В новом чате включите Нейрокадр в меню инструментов под полем ввода. В Claude Desktop и на телефоне коннектор появится сам.') }}</li>
+  </ol>
+  <h3 class="sub-h">Claude Code</h3>
+  <p>{{ t('Выполните в терминале:') }}</p>
+  <div class="cmd"><code id="cc-cmd">claude mcp add --transport http neurokadr {{ shown }}</code>{% if url %}<button type="button" class="btn btn--sm btn--secondary" data-copy="#cc-cmd" aria-label="{{ t('Скопировать команду') }}">{{ m.ic('copy','sm') }}{{ t('Скопировать') }}</button>{% endif %}</div>
+</section>
+
+<section class="panel" aria-labelledby="say-h">
+  <h2 id="say-h" class="sec-title">{{ t('Что сказать Claude') }}</h2>
+  <ul class="say">
+    <li>{{ t('Сделай мультик в стиле аниме про котёнка, который нашёл на крыше звезду. Голос Мария.') }}</li>
+    <li>{{ t('Сделай вертикальный ролик для Reels: три совета, как высыпаться. Фон «Ночь», голос Евгений.') }}</li>
+    <li>{{ t('Сколько у меня ⚡ и сколько будет стоить мультик на 30 секунд?') }}</li>
+  </ul>
+  <p class="hint mt-16">{{ t('Цены те же, что в студии. Если нейросеть не справится, ⚡ вернутся сами. Готовые файлы будут и в «Моих файлах».') }}</p>
+</section>
+{% endblock %}

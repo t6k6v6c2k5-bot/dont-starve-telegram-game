@@ -19,7 +19,7 @@
 <link rel="alternate" hreflang="uk" href="{{ lang_url('uk') }}"><link rel="alternate" hreflang="ru" href="{{ lang_url('ru') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/nk.css?v=14">
+<link rel="stylesheet" href="/static/nk.css?v=15">
 </head>
 <body class="{% block bodyclass %}{{ 'app' if user else '' }}{% endblock %}">
 {% include '_icons.html' %}
@@ -79,7 +79,7 @@
   <div class="wrap">
     <p class="appfoot__legal">© 2026 Нейрокадр. {{ SELLER.name }}{% if SELLER.tax_id %}, {{ t('РНОКПП') }} {{ SELLER.tax_id }}{% endif %}, {{ t(SELLER.address) }}</p>
     {% if user %}<form class="appfoot__out" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="textbtn">{{ m.ic('logout', 'sm') }}{{ t('Выйти') }}</button></form>{% endif %}
-    <nav class="appfoot__nav" aria-label="{{ t('Ссылки') }}"><a href="/prices">{{ t('Цены') }}</a><a href="/terms">{{ t('Оферта и правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a>{% if user %}<a href="/history">{{ t('Мои файлы') }}</a>{% endif %}<a href="/contacts">{{ t('Помощь и контакты') }}</a><a href="mailto:{{ SELLER.email }}">{{ SELLER.email }}</a><a href="https://t.me/{{ SELLER.tg }}" target="_blank" rel="noopener">Telegram</a></nav>
+    <nav class="appfoot__nav" aria-label="{{ t('Ссылки') }}"><a href="/prices">{{ t('Цены') }}</a><a href="/terms">{{ t('Оферта и правила') }}</a><a href="/privacy">{{ t('Конфиденциальность') }}</a>{% if user %}<a href="/history">{{ t('Мои файлы') }}</a><a href="/connect">{{ t('Подключить к Claude') }}</a>{% endif %}<a href="/contacts">{{ t('Помощь и контакты') }}</a><a href="mailto:{{ SELLER.email }}">{{ SELLER.email }}</a><a href="https://t.me/{{ SELLER.tg }}" target="_blank" rel="noopener">Telegram</a></nav>
   </div>
 </footer>
 {% endblock %}
@@ -104,7 +104,7 @@
   <a href="/login" {% if here == '/login' %}aria-current="page"{% endif %}>{{ m.ic('login') }}{{ t('Войти') }}</a>
 </nav>
 {% endif %}
-<script src="/static/nk.js?v=12" defer></script>
+<script src="/static/nk.js?v=13" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

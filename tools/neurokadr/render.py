@@ -33,8 +33,21 @@ def chunks(words, max_words=3, max_chars=18):
     return out
 
 
-def make_ass(words, w, h, style='yellow', watermark=''):
-    base, hl = STYLES.get(style, STYLES['yellow'])
+def ass_color(hex_rgb):
+    """'#ffcc00' -> '&H0000CCFF&' (в ASS цвет записан наоборот: синий, зелёный, красный)."""
+    h = hex_rgb.lstrip('#')
+    return f'&H00{h[4:6]}{h[2:4]}{h[0:2]}&'.upper()
+
+
+def dark_of(hex_rgb, k=0.22):
+    """Тёмный оттенок того же цвета: второй конец градиента для фона «Свой цвет»."""
+    h = hex_rgb.lstrip('#')
+    return '0x' + ''.join(f'{int(int(h[i:i + 2], 16) * k):02x}' for i in (0, 2, 4))
+
+
+def make_ass(words, w, h, style='yellow', watermark='', color=None):
+    """color: свой цвет активного слова '#rrggbb' (остальные слова белые)."""
+    base, hl = ('&H00FFFFFF&', ass_color(color)) if color else STYLES.get(style, STYLES['yellow'])
     size = int(w * 0.09); y = int(h * (0.70 if h > w else 0.80))
     head = f"""[Script Info]
 ScriptType: v4.00+
@@ -77,7 +90,8 @@ def assemble(out, audio, ass_path, size='9:16', bg_image=None, bg_video=None, gr
         v = (f'[0:v]scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},'
              f"zoompan=z='min(1+0.10*on/{fr},1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={w}x{h}:fps=30,setsar=1[bg]")
     else:
-        c0, c1 = GRADIENTS.get(gradient, GRADIENTS['night'])
+        # gradient: имя из GRADIENTS или свой цвет '#rrggbb' (от него к тёмному оттенку)
+        c0, c1 = ('0x' + gradient[1:], dark_of(gradient)) if str(gradient).startswith('#') else GRADIENTS.get(gradient, GRADIENTS['night'])
         inp = ['-f', 'lavfi', '-i', f'gradients=s={w}x{h}:c0={c0}:c1={c1}:x0=0:y0=0:x1={w // 3}:y1={h}:speed=0.01:r=30']
         v = '[0:v]setsar=1[bg]'
     ass = ass_path.replace('\\', '/').replace(':', '\\:')

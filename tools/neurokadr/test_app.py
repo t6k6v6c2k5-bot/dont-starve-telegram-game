@@ -352,4 +352,110 @@ assert not A.connect().execute("select 1 from payments p join users u on u.id=p.
 os.environ.update(saved)
 # ---- мелкие суммы в гривнах с копейками, без «менше» ----
 assert A.uah_txt(2) == '≈ 0,7 ₴' and A.uah_txt(4) == '≈ 1,4 ₴' and A.uah_txt(550) == '≈ 199 ₴'
+# ---- «Свой вариант»: свой стиль мультика, свой цвет фона и субтитров, «Свій текст» у примеров ----
+co = client('own@x.ua'); co.set_cookie('lang', 'uk'); A.connect().execute("update users set balance=1000 where email='own@x.ua'").connection.commit()
+bo = lambda: A.connect().execute("select balance from users where email='own@x.ua'").fetchone()[0]
+WORDS[:] = [(w, i * 0.4, i * 0.4 + 0.35) for i, w in enumerate(txt.split())]
+b0 = bo(); n0 = len(calls)
+r = co.post('/studio/story', data={'csrf': 't', 'text': txt, 'voice': V, 'aspect': '9:16', 'template': 'custom',
+                                   'custom_style': '  пластилін\n"<b>{x}</b>"  ' + 'я' * 300})
+j = A.connect().execute('select * from jobs order by created desc, rowid desc limit 1').fetchone()
+pj = json.loads(j['params'])
+assert j['status'] == 'done' and pj['template'] == 'custom' and pj['custom_style'].startswith('пластилін') and len(pj['custom_style']) <= A.STYLE_MAX, (j['error'], pj)
+assert not set('"<>{}\n') & set(pj['custom_style']) and b0 - bo() == A.story_price(txt)
+flux = [c_ for c_ in calls[n0:] if c_[0] == 'fal' and 'flux' in c_[1]]; assert len(flux) == 3 and 'пластилін' in flux[0][2]['prompt']
+b0 = bo(); r = co.post('/studio/story', data={'csrf': 't', 'text': txt, 'voice': V, 'aspect': '9:16', 'template': 'custom', 'custom_style': ' '})
+h = co.get(r.headers['Location']).get_data(as_text=True)
+assert bo() == b0 and 'Опишіть свій стиль' in h and 'value="custom" data-label="Свій стиль" checked' in h  # без описания: ничего не списано, выбор на месте
+# свой цвет фона и слова
+WORDS[:] = [('Привет', 0.0, 0.4), ('мир', 0.5, 0.9), ('это', 1.0, 1.2), ('тест.', 1.3, 1.8)]
+r = co.post('/studio/clip', data={'csrf': 't', 'text': 'Привет мир это тест.', 'voice': V, 'aspect': '9:16', 'bg': 'color', 'bg_color': '#FF8800',
+                                  'style': 'custom', 'sub_color': '#00ccff', 'gradient': 'night'})
+j = A.connect().execute('select * from jobs order by created desc, rowid desc limit 1').fetchone(); pj = json.loads(j['params'])
+assert j['status'] == 'done' and pj['bg_color'] == '#ff8800' and pj['sub_color'] == '#00ccff', (j['error'], pj)
+assert A.R.ass_color('#00ccff') == '&H00FFCC00&' and '&H00FFCC00&' in A.R.make_ass(WORDS, 1080, 1920, 'custom', '', color='#00ccff')
+for bad in ({'bg': 'color', 'bg_color': 'red;rm'}, {'style': 'custom', 'sub_color': 'url(x)'}, {'bg': 'video'}):
+    assert co.post('/studio/clip', data={'csrf': 't', 'text': 'Привіт', 'voice': V, 'aspect': '9:16', **bad}).status_code == 400, bad
+assert co.post('/studio/image', data={'csrf': 't', 'model': 'flux-schnell', 'prompt': 'кіт', 'aspect': '4:3'}).status_code == 400
+h = co.get(f"/studio?tab=clip&from={j['id']}").get_data(as_text=True)
+assert 'value="color" data-label="Свій колір" checked' in h and 'value="#ff8800"' in h and 'value="custom" data-label="Свій колір" checked' in h
+for tab_, own in (('clip', 'Свій текст'), ('story', 'Своя історія'), ('tts', 'Свій текст'), ('sfx', 'Свій звук'), ('image', 'Свій опис'), ('video', 'Свій опис')):
+    h = co.get(f'/studio?tab={tab_}').get_data(as_text=True); assert 'data-own=' in h and own in h, tab_
+h = co.get('/studio?tab=story').get_data(as_text=True); assert 'Свій стиль' in h and 'name="custom_style"' in h and 'Петриківка' in h
+assert 'Свой стиль' in co.get('/studio?tab=story&lang=ru').get_data(as_text=True); co.set_cookie('lang', 'uk')
+
+# ---- коннектор Claude: ключ на /connect, MCP по JSON-RPC ----
+cm = client('mcp@x.ua'); cm.set_cookie('lang', 'uk')
+bm = lambda: A.connect().execute("select balance from users where email='mcp@x.ua'").fetchone()[0]
+h = cm.get('/connect').get_data(as_text=True); assert 'Створити ключ' in h and '/mcp/' in h and 'Settings → Connectors' in h
+assert cm.post('/connect', data={'act': 'new'}).status_code == 400  # без csrf
+r = cm.post('/connect', data={'csrf': 't', 'act': 'new'}); assert r.status_code == 302
+h = cm.get('/connect').get_data(as_text=True); key = re.search(r'/mcp/(nk_[\w-]+)', h).group(1)
+assert 'claude mcp add --transport http neurokadr http' in h and 'Створити новий ключ' in h
+h = cm.get('/connect').get_data(as_text=True); assert key not in h and key[-4:] in h  # целиком ключ виден один раз
+assert A.connect().execute('select hash from api_keys').fetchone()[0] != key  # в базе только хэш
+bad = [m_.group(0) for m_ in re.finditer(r'\w*[ыэъёЫЭЪЁ]\w*', visible(h))]; assert not bad, bad
+assert 'Подключить к Claude' in cm.get('/connect?lang=ru').get_data(as_text=True); cm.set_cookie('lang', 'uk')
+assert 'href="/connect"' in cm.get('/studio').get_data(as_text=True) and '%2Fconnect' in A.app.test_client().get('/contacts').get_data(as_text=True)
+mc = A.app.test_client()  # Claude ходит без cookie и без csrf
+def rpc(method, params=None, mid=1, k=None, raw=None):
+    body = raw if raw is not None else {'jsonrpc': '2.0', 'id': mid, 'method': method, **({'params': params} if params is not None else {})}
+    return mc.post(f'/mcp/{k or key}', data=json.dumps(body), content_type='application/json')
+def call(name, **args):
+    r_ = rpc('tools/call', {'name': name, 'arguments': args}); assert r_.status_code == 200, r_.data; return r_.get_json()['result']
+r = rpc('initialize', {'protocolVersion': '2025-03-26', 'capabilities': {}, 'clientInfo': {'name': 'claude-ai', 'version': '1'}}).get_json()['result']
+assert r['protocolVersion'] == '2025-03-26' and r['serverInfo']['name'] == 'neurokadr' and 'tools' in r['capabilities']
+assert rpc('initialize', {'protocolVersion': '1999-01-01'}).get_json()['result']['protocolVersion'] == '2025-06-18'
+r = rpc('notifications/initialized', raw={'jsonrpc': '2.0', 'method': 'notifications/initialized'}); assert r.status_code == 202 and not r.data
+assert rpc('ping').get_json()['result'] == {} and mc.get(f'/mcp/{key}').status_code == 405
+tools = rpc('tools/list').get_json()['result']['tools']; names = {x['name'] for x in tools}
+assert names == set(A.MCP_CALLS) and all(x['inputSchema']['type'] == 'object' and x['description'] for x in tools)
+assert rpc('nope/x').get_json()['error']['code'] == -32601 and rpc('tools/call', {'name': 'rm_rf'}).get_json()['error']['code'] == -32602
+r = mc.post(f'/mcp/{key}', data='{oops', content_type='application/json'); assert r.status_code == 400 and r.get_json()['error']['code'] == -32700
+res = call('get_balance'); assert res['structuredContent']['balance'] == bm() == 30 and not res.get('isError')
+assert len(call('list_voices')['structuredContent']['voices']) == len(A.VOICES) and 'cartoon' in call('list_story_styles')['content'][0]['text']
+# озвучка через Claude: та же цена, файл открывается по подписанной ссылке без входа
+res = call('create_voiceover', text='Привіт, це Claude робить озвучку.', voice='Марія')
+d = res['structuredContent']; assert d['status'] == 'done' and bm() == 30 - A.tts_price('Привіт, це Claude робить озвучку.') == d['balance'], (d, bm())
+jv = A.connect().execute('select * from jobs where id=?', (d['job_id'],)).fetchone(); assert json.loads(jv['params'])['voice'] == A.VOICES[4][0]
+path = d['url'].split('localhost:8080')[1]; anon_c = A.app.test_client()
+assert anon_c.get(path).status_code == 200 and anon_c.get(path + '&dl=1').headers['Content-Disposition'].startswith('attachment')
+assert anon_c.get(f"/file/{d['job_id']}?k=wrong").status_code == 302 and anon_c.get(f"/file/{jid}?k={path.split('k=')[1]}").status_code == 302
+g_ = call('get_job', job_id=d['job_id']); assert g_['structuredContent']['status'] == 'done' and g_['structuredContent']['url'] == d['url']
+assert call('get_job', job_id=jid)['isError']  # чужая задача не видна
+assert call('create_voiceover', text='x', voice='Робот Вася')['isError'] and bm() == d['balance']
+# без ключа ElevenLabs: понятная ошибка, ⚡ не списаны, задачи нет
+nj = lambda: A.connect().execute("select count(*) from jobs j join users u on u.id=j.user_id where u.email='mcp@x.ua'").fetchone()[0]
+b0, n0j = bm(), nj(); saved = os.environ.pop('ELEVENLABS_API_KEY')
+res = call('create_voiceover', text='Без ключа не вийде')
+assert res['isError'] and 'не списані' in res['content'][0]['text'] and bm() == b0 and nj() == n0j
+os.environ['ELEVENLABS_API_KEY'] = saved
+# ошибка нейросети после списания: ⚡ вернулись
+b0 = bm(); res = call('create_image', prompt='bad picture', quality='fast')
+assert res['isError'] and res['structuredContent']['status'] == 'failed' and res['structuredContent']['error'] and bm() == b0, res
+assert A.connect().execute("select 1 from ledger where reason='refund' and ref=?", (res['structuredContent']['job_id'],)).fetchone()
+res = call('create_video', prompt='кіт біжить'); assert res['isError'] and 'Не вистачає ⚡' in res['content'][0]['text'] and bm() == b0  # 60 ⚡ нет
+# мультик со своим стилем и ролик со своим цветом через Claude
+A._mcp_hits.clear()
+A.connect().execute("update users set balance=1000 where email='mcp@x.ua'").connection.commit()
+WORDS[:] = [(w, i * 0.4, i * 0.4 + 0.35) for i, w in enumerate(txt.split())]
+res = call('create_cartoon', story=txt, custom_style='акварель', voice='Євген')
+jc = A.connect().execute('select * from jobs where id=?', (res['structuredContent']['job_id'],)).fetchone()
+assert jc['status'] == 'done' and json.loads(jc['params'])['custom_style'] == 'акварель' and jc['cost'] == A.story_price(txt) and 1000 - bm() == jc['cost']
+assert call('create_cartoon', story=txt, style='hack')['isError']
+WORDS[:] = [('Привет', 0.0, 0.4), ('мир', 0.5, 0.9), ('это', 1.0, 1.2), ('тест.', 1.3, 1.8)]
+res = call('create_clip', text='Привет мир это тест.', background='#112233', subtitles='#ffcc00', aspect='1:1')
+pj = json.loads(A.connect().execute('select params from jobs where id=?', (res['structuredContent']['job_id'],)).fetchone()[0])
+assert pj['bg_color'] == '#112233' and pj['sub_color'] == '#ffcc00' and pj['aspect'] == '1:1' and pj['watermark'] == 'Нейрокадр'
+assert call('create_clip', text='Привіт', background='rainbow')['isError']
+# ключ в заголовке Authorization, неверный ключ, лимит запросов, новый ключ выключает старый
+r = mc.post('/mcp', data=json.dumps({'jsonrpc': '2.0', 'id': 7, 'method': 'ping'}), content_type='application/json', headers={'Authorization': f'Bearer {key}'})
+assert r.status_code == 200 and r.get_json()['id'] == 7
+assert rpc('ping', k='nk_wrong').status_code == 401 and mc.post('/mcp', data='{}', content_type='application/json').status_code == 401
+A._mcp_hits.clear(); A.MCP_RATE, rate0 = 3, A.MCP_RATE
+assert [rpc('ping').status_code for _ in range(4)] == [200, 200, 200, 429]
+A.MCP_RATE = rate0; A._mcp_hits.clear()
+cm.post('/connect', data={'csrf': 't', 'act': 'new'}); assert rpc('ping').status_code == 401
+key2 = re.search(r'/mcp/(nk_[\w-]+)', cm.get('/connect').get_data(as_text=True)).group(1); assert rpc('ping', k=key2).status_code == 200
+cm.post('/connect', data={'csrf': 't', 'act': 'off'}); assert rpc('ping', k=key2).status_code == 401
 print('all tests passed')
