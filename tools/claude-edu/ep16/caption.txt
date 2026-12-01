@@ -1,0 +1,16 @@
+Напиши КЛОД — пришлю ссылки и как поставить каждую программу за 5–15 минут 🎁
+
+8 бесплатных программ вместо платных — и Claude работает в них сам (через MCP):
+1. Photoshop → GIMP: убирает фон и правит фото — github.com/gimp-mcp/gimp-mcp
+2. Illustrator → Inkscape: рисует векторы и QR-коды — github.com/aravindev/inkscape_mcp
+3. AutoCAD → FreeCAD: чертит 3D-детали по описанию — github.com/neka-nat/freecad-mcp
+4. Zapier → n8n: собирает автоматизации — github.com/czlonkowski/n8n-mcp
+5. Premiere Pro → Shotcut: монтирует видео по описанию — github.com/matrodrigs/shotcut-mcp
+6. MS Office → LibreOffice: пишет документы и таблицы — github.com/quazardous/nelson-mcp
+7. Audition → Audacity: чистит звук от шума — github.com/xDarkzx/Audacity-MCP
+8. Sibelius → MuseScore: пишет ноты и партитуры — github.com/ghchen99/mcp-musescore
+
+Сохрани, чтобы не потерять 📌
+Честно: это не копии платных программ 1:1, плагины делают энтузиасты. Нужен компьютер и Claude Desktop или Claude Code; n8n бесплатен при установке у себя.
+
+#claude #нейросети #opensource #бесплатно #дизайн

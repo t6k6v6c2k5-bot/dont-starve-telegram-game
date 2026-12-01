@@ -1,0 +1,186 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Hand;src:url(../demo/node_modules/@fontsource/caveat/files/caveat-cyrillic-700-normal.woff2)}
+@font-face{font-family:Hand;src:url(../demo/node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2);unicode-range:U+0000-00FF,U+2026,U+00AB,U+00BB}
+@font-face{font-family:Cap;font-weight:800;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-cyrillic-800-normal.woff2)}
+@font-face{font-family:Cap;font-weight:800;src:url(../demo/node_modules/@fontsource/nunito/files/nunito-latin-800-normal.woff2);unicode-range:U+0000-00FF,U+2014,U+2026,U+00AB,U+00BB,U+2192}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#f6f1e7}
+svg{display:block}
+.hand{font-family:Hand}
+.cap{font-family:Cap;font-weight:800}
+</style></head>
+<body>
+<svg id="s" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <defs>
+    <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0.55  0 0 0 0 0.5  0 0 0 0 0.42  0 0 0 0.07 0"/></filter>
+    <filter id="shadow"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-opacity="0.22"/></filter>
+  </defs>
+  <rect width="1080" height="1920" fill="#f6f1e7"/>
+  <rect width="1080" height="1920" filter="url(#paper)"/>
+  <g id="cam"><g id="world"></g></g>
+  <g id="hud"></g>
+</svg>
+<script src="../demo/node_modules/roughjs/bundled/rough.js"></script>
+<script>
+/* ===== EP16: «Ещё платишь за Photoshop?» — 8 бесплатных программ, в которых Claude работает сам (MCP) ===== */
+const NS='http://www.w3.org/2000/svg', gen=rough.generator();
+const INK='#2b2b2b', RED='#e0483e', BLUE='#2f7dd1', YEL='#ffd23f', GRN='#3aa76d', GREY='#5b6577';
+let seedN=41;
+function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);parent.appendChild(e);return e}
+const ro=(x={})=>Object.assign({roughness:1.0,bowing:0.8,stroke:INK,strokeWidth:4.5,seed:seedN++},x);
+function rp(d,parent,opt={}){for(const p of gen.toPaths(gen.path(d,ro(opt))))el('path',{d:p.d,stroke:p.stroke,'stroke-width':p.strokeWidth,fill:p.fill||'none','stroke-linecap':'round','stroke-linejoin':'round'},parent);}
+function rc(x,y,d,parent,opt={}){for(const p of gen.toPaths(gen.circle(x,y,d,ro(opt))))el('path',{d:p.d,stroke:p.stroke,'stroke-width':p.strokeWidth,fill:p.fill||'none'},parent);}
+function fl(d,color,parent,op=1){return el('path',{d,fill:color,opacity:op},parent)}
+function tx(str,x,y,size,parent,{color=INK,anchor='start',font='cap',sw=0}={}){
+  const t=el('text',{class:font,x,y,'font-size':size,'text-anchor':anchor,fill:color},parent);
+  if(sw){t.setAttribute('stroke',color);t.setAttribute('stroke-width',sw);}
+  t.textContent=str;return t;}
+const rbox=(x,y,w,h,r)=>`M${x+r} ${y} h ${w-2*r} a ${r} ${r} 0 0 1 ${r} ${r} v ${h-2*r} a ${r} ${r} 0 0 1 ${-r} ${r} h ${-(w-2*r)} a ${r} ${r} 0 0 1 ${-r} ${-r} v ${-(h-2*r)} a ${r} ${r} 0 0 1 ${r} ${-r} z`;
+const fit=(t,max)=>{const w=t.getBBox().width;if(w>max)t.setAttribute('font-size',Math.floor(parseFloat(t.getAttribute('font-size'))*max/w));};
+
+/* ---------- icons (centre cx,cy, ~90px box) ---------- */
+const ICON={
+ brush(g,x,y){ // GIMP: paint brush + blob
+  fl(`M${x-40} ${y+38} q 18 -22 34 -6 q 8 16 -10 22 q -14 6 -24 -16 z`,'#e86a55',g);
+  fl(`M${x-8} ${y+2} l 40 -40 l 10 10 l -40 40 z`,'#b07a4c',g); rp(`M${x-8} ${y+2} l 40 -40 l 10 10 l -40 40 z`,g);
+  fl(`M${x-18} ${y+12} l 10 -10 l 10 10 l -10 10 z`,'#c9ced6',g); rp(`M${x-18} ${y+12} l 10 -10 l 10 10 l -10 10 z`,g);
+  fl(`M${x-18} ${y+12} q -14 6 -18 26 q 20 -4 28 -16 z`,'#2f3440',g); rp(`M${x-18} ${y+12} q -14 6 -18 26 q 20 -4 28 -16`,g);},
+ pen(g,x,y){ // Inkscape: bezier with nodes + nib
+  rp(`M${x-44} ${y+30} C ${x-30} ${y-40} ${x+10} ${y+40} ${x+44} ${y-28}`,g,{stroke:BLUE,strokeWidth:5});
+  rp(`M${x-44} ${y+30} L ${x-26} ${y-24} M${x+44} ${y-28} L ${x+20} ${y-44}`,g,{stroke:GREY,strokeWidth:3});
+  for(const [a,b] of [[x-44,y+30],[x+44,y-28]]){fl(`M${a-8} ${b-8} h16 v16 h-16 z`,'#fff',g);rp(`M${a-8} ${b-8} h16 v16 h-16 z`,g,{strokeWidth:3.5});}
+  for(const [a,b] of [[x-26,y-24],[x+20,y-44]])rc(a,b,12,g,{fill:BLUE,fillStyle:'solid',strokeWidth:2.5});},
+ gear(g,x,y){ // FreeCAD: gear
+  let d='';const n=8;for(let i=0;i<n*2;i++){const a=i*Math.PI/n, r=i%2?34:44;const a1=a-0.17,a2=a+0.17;
+   d+=(i?'L':'M')+`${x+r*Math.cos(a1)} ${y+r*Math.sin(a1)} L ${x+r*Math.cos(a2)} ${y+r*Math.sin(a2)} `;} d+='Z';
+  fl(d,'#9aa3ad',g); rp(d,g); rc(x,y,30,g,{fill:'#fff',fillStyle:'solid',strokeWidth:4});},
+ nodes(g,x,y){ // n8n: connected nodes
+  rp(`M${x-34} ${y+18} C ${x-10} ${y+18} ${x-10} ${y-22} ${x+12} ${y-22} M${x-34} ${y+18} C ${x-6} ${y+18} ${x-6} ${y+30} ${x+14} ${y+30}`,g,{strokeWidth:4});
+  for(const [a,b,c] of [[x-38,y+18,RED],[x+20,y-24,'#f08a3c'],[x+22,y+30,'#f08a3c']]){fl(rbox(a-16,b-14,32,28,8),c,g);rp(rbox(a-16,b-14,32,28,8),g,{strokeWidth:3.5});}},
+ film(g,x,y){ // Shotcut: clapperboard
+  fl(`M${x-42} ${y-8} h 84 v 50 h -84 z`,'#2f3440',g); rp(`M${x-42} ${y-8} h 84 v 50 h -84 z`,g);
+  fl(`M${x-44} ${y-14} l 82 -24 l 5 16 l -82 24 z`,'#fff',g); rp(`M${x-44} ${y-14} l 82 -24 l 5 16 l -82 24 z`,g,{strokeWidth:3.5});
+  for(let i=0;i<4;i++)rp(`M${x-30+i*20} ${y-21-i*6} l 10 14`,g,{strokeWidth:4});
+  fl(`M${x-8} ${y+6} l 22 12 l -22 12 z`,'#fff',g);},
+ doc(g,x,y){ // LibreOffice: document with table
+  const d=`M${x-32} ${y-44} h 44 l 20 20 v 68 h -64 z`; fl(d,'#fff',g); rp(d,g);
+  fl(`M${x+12} ${y-44} v 20 h 20 z`,'#dbe6f5',g);
+  for(let i=0;i<3;i++)rp(`M${x-22} ${y-20+i*12} h ${i==2?28:40}`,g,{stroke:GREY,strokeWidth:3});
+  fl(`M${x-22} ${y+16} h 44 v 20 h -44 z`,'#d4efdc',g); rp(`M${x-22} ${y+16} h 44 v 20 h -44 z M${x} ${y+16} v 20 M${x-22} ${y+26} h 44`,g,{stroke:GRN,strokeWidth:2.5});},
+ wave(g,x,y){ // Audacity: waveform
+  const hs=[10,26,44,30,52,22,40,16,28,8];hs.forEach((h,i)=>{const xx=x-45+i*10;rp(`M${xx} ${y-h/2} L ${xx} ${y+h/2}`,g,{stroke:BLUE,strokeWidth:5,roughness:0.6});});
+  rp(`M${x-50} ${y} H ${x+50}`,g,{stroke:GREY,strokeWidth:2});},
+ notes(g,x,y){ // MuseScore: beamed notes on staff
+  for(let i=0;i<3;i++)rp(`M${x-46} ${y-10+i*14} H ${x+46}`,g,{stroke:'#9aa3ad',strokeWidth:2});
+  for(const [a,b] of [[x-18,y+22],[x+22,y+12]]){el('ellipse',{cx:a,cy:b,rx:12,ry:9,fill:INK,transform:`rotate(-20 ${a} ${b})`},g);}
+  rp(`M${x-7} ${y+18} V ${y-38} M${x+33} ${y+8} V ${y-46}`,g,{strokeWidth:4.5});
+  fl(`M${x-9} ${y-40} L ${x+35} ${y-48} v 10 L ${x-9} ${y-30} z`,INK,g);},
+};
+
+/* ---------- data (verified 01.12.2026, see sources.md) ---------- */
+const CARDS=[
+ ['Photoshop','GIMP','убирает фон','и правит фото','gimp-mcp/gimp-mcp','brush'],
+ ['Illustrator','Inkscape','рисует векторы','и QR-коды','aravindev/inkscape_mcp','pen'],
+ ['AutoCAD','FreeCAD','чертит 3D-детали','по описанию','neka-nat/freecad-mcp','gear'],
+ ['Zapier','n8n','собирает','автоматизации','czlonkowski/n8n-mcp','nodes'],
+ ['Premiere Pro','Shotcut','монтирует видео','по описанию','matrodrigs/shotcut-mcp','film'],
+ ['MS Office','LibreOffice','пишет документы','и таблицы','quazardous/nelson-mcp','doc'],
+ ['Audition','Audacity','чистит звук','от шума','xDarkzx/Audacity-MCP','wave'],
+ ['Sibelius','MuseScore','пишет ноты','и партитуры','ghchen99/mcp-musescore','notes'],
+];
+const NUMC=[RED,BLUE,GRN,'#f08a3c','#9b6bd6',RED,BLUE,GRN];
+const CX=455, W=385, H=262, X0=[60,465], Y0=300, GAP=14;
+const world=document.getElementById('world'), hud=document.getElementById('hud');
+const cards=[]; let hook, hookWords=[], strike, sub, sticker, save;
+
+function build(){
+  // header subline (appears when hook docks)
+  sub=el('g',{},world);
+  tx('8 бесплатных замен — Claude работает в них сам',CX,262,44,sub,{anchor:'middle',font:'hand',color:BLUE,sw:1});
+  rp(`M${CX-330} 276 Q ${CX} 290 ${CX+330} 272`,sub,{stroke:YEL,strokeWidth:10,roughness:1.3});
+  fit(sub.querySelector('text'),780);
+  // cards
+  CARDS.forEach(([paid,free,b1,b2,path,ic],i)=>{
+    const x=X0[i%2], y=Y0+Math.floor(i/2)*(H+GAP);
+    const g=el('g',{},world); const inner=el('g',{},g);
+    fl(rbox(x+6,y+8,W,H,22),'rgba(0,0,0,0.10)',inner);
+    fl(rbox(x,y,W,H,22),'#ffffff',inner); rp(rbox(x,y,W,H,22),inner,{strokeWidth:4,roughness:0.9});
+    fl(`M${x+16} ${y+44} a 24 24 0 1 0 48 0 a 24 24 0 1 0 -48 0`,NUMC[i],inner);
+    tx(String(i+1),x+40,y+56,32,inner,{anchor:'middle',color:'#fff'});
+    const pt=tx(paid,x+76,y+55,30,inner,{color:'#6b7080'}); fit(pt,190);
+    const pw=pt.getBBox().width; rp(`M${x+72} ${y+45} L ${x+80+pw} ${y+42}`,inner,{stroke:RED,strokeWidth:3.2,roughness:0.6});
+    tx('→',x+22,y+118,44,inner,{color:GRN});
+    const ft=tx(free,x+66,y+120,52,inner,{color:INK}); fit(ft,W-66-128);
+    ICON[ic](inner,x+W-58,y+90);
+    const t1=tx(b1,x+22,y+172,42,inner,{font:'hand',sw:1.2}), t2=tx(b2,x+22,y+212,42,inner,{font:'hand',sw:1.2}); fit(t1,W-40); fit(t2,W-40);
+    const p=tx(path,x+22,y+246,24,inner,{color:GREY}); fit(p,W-40);
+    cards.push({g,cx:x+W/2,cy:y+H/2,i});
+  });
+  // hook (kinetic, word by word)
+  hook=el('g',{},world);
+  const L1=['Ещё','платишь'], L2=['за','Photoshop?'];
+  const mk=(words,y)=>{let tmp=[];words.forEach(w=>{const t=tx(w,0,y,104,hook,{color:w.startsWith('Photo')?RED:INK});tmp.push(t);});
+    const sp=26, ws=tmp.map(t=>t.getBBox().width), tot=ws.reduce((a,b)=>a+b,0)+sp*(ws.length-1); let xx=CX-tot/2;
+    tmp.forEach((t,k)=>{t.setAttribute('x',xx);const g=el('g',{},hook);g.appendChild(t);hookWords.push({g,cx:xx+ws[k]/2,cy:y-36});xx+=ws[k]+sp;});};
+  mk(L1,820); mk(L2,950);
+  const ph=hookWords[3]; const bb=ph.g.getBBox();
+  strike=el('g',{},hook); rp(`M${bb.x-8} ${bb.y+bb.height*0.58} L ${bb.x+bb.width-58} ${bb.y+bb.height*0.50}`,strike,{stroke:INK,strokeWidth:9,roughness:1.4});
+  strike.querySelectorAll('path').forEach(p=>{const L=p.getTotalLength();p.dataset.len=L;p.setAttribute('stroke-dasharray',`${L} ${L}`);});
+  // sticker (HUD, fixed)
+  sticker=el('g',{},hud); const sw=800,sh=104,sx=CX-sw/2,sy=1452;
+  fl(rbox(sx+8,sy+10,sw,sh,26),'rgba(0,0,0,0.18)',sticker);
+  fl(rbox(sx,sy,sw,sh,26),YEL,sticker); rp(rbox(sx,sy,sw,sh,26),sticker,{strokeWidth:6,roughness:0.8});
+  const st=tx('Инструкция бесплатно — пиши КЛОД',CX,sy+68,46,sticker,{anchor:'middle'}); fit(st,sw-50);
+  save=el('g',{},hud); tx('Сохрани — пригодится',CX,1622,46,save,{anchor:'middle',font:'hand',color:INK,sw:1});
+  rp(`M${CX-170} 1636 Q ${CX} 1650 ${CX+170} 1632`,save,{stroke:RED,strokeWidth:6});
+}
+
+/* ---------- motion ---------- */
+const clamp=u=>u<0?0:u>1?1:u, lerp=(a,b,u)=>a+(b-a)*u;
+const eOut=u=>1-Math.pow(1-clamp(u),3), eIO=u=>{u=clamp(u);return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2};
+const back=u=>{u=clamp(u);const c1=1.9,c3=c1+1;return 1+c3*Math.pow(u-1,3)+c1*Math.pow(u-1,2)};
+const DUR=11.0;
+const HOOK_DOCK=[1.15,1.6]; // hook flies to header
+const CARD0=1.25, STAG=0.1, CDUR=0.5;
+const CAM=[3.0,9.5,10.7]; // push start, pull-back start, back at identity (loop frame)
+function camState(t){
+  // identity framing
+  const I={z:1,fx:CX,fy:900,sx:CX,sy:900};
+  const A={z:1.24,fx:CX,fy:634,sx:556,sy:740}, B={z:1.24,fx:CX,fy:848,sx:524,sy:740};
+  const mix=(p,q,u)=>({z:lerp(p.z,q.z,u),fx:lerp(p.fx,q.fx,u),fy:lerp(p.fy,q.fy,u),sx:lerp(p.sx,q.sx,u),sy:lerp(p.sy,q.sy,u)});
+  if(t<CAM[0])return I;
+  if(t<CAM[0]+1.2)return mix(I,A,eIO((t-CAM[0])/1.2));
+  if(t<CAM[1])return mix(A,B,eIO((t-CAM[0]-1.2)/(CAM[1]-CAM[0]-1.2)));
+  if(t<CAM[2])return mix(B,I,eIO((t-CAM[1])/(CAM[2]-CAM[1])));
+  return I;
+}
+window.seek=function(t){
+  // hook words: visible at t=0 (cover), pop with overshoot, stagger 0.06
+  hookWords.forEach((w,k)=>{const u=(t-k*0.06)/0.3; const s=t<k*0.06?0.93:lerp(0.93,1,back(u));
+    w.g.setAttribute('transform',`translate(${w.cx} ${w.cy}) scale(${s}) translate(${-w.cx} ${-w.cy})`);});
+  strike.querySelectorAll('path').forEach(p=>{const L=+p.dataset.len,u=eOut((t-0.55)/0.35);p.setAttribute('stroke-dashoffset',L*(1-u));});
+  // dock hook to header: centre (CX,885) scale 1 -> (CX,150) scale 0.5
+  const d=eIO((t-HOOK_DOCK[0])/(HOOK_DOCK[1]-HOOK_DOCK[0]));
+  const hy=lerp(885,148,d), hs=lerp(1,0.56,d), wob=t<0.3?Math.sin(t*40)*1.5*(1-t/0.3):0;
+  hook.setAttribute('transform',`translate(${CX} ${hy}) scale(${hs}) rotate(${wob}) translate(${-CX} -885)`);
+  const su=eOut((t-1.45)/0.35); sub.style.opacity=su; sub.setAttribute('transform',`translate(0 ${(1-su)*20})`);
+  // cards fly in from alternating sides
+  for(const c of cards){const t0=CARD0+c.i*STAG, u=(t-t0)/CDUR;
+    if(u<=0){c.g.style.opacity=0;continue;}
+    const p=back(u), side=c.i%2?1:-1;
+    const dx=(1-eOut(u))*side*520, dy=(1-eOut(u))*260, s=lerp(0.45,1,p), r=(1-eOut(u))*side*14;
+    // gentle focus pulse when camera passes the row
+    const cs=camState(t); const near=Math.max(0,1-Math.abs(lerp(300,1250,(cs.fy-634)/214)-c.cy)/300)*(cs.z-1)/0.24; const ps=1+0.025*near;
+    c.g.style.opacity=Math.min(1,u*3);
+    c.g.setAttribute('transform',`translate(${dx} ${dy}) translate(${c.cx} ${c.cy}) rotate(${r}) scale(${s*ps}) translate(${-c.cx} ${-c.cy})`);}
+  // sticker: present from frame 0, small pop
+  const ss=lerp(0.9,1,back(t/0.35)); const kz=(camState(t).z-1)/0.24; sticker.setAttribute('transform',`translate(${CX} ${1504+190*kz}) scale(${ss*(1-0.12*kz)}) rotate(${t<0.35?(-2+2*t/0.35):0}) translate(${-CX} -1504)`);
+  {const cz=camState(t).z; save.style.opacity=eOut((t-2.4)/0.4)*Math.max(0,1-(cz-1)/0.06);}
+  // camera
+  const c=camState(t);
+  document.getElementById('cam').setAttribute('transform',`translate(${c.sx} ${c.sy}) scale(${c.z}) translate(${-c.fx} ${-c.fy})`);
+};
+window.setup=async function(){await Promise.all(['104px Cap','52px Cap','44px Hand','42px Hand'].map(f=>document.fonts.load(f,'Ещё платишь Photoshop →')));await document.fonts.ready;build();};
+</script>
+</body></html>
