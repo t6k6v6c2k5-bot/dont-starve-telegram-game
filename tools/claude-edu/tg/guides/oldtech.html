@@ -1,0 +1,88 @@
+<b>🔌 Старое железо в ящике? 8 способов оживить Raspberry Pi, телефон и ноутбук с Claude</b>
+
+<b>Что получится</b>
+Старый Pi режет рекламу во всём доме, Android становится панелью на столе, ноутбук — кинотеатром, фото-облаком или архивом бумаг, старый ПК — домашним сервером, а Claude управляет всем этим из чата.
+
+<b>Сложность · время · цена</b>
+Средне · 30–90 минут на проект · код бесплатный, железо у тебя уже есть.
+
+<b>Что нужно</b>
+Старое устройство + программа на нём: Pi-hole v6 (1), Jellyfin (3), Immich (4), Proxmox VE (6), Paperless-ngx (7). Ставь их по инструкции с официальных сайтов. Плюс компьютер с Claude Desktop или Claude Code.
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. pihole-mcp (Raspberry Pi без рекламы)</b>
+<pre>brew install hexamatic/tap/pihole-mcp
+claude mcp add pihole \
+  -e PIHOLE_URL=http://192.168.1.2 \
+  -e PIHOLE_PASSWORD=твой-пароль \
+  -- pihole-mcp</pre>
+Для Raspberry Pi OS есть .deb на странице Releases. Сначала можно <code>PIHOLE_READ_ONLY=true</code> — только чтение.
+✅ «Почему этот сайт заблокирован?»
+
+<b>2. PhoneBox (старый Android → панель)</b>
+Android 5+. На Mac или Linux:
+<pre>curl -fsSL https://raw.githubusercontent.com/ersinkoc/phonebox/main/setup.sh | bash</pre>
+Windows: команда в README. Телефон — по USB (отладка по USB) или Wi-Fi через QR-код в настройках <code>http://127.0.0.1:8765</code>.
+
+<b>3. jellyfin-mcp (кинотеатр)</b>
+Скачай программу со страницы Releases, затем:
+<pre>claude mcp add -s user jellyfin-mcp \
+  -e JELLYFIN_URL=http://IP:8096 \
+  -e JELLYFIN_API_KEY=ключ \
+  -- jellyfin-mcp</pre>
+✅ «Какой фильм из моих я ещё не смотрел?»
+
+<b>4. immich-photo-manager (фото-облако)</b>
+Python 3.10+, ключ API из Immich:
+<pre>git clone https://github.com/drolosoft/immich-photo-manager.git
+cd immich-photo-manager
+pip3 install -r src/requirements.txt
+claude plugin marketplace add ./
+claude plugin install immich-photo-manager</pre>
+Потом в Claude Code: <code>/setup-immich-photo-manager</code>.
+
+<b>5. DinkyDash (календарь семьи)</b>
+<pre>git clone https://github.com/caspii/dinkydash.git
+cd dinkydash
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+cp config.example.yaml config.yaml
+python app.py</pre>
+Открой <code>http://localhost:5000</code>, настройки — <code>/settings</code>. Заголовок от Claude — с ключом Anthropic API.
+
+<b>6. ProxmoxMCP-Plus (старый ПК → сервер)</b>
+Создай API-токен в Proxmox, нужен uv. В конфиг Claude Desktop:
+<code>"command": "uvx", "args": ["proxmox-mcp-plus"]</code> + env <code>PROXMOX_HOST</code>, <code>PROXMOX_USER</code>, <code>PROXMOX_TOKEN_NAME</code>, <code>PROXMOX_TOKEN_VALUE</code>.
+
+<b>7. PaperlessMCP (архив бумаг)</b>
+Docker:
+<pre>docker run -d --name paperless-mcp \
+  -e PAPERLESS_BASE_URL=http://IP:8000 \
+  -e PAPERLESS_API_TOKEN=токен \
+  -p 5000:5000 ghcr.io/barryw/paperlessmcp:latest
+claude mcp add --transport http paperless http://localhost:5000/mcp</pre>
+
+<b>8. openzim-mcp (Википедия на диске)</b>
+<pre>uv tool install openzim-mcp
+mkdir -p ~/zim-files</pre>
+Скачай архив .zim с browse.library.kiwix.org в <code>~/zim-files</code>. В конфиг Claude Desktop:
+<code>"command": "uvx", "args": ["openzim-mcp", "~/zim-files"]</code>
+
+<b>Проверка</b>
+<code>claude mcp list</code> → у сервера ✓ Connected.
+
+<b>Если не работает</b>
+1. Claude не видит сервер → полностью перезапусти Claude Desktop.
+2. Нет связи → проверь IP старого устройства, оно должно быть в той же сети.
+3. <code>brew</code>/<code>uv</code>/<code>docker</code> не найдены → вернись к Шагу 0.
+
+<b>Честно об ограничениях</b>
+• Установка Proxmox стирает диск ПК — сначала сохрани файлы.
+• Не открывай эти сервисы в интернет без пароля и VPN.
+• Сам Claude работает через интернет, офлайн только архив Википедии.
+• Проекты делают энтузиасты, бывают ошибки.
+• Claude официально доступен не во всех странах.
+
+<b>Ссылки</b>
+<a href="https://github.com/hexamatic/pihole-mcp">pihole-mcp</a> · <a href="https://github.com/ersinkoc/phonebox">phonebox</a> · <a href="https://github.com/jaredtrent/jellyfin-mcp">jellyfin-mcp</a> · <a href="https://github.com/drolosoft/immich-photo-manager">immich-photo-manager</a> · <a href="https://github.com/caspii/dinkydash">dinkydash</a> · <a href="https://github.com/im-xiangda-li/ProxmoxMCP-Plus">ProxmoxMCP-Plus</a> · <a href="https://github.com/barryw/PaperlessMCP">PaperlessMCP</a> · <a href="https://github.com/cameronrye/openzim-mcp">openzim-mcp</a>

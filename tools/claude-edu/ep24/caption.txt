@@ -1,0 +1,16 @@
+Напиши КЛОД — пришлю ссылки и пошаговую инструкцию к каждому проекту 🎁
+
+Старый Raspberry Pi, телефон или ноутбук в ящике? 8 способов дать ему новую жизнь с Claude (всё open-source):
+1. pihole-mcp — Pi режет рекламу во всей домашней сети, Claude объясняет, что заблокировано — github.com/hexamatic/pihole-mcp
+2. PhoneBox — старый Android становится панелью на столе с сессиями и лимитами Claude Code — github.com/ersinkoc/phonebox
+3. jellyfin-mcp — ноутбук превращается в домашний кинотеатр, Claude подбирает фильм из твоей коллекции — github.com/jaredtrent/jellyfin-mcp
+4. immich-photo-manager — своё фото-облако Immich, Claude ищет снимки и дубли — github.com/drolosoft/immich-photo-manager
+5. DinkyDash — планшет или ТВ показывает календарь семьи, Claude пишет заголовок дня — github.com/caspii/dinkydash
+6. ProxmoxMCP-Plus — старый ПК становится сервером Proxmox, Claude создаёт виртуалки — github.com/im-xiangda-li/ProxmoxMCP-Plus
+7. PaperlessMCP — архив бумаг Paperless-ngx, Claude находит нужный чек — github.com/barryw/PaperlessMCP
+8. openzim-mcp — Википедия на старом диске, Claude ищет ответы в ней — github.com/cameronrye/openzim-mcp
+
+Сохрани, чтобы не потерять 📌
+Честно: сначала ставится сама программа (Pi-hole, Jellyfin, Immich, Paperless-ngx или Proxmox), это 30–90 минут; Proxmox стирает диск ПК, а DinkyDash нужен свой ключ Anthropic API.
+
+#claude #opensource #raspberrypi #нейросети #github
