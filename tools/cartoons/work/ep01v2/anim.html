@@ -17,17 +17,18 @@ const step=(t,a,b,frames=4)=>{ // смена позы «щелчком» за N 
 
 function bg(name,k=1){return `<image href="art/${name}.jpg" x="0" y="0" width="3640" height="2048"/>`}
 // спрайт: x — центр, y — низ (ноги), h — высота в мире
-function spr(name,x,y,h,{flip=false,op=1,rot=0,extra=''}={}){
-  const [W,H]=SZ[name]; const w=h*W/H;
-  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${flip?-1:1} 1)" opacity="${op}"><image href="sprites/${name}.png" x="${-w/2}" y="${-h}" width="${w}" height="${h}"/>${extra?`<g transform="translate(${-w/2} ${-h}) scale(${h/H})">${extra}</g>`:''}</g>`;
+function spr(name,x,y,h,{flip=false,op=1,rot=0,extra='',still=false}={}){
+  const [W,H]=SZ[name]; const w=h*W/H; const br=(still||name==='van'||name.startsWith('head_'))?0:0.008*Math.sin(RT*2.3+x*0.013);
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${flip?-1:1} ${1+br})" opacity="${op}"><image href="sprites/${name}.png" x="${-w/2}" y="${-h}" width="${w}" height="${h}"/>${extra?`<g transform="translate(${-w/2} ${-h}) scale(${h/H})">${extra}</g>`:''}</g>`;
 }
 // lip-flap и моргание поверх лица (координаты в пикселях спрайта)
 const FACE={
   vit_stare:{skin:'#fccba0',mouth:[278,398,62,24],eyes:[[210,277,20],[348,277,20]]},
   mom_angry:{skin:'#fdc8a8',mouth:[385,582,72,26],eyes:[[290,425,52,46],[470,425,52,46]]},
 };
-function face(name,amp,blink){
+function face(name,amp,blink,look=null){
   const F=FACE[name]; let s='';
+  if(look&&!blink&&name==='vit_stare'){F.eyes.forEach(([x,y,r])=>{s+=`<circle cx="${x}" cy="${y}" r="${r+2}" fill="${F.skin}"/><circle cx="${x+look[0]*14}" cy="${y+look[1]*10}" r="15" fill="#111"/>`;});}
   if(amp>0.12){const [mx,my,rw,rh]=F.mouth, o=Math.min(1,amp);
     s+=`<ellipse cx="${mx}" cy="${my}" rx="${rw}" ry="${rh}" fill="${F.skin}"/>`+
        `<ellipse cx="${mx}" cy="${my+4}" rx="${rw*.45+o*rw*.2}" ry="${6+o*rh*1.3}" fill="#4a0e0e" stroke="#111" stroke-width="7"/>`+
@@ -77,16 +78,16 @@ function phone(t){
 // cam: [cx, cy, zoom]; g — мир; ui — поверх (экран)
 function shot(t){
   // A. Коридор, Вітьок не спал (0–3.3)
-  if(t<3.3) return {bg:'hall',cam:[700,1180,1.0],g:spr('vit_sit',440,1960,1120)};
+  if(t<3.3) return {bg:'hall',cam:[700,1180,1.0],g:spr('vit_sit',440,1960,1120,{rot:Math.sin(t*1.4)*1.2})};
   // B. Крупно: красные глаза, «Точніше — він не лягав» (3.3–5.7), тик глаза
-  if(t<5.7){const tw=t>4.55&&t<4.75?(rnd(Math.floor(t*30))-.5)*8:0; return {bg:'hall',cam:[455+tw,1070,3.4],g:spr('vit_sit',440,1960,1120)};}
+  if(t<5.7){const tw=t>4.55&&t<4.75?(rnd(Math.floor(t*30))-.5)*8:0; const nod=t<4.55?lerp(0,5,prog(t,3.4,4.5)):(t<4.62?-2:0); return {bg:'hall',cam:[455+tw,1070,3.4],g:spr('vit_sit',440,1960,1120,{rot:nod})};}
   // C. План операции (5.7–9.0), крупно батон (9.0–10.2), мама проходит (10.2–12.0)
   if(t<9.0) return {bg:'hall',cam:[2500,1000,1.0],g:''};
   if(t<10.2) return {bg:'hall',cam:[2595,840,3.0],g:''};
   if(t<12.0){const x=lerp(3250,1700,prog(t,10.15,12.0)), bob=Math.abs(Math.sin(t*7))*-18;
     return {bg:'hall',cam:[2500,1000,1.0],g:spr('mom_walk',x,2250+bob,1700)};}
   // D. Двор, у подъезда с биноклем (12.0–13.3) → POV бинокля на бабусь (13.3–15.0)
-  if(t<13.3) return {bg:'yard',cam:[640,1230,1.55],g:spr('vit_binoc',560,1450,470)};
+  if(t<13.3) return {bg:'yard',cam:[640,1230,1.55],g:spr('vit_binoc',560,1450,470,{rot:Math.sin(t*1.6)*3})};
   if(t<15.0) return {bg:'grannies',cam:[1820,1000,1.0],g:'',ui:'', bino:true};
   // E. Врезка-сепия: два года назад, мусор (15.0–19.5)
   if(t<19.5){const k=prog(t,15.1,17.8), x=lerp(1900,2420,k), stop=t>17.8, bag=`<path d="M560 640 q-60 40 -40 140 q60 50 130 0 q20 -100 -40 -140z" fill="#222" stroke="#000" stroke-width="10"/>`;
@@ -95,7 +96,7 @@ function shot(t){
       g:van(2560,1310,260,{op:vo})+spr('vit_walk',x,1720+(stop?0:Math.abs(Math.sin(t*8))*-14),620,{extra:bag})};}
   // F. Снова у подъезда (19.5–23.0): «Сміття він більше не виносить» / «Я помітила!»
   if(t<23.0){const sh=t>19.55&&t<19.9?(rnd(Math.floor(t*30))-.5)*10:0;
-    return {bg:'yard',cam:[640+sh,1230,1.55],g:spr('vit_stare',560,1450,470)};}
+    const lk=t<21.95?[Math.sin(t*6)>0?1:-1,0]:[0.3,-1]; return {bg:'yard',cam:[640+sh,1230,1.55],g:spr('vit_stare',560,1450,470,{extra:face('vit_stare',0,blinkAt(t,[20.4]),lk)})};}
   // G. Чат двора (23.0–25.4) → бабусі смотрят (25.4–26.5)
   if(t<25.4) return {bg:'yard',cam:[1500,1200,1.0],blur:true,g:'',ui:phone(t)};
   if(t<26.5) return {bg:'grannies',cam:[2880,1000,1.0],g:''};
@@ -113,7 +114,7 @@ function shot(t){
     g+=popHead('bush1',2080,t,36.8,40.95);
     if(t>=37.4){[['bush2',2290,37.4],['bush3',2500,37.6],['bush4',2720,37.8],['bush2',2940,38.0]].forEach(([n,x,t0])=>g+=popHead(n,x,t,t0,40.95));}
     const wide=t>=37.4, shake=t>31.75&&t<32.3?(rnd(Math.floor(t*30))-.5)*6:0;
-    return {bg:'yard',cam:wide?[2420,1024,1.0]:[1900,1420,1.25],g:g, fg:true, subTop:wide};
+    return {bg:'yard',cam:wide?[2420,1300,1.0+0.07*prog(t,38.0,41.0)]:[1900,1420,1.25],g:g, fg:true, subTop:wide};
   }
   // J. Бусик уезжает, кусты выдыхают (41.0–43.0)
   if(t<43.0){const k=io(prog(t,41.2,42.8));
@@ -128,10 +129,13 @@ function shot(t){
     return {bg:'street',cam:t<44.9?[1600+sh,1350,1.0]:[1630,1360,3.0],g:kiosk+(t<44.9?run:'')};}
   // L. Кухня: «Купив?» … «Мам… Я бачив таке.» … «Наступна експедиція — у вівторок.»
   const ma=amp('mom',t), va=amp('vit',t);
-  const g=spr('mom_angry',1820,2150,1620,{extra:face('mom_angry',ma,blinkAt(t,[47.9,50.6]))})+spr('vit_stare',1130,2120,1560,{extra:face('vit_stare',va,blinkAt(t,[48.3]))});
+  const g=spr('mom_angry',1820,2150,1620,{extra:face('mom_angry',ma,blinkAt(t,[47.9,50.6]))})+spr('vit_stare',1130,2120,1560,{extra:face('vit_stare',va,blinkAt(t,[48.3,53.4]),t<48.8?[1,0]:t<49.6?[lerp(1,0,prog(t,48.8,49.6)),0]:null)});
   if(t<48.6) return {bg:'kitchen',cam:[1460,1250,1.0],g};
   if(t<52.6) return {bg:'kitchen',cam:[1130,1050,2.4],g};          // крупно Вітьок: взгляд ветерана
-  return {bg:'kitchen',cam:[1460,1250,1.0],g,title:t>=54.75};
+  if(t<56.0) return {bg:'kitchen',cam:[1460,1250,1.0],g,title:t>=54.75};
+  const gone=t>=56.85;
+  const g2=spr('mom_angry',1820,2150,1620,{extra:face('mom_angry',0,blinkAt(t,[57.9,58.15]))})+(gone?spr('bush_vit',1200,2130,900,{still:true,rot:t<57.0?Math.sin(t*60)*3:0}):spr('vit_stare',1130,2120,1560,{extra:face('vit_stare',0,false,t>56.5?[0,-1]:null)}));
+  return {bg:'kitchen',cam:[1460,1250,1.0],g:g2,end:t>59.4};
 }
 window.render=function(rt){
   RT=rt; const t=n2o(rt);
@@ -151,6 +155,7 @@ window.render=function(rt){
     <g transform="translate(540 900) scale(${a})"><text text-anchor="middle" font-family="MB" font-size="150" fill="#fff" stroke="#111" stroke-width="14" paint-order="stroke">ДИКА</text>
     <text y="150" text-anchor="middle" font-family="MB" font-size="120" fill="#fff" stroke="#111" stroke-width="14" paint-order="stroke">ПРИРОДА</text>
     <text y="250" text-anchor="middle" font-family="MB" font-size="70" fill="#f2c230" stroke="#111" stroke-width="10" paint-order="stroke">УКРАЇНИ</text></g>`;}
+  if(s.end) h+=`<rect width="1080" height="1920" fill="#000"/>`;
   h+=subs(t,s.subTop);
   S.innerHTML=h;
 };
