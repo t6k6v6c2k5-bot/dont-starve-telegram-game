@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><body style="margin:0">
+<svg id=c width=1080 height=1080 viewBox="0 0 1080 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+<script src="hero.svg.js"></script><script>
+c.innerHTML=`<defs>${WOB(1)}</defs><rect width=1080 height=1080 fill="#2c8ff0"/>
+${[...Array(16)].map((_,i)=>`<path d="M540 540 L${540+Math.cos(i*.393)*1100} ${540+Math.sin(i*.393)*1100} L${540+Math.cos(i*.393+.196)*1100} ${540+Math.sin(i*.393+.196)*1100}Z" fill="#3d9cf5"/>`).join('')}
+<circle cx="540" cy="540" r="420" fill="#ffffff" stroke="#141414" stroke-width="14"/>`+
+vitok({x:540,y:600,s:2.9,mouth:'smirk',brows:'flat',eyes:'half',look:.6,seed:1});
+</script>
