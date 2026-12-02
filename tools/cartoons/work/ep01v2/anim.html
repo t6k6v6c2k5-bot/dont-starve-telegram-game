@@ -36,7 +36,9 @@ function face(name,amp,blink){
      :`<circle cx="${x}" cy="${y}" r="${r}" fill="${F.skin}"/><path d="M${x-r} ${y} h${r*2}" stroke="#111" stroke-width="8" stroke-linecap="round"/>`;});}
   return s;
 }
-const amp=(who,t)=>{const f=Math.floor(t*FPS/2)*2; return MOUTH[who][f]||0;};   // рот «на двойках»
+let RT=0, ANCH=[];
+const n2o=t=>{for(let i=1;i<ANCH.length;i++){const [a0,b0]=ANCH[i-1],[a1,b1]=ANCH[i]; if(t<=b1) return a0+(t-b0)*(a1-a0)/(b1-b0);} return ANCH[ANCH.length-1][0];};
+const amp=(who,t)=>{const f=Math.floor(RT*FPS/2)*2; return MOUTH[who][f]||0;};   // рот «на двойках»
 const blinkAt=(t,list)=>list.some(b=>t>=b&&t<b+0.1);
 
 // живая изгородь во дворе — передний план (клип по форме из фона)
@@ -45,8 +47,8 @@ const hedgeFG=()=>`<clipPath id="hc"><polygon points="${HEDGE}"/></clipPath><ima
 const hedgeTop=x=>{const P=[[1490,1250],[1700,1370],[2000,1470],[2400,1590],[2800,1710],[3100,1830],[3350,2048]];
   for(let i=1;i<P.length;i++) if(x<=P[i][0]){const k=(x-P[i-1][0])/(P[i][0]-P[i-1][0]); return lerp(P[i-1][1],P[i][1],k);} return 2048;};
 function popHead(name,x,t,t0,tDown=99,dx=0){ // голова из изгороди
-  const y=hedgeTop(x), h=170+(y-1250)*0.42, k=t<t0?0:back(cl((t-t0)/.18)), d=t>tDown?1-out(cl((t-tDown)/.25)):1;
-  return spr(name,x+dx,y+h-h*0.56*k*d,h);
+  const y=hedgeTop(x), h=200+(y-1250)*0.5, k=t<t0?0:back(cl((t-t0)/.18)), d=t>tDown?1-out(cl((t-tDown)/.25)):1;
+  return spr('head_'+name,x+dx,y+h-h*0.58*k*d,h);
 }
 function van(x,y,h,{flip=false,op=1,shake=0}={}){return spr('van',x,y+shake,h,{flip,op});}
 function binoMask(){return `<defs><mask id="bm"><rect x="-2000" y="-2000" width="8000" height="8000" fill="#fff"/><circle cx="1580" cy="1000" r="470" fill="#000"/><circle cx="2060" cy="1000" r="470" fill="#000"/></mask></defs>`;}
@@ -131,7 +133,8 @@ function shot(t){
   if(t<52.6) return {bg:'kitchen',cam:[1130,1050,2.4],g};          // крупно Вітьок: взгляд ветерана
   return {bg:'kitchen',cam:[1460,1250,1.0],g,title:t>=54.75};
 }
-window.render=function(t){
+window.render=function(rt){
+  RT=rt; const t=n2o(rt);
   const s=shot(t); let [cx,cy,z]=s.cam; z=Math.max(1,z); cx=cl(cx,576/z,3640-576/z); cy=cl(cy,1024/z,2048-1024/z); const k=0.9375*z;
   const filt=s.sepia?'url(#sep)':s.blur?'url(#bl)':'';
   let world=bg(s.bg)+s.g+(s.fg?hedgeFG():'');
@@ -152,7 +155,7 @@ window.render=function(t){
   S.innerHTML=h;
 };
 window.init=async function(){
-  SZ=await (await fetch('sizes.json')).json(); MOUTH=await (await fetch('mouth.json')).json();
+  SZ=await (await fetch('sizes.json')).json(); MOUTH=await (await fetch('mouth.json')).json(); ANCH=(await (await fetch('timeline.json')).json()).anchors;
   const names=Object.keys(SZ).map(n=>'sprites/'+n+'.png').concat(['hall','yard','street','kitchen','grannies'].map(n=>'art/'+n+'.jpg'));
   await Promise.all(names.map(src=>new Promise(r=>{const i=new Image();i.onload=r;i.onerror=r;i.src=src;})));
   await document.fonts.load('40px MB'); return true;
