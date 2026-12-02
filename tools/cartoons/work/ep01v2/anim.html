@@ -1,0 +1,160 @@
+<!doctype html><meta charset=utf-8>
+<style>
+@font-face{font-family:MB;src:url(../../../neurokadr/fonts/Montserrat-ExtraBold.ttf)}
+html,body{margin:0;background:#000;overflow:hidden}
+</style>
+<svg id=S width=1080 height=1920 viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"></svg>
+<script>
+// Эп.01 v2 «Дика природа України». Фоны/спрайты — Seedream, анимация — код.
+// Мир: координаты = пиксели исходного фона 3640×2048. Камера статична на плане, смена планов — склейки.
+let SZ={}, MOUTH={mom:[],vit:[]};
+const FPS=30, cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), lerp=(a,b,k)=>a+(b-a)*k, prog=(t,a,b)=>cl((t-a)/(b-a));
+const out=k=>1-Math.pow(1-k,3), io=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+const back=k=>{const c=1.7;return 1+(c+1)*Math.pow(k-1,3)+c*Math.pow(k-1,2)};
+const rnd=n=>{const x=Math.sin(n*127.1)*43758.5453;return x-Math.floor(x)};
+const step=(t,a,b,frames=4)=>{ // смена позы «щелчком» за N кадров с овершутом
+  const f=Math.floor((t-a)*FPS); if(f<0) return 0; if(f>=frames) return 1; return [0,.45,.9,1.04,1][Math.min(4,Math.round(f*4/frames))]; };
+
+function bg(name,k=1){return `<image href="art/${name}.jpg" x="0" y="0" width="3640" height="2048"/>`}
+// спрайт: x — центр, y — низ (ноги), h — высота в мире
+function spr(name,x,y,h,{flip=false,op=1,rot=0,extra=''}={}){
+  const [W,H]=SZ[name]; const w=h*W/H;
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${flip?-1:1} 1)" opacity="${op}"><image href="sprites/${name}.png" x="${-w/2}" y="${-h}" width="${w}" height="${h}"/>${extra?`<g transform="translate(${-w/2} ${-h}) scale(${h/H})">${extra}</g>`:''}</g>`;
+}
+// lip-flap и моргание поверх лица (координаты в пикселях спрайта)
+const FACE={
+  vit_stare:{skin:'#fccba0',mouth:[278,398,62,24],eyes:[[210,277,20],[348,277,20]]},
+  mom_angry:{skin:'#fdc8a8',mouth:[385,582,72,26],eyes:[[290,425,52,46],[470,425,52,46]]},
+};
+function face(name,amp,blink){
+  const F=FACE[name]; let s='';
+  if(amp>0.12){const [mx,my,rw,rh]=F.mouth, o=Math.min(1,amp);
+    s+=`<ellipse cx="${mx}" cy="${my}" rx="${rw}" ry="${rh}" fill="${F.skin}"/>`+
+       `<ellipse cx="${mx}" cy="${my+4}" rx="${rw*.45+o*rw*.2}" ry="${6+o*rh*1.3}" fill="#4a0e0e" stroke="#111" stroke-width="7"/>`+
+       `<ellipse cx="${mx}" cy="${my+8+o*rh*.8}" rx="${rw*.3}" ry="${3+o*rh*.4}" fill="#d9636b"/>`;}
+  if(blink){F.eyes.forEach(([x,y,r,r2])=>{s+= r2?`<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r2}" fill="${F.skin}"/><path d="M${x-r} ${y+4} q${r} ${r2*.5} ${r*2} 0" fill="none" stroke="#111" stroke-width="8" stroke-linecap="round"/>`
+     :`<circle cx="${x}" cy="${y}" r="${r}" fill="${F.skin}"/><path d="M${x-r} ${y} h${r*2}" stroke="#111" stroke-width="8" stroke-linecap="round"/>`;});}
+  return s;
+}
+const amp=(who,t)=>{const f=Math.floor(t*FPS/2)*2; return MOUTH[who][f]||0;};   // рот «на двойках»
+const blinkAt=(t,list)=>list.some(b=>t>=b&&t<b+0.1);
+
+// живая изгородь во дворе — передний план (клип по форме из фона)
+const HEDGE="1490,1250 1700,1370 2000,1470 2400,1590 2800,1710 3100,1830 3350,2048 1800,2048 1640,1700 1540,1400";
+const hedgeFG=()=>`<clipPath id="hc"><polygon points="${HEDGE}"/></clipPath><image href="art/yard.jpg" x="0" y="0" width="3640" height="2048" clip-path="url(#hc)"/>`;
+const hedgeTop=x=>{const P=[[1490,1250],[1700,1370],[2000,1470],[2400,1590],[2800,1710],[3100,1830],[3350,2048]];
+  for(let i=1;i<P.length;i++) if(x<=P[i][0]){const k=(x-P[i-1][0])/(P[i][0]-P[i-1][0]); return lerp(P[i-1][1],P[i][1],k);} return 2048;};
+function popHead(name,x,t,t0,tDown=99,dx=0){ // голова из изгороди
+  const y=hedgeTop(x), h=170+(y-1250)*0.42, k=t<t0?0:back(cl((t-t0)/.18)), d=t>tDown?1-out(cl((t-tDown)/.25)):1;
+  return spr(name,x+dx,y+h-h*0.56*k*d,h);
+}
+function van(x,y,h,{flip=false,op=1,shake=0}={}){return spr('van',x,y+shake,h,{flip,op});}
+function binoMask(){return `<defs><mask id="bm"><rect x="-2000" y="-2000" width="8000" height="8000" fill="#fff"/><circle cx="1580" cy="1000" r="470" fill="#000"/><circle cx="2060" cy="1000" r="470" fill="#000"/></mask></defs>`;}
+
+// субтитры (строго по озвучке)
+const SUBS=[[0.3,3.3,'Шоста ранку. Самець прокидається.'],[3.4,5.5,'Точніше — він не лягав.'],[5.9,10.3,'Мета експедиції — найцінніший ресурс у природі.'],
+ [10.4,11.6,'— Хліба купи.'],[15.2,19.3,'Як тоді, два роки тому, коли він виносив сміття…'],[19.6,21.9,'Сміття він більше не виносить.'],
+ [22.0,23.3,'— Я помітила!'],[26.6,31.3,'Хижак. Білий. Без номерів. Полює зграєю.'],[31.9,34.8,'Найкращий захист — прикинутися кущем.'],
+ [38.0,41.0,'Популяція кущів цього року зросла втричі.'],[46.4,47.6,'— Купив?'],[48.9,50.1,'— Мам…'],[51.4,52.5,'— Я бачив таке.'],[52.6,54.7,'Наступна експедиція — у вівторок.']];
+function subs(t,top){const s=SUBS.find(([a,b])=>t>=a&&t<b); if(!s) return '';
+  const words=s[2].split(' '); let lines=[''],i=0; words.forEach(w=>{ if((lines[i]+' '+w).trim().length>24){lines.push('');i++;} lines[i]=(lines[i]+' '+w).trim();});
+  return lines.map((l,j)=>`<text x="540" y="${(top?300:1600-(lines.length-1)*78)+j*78}" text-anchor="middle" font-family="MB" font-size="62" fill="#fff" stroke="#111" stroke-width="12" paint-order="stroke" stroke-linejoin="round">${l}</text>`).join('');}
+
+function phone(t){
+  const msgs=[['Петро, 3 під.','Бусік біля АТБ 🚐',23.25],['Толік','Двоє в пікселі на зупинці',23.7],['Баба Галя','Вітьок вийшов нарешті 👍',24.45]];
+  let m='',y=620; msgs.forEach(([who,txt,t0])=>{ if(t<t0) return; const k=back(cl((t-t0)/.2));
+    m+=`<g transform="translate(250 ${y}) scale(${k})"><rect width="${Math.max(360,txt.length*24+70)}" height="140" rx="30" fill="#fff" stroke="#1a1a1a" stroke-width="5"/>
+      <text x="32" y="50" font-family="MB" font-size="28" fill="${who=='Баба Галя'?'#c0392b':'#2a7ab8'}">${who}</text>
+      <text x="32" y="102" font-family="MB, Noto Color Emoji" font-size="34" fill="#1a1a1a">${txt}</text></g>`; y+=175;});
+  return `<g transform="translate(0 ${Math.sin(t*1.6)*6})"><rect x="200" y="330" width="680" height="1260" rx="70" fill="#1d1d1d" stroke="#000" stroke-width="8"/>
+   <rect x="228" y="400" width="624" height="1130" rx="34" fill="#dfe7ee"/><rect x="228" y="400" width="624" height="150" rx="34" fill="#4a8fc8"/><rect x="228" y="500" width="624" height="50" fill="#4a8fc8"/>
+   <text x="300" y="478" font-family="MB" font-size="40" fill="#fff">Наш двір 🏠</text><text x="300" y="525" font-family="MB" font-size="24" fill="#d8ecff">97 учасників · Баба Галя пише…</text>${m}</g>`;
+}
+
+// ---------------- ПЛАНЫ ----------------
+// cam: [cx, cy, zoom]; g — мир; ui — поверх (экран)
+function shot(t){
+  // A. Коридор, Вітьок не спал (0–3.3)
+  if(t<3.3) return {bg:'hall',cam:[700,1180,1.0],g:spr('vit_sit',440,1960,1120)};
+  // B. Крупно: красные глаза, «Точніше — він не лягав» (3.3–5.7), тик глаза
+  if(t<5.7){const tw=t>4.55&&t<4.75?(rnd(Math.floor(t*30))-.5)*8:0; return {bg:'hall',cam:[455+tw,1070,3.4],g:spr('vit_sit',440,1960,1120)};}
+  // C. План операции (5.7–9.0), крупно батон (9.0–10.2), мама проходит (10.2–12.0)
+  if(t<9.0) return {bg:'hall',cam:[2500,1000,1.0],g:''};
+  if(t<10.2) return {bg:'hall',cam:[2595,840,3.0],g:''};
+  if(t<12.0){const x=lerp(3250,1700,prog(t,10.15,12.0)), bob=Math.abs(Math.sin(t*7))*-18;
+    return {bg:'hall',cam:[2500,1000,1.0],g:spr('mom_walk',x,2250+bob,1700)};}
+  // D. Двор, у подъезда с биноклем (12.0–13.3) → POV бинокля на бабусь (13.3–15.0)
+  if(t<13.3) return {bg:'yard',cam:[640,1230,1.55],g:spr('vit_binoc',560,1450,470)};
+  if(t<15.0) return {bg:'grannies',cam:[1820,1000,1.0],g:'',ui:'', bino:true};
+  // E. Врезка-сепия: два года назад, мусор (15.0–19.5)
+  if(t<19.5){const k=prog(t,15.1,17.8), x=lerp(1900,2420,k), stop=t>17.8, bag=`<path d="M560 640 q-60 40 -40 140 q60 50 130 0 q20 -100 -40 -140z" fill="#222" stroke="#000" stroke-width="10"/>`;
+    const vo=prog(t,17.0,18.0);
+    return {bg:'yard',cam:[2620,1380,1.25],sepia:true,
+      g:van(2560,1310,260,{op:vo})+spr('vit_walk',x,1720+(stop?0:Math.abs(Math.sin(t*8))*-14),620,{extra:bag})};}
+  // F. Снова у подъезда (19.5–23.0): «Сміття він більше не виносить» / «Я помітила!»
+  if(t<23.0){const sh=t>19.55&&t<19.9?(rnd(Math.floor(t*30))-.5)*10:0;
+    return {bg:'yard',cam:[640+sh,1230,1.55],g:spr('vit_stare',560,1450,470)};}
+  // G. Чат двора (23.0–25.4) → бабусі смотрят (25.4–26.5)
+  if(t<25.4) return {bg:'yard',cam:[1500,1200,1.0],blur:true,g:'',ui:phone(t)};
+  if(t<26.5) return {bg:'grannies',cam:[2880,1000,1.0],g:''};
+  // H. Арка: въезжает бусик (26.5–31.0)
+  if(t<31.0){const k=out(prog(t,26.8,30.0)), sh=t>27.0&&t<27.6?(rnd(Math.floor(t*30))-.5)*14:0;
+    return {bg:'yard',cam:[2500+sh,1250,1.25],g:van(lerp(2560,2470,k),lerp(1300,1470,k),lerp(240,520,k))};}
+  // I. Изгородь: бежит, ныряет (31.0–35.0); бусик подъезжает, тишина; головы (35–41)
+  if(t<41.0){
+    let g='';
+    const vk=out(prog(t,33.6,35.0)); g+=van(lerp(2900,2470,vk),1470+(t>34.9&&t<35.1?6:0),520,{op:t>33.6?1:0});
+    if(t<31.75){const k=prog(t,31.0,31.6); g+=spr('vit_walk',lerp(1250,1560,k),lerp(1760,1600,k)+Math.abs(Math.sin(t*9))*-20,620);}
+    else if(t<32.0){const k=prog(t,31.75,32.0); g+=spr('vit_walk',lerp(1560,1700,k),lerp(1600,1720,k),620,{rot:lerp(0,70,k)});}
+    // головы: сначала Вітьок, потом сосед рядом, потом все
+    g+=popHead('bush_vit',1900,t,36.0,40.95);
+    g+=popHead('bush1',2080,t,36.8,40.95);
+    if(t>=37.4){[['bush2',2290,37.4],['bush3',2500,37.6],['bush4',2720,37.8],['bush2',2940,38.0]].forEach(([n,x,t0])=>g+=popHead(n,x,t,t0,40.95));}
+    const wide=t>=37.4, shake=t>31.75&&t<32.3?(rnd(Math.floor(t*30))-.5)*6:0;
+    return {bg:'yard',cam:wide?[2420,1024,1.0]:[1900,1420,1.25],g:g, fg:true, subTop:wide};
+  }
+  // J. Бусик уезжает, кусты выдыхают (41.0–43.0)
+  if(t<43.0){const k=io(prog(t,41.2,42.8));
+    let g=van(lerp(2470,2560,k),lerp(1470,1300,k),lerp(520,240,k),{op:1-prog(t,42.5,42.9)});
+    [['bush_vit',1900],['bush1',2080],['bush2',2290],['bush3',2500],['bush4',2720],['bush2',2940]].forEach(([n,x])=>g+=popHead(n,x,t,0,41.7));
+    return {bg:'yard',cam:[2420,1024,1.0],g, fg:true};}
+  // K. Улица: бежит к киоску, окошко захлопывается (43.0–46.2)
+  if(t<46.2){const k=prog(t,43.0,44.35), shut=out(prog(t,44.38,44.5)), sh=t>44.4&&t<44.7?(rnd(Math.floor(t*30))-.5)*16:0;
+    const kiosk=`<rect x="1490" y="${1250-0}" width="280" height="${200*shut}" fill="#8d9296" stroke="#222" stroke-width="6"/>${[...Array(6)].map((_,i)=>i*36<200*shut?`<path d="M1490 ${1250+i*36} h280" stroke="#5d6266" stroke-width="5"/>`:'').join('')}
+      ${t>44.5?`<g transform="translate(1630 1350) rotate(-3)"><rect x="-120" y="-62" width="240" height="124" fill="#fffbe8" stroke="#333" stroke-width="4"/><text x="0" y="-12" text-anchor="middle" font-family="MB" font-size="30" fill="#c0392b">ХЛІБА НЕМАЄ</text><text x="0" y="22" text-anchor="middle" font-family="MB" font-size="18" fill="#222">ЗАВЕЗУТЬ</text><text x="0" y="46" text-anchor="middle" font-family="MB" font-size="18" fill="#222">У ВІВТОРОК</text></g>`:''}`;
+    const run=t<44.35?spr('vit_walk',lerp(1000,1420,k),lerp(2250,1640,k)+Math.abs(Math.sin(t*9))*-15,lerp(1300,520,k)):spr('vit_back',1440,1640,500);
+    return {bg:'street',cam:t<44.9?[1600+sh,1350,1.0]:[1630,1360,3.0],g:kiosk+(t<44.9?run:'')};}
+  // L. Кухня: «Купив?» … «Мам… Я бачив таке.» … «Наступна експедиція — у вівторок.»
+  const ma=amp('mom',t), va=amp('vit',t);
+  const g=spr('mom_angry',1820,2150,1620,{extra:face('mom_angry',ma,blinkAt(t,[47.9,50.6]))})+spr('vit_stare',1130,2120,1560,{extra:face('vit_stare',va,blinkAt(t,[48.3]))});
+  if(t<48.6) return {bg:'kitchen',cam:[1460,1250,1.0],g};
+  if(t<52.6) return {bg:'kitchen',cam:[1130,1050,2.4],g};          // крупно Вітьок: взгляд ветерана
+  return {bg:'kitchen',cam:[1460,1250,1.0],g,title:t>=54.75};
+}
+window.render=function(t){
+  const s=shot(t); let [cx,cy,z]=s.cam; z=Math.max(1,z); cx=cl(cx,576/z,3640-576/z); cy=cl(cy,1024/z,2048-1024/z); const k=0.9375*z;
+  const filt=s.sepia?'url(#sep)':s.blur?'url(#bl)':'';
+  let world=bg(s.bg)+s.g+(s.fg?hedgeFG():'');
+  let h=`<defs><filter id="sep"><feColorMatrix type="matrix" values=".39 .77 .19 0 0 .35 .69 .17 0 0 .27 .53 .13 0 0 0 0 0 1 0"/></filter>
+   <filter id="bl"><feGaussianBlur stdDeviation="14"/></filter>
+   <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".9" seed="${Math.floor(t*12)}"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .35 0"/></filter></defs>`;
+  h+=`<g filter="${filt}"><g transform="translate(540 960) scale(${k}) translate(${-cx} ${-cy})">${world}</g></g>`;
+  if(s.bino) h+=`<g transform="translate(540 960) scale(${k}) translate(${-cx} ${-cy})">${binoMask()}<rect x="-2000" y="-2000" width="8000" height="8000" fill="#000" mask="url(#bm)"/></g>`;
+  if(s.sepia){h+=`<rect width="1080" height="1920" filter="url(#grain)"/><rect width="1080" height="1920" fill="none" stroke="#000" stroke-width="120" opacity=".55"/>`;
+    if(rnd(Math.floor(t*30))>.85) h+=`<rect width="1080" height="1920" fill="#fff" opacity=".06"/>`;
+    h+=`<text x="60" y="140" font-family="MB" font-size="44" fill="#f3e6c8" opacity=".9">2 РОКИ ТОМУ</text>`;}
+  if(s.ui) h+=s.ui;
+  if(s.title){const a=back(cl((t-54.75)/.15)); h+=`<rect width="1080" height="1920" fill="#000" opacity="${.55*cl((t-54.75)/.2)}"/>
+    <g transform="translate(540 900) scale(${a})"><text text-anchor="middle" font-family="MB" font-size="150" fill="#fff" stroke="#111" stroke-width="14" paint-order="stroke">ДИКА</text>
+    <text y="150" text-anchor="middle" font-family="MB" font-size="120" fill="#fff" stroke="#111" stroke-width="14" paint-order="stroke">ПРИРОДА</text>
+    <text y="250" text-anchor="middle" font-family="MB" font-size="70" fill="#f2c230" stroke="#111" stroke-width="10" paint-order="stroke">УКРАЇНИ</text></g>`;}
+  h+=subs(t,s.subTop);
+  S.innerHTML=h;
+};
+window.init=async function(){
+  SZ=await (await fetch('sizes.json')).json(); MOUTH=await (await fetch('mouth.json')).json();
+  const names=Object.keys(SZ).map(n=>'sprites/'+n+'.png').concat(['hall','yard','street','kitchen','grannies'].map(n=>'art/'+n+'.jpg'));
+  await Promise.all(names.map(src=>new Promise(r=>{const i=new Image();i.onload=r;i.onerror=r;i.src=src;})));
+  await document.fonts.load('40px MB'); return true;
+};
+</script>
