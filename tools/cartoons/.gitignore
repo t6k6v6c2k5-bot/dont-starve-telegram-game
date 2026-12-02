@@ -2,3 +2,5 @@ examples/*/out.mp4
 examples/*/subs.ass
 work/*/out.mp4
 work/*/subs.ass
+work/*/frames.mp4
+work/*/pv_*.jpg
