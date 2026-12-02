@@ -9,7 +9,9 @@ def put(track,a,at,vol=1.0,fade=0.03):
     i=int(at*SR); a=a[:max(0,N-i)]*vol; f=int(fade*SR)
     if len(a)>2*f and f>0: a[:f]*=np.linspace(0,1,f); a[-f:]*=np.linspace(1,0,f)
     track[i:i+len(a)]+=a
-for who,f,s,e,at in T['voice']: put(bus[who],load(f,s,e-s),at,1.0 if who=='nar' else 1.1)
+for v in T['voice']:
+    who,f,s,e,at=v[:5]; g=v[5] if len(v)>5 else 1.0
+    put(bus[who],load(f,s,e-s),at,(1.0 if who=='nar' else 1.1)*g)
 for name,at,dur,vol in T['sfx']: put(bus['fx'],load(f'sfx/{name}.mp3',0,dur or None),at,vol,0.15 if dur else 0.01)
 # ducking эффектов под голос
 voice=bus['nar']+bus['mom']+bus['vit']
