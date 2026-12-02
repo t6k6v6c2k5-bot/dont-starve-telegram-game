@@ -2,9 +2,9 @@
 <svg id=c width=1080 height=1920 viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
 <script src="hero.svg.js"></script><script>
 const poses=[['smirk','flat','half','down','саркастичний'],['open','up','wide','up','пояснює'],['shock','up','wide','down','в шоці'],['grin','angry','half','up','злий сміх']];
-let h=`<rect width=1080 height=1920 fill="#1e90ff"/><rect y=1500 width=1080 height=420 fill="#6b6b6b"/><rect y=1480 width=1080 height=30 fill="#3a7d2a"/>
+let h=`<defs>${WOB(1)}${WOB(2)}${WOB(3)}${WOB(4)}</defs><rect width=1080 height=1920 fill="#1e90ff"/><rect y=1500 width=1080 height=420 fill="#6b6b6b"/><rect y=1480 width=1080 height=30 fill="#3a7d2a"/>
 <text x=540 y=180 font-family="Arial Black,Arial" font-weight=900 font-size=150 fill="#fff" text-anchor=middle>ВІТЬОК</text>`;
 poses.forEach((p,i)=>{const x=i%2?780:300,y=i<2?420:1060;
- h+=vitok({x,y,s:.95,mouth:p[0],brows:p[1],eyes:p[2],arm:p[3]});
+ h+=vitok({x,y,s:.95,seed:i+1,mouth:p[0],brows:p[1],eyes:p[2],arm:p[3]});
  h+=`<text x=${x} y=${y+520} font-family=Arial font-weight=700 font-size=40 fill="#fff" text-anchor=middle>${p[4]}</text>`;});
 c.innerHTML=h;</script>
