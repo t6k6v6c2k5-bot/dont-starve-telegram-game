@@ -28,3 +28,13 @@ python3 reels/rain_reel.py --preview 100 --out frame.png         # один ка
 python3 reels/xmas_reel.py --handle @my_handle --out xmas.mp4
 python3 reels/xmas_reel.py --bpm 202 --bpb 3 --cut 2.0 --downbeat 2.0 ...   # подгонка под трек
 ```
+
+## `snowglobe_reel.py`: снежный шар (вшитый звук, синхронизация по долям)
+
+На подоконнике снежный шар. На строке «It's the most wonderful time» камера ныряет сквозь стекло внутрь, где пара кружится на катке в вальсе на 3/4. На слове «year» камера выныривает обратно. На «mistletoeing» сверху опускается омела, на «hearts will be glowing» на запотевшем стекле пальцем рисуется сердце.
+
+Звук: официальное 30-секундное превью трека из Apple (iTunes Search API). Темп 201 BPM, размер 3/4, сильная доля на «It's» = 16,71 с превью. Определено анализом онсетов и faster-whisper (метки слов).
+
+```bash
+python3 reels/snowglobe_reel.py --audio aw.m4a --audio-start 12.0 --out globe.mp4
+```

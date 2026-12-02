@@ -507,7 +507,7 @@ def render(fi):
         cw, ch = W / z, H / z
         out = out.resize((W, H), Image.BICUBIC, box=((W - cw) / 2, (H - ch) / 2, (W + cw) / 2, (H + ch) / 2))
         # credit, top-right
-        if t < a.outro:
+        if t < a.outro and a.handle:
             d = ImageDraw.Draw(out)
             al8 = int(255 * ease((t - a.cut - 0.2) / 0.4))
             x1 = W - 60
@@ -515,7 +515,7 @@ def render(fi):
             d.text((x1, 270), a.credit, font=G["f_track"], fill=(225, 215, 220), anchor="ra")
         img = np.asarray(out, np.float32)
         # outro: darken + end card
-        if t >= a.outro:
+        if t >= a.outro and a.handle:
             q = ease((t - a.outro) / 0.6)
             img = img * (1 - 0.72 * q)
             out = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
@@ -534,8 +534,8 @@ def render(fi):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="xmas.mp4")
-    ap.add_argument("--handle", default="@your_handle")
-    ap.add_argument("--credit", default="Andy Williams · It's the Most Wonderful Time of the Year")
+    ap.add_argument("--handle", default="", help="optional on-video handle (Instagram adds its own UI)")
+    ap.add_argument("--credit", default="")
     ap.add_argument("--bpm", type=float, default=202.0, help="quarter-note tempo of the track")
     ap.add_argument("--bpb", type=int, default=3, help="beats per bar (3 = waltz)")
     ap.add_argument("--cut", type=float, default=2.0, help="cut from hook to scene, s")
