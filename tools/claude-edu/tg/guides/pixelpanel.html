@@ -1,0 +1,62 @@
+<b>🟧 Панель за $30: Claude рисует на ней пиксель-арт</b>
+
+<b>Что получится</b>
+Светодиодная панель 32×32 (1024 цветных пикселя) на столе. Пишешь Claude «нарисуй ракету», он рисует её на панели, потом смотрит снимок того, что вышло, и сам поправляет. Ещё умеет выводить текст, часы, погоду и уведомления. Всего у него 22 команды. Связь по Bluetooth, паять ничего не нужно. Программа DeskDot бесплатная и открытая (MIT).
+
+<b>Сложность · время · цена</b>
+Средне · один вечер · панель ~$20–35 (AliExpress) или ~1500 ₴ (Rozetka/Prom). Нужна подписка Claude или Claude Code.
+
+<b>Что купить</b>
+• Пиксельную панель iDotMatrix 32×32 (в названии «iDotMatrix APP Control»). Другие размеры (16×16, 64×64) автор не проверял.
+• Кабель USB для питания обычно в комплекте.
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. Подготовь компьютер</b>
+Нужен компьютер с Bluetooth LE. Автор проверял на Windows 10/11, Mac «должен работать». Поставь git, Node.js 20+ и uv (docs.astral.sh/uv, он сам поставит Python 3.13).
+✅ <code>uv --version</code> и <code>node --version</code> показывают версии.
+
+<b>2. Скачай DeskDot</b>
+<pre>git clone https://github.com/shivpatel2468/idotmatrix.git deskdot
+cd deskdot
+uv sync --extra mcp
+(cd web && npm ci && npm run build)</pre>
+✅ Команды закончились без ошибок (первый раз несколько минут).
+
+<b>3. Найди панель</b>
+Включи панель и закрой приложение iDotMatrix на телефоне: панель держит только одно подключение.
+<pre>uv run deskdot scan
+uv run deskdot doctor</pre>
+✅ <code>scan</code> нашёл устройство IDM-xxxxxx, <code>doctor</code> нарисовал на панели тестовый узор.
+
+<b>4. Запусти программу</b>
+<pre>uv run deskdot serve</pre>
+Это окно не закрывай.
+✅ В браузере открывается http://127.0.0.1:8765, в центре живое превью панели.
+
+<b>5. Подключи Claude</b>
+Claude Code открой в папке deskdot: файл <code>.mcp.json</code> уже там, просто подтверди сервер (или команда <code>/mcp</code>). Из любой другой папки:
+<pre>claude mcp add deskdot -- uv run --project ПУТЬ_К_DESKDOT deskdot-mcp</pre>
+Для Claude Desktop добавь в <code>claude_desktop_config.json</code> блок <code>mcpServers → deskdot</code> из файла docs/MCP.md репозитория.
+✅ В <code>/mcp</code> сервер deskdot отмечен как подключённый.
+
+<b>6. Попроси нарисовать</b>
+«Нарисуй на панели пиксельную ракету, потом посмотри снимок и исправь, что не так».
+
+<b>Проверка</b>
+На панели появилась картинка, а Claude прислал её снимок. Ещё попробуй: «Покажи LUNCH радугой 5 минут».
+
+<b>Если не работает</b>
+1. <code>scan</code> ничего не нашёл → закрой приложение iDotMatrix на телефоне, выключи и включи панель.
+2. Claude пишет «DeskDot engine not reachable» → не запущен <code>uv run deskdot serve</code>, запусти и не закрывай окно.
+3. Панели пока нет → <code>uv run deskdot serve --sim</code> работает с панелью-симулятором в браузере.
+
+<b>Честно об ограничениях</b>
+• Проект любительский: его делает один энтузиаст, не производитель панели, звёзд на GitHub пока мало.
+• Проверен автором на Windows. Mac и Raspberry Pi «должны работать», но не проверены.
+• Панель обновляется ~5–9 кадров в секунду, это не телевизор, а пиксельная картинка 32×32.
+• Claude официально недоступен в России и ряде стран.
+
+<b>Ссылки</b>
+<a href="https://github.com/shivpatel2468/idotmatrix">DeskDot на GitHub</a>
+<a href="https://github.com/shivpatel2468/idotmatrix/blob/main/docs/MCP.md">Инструкция по MCP (англ.)</a>
