@@ -1,0 +1,61 @@
+<b>♟ 6 настольных игр против Claude — бесплатно</b>
+
+<b>Что получится</b>
+Ты играешь с Claude в шахматы, шашки, нарды, морской бой, «4 в ряд» или крестики-нолики. Доску и правила держит бесплатная открытая программа Game Master (MIT): нечестный ход она не пропустит. В морском бое Claude видит только свои корабли и свои выстрелы. По желанию доска открывается в браузере: ты кликаешь, Claude ходит, всё обновляется само.
+
+<b>Сложность · время · цена</b>
+Легко · один вечер · $0 за программу. Нужен Claude Desktop или Claude Code.
+
+<b>Что купить</b>
+Ничего. Нужен компьютер на Windows, Mac или Linux.
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. Поставь Python</b>
+Нужен Python 3.10 или новее (python.org).
+✅ <code>python3 --version</code> показывает 3.10+ (на Windows команда может называться <code>python</code>).
+
+<b>2. Скачай Game Master</b>
+<pre>git clone https://github.com/theferalcode-pixel/game-master-mcp.git
+cd game-master-mcp
+pip install mcp</pre>
+Без git: на GitHub кнопка Code → Download ZIP, распакуй.
+✅ <code>pip</code> закончил без ошибок.
+
+<b>3. Подключи к Claude</b>
+Claude Code:
+<pre>claude mcp add game-master -- python3 /ПУТЬ/game-master-mcp/game_master.py</pre>
+Claude Desktop: в файл <code>claude_desktop_config.json</code> добавь
+<pre>"mcpServers": {
+  "game-master": {
+    "command": "python3",
+    "args": ["/ПУТЬ/game-master-mcp/game_master.py"]
+  }
+}</pre>
+и перезапусти Claude.
+✅ В списке инструментов появился game-master.
+
+<b>4. Начни партию</b>
+Напиши Claude: «Новая партия в шахматы, ты играешь чёрными». Или «давай в морской бой». Ходы называй прямо в чате, например «e2 e4» или «стреляю в B7».
+
+<b>5. Доска в браузере (по желанию)</b>
+В папке программы:
+<pre>python3 server.py</pre>
+✅ На http://127.0.0.1:8777/ открылась «игровая комната» с шестью коробками игр и журналом побед.
+
+<b>Проверка</b>
+Попробуй сходить не по правилам: программа откажет. Победы и серии сами записываются в журнал.
+
+<b>Если не работает</b>
+1. Claude не видит игр → перезапусти Claude Desktop, проверь путь к <code>game_master.py</code> (полный, без ошибок).
+2. <code>python3</code> не найден на Windows → в конфиге и командах пиши <code>python</code>.
+3. Хочешь новую партию, а Claude продолжает старую → так задумано: попроси начать заново «с reset».
+
+<b>Честно об ограничениях</b>
+• Проект маленький: один автор, 4 звезды на GitHub.
+• Каждый ход Claude тратит лимит сообщений твоего плана.
+• В морском бое корабли расставляются случайно. Через инструменты Claude твой флот не видит, но файл с партией лежит на диске (папка <code>~/.game-master</code>), поэтому в Claude Code не разрешай ему читать эту папку.
+• Сильным шахматным движком Claude не станет: это игра для удовольствия.
+
+<b>Ссылки</b>
+<a href="https://github.com/theferalcode-pixel/game-master-mcp">Game Master на GitHub</a>
