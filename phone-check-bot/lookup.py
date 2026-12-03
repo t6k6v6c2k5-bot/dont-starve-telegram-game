@@ -249,6 +249,18 @@ class Hit:
     exact: bool         # номер прямо виден в заголовке/описании/адресе
 
 
+def number_pattern(r: Report) -> re.Pattern[str]:
+    """Регэксп: те же 9 цифр номера по порядку, с любыми разделителями между ними.
+
+    Совпадает с тем, как номер реально пишут на страницах («(067) 452-12-12»,
+    «+380 67 452 1212», «0674521212»), но не поймает чужой, более длинный номер:
+    слева и справа от совпадения не должно быть лишних цифр.
+    """
+    sep = r"[\s\-.()/]{0,3}"
+    body = sep.join(r.core)                      # 4·4·4·9·0·7·0·7·0 с разделителями
+    return re.compile(rf"(?<!\d)(?:\+?380|0)?{sep}{body}(?!\d)")
+
+
 SOCIAL = ["facebook.com", "instagram.com", "tiktok.com", "linkedin.com", "x.com", "twitter.com",
           "t.me", "youtube.com", "vk.com", "threads.net", "ok.ru", "pinterest.com"]
 ADS = ["olx.ua", "prom.ua", "rozetka.com.ua", "work.ua", "robota.ua", "auto.ria.com", "dom.ria.com",
@@ -258,28 +270,30 @@ REGISTRY = ["youcontrol.com.ua", "opendatabot.ua", "clarity-project.info", "proz
 
 
 def build_queries(r: Report) -> list[str]:
-    v = r.variants
+    """Запросы в разных форматах записи номера.
 
-    def any_of(*idx: int) -> str:
-        return " OR ".join(f'"{v[i]}"' for i in idx)
-
-    def sites(lst: list[str]) -> str:
-        return "(" + " OR ".join(f"site:{d}" for d in lst) + ")"
-
-    compact = any_of(0, 1, 2)
-    spaced = any_of(5, 8, 14)
-    return [
-        compact,
-        spaced,
-        any_of(6, 9, 4),
-        any_of(3, 7, 12, 13),
-        any_of(10, 11, 15),
-        f"{sites(SOCIAL)} ({compact} OR {spaced})",
-        f"{sites(ADS)} ({compact} OR {spaced})",
-        f"{sites(REGISTRY)} ({compact} OR {spaced})",
-        f"filetype:pdf ({compact} OR {spaced})",
-        f'"{v[2]}" OR "{v[5]}" отзывы OR мошенники OR шахраї OR "хто дзвонив"',
+    Бесплатный тариф Serper отклоняет операторы (кавычки, OR, site:, filetype:),
+    поэтому используем простые запросы без операторов, а точность обеспечивает
+    фильтр по цифрам номера в deep_search. Дубликаты убираются по порядку.
+    """
+    d = r.core                       # XXXXXXXXX
+    op, a, b, c = d[:2], d[2:5], d[5:7], d[7:9]
+    candidates = [
+        f"0{d}",                     # 0674521212
+        f"380{d}",                   # 380674521212
+        f"0{op} {a} {b} {c}",        # 067 452 12 12
+        f"0{op}-{a}-{b}-{c}",        # 067-452-12-12
+        f"0{op} {a} {b}{c}",         # 067 452 1212
+        f"0{d} хто дзвонив",         # отзывы/жалобы
+        f"0{d} відгуки",
     ]
+    seen: set[str] = set()
+    out: list[str] = []
+    for q in candidates:
+        if q not in seen:
+            seen.add(q)
+            out.append(q)
+    return out
 
 
 async def _brave(s: aiohttp.ClientSession, key: str, q: str) -> list[dict]:
@@ -297,9 +311,10 @@ async def _serper(s: aiohttp.ClientSession, key: str, q: str) -> list[dict]:
     async with s.post("https://google.serper.dev/search",
                       json={"q": q, "gl": "ua", "hl": "uk", "num": 20},
                       headers={"X-API-KEY": key}) as resp:
+        data = await resp.json(content_type=None)
         if resp.status != 200:
-            raise RuntimeError(f"Serper HTTP {resp.status}")
-        data = await resp.json()
+            msg = (data or {}).get("message") if isinstance(data, dict) else None
+            raise RuntimeError(msg or f"Serper HTTP {resp.status}")
     return [{"title": i.get("title", ""), "url": i.get("link", ""), "snippet": i.get("snippet", "")}
             for i in data.get("organic", [])]
 
@@ -345,8 +360,9 @@ async def deep_search(r: Report) -> tuple[list[Hit], str | None]:
         if not url or key in seen:
             continue
         seen.add(key)
-        blob = re.sub(r"\D", "", f'{item["title"]} {item["snippet"]} {url}')
-        hits.append(Hit(_text(item["title"])[:90], url, _text(item["snippet"])[:160], r.core in blob))
+        blob = _text(f'{item["title"]} {item["snippet"]}') + " " + url
+        exact = bool(number_pattern(r).search(blob))
+        hits.append(Hit(_text(item["title"])[:90], url, _text(item["snippet"])[:160], exact))
     hits.sort(key=lambda h: not h.exact)
     err = None
     if errors and not hits:
