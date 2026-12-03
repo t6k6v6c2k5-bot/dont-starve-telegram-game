@@ -248,18 +248,24 @@ class Hit:
     snippet: str
     exact: bool         # номер прямо виден в заголовке/описании/адресе
     category: str = "Прочее"
+    found_by: str = ""                 # каким запросом/площадкой найдено
+    contexts: list[str] = field(default_factory=list)  # текст страницы вокруг номера
+    page_title: str = ""
+    page_desc: str = ""
+    details: list[str] = field(default_factory=list)   # цены, даты и т.п. рядом с номером
+    fetched_at: str = ""               # когда страница загружена (UTC)
+    sha256: str = ""                   # хэш загруженной страницы — для фиксации
+    fetch_status: str = ""             # «страница», «закрыта для ботов», «не загрузилась»
 
 
 def number_pattern(r: Report) -> re.Pattern[str]:
-    """Регэксп: те же 9 цифр номера по порядку, с любыми разделителями между ними.
-
-    Совпадает с тем, как номер реально пишут на страницах («(067) 452-12-12»,
-    «+380 67 452 1212», «0674521212»), но не поймает чужой, более длинный номер:
-    слева и справа от совпадения не должно быть лишних цифр.
-    """
+    """Регэксп: номер в любом написании — 0XX…, 80XX…, 380XX…, +38 (0XX) … — с любыми
+    разделителями между цифрами. Ведущий 0 обязателен (иначе «+48 674 521 212» или
+    «ID 674521212» дали бы ложное совпадение), слева и справа не должно быть цифр."""
     sep = r"[\s\-.()/]{0,3}"
-    body = sep.join(r.core)                      # 4·4·4·9·0·7·0·7·0 с разделителями
-    return re.compile(rf"(?<!\d)(?:\+?380|0)?{sep}{body}(?!\d)")
+    body = sep.join(r.core)
+    prefix = rf"(?:\+?38{sep})?8?0"
+    return re.compile(rf"(?<![\d+]){prefix}{sep}{body}(?!\d)")
 
 
 # Категории площадок (по домену найденной страницы). Список временных SMS-сервисов —
@@ -331,8 +337,8 @@ class Company:
 _EDRPOU = re.compile(r"(?:ЄДРПОУ|ЕДРПОУ|EDRPOU|код)\D{0,6}(\d{8})(?!\d)", re.I)
 _YC_URL = re.compile(r"youcontrol\.com\.ua/catalog/company_details/(\d{8})")
 _OWNER = re.compile(r"належить компанії:\s*([^.(]{3,120})", re.I)
-_NAME_AFTER_CODE = re.compile(r"\d{8}\s*[-–—]\s*([^|.]{3,100})")
-_NAME_BEFORE_CODE = re.compile(r"^(.{3,100}?)\s*[-–—,(]\s*(?:Код\s*)?(?:ЄДРПОУ|ЕДРПОУ)", re.I)
+
+
 
 
 def extract_companies(hits: list[Hit]) -> list[Company]:
@@ -341,55 +347,87 @@ def extract_companies(hits: list[Hit]) -> list[Company]:
     for h in hits:
         if not h.exact:
             continue
-        text = f"{h.title} {h.snippet}"
+        # Код компании берём из текста рядом с номером (если страница загружена) —
+        # иначе на страницах-списках к номеру приклеится чужой код.
+        text = " ".join(h.contexts) if h.contexts else f"{h.title} {h.snippet}"
         codes = set(_EDRPOU.findall(text)) | set(_YC_URL.findall(h.url))
-        name = ""
-        for part in (h.title, h.snippet):          # заголовок надёжнее описания
-            for rx in (_OWNER, _NAME_AFTER_CODE, _NAME_BEFORE_CODE):
-                m = rx.search(part)
+        def name_for(code: str | None) -> str:
+            """Название рядом с конкретным кодом (или «належить компанії: …»)."""
+            for part in (h.title, h.snippet, text):
+                if code:
+                    for rx in (rf"(?<!\d){code}(?!\d)\s*[-–—]\s*([^|.\d]{{3,100}})",
+                               rf"(?:^|[;|.])\s*([^|\d;.]{{3,100}}?)\s*[-–—,(]\s*(?:Код\s*)?(?:ЄДРПОУ|ЕДРПОУ)\D{{0,4}}{code}"):
+                        m = re.search(rx, part, re.I)
+                        if m:
+                            return m.group(1).strip(" ,;:-–—\"«»…")
+                m = _OWNER.search(part)
                 if m:
-                    name = m.group(1).strip(" ,;:-–—\"«»…")
-                    break
-            if name:
-                break
+                    return m.group(1).strip(" ,;:-–—\"«»…")
+            return ""
+
+        name = name_for(None)
         if codes:
             for code in codes:
-                if code not in found or (name and not found[code].name):
-                    found[code] = Company(code, name, h.url)
+                nm = name_for(code) if len(codes) > 1 else (name_for(code) or name)
+                if code not in found or (nm and not found[code].name):
+                    found[code] = Company(code, nm, h.url)
         elif name and h.category in ("Компании и госреестры", "Отзывы о звонках"):
             key = "n:" + name.lower()
             found.setdefault(key, Company("", name, h.url))
     return list(found.values())
 
 
-def build_queries(r: Report) -> list[str]:
-    """Запросы в разных форматах записи номера.
+# Площадки, по которым бот ищет отдельно. Бесплатный Serper не пропускает site:,
+# поэтому к номеру добавляется ключевое слово площадки, а принадлежность результата
+# к площадке проверяется по домену.
+PROBES: list[tuple[str, str, tuple[str, ...]]] = [
+    # (название, ключевое слово, домены площадки)
+    ("Facebook", "facebook", ("facebook.com",)),
+    ("Instagram", "instagram", ("instagram.com",)),
+    ("TikTok", "tiktok", ("tiktok.com",)),
+    ("Telegram-каналы", "telegram", ("t.me", "telegram.me", "tgstat.ru", "telemetr.io")),
+    ("YouTube", "youtube", ("youtube.com",)),
+    ("LinkedIn", "linkedin", ("linkedin.com",)),
+    ("X / Twitter", "twitter", ("x.com", "twitter.com")),
+    ("Threads", "threads", ("threads.net",)),
+    ("OLX", "olx", ("olx.ua",)),
+    ("Prom.ua", "prom.ua", ("prom.ua",)),
+    ("Auto.ria / Dom.ria", "ria", ("ria.com",)),
+    ("Work.ua / Robota.ua", "резюме вакансія", ("work.ua", "robota.ua", "rabota.ua", "jooble.org")),
+    ("Реестры компаний", "ЄДРПОУ", ("youcontrol.com.ua", "opendatabot.ua", "clarity-project.info",
+                                    "vkursi.pro", "zvitnist.com", "ua-region.com.ua", "kompass.com")),
+    ("Prozorro / госзакупки", "prozorro", ("prozorro.gov.ua", "dozorro.org", "spending.gov.ua")),
+    ("Суды", "суд рішення", ("court.gov.ua", "conp.com.ua", "zakononline.com.ua")),
+    ("Отзывы о звонках", "хто дзвонив відгуки", ("ktozvonil.net", "telefonnyjdovidnyk.com.ua",
+                                                  "callfilter.app", "tellows.com", "zvonili.com")),
+    ("Временные SMS-номера", "receive sms", tuple(CATEGORIES["Временные SMS-номера"])),
+    ("Документы (PDF)", "pdf", ()),
+]
 
-    Бесплатный тариф Serper отклоняет операторы (кавычки, OR, site:, filetype:),
-    поэтому используем простые запросы без операторов, а точность обеспечивает
-    фильтр по цифрам номера в deep_search. Дубликаты убираются по порядку.
-    """
+SEARCH_DEPTH = os.getenv("SEARCH_DEPTH", "deep")   # deep — все площадки, basic — только общий поиск
+
+
+def build_queries(r: Report) -> list[tuple[str, str]]:
+    """(метка, запрос). Простые запросы без операторов — их пропускает бесплатный Serper."""
     d = r.core                       # XXXXXXXXX
     op, a, b, c = d[:2], d[2:5], d[5:7], d[7:9]
-    candidates = [
-        f"0{d}",                     # 0674521212
-        f"380{d}",                   # 380674521212
-        f"0{op} {a} {b} {c}",        # 067 452 12 12
-        f"0{op}-{a}-{b}-{c}",        # 067-452-12-12
-        f"0{op} {a} {b}{c}",         # 067 452 1212
-        f"0{d} хто дзвонив",         # отзывы/жалобы
-        f"0{d} відгуки",
-        f"0{d} ЄДРПОУ",              # компании/ФОП с этим номером в реестрах
-        f"380{d} receive sms",       # публичные «одноразовые» SMS-номера
-        f"0{d} оголошення",          # объявления
-    ]
-    seen: set[str] = set()
-    out: list[str] = []
-    for q in candidates:
-        if q not in seen:
-            seen.add(q)
-            out.append(q)
+    general = "Весь интернет"
+    out = [(general, f"0{d}"), (general, f"380{d}"), (general, f"0{op} {a} {b} {c}"),
+           (general, f"0{op}-{a}-{b}-{c}"), (general, f"0{op} {a} {b}{c}")]
+    if SEARCH_DEPTH != "basic":
+        out += [(label, f"0{d} {kw}") for label, kw, _ in PROBES]
     return out
+
+
+def _probe_for(url: str) -> str | None:
+    host = re.sub(r"^https?://(www\.|m\.)?", "", url.lower()).split("/")[0]
+    path = url.lower().split("?")[0]
+    for label, _, domains in PROBES:
+        if not domains and path.endswith(".pdf"):
+            return label
+        if any(host == dm or host.endswith("." + dm) for dm in domains):
+            return label
+    return None
 
 
 async def _brave(s: aiohttp.ClientSession, key: str, q: str) -> list[dict]:
@@ -419,52 +457,188 @@ def search_configured() -> bool:
     return bool(os.getenv("SERPER_API_KEY") or os.getenv("BRAVE_API_KEY"))
 
 
-async def deep_search(r: Report) -> tuple[list[Hit], str | None]:
-    """Прогоняет номер во всех форматах через поисковый API.
+@dataclass
+class Coverage:
+    source: str
+    status: str          # «найдено», «нет данных», «ошибка»
+    found: int = 0
+    note: str = ""
 
-    Возвращает (находки, текст ошибки). Нужен SERPER_API_KEY (Google) и/или BRAVE_API_KEY.
+
+async def deep_search(r: Report) -> tuple[list[Hit], str | None, list[str]]:
+    """Прогоняет номер по всем форматам и площадкам через поисковый API.
+
+    Возвращает (находки, текст ошибки если ничего не получилось, ошибки отдельных запросов).
     """
     serper, brave = os.getenv("SERPER_API_KEY"), os.getenv("BRAVE_API_KEY")
     queries = build_queries(r)
-    raw: list[dict] = []
+    raw: list[tuple[str, dict]] = []
     errors: list[str] = []
 
     async with aiohttp.ClientSession(timeout=TIMEOUT) as s:
         async def run_serper() -> None:
-            res = await asyncio.gather(*(_serper(s, serper, q) for q in queries), return_exceptions=True)
+            sem = asyncio.Semaphore(6)
+
+            async def one(label: str, q: str):
+                async with sem:
+                    return label, await _serper(s, serper, q)
+            res = await asyncio.gather(*(one(lb, q) for lb, q in queries), return_exceptions=True)
             for x in res:
                 if isinstance(x, Exception):
                     errors.append(str(x) or type(x).__name__)
                 else:
-                    raw.extend(x)
+                    raw.extend((x[0], item) for item in x[1])
 
         async def run_brave() -> None:
-            for q in queries:  # последовательно: у Brave жёсткий лимит запросов в секунду
+            for label, q in queries:  # последовательно: у Brave жёсткий лимит запросов в секунду
                 try:
-                    raw.extend(await _brave(s, brave, q))
+                    raw.extend((label, item) for item in await _brave(s, brave, q))
                 except Exception as e:  # noqa: BLE001
                     errors.append(str(e) or type(e).__name__)
                 await asyncio.sleep(1.1)
 
         await asyncio.gather(*([run_serper()] if serper else []), *([run_brave()] if brave else []))
 
+    pat = number_pattern(r)
     seen: set[str] = set()
     hits: list[Hit] = []
-    for item in raw:
+    for label, item in raw:
         url = item["url"]
         key = re.sub(r"^https?://(www\.)?", "", url).rstrip("/")
         if not url or key in seen:
             continue
         seen.add(key)
         blob = _text(f'{item["title"]} {item["snippet"]}') + " " + url
-        exact = bool(number_pattern(r).search(blob))
-        hits.append(Hit(_text(item["title"])[:90], url, _text(item["snippet"])[:200], exact,
-                        classify(url)))
-    hits.sort(key=lambda h: not h.exact)
-    err = None
-    if errors and not hits:
-        err = errors[0]
-    return hits, err
+        hits.append(Hit(_text(item["title"])[:120], url, _text(item["snippet"])[:300],
+                        bool(pat.search(blob)), classify(url), _probe_for(url) or label))
+    err = errors[0] if errors and not hits else None
+    return hits, err, errors
+
+
+# ── Загрузка найденных страниц: что именно написано рядом с номером ─────────────
+FETCH_LIMIT = int(os.getenv("FETCH_LIMIT", "30"))
+MAX_PAGE = 3_000_000
+_PRICE = re.compile(r"\d[\d\s]{0,9}\s?(?:грн|₴|uah|\$|usd|€|eur)\b", re.I)
+_DATE = re.compile(r"\b(?:[0-3]?\d[./][01]?\d[./](?:19|20)\d\d|(?:19|20)\d\d-[01]\d-[0-3]\d)\b")
+_META = re.compile(r'<meta[^>]+(?:property|name)=["\'](og:title|og:description|description)["\'][^>]*'
+                   r'content=["\']([^"\']{3,400})', re.I)
+_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
+
+
+def _contexts(text: str, pat: re.Pattern[str], width: int = 230, limit: int = 3) -> list[str]:
+    spans: list[list[int]] = []
+    for m in pat.finditer(text):
+        a, b = max(0, m.start() - width), min(len(text), m.end() + width)
+        if spans and a <= spans[-1][1]:
+            spans[-1][1] = b
+        else:
+            spans.append([a, b])
+        if len(spans) >= limit:
+            break
+    out = []
+    for a, b in spans:
+        chunk = text[a:b].strip()
+        if a > 0:
+            chunk = "…" + chunk.split(" ", 1)[-1]
+        if b < len(text):
+            chunk = chunk.rsplit(" ", 1)[0] + "…"
+        out.append(chunk)
+    return out
+
+
+async def _fetch_page(s: aiohttp.ClientSession, url: str) -> tuple[int, bytes | None, str]:
+    """(HTTP-статус, тело страницы или None, конечный адрес после редиректов)."""
+    try:
+        async with s.get(url, headers=UA, allow_redirects=True) as resp:
+            final = str(resp.url)
+            ctype = resp.headers.get("Content-Type", "")
+            if resp.status != 200 or not ("html" in ctype or "text" in ctype):
+                return resp.status, None, final
+            return 200, await resp.content.read(MAX_PAGE), final
+    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+        return 0, None, url
+
+
+async def enrich(r: Report, hits: list[Hit]) -> None:
+    """Открывает найденные страницы и вырезает текст вокруг номера.
+
+    Страницы, где номер есть в тексте, но его не было в описании Google, становятся точными.
+    Закрытые для ботов страницы остаются с описанием из выдачи.
+    """
+    import hashlib
+    from datetime import datetime, timezone
+
+    pat = number_pattern(r)
+    todo = [h for h in hits if h.exact][:FETCH_LIMIT]
+    todo += [h for h in hits if not h.exact][:max(0, FETCH_LIMIT - len(todo))]
+    sem = asyncio.Semaphore(8)
+
+    async def one(h: Hit) -> None:
+        if h.url.lower().split("?")[0].endswith(".pdf"):
+            h.fetch_status = "PDF — описание из выдачи"
+            return
+        async with sem:
+            status, body, final = await _fetch_page(s, h.url)
+        if "google.com/goto" in h.url or "google.com/url" in h.url:
+            h.url = final                       # вместо редиректа Google — настоящий адрес
+            h.category = classify(final)
+        h.fetched_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        if body is None:
+            h.fetch_status = "закрыта для ботов" if status in (401, 403, 429) else "не загрузилась"
+            return
+        h.sha256 = hashlib.sha256(body).hexdigest()
+        page = body.decode("utf-8", errors="replace")
+        t = _TITLE.search(page)
+        h.page_title = _text(t.group(1))[:160] if t else ""
+        for name, val in _META.findall(page):
+            if name.lower() in ("og:description", "description") and not h.page_desc:
+                h.page_desc = htmllib.unescape(val)[:300]
+        text = _text(page)
+        h.contexts = _contexts(text, pat)
+        h.fetch_status = "страница загружена"
+        if h.contexts:
+            h.exact = True
+            joined = " ".join(h.contexts)
+            h.details = list(dict.fromkeys(_PRICE.findall(joined) + _DATE.findall(joined)))[:6]
+        elif not h.exact:
+            h.fetch_status = "страница загружена, номера в тексте нет"
+
+    timeout = aiohttp.ClientTimeout(total=12)
+    async with aiohttp.ClientSession(timeout=timeout) as s:
+        await asyncio.gather(*(one(h) for h in todo), return_exceptions=True)
+    hits.sort(key=lambda h: (not h.exact, not h.contexts))
+
+
+def coverage(f: "Findings") -> list[Coverage]:
+    """Статус по каждому источнику: где проверено и что нашлось — в т.ч. сбои."""
+    out: list[Coverage] = []
+    names = {"КтоЗвонил", "Телефонний довідник"}
+    got = {i.source for i in f.spam}
+    for n in sorted(names):
+        if n in got:
+            info = next(i for i in f.spam if i.source == n)
+            out.append(Coverage(n, "найдено" if info.has_data else "нет данных", int(info.has_data)))
+        else:
+            out.append(Coverage(n, "ошибка", note="сайт не ответил"))
+    if not f.searched:
+        out.append(Coverage("Поиск по интернету", "не подключён"))
+        return out
+    if f.search_error:
+        out.append(Coverage("Поиск по интернету", "ошибка", note=f.search_error))
+        return out
+    exact = [h for h in f.hits or [] if h.exact]
+    labels = ["Весь интернет"] + ([p[0] for p in PROBES] if SEARCH_DEPTH != "basic" else [])
+    for lb in labels:
+        n = sum(1 for h in exact if h.found_by == lb)
+        out.append(Coverage(lb, "найдено" if n else "нет данных", n))
+    if f.search_partial:
+        out.append(Coverage("Поиск по интернету", "частично",
+                            note=f"не выполнено запросов: {f.search_partial}"))
+    if f.tg is not None:
+        t = f.tg
+        out.append(Coverage("Telegram", "ошибка" if t.error else ("найдено" if t.found else "нет данных"),
+                            int(t.found), t.error or ""))
+    return out
 
 
 @dataclass
@@ -477,6 +651,11 @@ class Findings:
     search_error: str | None = None
     companies: list[Company] = field(default_factory=list)
     tg: object | None = None        # tg_check.TgInfo, если проверка подключена
+    search_partial: int = 0         # сколько поисковых запросов не выполнилось
+    request_id: str = ""
+    purpose: str = ""               # основание / номер дела — со слов пользователя
+    requested_by: str = ""
+    started_at: str = ""
 
     def by_category(self) -> list[tuple[str, list[Hit]]]:
         groups: dict[str, list[Hit]] = {}
@@ -512,4 +691,6 @@ def risk_verdict(spam: list[SpamInfo], f: "Findings | None" = None) -> tuple[str
         return f"Низкий риск — {pct}%", "low"
     if any(i.has_data for i in spam):
         return "Есть сведения в справочниках номеров", "info"
+    if len(spam) < 2:
+        return "Не все базы отзывов ответили — проверка неполная", "info"
     return "Жалоб в базах отзывов о звонках нет", "clean"

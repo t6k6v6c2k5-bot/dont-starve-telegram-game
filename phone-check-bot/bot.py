@@ -12,8 +12,13 @@ from aiogram.types import (BufferedInputFile, FSInputFile, InlineKeyboardButton,
                            InlineKeyboardMarkup, Message)
 
 import access
-from lookup import (Findings, InvalidNumber, Report, build_report, check_spam_dbs, deep_search,
-                    extract_companies, risk_verdict, search_configured)
+import hashlib
+import re
+import uuid
+from datetime import datetime, timezone
+
+from lookup import (Findings, InvalidNumber, Report, build_report, check_spam_dbs, coverage,
+                    deep_search, enrich, extract_companies, risk_verdict, search_configured)
 from report import build_document
 
 try:
@@ -44,22 +49,21 @@ HELP = (
     "• упоминания в интернете по категориям: соцсети, объявления, работа, реестры, суды, документы\n"
     "• засвечен ли номер на сервисах временных SMS\n"
     "• публичный профиль Telegram (если подключено и владелец не скрыл)\n\n"
-    "Итог — PDF-отчёт. Команды: /myid — ваш Telegram ID."
+    "Для каждой находки — <b>текст страницы вокруг номера</b>, дата загрузки и SHA-256.\n"
+    "Можно указать основание или номер дела через пробел после номера:\n"
+    "<code>0671234567 справа 2-123/2026</code> — попадёт в отчёт и журнал.\n\n"
+    "Итог — PDF-отчёт. /myid — ваш Telegram ID."
 )
 
 
 # ── Клавиатура и сообщения ───────────────────────────────────────────────────
 def links_kb(r: Report) -> InlineKeyboardMarkup:
-    rows = [[InlineKeyboardButton(text=n, url=u) for n, u in r.messengers if u.startswith("http")]]
-    pair: list[InlineKeyboardButton] = []
-    for name, url in r.social_search + r.spam_db:
-        pair.append(InlineKeyboardButton(text=f"🔎 {name}", url=url))
-        if len(pair) == 2:
-            rows.append(pair)
-            pair = []
-    if pair:
-        rows.append(pair)
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=n, url=u) for n, u in r.messengers if u.startswith("http")]])
+
+
+def _short(t: str, n: int = 220) -> str:
+    return t if len(t) <= n else t[:n].rsplit(" ", 1)[0] + "…"
 
 
 def render_summary(f: Findings) -> list[str]:
@@ -95,8 +99,6 @@ def render_summary(f: Findings) -> list[str]:
             bits = [f"имя: <b>{e(t.name or '—')}</b>"]
             if t.username:
                 bits.append(f"@{e(t.username)}")
-            if t.last_seen:
-                bits.append(e(t.last_seen))
             if t.premium:
                 bits.append("Premium")
             out.append("✈️ <b>Telegram:</b> аккаунт есть — " + ", ".join(bits))
@@ -116,21 +118,33 @@ def render_summary(f: Findings) -> list[str]:
             blk = [f"🌐 <b>Номер найден на страницах: {f.exact_count}</b>"]
             for cat, hs in groups:
                 blk.append(f"\n<b>{e(cat)}</b> — {len(hs)}")
-                for h in hs[:5]:
-                    blk.append(f"• <a href=\"{e(h.url)}\">{e(h.title) or e(h.url)}</a>")
-                if len(hs) > 5:
-                    blk.append(f"  …ещё {len(hs) - 5} в PDF")
+                for h in hs[:4]:
+                    blk.append(f"• <a href=\"{e(h.url)}\">{e(h.page_title or h.title or h.url)}</a>")
+                    quote = h.contexts[0] if h.contexts else h.snippet
+                    if quote:
+                        blk.append(f"  <i>«{e(_short(quote))}»</i>")
+                if len(hs) > 4:
+                    blk.append(f"  …ещё {len(hs) - 4} — в PDF")
             out.append("\n".join(blk))
 
-    # Режем по лимиту Telegram (4096)
+    return split_messages(out)
+
+
+def split_messages(blocks: list[str], limit: int = 3500) -> list[str]:
+    """Режет по лимиту Telegram (4096) построчно: блок может быть длиннее одного сообщения.
+    Строки не разрываются посередине, поэтому HTML-теги внутри строки остаются целыми."""
     msgs, cur = [], ""
-    for b in out:
-        if len(cur) + len(b) + 2 > 3800:
-            msgs.append(cur)
-            cur = ""
-        cur += b + "\n\n"
-    msgs.append(cur)
-    return msgs
+    for block in blocks:
+        for line in (block + "\n").split("\n"):
+            if len(line) > limit:                      # аварийно: очень длинная строка
+                line = html.escape(re.sub(r"<[^>]+>", "", line))[:limit - 10] + "…"
+            if cur and len(cur) + len(line) + 1 > limit:
+                msgs.append(cur.rstrip())
+                cur = ""
+            cur += line + "\n"
+    if cur.strip():
+        msgs.append(cur.rstrip())
+    return msgs or ["—"]
 
 
 # ── Команды ──────────────────────────────────────────────────────────────────
@@ -170,6 +184,17 @@ async def export_log(m: Message) -> None:
 
 
 # ── Проверка номера ──────────────────────────────────────────────────────────
+_NUM = re.compile(r"(?:\+?3?8)?[\s(\-]*0[\d\s()\-]{8,14}\d|\+?380\d{9}")
+
+
+def split_input(text: str) -> tuple[str, str]:
+    """Номер и необязательное основание/номер дела из одного сообщения."""
+    m = _NUM.search(text)
+    if not m:
+        return text.strip(), ""
+    return m.group(0), (text[:m.start()] + " " + text[m.end():]).strip(" ,;:-—")[:200]
+
+
 @dp.message(F.text)
 async def check(m: Message) -> None:
     uid = m.from_user.id
@@ -177,36 +202,53 @@ async def check(m: Message) -> None:
         await m.answer("⛔️ Нет доступа. Передайте администратору ваш ID: "
                        f"<code>{uid}</code>")
         return
+    raw_num, purpose = split_input(m.text)
     try:
-        r = build_report(m.text)
+        r = build_report(raw_num)
     except InvalidNumber as ex:
         await m.answer(f"❌ {e(str(ex))}\n\n{HELP}")
         return
-    if access.over_limit(uid):
+    if not access.reserve(uid):
         await m.answer(f"⏳ Дневной лимит исчерпан ({access.DAILY_LIMIT} проверок). Попробуйте завтра.")
         return
 
-    status = await m.answer(f"🔍 Проверяю <b>{e(r.e164)}</b> по базам, реестрам и поисковикам — "
-                            "это займёт до минуты…")
+    req_id = uuid.uuid4().hex[:10].upper()
+    started = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    status = await m.answer(f"🔍 Запрос <code>{req_id}</code>: проверяю <b>{e(r.e164)}</b> по базам, "
+                            "реестрам, соцсетям и объявлениям, открываю найденные страницы — до 1–2 минут…")
 
     spam_t = asyncio.create_task(check_spam_dbs(r))
-    search_t = asyncio.create_task(deep_search(r)) if search_configured() else None
     tg_t = asyncio.create_task(tg_lookup(r.e164)) if tg_configured() and tg_lookup else None
-
+    hits, err, errs = [], None, []
+    if search_configured():
+        try:
+            hits, err, errs = await deep_search(r)
+        except Exception as ex:  # noqa: BLE001
+            logging.exception("search failed")
+            hits, err, errs = [], str(ex) or type(ex).__name__, []
+        if hits:
+            try:
+                await enrich(r, hits)
+            except Exception:  # noqa: BLE001
+                logging.exception("enrich failed")
     try:
         spam = await spam_t
     except Exception:  # noqa: BLE001
         logging.exception("spam db check failed")
         spam = []
-    hits, err = (await search_t) if search_t else ([], None)
-    tg = await tg_t if tg_t else None
+    tg = None
+    if tg_t:
+        try:
+            tg = await tg_t
+        except Exception:  # noqa: BLE001
+            logging.exception("telegram check failed")
 
-    f = Findings(r=r, spam=spam, hits=hits if search_t and not err else None,
-                 searched=search_t is not None, search_error=err,
-                 companies=extract_companies(hits or []), tg=tg)
-
-    access.audit(uid, m.from_user.username, r.e164, found=f.exact_count,
-                 companies=len(f.companies), tg_found=bool(tg and tg.found))
+    who = f"@{m.from_user.username}" if m.from_user.username else (m.from_user.full_name or str(uid))
+    f = Findings(r=r, spam=spam, hits=hits if search_configured() and not err else None,
+                 searched=search_configured(), search_error=err,
+                 companies=extract_companies(hits or []), tg=tg,
+                 search_partial=len(errs) if not err else 0, request_id=req_id,
+                 purpose=purpose, requested_by=f"{who} (ID {uid})", started_at=started)
 
     msgs = render_summary(f)
     await status.edit_text(msgs[0], disable_web_page_preview=True,
@@ -222,10 +264,16 @@ async def check(m: Message) -> None:
         except Exception:  # noqa: BLE001
             logging.exception("pdf build failed")
     if pdf:
-        doc = BufferedInputFile(pdf, filename=f"zvit_{r.digits}.pdf")
+        data, name = pdf, f"zvit_{r.digits}_{req_id}.pdf"
     else:
-        doc = BufferedInputFile(build_document(f).encode("utf-8"), filename=f"report_{r.digits}.txt")
-    await m.answer_document(doc, caption="📄 Полный отчёт — открытые источники")
+        data, name = build_document(f).encode("utf-8"), f"report_{r.digits}_{req_id}.txt"
+    digest = hashlib.sha256(data).hexdigest()
+    access.audit(uid, m.from_user.username, r.e164, request_id=req_id, purpose=purpose,
+                 found=f.exact_count, companies=len(f.companies),
+                 tg_found=bool(tg and tg.found), report_sha256=digest)
+    await m.answer_document(BufferedInputFile(data, filename=name),
+                            caption=f"📄 Отчёт по запросу <code>{req_id}</code>\n"
+                                    f"SHA-256 файла: <code>{digest}</code>")
 
 
 async def main() -> None:

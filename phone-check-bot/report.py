@@ -13,7 +13,9 @@ def build_document(f: Findings) -> str:
     r = f.r
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     verdict, _ = risk_verdict(f.spam, f)
-    o = [LINE, f"  ОТЧЁТ ПО НОМЕРУ  {r.e164}", f"  Сформирован: {now}", LINE, "",
+    o = [LINE, f"  ОТЧЁТ ПО НОМЕРУ  {r.e164}", f"  Сформирован: {now}",
+         f"  Запрос № {f.request_id} · {f.requested_by}", f"  Основание: {f.purpose or 'не указано'}",
+         LINE, "",
          f"ВЫВОД: {verdict}", "",
          "1. ОСНОВНОЕ", SUB,
          f"Международный формат : {r.e164}", f"Национальный формат  : {r.national}",
@@ -41,7 +43,7 @@ def build_document(f: Findings) -> str:
         o.append(f"Ошибка: {t.error}")
     elif t.found:
         o += [f"Имя: {t.name or '—'}", f"Username: @{t.username}" if t.username else "Username: нет",
-              f"Активность: {t.last_seen or 'скрыто'}", f"ID: {t.user_id}"]
+              f"ID: {t.user_id}"]
     else:
         o.append("Аккаунт не найден или владелец скрыл поиск по номеру.")
     o.append("")
@@ -57,9 +59,11 @@ def build_document(f: Findings) -> str:
         for cat, hs in f.by_category():
             o.append(f"[{cat}] — {len(hs)}")
             for h in hs:
-                o += [f"  • {h.title or h.url}", f"    {h.url}"]
-                if h.snippet:
-                    o.append(f"    {h.snippet}")
+                o += [f"  • {h.page_title or h.title or h.url}", f"    {h.url}"]
+                for c in h.contexts or ([h.snippet] if h.snippet else []):
+                    o.append(f"    «{c}»")
+                if h.sha256:
+                    o.append(f"    загружено {h.fetched_at}, SHA-256 {h.sha256}")
             o.append("")
         if f.maybe:
             o.append("Возможные совпадения (проверьте вручную):")
@@ -67,7 +71,9 @@ def build_document(f: Findings) -> str:
     o.append("")
 
     o += ["6. МЕССЕНДЖЕРЫ", SUB] + [f"  {n:9}: {u}" for n, u in r.messengers] + [""]
-    o += ["7. ВАРИАНТЫ ЗАПИСИ", SUB, "  " + " | ".join(r.variants), ""]
-    o += ["8. РУЧНОЙ ПОИСК", SUB] + [f"  {n}: {u}" for n, u in r.social_search + r.spam_db]
+    o += ["7. ГДЕ ПРОВЕРЕНО", SUB]
+    from lookup import coverage
+    o += [f"  {c.source}: {c.status}" + (f" ({c.found})" if c.found else "") +
+          (f" — {c.note}" if c.note else "") for c in coverage(f)]
     o += ["", LINE, "Только открытые источники. Не для преследования или давления на людей.", LINE]
     return "\n".join(o)

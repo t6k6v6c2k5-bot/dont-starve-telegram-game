@@ -21,6 +21,13 @@ log = logging.getLogger(__name__)
 
 MIN_INTERVAL = float(os.getenv("TG_MIN_INTERVAL", "10"))  # секунд между проверками
 
+try:
+    from telethon import TelegramClient, errors, functions, types
+    from telethon.sessions import StringSession
+    HAVE_TELETHON = True
+except ImportError:  # библиотека не установлена — проверка просто выключена
+    HAVE_TELETHON = False
+
 _client = None
 _lock = asyncio.Lock()
 _last = 0.0
@@ -40,7 +47,7 @@ class TgInfo:
 
 
 def tg_configured() -> bool:
-    return all(os.getenv(k) for k in ("TG_API_ID", "TG_API_HASH", "TG_SESSION"))
+    return HAVE_TELETHON and all(os.getenv(k) for k in ("TG_API_ID", "TG_API_HASH", "TG_SESSION"))
 
 
 def _status(user) -> str | None:
@@ -64,8 +71,6 @@ def _status(user) -> str | None:
 async def _get_client():
     global _client
     if _client is None:
-        from telethon import TelegramClient
-        from telethon.sessions import StringSession
         _client = TelegramClient(StringSession(os.environ["TG_SESSION"]),
                                  int(os.environ["TG_API_ID"]), os.environ["TG_API_HASH"])
     if not _client.is_connected():
@@ -77,8 +82,6 @@ async def _get_client():
 
 async def tg_lookup(e164: str) -> TgInfo:
     global _last
-    from telethon import errors, functions, types
-
     async with _lock:  # по одной проверке за раз и не чаще MIN_INTERVAL
         wait = MIN_INTERVAL - (time.monotonic() - _last)
         if wait > 0:
@@ -94,12 +97,17 @@ async def tg_lookup(e164: str) -> TgInfo:
             u = res.users[0]
             try:
                 await client(functions.contacts.DeleteContactsRequest(id=[u.id]))
+                # Пока номер был в контактах, Telegram отдаёт НАШУ подпись («check»).
+                # После удаления запрашиваем профиль заново — имя, которое человек указал сам.
+                fresh = await client(functions.users.GetUsersRequest(
+                    [types.InputUser(u.id, u.access_hash)]))
+                if fresh:
+                    u = fresh[0]
             except Exception:  # noqa: BLE001
-                log.warning("could not delete temp contact", exc_info=True)
+                log.warning("could not delete temp contact / refetch user", exc_info=True)
             name = " ".join(x for x in (u.first_name, u.last_name) if x) or None
             return TgInfo(found=True, user_id=u.id, username=u.username, name=name,
-                          premium=bool(u.premium), verified=bool(u.verified), bot=bool(u.bot),
-                          last_seen=_status(u))
+                          premium=bool(u.premium), verified=bool(u.verified), bot=bool(u.bot))
         except errors.FloodWaitError as e:
             return TgInfo(found=False, error=f"Telegram просит подождать {e.seconds} с")
         except Exception as e:  # noqa: BLE001

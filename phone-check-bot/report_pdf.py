@@ -14,10 +14,10 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, HRFlowable, PageTemplate,
-                                Paragraph, Spacer, Table, TableStyle)
+from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, HRFlowable, KeepTogether,
+                                PageTemplate, Paragraph, Spacer, Table, TableStyle)
 
-from lookup import Findings, Hit, Report, risk_verdict
+from lookup import Findings, Hit, Report, coverage, number_pattern, risk_verdict
 
 # ── Палитра ────────────────────────────────────────────────────────────────
 BLUE = colors.HexColor("#0B5CAD")
@@ -168,6 +168,7 @@ def build_pdf(f: Findings) -> bytes:
     txt, level = risk_verdict(infos, f)
     el += [Badge(txt, LEVEL_COLOR[level], W), Spacer(1, 2)]
     el += _summary_strip(f, W)
+    el += _request_block(f, W)
 
     # 1. Основное
     el += section("Основное")
@@ -222,8 +223,7 @@ def build_pdf(f: Findings) -> bytes:
 
     # Telegram
     if f.tg is not None:
-        el += section("Публичный профиль Telegram")
-        el += _tg_block(f.tg, W)
+        el.append(KeepTogether(section("Публичный профиль Telegram") + _tg_block(f.tg, W)))
 
     # 3. Мессенджеры
     el += section("Мессенджеры")
@@ -247,34 +247,13 @@ def build_pdf(f: Findings) -> bytes:
     ]))
     el.append(mt)
 
-    # 4. Упоминания в интернете
-    el += section("Упоминания в интернете")
+    # Где проверено
+    el += section("Где проверено")
+    el += _coverage_block(f, W)
+
+    # 4. Упоминания в интернете — что именно найдено
+    el += section("Что найдено по номеру")
     el += _hits_block(f, W)
-
-    # 5. Варианты записи
-    el += section("Варианты записи номера")
-    chips = " &nbsp; ".join(f'<font face="{MONO}">{esc(v)}</font>' for v in r.variants)
-    el.append(card([Paragraph(chips, _st("chips", fontSize=9, leading=16))], W))
-
-    # 6. Ручной поиск
-    el += section("Ссылки для ручного поиска")
-    link_rows = []
-    pair = []
-    for name, url in r.social_search + r.spam_db:
-        pair.append(Paragraph(f'<a href="{esc(url)}"><b>{esc(name)}</b></a>', S_LINKT))
-        if len(pair) == 2:
-            link_rows.append(pair)
-            pair = []
-    if pair:
-        pair.append(Paragraph("", S_BODY))
-        link_rows.append(pair)
-    lt = Table(link_rows, colWidths=[W / 2] * 2)
-    lt.setStyle(TableStyle([
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-        ("LEFTPADDING", (0, 0), (-1, -1), 2),
-    ]))
-    el.append(lt)
 
     # Футер-дисклеймер
     el += [Spacer(1, 14),
@@ -349,7 +328,6 @@ def _tg_block(t, W: float) -> list:
                                 S_MUTED)], W)]
     rows = [("Имя в профиле", t.name or "—"),
             ("Username", f"@{t.username}" if t.username else "не задан"),
-            ("Активность", t.last_seen or "скрыто"),
             ("ID", str(t.user_id))]
     flags = [x for x, ok in (("Premium", t.premium), ("верифицирован", t.verified), ("бот", t.bot)) if ok]
     if flags:
@@ -376,37 +354,109 @@ CAT_COLOR = {
 }
 
 
+def _request_block(f: Findings, W: float) -> list:
+    rows = [("Запрос №", f.request_id or "—"), ("Запросил", f.requested_by or "—"),
+            ("Основание / дело", f.purpose or "не указано"), ("Начало проверки", f.started_at or "—")]
+    data = [[Paragraph(k, S_KEY), Paragraph(esc(v), S_BODY)] for k, v in rows]
+    t = Table(data, colWidths=[40 * mm, W - 40 * mm])
+    t.setStyle(TableStyle([
+        ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LEFTPADDING", (0, 0), (-1, -1), 2),
+    ]))
+    return [Spacer(1, 8), t]
+
+
+STATUS_STYLE = {"найдено": ("#1F9D55", "●"), "нет данных": ("#9AA3AF", "○"),
+                "ошибка": ("#D64545", "✕"), "частично": ("#E08E0B", "◐"), "не подключён": ("#9AA3AF", "–")}
+
+
+def _coverage_block(f: Findings, W: float) -> list:
+    cov = coverage(f)
+    cells = []
+    for c in cov:
+        col, mark = STATUS_STYLE.get(c.status, ("#6B7280", "·"))
+        txt = f'<font color="{col}">{mark}</font> <b>{esc(c.source)}</b>'
+        res = f'<font color="{col}">{esc(c.status)}</font>' + (f" — {c.found}" if c.found else "")
+        if c.note:
+            res += f'<br/><font size="7" color="#6B7280">{esc(c.note[:90])}</font>'
+        cells.append([Paragraph(txt, _st("cv", fontSize=8.5, leading=11)),
+                      Paragraph(res, _st("cv2", fontSize=8.5, leading=11))])
+    # две колонки пар «источник — статус»
+    half = (len(cells) + 1) // 2
+    left, right = cells[:half], cells[half:]
+    rows = []
+    for i in range(half):
+        rr = right[i] if i < len(right) else [Paragraph("", S_BODY), Paragraph("", S_BODY)]
+        rows.append(left[i] + rr)
+    t = Table(rows, colWidths=[W * 0.29, W * 0.21, W * 0.29, W * 0.21])
+    t.setStyle(TableStyle([
+        ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINE),
+        ("LINEAFTER", (1, 0), (1, -1), 0.8, LINE),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    queries = len(__import__("lookup").build_queries(f.r)) if f.searched else 0
+    note = (f"Поисковых запросов: {queries} (номер в 5 форматах + отдельно по каждой площадке). "
+            "Найденные страницы открываются, номер ищется в их тексте." if queries else "")
+    return [t] + ([Spacer(1, 3), Paragraph(note, S_MUTED)] if note else [])
+
+
+def _highlight(text: str, f: Findings) -> str:
+    """Экранирует текст и выделяет номер жёлтым маркером."""
+    pat = number_pattern(f.r)
+    out, pos = [], 0
+    for m in pat.finditer(text):
+        out.append(esc(text[pos:m.start()]))
+        out.append(f'<font backColor="#FFE58A"><b>{esc(m.group(0))}</b></font>')
+        pos = m.end()
+    out.append(esc(text[pos:]))
+    return "".join(out)
+
+
+S_CTX = _st("ctx", fontSize=8.8, leading=12.5, textColor=colors.HexColor("#2B3440"))
+S_META = _st("meta", fontSize=7, leading=9.5, textColor=GREY)
+
+
+def _hit_card(h: Hit, f: Findings, W: float) -> Table:
+    title = h.page_title or h.title or _host(h.url)
+    inner = [Paragraph(f'<a href="{esc(h.url)}">{esc(title)}</a>', S_LINKT),
+             Paragraph(esc(h.url[:150]), S_LINKU), Spacer(1, 4)]
+    if h.contexts:
+        inner.append(Paragraph("<b>Текст на странице рядом с номером:</b>", S_KEY))
+        for c in h.contexts:
+            inner += [Spacer(1, 2), Paragraph("«" + _highlight(c, f) + "»", S_CTX)]
+    elif h.snippet:
+        inner += [Paragraph("<b>Фрагмент из выдачи Google:</b>", S_KEY), Spacer(1, 2),
+                  Paragraph("«" + _highlight(h.snippet, f) + "»", S_CTX)]
+    if h.page_desc and h.page_desc not in " ".join(h.contexts):
+        inner += [Spacer(1, 3), Paragraph(f"<b>Описание страницы:</b> {esc(h.page_desc)}", S_SNIP)]
+    if h.details:
+        inner += [Spacer(1, 3), Paragraph("<b>Рядом с номером:</b> " + esc(", ".join(h.details)), S_SNIP)]
+    meta = [f"найдено: {h.found_by}" if h.found_by else "", h.fetch_status,
+            f"загружено {h.fetched_at}" if h.fetched_at and h.sha256 else "",
+            f"SHA-256 {h.sha256[:16]}…" if h.sha256 else ""]
+    inner += [Spacer(1, 4), Paragraph(esc(" · ".join(x for x in meta if x)), S_META)]
+    return card(inner, W, pad=8)
+
+
 def _hits_block(f: Findings, W: float) -> list:
     if not f.searched:
-        return [card([Paragraph("Автопоиск по интернету не подключён. "
-                                "Воспользуйтесь ссылками ручного поиска ниже.", S_MUTED)], W)]
+        return [card([Paragraph("Автопоиск по интернету не подключён (нет ключа поискового API).",
+                                S_MUTED)], W)]
     if f.search_error:
         return [card([Paragraph(f"Поиск не сработал: {esc(f.search_error)}", S_MUTED)], W)]
     groups = f.by_category()
     out: list = []
     if not groups:
-        out.append(card([Paragraph("Поисковики не нашли страниц, где номер виден в тексте. "
+        out.append(card([Paragraph("Ни на одной найденной странице номера в тексте нет. "
                                    "Закрытые профили и непроиндексированные страницы "
-                                   "в выдачу не попадают.", S_MUTED)], W))
+                                   "поисковикам не видны.", S_MUTED)], W))
     for cat, hs in groups:
         col = CAT_COLOR.get(cat, "#0A3D73")
         out.append(Paragraph(f'<font color="{col}"><b>{esc(cat)}</b></font> '
                              f'<font color="#6B7280">— {len(hs)}</font>',
                              _st("cat", fontSize=10.5, leading=14, spaceBefore=4)))
         out.append(Spacer(1, 4))
-        for h in hs[:25]:
-            inner = [Paragraph(f'<a href="{esc(h.url)}">{esc(h.title) or esc(h.url)}</a>', S_LINKT),
-                     Paragraph(esc(h.url[:140]), S_LINKU)]
-            if h.snippet:
-                inner += [Spacer(1, 2), Paragraph(esc(h.snippet), S_SNIP)]
-            out += [card(inner, W, pad=8), Spacer(1, 5)]
-    maybe = f.maybe
-    if maybe:
-        out += [Spacer(1, 3),
-                Paragraph("Возможные совпадения (номера не видно в описании — откройте и проверьте):",
-                          S_MUTED), Spacer(1, 4)]
-        for h in maybe[:15]:
-            out.append(Paragraph(f'• <a href="{esc(h.url)}">{esc(h.title) or esc(_host(h.url))}</a>'
-                                 f' <font color="#9AA3AF" size="7">{esc(_host(h.url))}</font>',
-                                 _st("maybe", fontSize=8.5, leading=12, textColor=BLUE)))
+        for h in hs[:30]:
+            out += [_hit_card(h, f, W), Spacer(1, 5)]
     return out

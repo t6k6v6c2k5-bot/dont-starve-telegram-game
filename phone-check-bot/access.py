@@ -54,8 +54,26 @@ def used_today(uid: int) -> int:
     return n
 
 
-def over_limit(uid: int) -> bool:
-    return bool(DAILY_LIMIT) and not is_admin(uid) and used_today(uid) >= DAILY_LIMIT
+_reserved: dict[tuple[int, str], int] = {}
+
+
+def reserve(uid: int) -> bool:
+    """Атомарно занимает одну проверку из дневного лимита. False — лимит исчерпан.
+    Считаем в памяти сразу при старте, иначе параллельные запросы проскакивают лимит."""
+    if not DAILY_LIMIT or is_admin(uid):
+        return True
+    today = _today()
+    key = (uid, today)
+    n = None if key in _reserved else used_today(uid)   # чтение файла — вне блокировки
+    with _lock:
+        for k in [k for k in _reserved if k[1] != today]:  # вчерашние счётчики не нужны
+            del _reserved[k]
+        if n is not None:
+            _reserved.setdefault(key, n)
+        if _reserved[key] >= DAILY_LIMIT:
+            return False
+        _reserved[key] += 1
+        return True
 
 
 def audit(uid: int, username: str | None, number: str, **extra) -> None:
