@@ -35,8 +35,8 @@ test('реклама со ссылкой от новичка — сразу ба
 });
 
 test('подмена букв латиницей не спасает', () => {
-  assert.ok(bot.spamHits('Зaрaбoтoк oт 100$ в дeнь') >= 2);
-  assert.equal(bot.spamHits('Привет, как дела? Go play'), 0);
+  assert.ok(bot.spamScore('Зaрaбoтoк oт 100$ в дeнь') >= 4);
+  assert.equal(bot.spamScore('Привет, как дела? Go play'), 0);
 });
 
 test('ссылка от новичка: предупреждение → мут → бан', async () => {
@@ -102,6 +102,25 @@ test('сообщение о входе удаляется, вошедший — 
   assert.deepEqual(await send({ message_id: 1, chat: CHAT, from: { id: 5 }, new_chat_members: [{ id: 5 }] }), ['deleteMessage']);
   const t = 'https://example.com';
   assert.deepEqual(await send(msg(5, t, url(t))), ['deleteMessage', 'sendMessage']);
+});
+
+const samples = require('./samples.js');
+
+test('настоящая реклама из группы: новичку бан, старожилу — удаление', async () => {
+  for (const [name, m] of samples.spam) {
+    bot._reset();
+    assert.deepEqual(await send({ ...msg(5), ...m }), ['deleteMessage', 'banChatMember', 'sendMessage'], name);
+    bot._reset();
+    for (let i = 0; i < 5; i++) await send(msg(5, 'сообщение номер ' + i));
+    assert.deepEqual(await send({ ...msg(5), ...m }), ['deleteMessage', 'sendMessage'], name + ' (старожил)');
+  }
+});
+
+test('обычные сообщения автомобильного чата не трогаем даже у новичков', async () => {
+  for (const t of samples.normal) {
+    bot._reset();
+    assert.deepEqual(await send(msg(5, t)), [], t);
+  }
 });
 
 // ---------- админка ----------

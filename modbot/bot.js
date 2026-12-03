@@ -51,37 +51,73 @@ const ANON_ADMIN_ID = 1087968824; // GroupAnonymousBot
 
 // ---------- распознавание спама ----------
 
-const SPAM_PATTERNS = [
-  /зараб[оа]т/,
-  /(пассивн|дополнительн|стабильн|ежедневн)[а-яё]*\s+(доход|заработ|прибыл)/,
-  /(\$|usd|долл|руб|₽|евро|€)[^\n]{0,30}(в|за)\s+(день|сутки|неделю|час)/,
-  /(в|за)\s+(день|сутки|неделю)[^\n]{0,30}(\$|usd|долл|руб|₽|€)/,
-  /(пиши|пишите|напиши|напишите|жду|подробности|детали)[^\n]{0,20}(лс|личк|личные|директ)/,
-  /удал[её]нн[а-яё]*\s+(работ|заработ|занятост|формат|деятельност)/,
-  /(нужн[ыо]|ищу|ищем|требу[а-яё]+|набираю|набираем|набор)[^\n]{0,30}(люд|человек|партн[её]р|сотрудник|ребят)/,
-  /(крипт|биткоин|bitcoin|usdt|binance|арбитраж|трейдинг|инвестиц|forex|форекс)/,
-  /(казино|casino|слоты|ставки на спорт|букмекер|1xbet|1win|фриспин|бонус за регистрац)/,
-  /(интим|голые|нюдс|nudes|порно|porn|onlyfans|знакомства для взрослых)/,
-  /(без вложений|от 18 лет|несложн[а-яё]+ работ|свободный график|л[её]гкие деньги|быстрые деньги|работа с телефона)/,
-  /(airdrop|giveaway|free\s+(crypto|usdt|btc|nft)|claim\s+(your|now)|earn\s+\$?\d+|make\s+money)/,
+// Признаки рекламы с весами. Одного слабого признака мало: «напишите в личку» или «ищу человека»
+// встречаются и в обычном разговоре. Реклама набирает баллы сразу по нескольким строкам.
+const SPAM_SIGNALS = [
+  // --- сильные (2): в обычном чате почти не встречаются ---
+  [2, /зараб[оа]т|заробіт|подработ|підробіт/],
+  [2, /(пассивн|дополнительн|стабильн|ежедневн|додатков|пасивн|стабільн)[а-яёіїєґ]*\s+(источник[а-яё]*\s+)?(доход|заработ|прибыл|дохід|джерел)/],
+  [2, /источник[а-яё]*\s+доход|джерело\s+доход/],
+  [2, /(\$|💲|💵|usd|долл|руб|₽|евро|€|грн|₴)[^\n]{0,30}(в|за)\s+(день|сутки|неделю|час|тиждень|добу)/],
+  [2, /(в|за)\s+(день|сутки|неделю|тиждень|добу)[^\n]{0,30}(\$|💲|💵|usd|долл|руб|₽|€)/],
+  [2, /удал[её]нн[а-яё]*\s+(работ|заработ|занятост|формат|деятельност)|удал[её]нк|віддален[а-яіїє]*\s+робот/],
+  [2, /(приглашаем|приглашаю)\s+к\s+сотрудничеств|возможность\s+сотрудничеств|запрошу[єю][а-яіїє]*\s+до\s+співпрац/],
+  [2, /(обращайтесь|обращаться|пишите|напишите|писать|звертайтес[ья]|пишіть)[^\n]{0,30}(менеджер|куратор|наставник)/],
+  [2, /(работа[а-яё]*|работу)\s+с\s+отзыв|отзыв[а-яё]*\s+о\s+(товар|косметик|бель)/],
+  [2, /реальн[а-яё]*\s+деньги|вывел[аи]?[^\n]{0,25}деньги|деньги[^\n]{0,25}вывел/],
+  [2, /всему\s+науч|обучени[ея]\s+бесплатн|обучим\s+с\s+нуля|навчимо/],
+  [2, /без\s+вложений|л[её]гкие\s+деньги|быстрые\s+деньги|работа\s+с\s+телефона|несложн[а-яё]+\s+работ|без\s+вкладень/],
+  [2, /крипт|биткоин|bitcoin|usdt|binance|арбитраж|трейдинг|инвестиц|forex|форекс/],
+  [2, /t\.me\/m\//], // ссылка «написать мне» — так раздают контакт рекламщики
+  [2, /airdrop|giveaway|free\s+(crypto|usdt|btc|nft)|claim\s+(your|now)|earn\s+\$?\d+|make\s+money/],
+  // --- однозначные (3) ---
+  [3, /казино|casino|слоты|ставки\s+на\s+спорт|букмекер|1xbet|1win|фриспин|бонус\s+за\s+регистрац/],
+  [3, /интим|голые|нюдс|nudes|порно|porn|onlyfans|знакомства\s+для\s+взрослых/],
+  // --- слабые (1): сами по себе ничего не значат ---
+  [1, /(пиши|пишите|напиши|напишите|жду|подробности|детали|пишіть)[^\n]{0,20}(лс|личк|личные|директ|особист)/],
+  [1, /(нужн[ыо]|ищу|ищем|требу[а-яё]+|набираю|набираем|набор|шукаю|шукаємо)[^\n]{0,30}(люд|человек|партн[её]р|сотрудник|ребят)/],
+  [1, /(гибкий|свободный|гнучкий|вільний)\s+(график|графік)/],
+  [1, /онлайн[- ]формат|работа\s+онлайн|работа\s+на\s+дому|работа\s+из\s+дома|робота\s+онлайн/],
+  [1, /попробовать\s+себя|новом\s+направлении/],
+  [1, /поддержка\s+(менеджера|на\s+связи|куратора)/],
+  [1, /условия\s+(сотрудничества|понятные)|понятные\s+условия/],
+  [1, /подробност|подробн[а-яё]+\s+информаци|расскаж[а-яё]+\s+вс[её]/],
+  [1, /от\s+18\s+лет|18\+/],
+  [1, /сотрудничал[аи]?\s+с/],
 ];
+// Для текста «Р А Б О Т А»: пробелы убраны, поэтому между словами в шаблонах их может не быть.
+const TIGHT_SIGNALS = SPAM_SIGNALS.map(([w, re]) => [w, new RegExp(re.source.replace(/\\s\+/g, '\\s*'))]);
+
+const SCORE_AD = 4;      // столько баллов — точно реклама: новичку бан, остальным нарушение
+const SCORE_SUSPECT = 3; // столько — у новичка сообщение удаляется
 
 // Спамеры подменяют кириллицу похожей латиницей («зaрaбoтoк») — приводим обратно.
 const HOMOGLYPHS = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у', 0: 'о', 3: 'з' };
+const fixGlyphs = (text) => text.replace(/\S+/g, (w) => (/[а-яёіїєґ]/.test(w) ? w.replace(/[abcehkmoptxy03]/g, (ch) => HOMOGLYPHS[ch]) : w));
 
 function clean(text) {
   return text.toLowerCase().replace(/[​-‏⁠﻿­]/g, '').replace(/\s+/g, ' ').trim();
 }
 
-function spamHits(text) {
+/** Сколько «рекламных» баллов набирает текст. */
+function spamScore(text) {
   const raw = clean(text);
   if (!raw) return 0;
-  // латиницу и цифры меняем на кириллицу только внутри слов, где кириллица уже есть
-  const cyr = raw.replace(/\S+/g, (w) => (/[а-яё]/.test(w) ? w.replace(/[abcehkmoptxy03]/g, (ch) => HOMOGLYPHS[ch]) : w));
-  let hits = 0;
-  if (cfg.checkAds) for (const re of SPAM_PATTERNS) if (re.test(raw) || re.test(cyr)) hits++;
-  for (const w of cfg.stopWords) if (raw.includes(w) || cyr.includes(w)) hits += 2;
-  return hits;
+  const cyr = fixGlyphs(raw);
+  let score = 0;
+  if (cfg.checkAds) {
+    // буквы через пробел: «Р А Б О Т А   О Т  1 0 0 0 $»
+    const tokens = raw.split(' ');
+    const singles = tokens.filter((t) => /^[a-zа-яёіїєґ0-9]$/.test(t)).length;
+    const spaced = singles >= 6 && singles >= tokens.length * 0.4;
+    const tight = spaced ? raw.replace(/ /g, '') : '';
+    if (spaced) score++;
+    SPAM_SIGNALS.forEach(([weight, re], i) => {
+      if (re.test(raw) || re.test(cyr) || (spaced && (TIGHT_SIGNALS[i][1].test(tight) || TIGHT_SIGNALS[i][1].test(fixGlyphs(tight))))) score += weight;
+    });
+  }
+  for (const w of cfg.stopWords) if (raw.includes(w) || cyr.includes(w)) score += SCORE_AD;
+  return score;
 }
 
 function hostOf(url) {
@@ -122,14 +158,19 @@ function isNewcomer(user, now) {
  */
 function detect(msg, user, rt, now, isEdit) {
   const text = msg.text || msg.caption || '';
+  const entities = msg.entities || msg.caption_entities || [];
   const newcomer = isNewcomer(user, now);
-  const hits = spamHits(text);
   const link = hasForbiddenLink(msg);
 
-  if (hits >= 1 && link && newcomer) return { action: 'ban', reason: 'реклама со ссылкой' };
-  if (hits >= 2) return { action: newcomer ? 'ban' : 'strike', reason: 'спам-рассылка' };
+  let score = spamScore(text);
+  // объявление, набранное премиум-эмодзи вместо букв: прочитать нельзя, но выглядит так только реклама
+  if (cfg.checkAds && entities.filter((e) => e.type === 'custom_emoji').length >= 8) score += 1;
+  // контакт (ссылка или @упоминание) усиливает подозрение, но сам по себе ничего не значит
+  if (score > 0 && (link || entities.some((e) => e.type === 'mention' || e.type === 'text_link' || e.type === 'url'))) score += 1;
+
+  if (score >= SCORE_AD) return { action: newcomer ? 'ban' : 'strike', reason: 'реклама' };
   if (newcomer) {
-    if (hits >= 1) return { action: 'strike', reason: 'похоже на рекламу' };
+    if (score >= SCORE_SUSPECT) return { action: 'strike', reason: 'похоже на рекламу' };
     if (link && cfg.checkLinks) return { action: 'strike', reason: 'ссылки от новых участников запрещены' };
     if (cfg.checkForwards && msg.forward_origin && msg.forward_origin.type === 'channel') return { action: 'strike', reason: 'пересылка из канала от нового участника' };
     if (cfg.checkForwards && msg.story) return { action: 'strike', reason: 'пересылка истории от нового участника' };
@@ -660,6 +701,6 @@ async function main() {
 if (require.main === module) main().catch((e) => (console.error(e.message), process.exit(1)));
 
 module.exports = {
-  cfg, detect, spamHits, linksOf, handleMessage, panel,
+  cfg, detect, spamScore, linksOf, handleMessage, panel,
   _reset: () => { state = emptyState(); Object.assign(cfg, defaults); runtime.clear(); adminCache.clear(); },
 };
