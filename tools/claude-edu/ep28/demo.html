@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<style>
+:root{--bg:#07090e;--win:#12151d;--bar:#191d28;--line:#262c3a;--txt:#e9edf5;--mut:#8b93a7;--acc:#7c9cff;--grn:#3ddc84;--red:#ff4d4f;--yel:#ffd43b;}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-family:Inter,sans-serif;color:var(--txt)}
+#bg{position:absolute;inset:0;background:radial-gradient(1200px 900px at 20% 10%,#1a2240 0%,transparent 60%),radial-gradient(1000px 900px at 90% 80%,#2a1430 0%,transparent 60%),#07090e}
+#bg:after{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:60px 60px}
+#cam{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 900px}
+.scene{position:absolute;inset:0;display:none}
+.win{position:absolute;background:var(--win);border:2px solid var(--line);border-radius:30px;box-shadow:0 50px 140px rgba(0,0,0,.7),0 0 0 1px #000;overflow:hidden}
+.bar{height:70px;background:var(--bar);border-bottom:2px solid var(--line);display:flex;align-items:center;padding:0 26px;gap:12px;font-weight:600;font-size:28px;color:var(--mut)}
+.dot{width:18px;height:18px;border-radius:50%}
+.bar .t{flex:1;text-align:center;margin-right:80px;color:#c9cfdd}
+.mono{font-family:"JetBrains Mono",monospace}
+/* studio */
+.prev{position:absolute;left:22px;top:92px;width:932px;height:524px;border-radius:14px;overflow:hidden;background:#000}
+.sc{position:absolute;inset:0}
+.scr{background:linear-gradient(135deg,#0f2a4a,#14324f 50%,#0b1b30)}
+.scr .w1{position:absolute;left:40px;top:40px;width:520px;height:330px;background:#0d1117;border-radius:12px;border:2px solid #263042;padding:24px;font:22px "JetBrains Mono";color:#7ee787;line-height:1.55}
+.scr .w2{position:absolute;right:40px;top:80px;width:300px;height:380px;background:#161b22;border-radius:12px;border:2px solid #263042}
+.scr .w2 i{display:block;height:22px;margin:22px;border-radius:6px;background:#2d3748}
+.cm{background:radial-gradient(500px 400px at 50% 30%,#ffb36b55,transparent 70%),linear-gradient(160deg,#3a2242,#1d1530 60%,#0f0d1d)}
+.cm .ring{position:absolute;left:316px;top:30px;width:300px;height:300px;border-radius:50%;border:14px solid #ffe7c2;box-shadow:0 0 80px #ffd59a,inset 0 0 50px #ffd59a88;opacity:.55}
+.cm .head{position:absolute;left:386px;top:120px;width:160px;height:190px;border-radius:50% 50% 46% 46%;background:linear-gradient(#f2c29b,#d99a72)}
+.cm .hair{position:absolute;left:376px;top:100px;width:180px;height:100px;border-radius:90px 90px 30px 30px;background:#3b2417}
+.cm .body{position:absolute;left:266px;top:300px;width:400px;height:300px;border-radius:200px 200px 0 0;background:linear-gradient(#5b6cff,#3846c4)}
+.cm .lt{position:absolute;left:40px;bottom:40px;background:#000a;padding:12px 22px;border-left:8px solid var(--red);font-weight:800;font-size:30px;border-radius:6px}
+.rec{position:absolute;left:22px;top:22px;display:flex;align-items:center;gap:12px;background:#000b;border-radius:10px;padding:8px 16px;font:700 28px "JetBrains Mono";color:#fff}
+.rec b{width:20px;height:20px;border-radius:50%;background:var(--red);box-shadow:0 0 18px var(--red)}
+.docks{position:absolute;left:22px;top:640px;right:22px;height:220px;display:flex;gap:18px}
+.dock{flex:1;background:#0d1017;border:2px solid var(--line);border-radius:14px;padding:14px 18px}
+.dock h4{font-size:22px;color:var(--mut);font-weight:600;margin-bottom:10px}
+.it{font-size:28px;padding:9px 14px;border-radius:8px;margin-bottom:6px;color:#c9cfdd}
+.it.on{background:#2f4cff;color:#fff;font-weight:700}
+.btn{font-size:26px;padding:12px 14px;border-radius:8px;margin-bottom:10px;background:#20263a;text-align:center;font-weight:600}
+.btn.red{background:#5a1c22;color:#ffb3b5;border:2px solid var(--red)}
+.status{position:absolute;left:0;right:0;bottom:0;height:46px;background:var(--bar);border-top:2px solid var(--line);font:22px "JetBrains Mono";color:var(--mut);display:flex;align-items:center;justify-content:flex-end;padding:0 24px;gap:28px}
+/* tools */
+.cnt{position:absolute;left:40px;top:100px;font:900 200px/1 "Inter Display";color:#fff;letter-spacing:-6px}
+.cntl{position:absolute;left:46px;top:300px;font-size:38px;color:var(--mut);font-weight:600}
+.list{position:absolute;left:40px;right:40px;top:380px;bottom:30px;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent)}
+.list div{font:31px/58px "JetBrains Mono";color:#9fb0d0;white-space:nowrap}
+.list div.hl{color:var(--yel);font-weight:700}
+/* code */
+.code{position:absolute;left:0;right:0;top:70px;bottom:0;padding:30px 30px;font:30px/52px "JetBrains Mono";white-space:pre;color:#c9d1e3}
+.code .ln{display:inline-block;width:56px;color:#4b5468}
+.k{color:#8fb7ff}.s{color:#a5e38b}
+.hlbox{position:absolute;border:4px solid var(--yel);border-radius:10px;box-shadow:0 0 30px #ffd43b66}
+.cur{display:inline-block;width:16px;height:34px;background:#e9edf5;vertical-align:-5px}
+.term{position:absolute;left:0;right:0;top:70px;bottom:0;padding:30px;font:28px/48px "JetBrains Mono";color:#c9d1e3;white-space:pre-wrap}
+.term .p{color:var(--grn)}.term .g{color:var(--grn)}
+/* chat */
+.chat{position:absolute;left:0;right:0;top:70px;bottom:0;padding:34px}
+.ub{margin-left:auto;max-width:720px;background:#2b3550;border-radius:30px 30px 8px 30px;padding:24px 30px;font-size:38px;line-height:1.3;width:fit-content}
+.ai{display:flex;gap:18px;margin-top:34px}
+.av{width:62px;height:62px;border-radius:50%;background:conic-gradient(from 40deg,#7c9cff,#b388ff,#7c9cff);flex:none;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:24px;color:#0b0d14}
+.chip{background:#0d1017;border:2px solid var(--line);border-radius:18px;padding:16px 22px;margin-bottom:16px;font:27px/1.45 "JetBrains Mono";color:#c9d1e3}
+.chip .n{color:var(--acc);font-weight:700}
+.chip .r{color:var(--grn)}
+.spin{display:inline-block;width:24px;height:24px;border:4px solid #445;border-top-color:var(--acc);border-radius:50%;vertical-align:-3px;margin-right:10px}
+.ok{color:var(--grn);margin-right:10px;font-weight:800}
+.aitxt{font-size:36px;line-height:1.35;margin-top:8px}
+.composer{position:absolute;left:34px;right:34px;bottom:34px;min-height:110px;background:#0d1017;border:2px solid #3a4360;border-radius:28px;padding:30px 120px 30px 32px;font-size:38px;line-height:1.3}
+.send{position:absolute;right:22px;bottom:22px;width:70px;height:70px;border-radius:50%;background:var(--acc);display:flex;align-items:center;justify-content:center;font-size:36px;color:#0b0d14;font-weight:900}
+.ph{color:#5d6680}
+/* honest */
+.setrow{display:flex;align-items:center;gap:18px;background:#0d1017;border:2px solid var(--line);border-radius:18px;padding:24px 26px;margin-bottom:18px;font-size:34px}
+.pill{margin-left:auto;font-size:26px;padding:8px 18px;border-radius:999px;background:#123a26;color:var(--grn);font-weight:700}
+.meter{height:56px;border-radius:28px;background:#1d2232;overflow:hidden;border:2px solid var(--line)}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,#7c9cff,#ff8a5c,#ff4d4f);border-radius:28px}
+/* overlays */
+#hook{position:absolute;left:40px;right:40px;top:96px;text-align:center;display:none}
+#hook div{width:max-content;margin:0 auto;white-space:nowrap;font:900 104px/1.08 "Inter Display";letter-spacing:-2px;color:#fff;text-shadow:0 8px 30px #000}
+#hook div.y{color:var(--yel)}
+#cap{position:absolute;left:60px;right:60px;top:1300px;height:260px;display:flex;align-items:center;justify-content:center;text-align:center}
+#cap span{font:900 92px/1.05 "Inter Display";letter-spacing:-1px;text-transform:uppercase;color:#fff;paint-order:stroke;-webkit-text-stroke:14px #000;text-shadow:0 10px 30px #000c;display:inline-block}
+#cap em{font-style:normal;color:var(--yel)}
+#stk{position:absolute;left:50%;top:1450px;transform:translateX(-50%) rotate(-2deg);background:var(--yel);color:#111;font:800 40px/1.1 Inter;padding:22px 32px;border-radius:20px;white-space:nowrap;box-shadow:0 14px 40px #000a;display:none}
+#stk b{font-weight:900}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+</style></head><body>
+<div id="bg"></div>
+<div id="cam">
+ <!-- STUDIO (cover, switch, end) -->
+ <div class="scene" id="s-studio">
+  <div class="win" id="studio" style="left:50px;top:330px;width:980px;height:930px">
+   <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t" id="stTitle">OBS Studio</span></div>
+   <div class="prev">
+    <div class="sc scr" id="scScr"><div class="w1">$ git push<br>✓ deploy ok<br>→ tests 48/48<br><span style="color:#8b93a7">// stream: coding</span></div><div class="w2"><i></i><i style="width:60%"></i><i></i><i style="width:40%"></i><i></i></div></div>
+    <div class="sc cm" id="scCam"><div class="ring"></div><div class="body"></div><div class="head"></div><div class="hair"></div><div class="lt">● ПРЯМОЙ ЭФИР</div></div>
+    <div class="rec" id="rec"><b></b><span id="recT">REC 00:00:07</span></div>
+   </div>
+   <div class="docks">
+    <div class="dock"><h4>Сцены</h4><div class="it" id="i1">Экран</div><div class="it" id="i2">Камера</div><div class="it">Перерыв</div></div>
+    <div class="dock"><h4>Микшер аудио</h4><div style="font-size:24px;color:#c9cfdd;margin:8px 0">Mic/Aux</div><div class="meter" style="height:30px"><i id="vu" style="width:40%;background:linear-gradient(90deg,#3ddc84,#ffd43b)"></i></div><div style="font-size:24px;color:#c9cfdd;margin:16px 0 8px">Desktop Audio</div><div class="meter" style="height:30px"><i id="vu2" style="width:30%;background:linear-gradient(90deg,#3ddc84,#ffd43b)"></i></div></div>
+    <div class="dock"><h4>Управление</h4><div class="btn">Начать трансляцию</div><div class="btn" id="recBtn">Начать запись</div><div class="btn">Настройки</div></div>
+   </div>
+   <div class="status"><span id="stRec">REC 00:00:00</span><span>CPU 3.1%</span><span>60.00 / 60.00 FPS</span></div>
+  </div>
+ </div>
+ <!-- TOOLS -->
+ <div class="scene" id="s-tools">
+  <div class="win" style="left:50px;top:300px;width:980px;height:960px">
+   <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t">obs-mcp · tools</span></div>
+   <div class="cnt" id="cnt">0</div><div class="cntl">команд в коде obs-mcp</div>
+   <div class="list"><div id="listIn"></div></div>
+  </div>
+ </div>
+ <!-- CONFIG -->
+ <div class="scene" id="s-config">
+  <div class="win" style="left:50px;top:300px;width:980px;height:960px">
+   <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t">claude_desktop_config.json</span></div>
+   <div class="code" id="code"></div>
+   <div class="hlbox" id="cfgHl" style="display:none"></div>
+  </div>
+ </div>
+ <!-- TERMINAL -->
+ <div class="scene" id="s-term">
+  <div class="win" style="left:50px;top:300px;width:980px;height:960px;background:#0b0e14">
+   <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t">Терминал</span></div>
+   <div class="term" id="term"></div>
+  </div>
+ </div>
+ <!-- CHAT -->
+ <div class="scene" id="s-chat">
+  <div class="win" style="left:50px;top:300px;width:980px;height:960px">
+   <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t">Claude · чат</span></div>
+   <div class="chat" id="chat"></div>
+   <div class="composer" id="comp"><span id="compT"></span><div class="send">↑</div></div>
+  </div>
+ </div>
+ <!-- HONEST -->
+ <div class="scene" id="s-honest">
+  <div class="win" style="left:50px;top:300px;width:980px;height:960px">
+   <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t">Claude Desktop · Developer</span></div>
+   <div style="position:absolute;left:36px;right:36px;top:110px">
+    <div style="font-size:30px;color:var(--mut);margin-bottom:18px">Local MCP servers</div>
+    <div class="setrow"><span style="font-size:40px">🎬</span><b>obs</b><span class="mono" style="font-size:24px;color:var(--mut)">npx -y obs-mcp@latest</span><span class="pill">running</span></div>
+    <div id="hB" style="margin-top:56px">
+     <div style="font-size:36px;font-weight:700;margin-bottom:8px">Лимит сообщений</div>
+     <div style="font-size:28px;color:var(--mut);margin-bottom:22px">каждый вызов инструмента — это ответ модели</div>
+     <div class="meter"><i id="lim" style="width:40%"></i></div>
+     <div id="limCalls" class="mono" style="margin-top:28px;font-size:27px;line-height:1.7;color:#9fb0d0"></div>
+    </div>
+   </div>
+  </div>
+ </div>
+</div>
+<div id="shade" style="position:absolute;left:0;right:0;top:1180px;bottom:0;background:linear-gradient(transparent,#07090ef0 22%,#07090ef8)"></div>
+<div id="hook"><div id="h1">Claude ведёт стрим</div><div class="y" id="h2">125 команд в OBS</div></div>
+<div id="cap"><span id="capT"></span></div>
+<div id="stk">🎁 Инструкция бесплатно — пиши <b>КЛОД</b></div>
+<div id="flash"></div>
+<script>
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const out=x=>1-Math.pow(1-clamp(x),3);
+let TOOLS=[];
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+const CFG_JSON=[
+['{',''],['  <span class="k">"mcpServers"</span>: {',''],['    <span class="k">"obs"</span>: {',''],
+['    <span class="k">"command"</span>: <span class="s">"npx"</span>,',''],
+['    <span class="k">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"obs-mcp@latest"</span>],','HL'],
+['    <span class="k">"env"</span>: {',''],['      <span class="k">"OBS_WEBSOCKET_PASSWORD"</span>:',''],['        <span class="s">"&lt;password_from_obs&gt;"</span>',''],
+['    }',''],['    }',''],['  }',''],['}','']];
+const TERM=["Initialized MCP tools","OBS MCP Server running on stdio","Attempting to connect to OBS WebSocket...","Attempting to connect to OBS WebSocket at: ws://localhost:4455","WebSocket connection opened successfully","Authentication required, generating auth string...","Successfully identified with OBS WebSocket server","Connected to OBS WebSocket server","Server startup complete","✅ OBS WebSocket: Connected"];
+const REQ="Переключи на камеру и начни запись";
+function typed(s,p){return s.slice(0,Math.round(s.length*clamp(p)))}
+function studio(st){ // st:{cam:0..1, rec:bool, recSec, title}
+  $('scCam').style.opacity=st.cam;$('i1').className='it'+(st.cam<.5?' on':'');$('i2').className='it'+(st.cam>=.5?' on':'');
+  $('rec').style.display=st.rec?'flex':'none';
+  const tt='00:00:'+String(Math.floor(st.recSec)).padStart(2,'0');
+  $('recT').textContent='REC '+tt;$('stRec').textContent='REC '+(st.rec?tt:'00:00:00');
+  $('rec').querySelector('b').style.opacity=st.rec?(Math.floor(st.t*2)%2?0.35:1):1;
+  $('recBtn').textContent=st.rec?'Остановить запись':'Начать запись';$('recBtn').className='btn'+(st.rec?' red':'');
+  $('vu').style.width=(35+25*Math.abs(Math.sin(st.t*9)))+'%';$('vu2').style.width=(22+18*Math.abs(Math.sin(st.t*6+1)))+'%';
+}
+const SC={
+ cover:{el:'s-studio',draw:(lt,t)=>studio({cam:1,rec:true,recSec:7+lt,t}),cam:[1.0,1.02,540,800]},
+ tools:{el:'s-tools',draw:(lt,t,d)=>{const p=out(lt/Math.max(.5,d*0.85));$('cnt').textContent=Math.round(125*p);
+   $('listIn').style.transform=`translateY(${-p*(TOOLS.length*58-560)}px)`},cam:[1.06,1.0,540,700]},
+ config:{el:'s-config',draw:(lt,t,d)=>{const p=clamp(lt/(d*0.55));const n=CFG_JSON.length;let h='';
+   for(let i=0;i<n;i++){const vis=p*n>i;h+=`<span class="ln">${i+1}</span>${vis?CFG_JSON[i][0]:''}\n`}
+   $('code').innerHTML=h;const hl=$('cfgHl');hl.style.display=p>0.5?'block':'none';hl.style.left='72px';hl.style.top=(70+30+4*52-4)+'px';hl.style.width='860px';hl.style.height='60px'},
+   cam:[1.0,1.2,560,560],zoomAt:0.45},
+ term:{el:'s-term',draw:(lt,t,d)=>{const cmd='npx -y obs-mcp@latest';const tp=clamp(lt/0.45);
+   let h=`<span class="p">~ $</span> ${typed(cmd,tp)}${tp<1?'<span class="cur"></span>':''}\n`;
+   if(tp>=1){const k=Math.floor((lt-0.5)/Math.max(0.06,(d-0.8)/TERM.length))+1;
+    TERM.slice(0,clamp(k,0,TERM.length)).forEach((l,i)=>{h+=(i==TERM.length-1?`<span class="g" style="font-weight:800">${esc(l)}</span>`:esc(l))+'\n'});
+    if(k>=TERM.length)h+=`<span class="cur"></span>`}
+   $('term').innerHTML=h},cam:[1.0,1.07,540,980],zoomAt:0.3},
+ chatType:{el:'s-chat',draw:(lt,t,d)=>{$('chat').innerHTML='';const p=clamp(lt/(d*0.8));
+   $('compT').innerHTML=p<=0?'<span class="ph">Напиши сообщение…</span>':esc(typed(REQ,p))+(p<1&&Math.floor(t*4)%2?'':'<span class="cur" style="height:40px;width:4px"></span>');$('comp').style.display='block'},
+   cam:[1.0,1.14,540,1150]},
+ chatTools:{el:'s-chat',draw:(lt,t,d)=>{$('comp').style.display='block';$('compT').innerHTML='<span class="ph">Напиши сообщение…</span>';
+   const a=d*0.22,b=d*0.55,c=d*0.8;
+   let h=`<div class="ub">${REQ}</div><div class="ai"><div class="av">AI</div><div style="flex:1">`;
+   h+=`<div class="chip">${lt<a?'<span class="spin" style="transform:rotate('+(t*720)+'deg)"></span>':'<span class="ok">✓</span>'}<span class="n">obs-set-current-scene</span><br>sceneName: <span class="s">"Камера"</span>${lt>=a?'<br><span class="r">Successfully switched to scene: Камера</span>':''}</div>`;
+   if(lt>=a*0.9)h+=`<div class="chip">${lt<b?'<span class="spin" style="transform:rotate('+(t*720)+'deg)"></span>':'<span class="ok">✓</span>'}<span class="n">obs-start-record</span>${lt>=b?'<br><span class="r">Recording started</span>':''}</div>`;
+   if(lt>=c)h+=`<div class="aitxt">Готово: сцена «Камера», запись идёт.</div>`;
+   h+='</div></div>';$('chat').innerHTML=h},cam:[1.0,1.12,540,800]},
+ switch:{el:'s-studio',draw:(lt,t,d)=>{const sw=ease((lt-0.12)/0.3);const rec=lt>0.45;studio({cam:sw,rec,recSec:Math.max(0,lt-0.45),t})},
+   cam:[1.0,1.45,300,480],zoomAt:0.35},
+ honestA:{el:'s-honest',draw:(lt,t,d)=>{$('hB').style.opacity=0.25;$('lim').style.width='40%';$('limCalls').innerHTML=''},cam:[1.0,1.12,540,520]},
+ honestB:{el:'s-honest',draw:(lt,t,d)=>{$('hB').style.opacity=1;const p=out(lt/(d*0.85));$('lim').style.width=(40+52*p)+'%';
+   const calls=['obs-get-scene-list','obs-set-current-scene','obs-start-record','obs-set-input-mute','obs-stop-record'];
+   $('limCalls').innerHTML=calls.slice(0,Math.ceil(p*calls.length)).map(c=>'▸ '+c+'  <span style="color:#ff8a5c">−1</span>').join('<br>')},cam:[1.0,1.2,540,900]},
+ end:{el:'s-studio',draw:(lt,t)=>studio({cam:1,rec:true,recSec:11+lt,t}),cam:[1.04,1.0,540,800]},
+};
+window.init=function(tools){TOOLS=tools;const hl=new Set(['obs-set-current-scene','obs-start-record','obs-set-input-mute','obs-start-stream','obs-create-scene']);
+  $('listIn').innerHTML=tools.map(n=>`<div class="${hl.has(n)?'hl':''}">${n}</div>`).join('')};
+// cfg: {scenes:[[name,start,end]], caps:[[html,start,end]], hookEnd, stk:[[a,b]...]}
+window.render=function(t,cfg){
+  let cur=cfg.scenes.find(s=>t>=s[1]&&t<s[2])||cfg.scenes[cfg.scenes.length-1];
+  const [name,s0,s1]=cur;const S=SC[name];const lt=t-s0,d=s1-s0;
+  document.querySelectorAll('.scene').forEach(e=>e.style.display='none');$(S.el).style.display='block';
+  S.draw(lt,t,d);
+  let [a,b,ox,oy]=S.cam;const zp=S.zoomAt!=null?ease((lt-d*S.zoomAt)/(d*0.4)):ease(lt/d);
+  const punch=0.05*Math.exp(-lt/0.12)*(s0>0?1:0);
+  const sc=a+(b-a)*zp+punch;const c=$('cam');c.style.transformOrigin=`${ox}px ${oy}px`;c.style.transform=`scale(${sc})`;
+  $('flash').style.opacity=s0>0?0.18*Math.exp(-lt/0.05):0;
+  // hook
+  const hk=$('hook');hk.style.display=t<cfg.hookEnd?'block':'none';
+  // captions
+  const cp=cfg.caps.find(c=>t>=c[1]&&t<c[2]);const ce=$('capT');
+  if(cp&&t>=cfg.hookEnd){ce.innerHTML=cp[0];const k=t-cp[1];const s=0.82+0.18*out(k/0.12)+0.03*Math.sin(clamp(k/0.2)*Math.PI);ce.style.transform=`scale(${s})`;ce.style.opacity=clamp(k/0.06);ce.parentNode.style.display='flex'}else ce.parentNode.style.display='none';
+  const stk=$('stk');const on=cfg.stk.some(r=>t>=r[0]&&t<r[1]);stk.style.display=on?'block':'none';
+  // captions sit above sticker when both visible
+  $('cap').style.top=on?'1250px':'1300px';
+};
+// fit hook lines
+window.fit=function(){$('hook').style.display='block';['h1','h2'].forEach(id=>{const e=$(id);let fs=104;e.style.fontSize=fs+'px';while(e.offsetWidth>940&&fs>60){fs-=2;e.style.fontSize=fs+'px'}})};
+</script></body></html>
