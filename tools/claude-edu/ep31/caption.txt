@@ -1,0 +1,16 @@
+Напиши КЛОД — пришлю ссылки и пошаговую инструкцию к каждому проекту 🎁
+
+Паяешь или собираешь электронику? 8 open-source проектов, где Claude помогает на рабочем столе:
+1. Embedded Harness — прошивает ESP32 на стенде и сам гоняет тесты, пока всё не позеленеет — github.com/SensorsIot/Embedded-AI-Harness
+2. embeddedskills — собирает и прошивает STM32 (Keil, CMake, J-Link, OpenOCD) — github.com/zhinkgit/embeddedskills
+3. Debugger MCP — через отладчик разбирается, почему плата зависла — github.com/Adancurusul/embedded-debugger-mcp
+4. ChannelTerm — один UART-терминал на тебя и Claude — github.com/akira-init1/ChannelTerm
+5. LabWired — запускает прошивку на виртуальной плате, без железа — github.com/w1ne/labwired-core
+6. circuit-synth — схема кодом на Python → готовый проект KiCad — github.com/circuit-synth/circuit-synth
+7. kicad-happy — проверяет схему и плату до заказа — github.com/aklofas/kicad-happy
+8. OrcaSlicer MCP — подбирает настройки 3D-печати под задачу — github.com/MaxEllis/orcaslicer-mcp
+
+Сохрани, чтобы не потерять 📌
+Честно: нужен компьютер и Claude Code (подписка Claude); для Harness нужен Raspberry Pi, LabWired работает через облако с бесплатным дневным лимитом, OrcaSlicer MCP уже в режиме поддержки, установка 10–40 минут на проект.
+
+#claude #электроника #esp32 #arduino #opensource
