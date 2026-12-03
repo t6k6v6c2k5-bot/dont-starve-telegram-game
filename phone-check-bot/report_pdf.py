@@ -94,11 +94,16 @@ class Header(Flowable):
         c.drawString(20, h - 30, self.r.e164)
         c.setFont(REG, 10)
         c.setFillColor(colors.Color(1, 1, 1, 0.9))
-        c.drawString(20, h - 48, f"{self.r.operator}  ·  {self.r.kind}  ·  {self.r.region}")
+        op = self.r.operator.split(" (")[0]
+        line = f"{op}  ·  {self.r.kind}  ·  {self.r.region}"
+        while c.stringWidth(line, REG, 10) > w - 36 and len(line) > 20:
+            line = line[:-2].rstrip() + "…" if not line.endswith("…") else line[:-2] + "…"
+        c.drawString(20, h - 48, line)
         c.setFont(REG, 8.5)
         c.setFillColor(colors.Color(1, 1, 1, 0.75))
         c.drawString(20, 12, "Отчёт по открытым источникам")
-        now = datetime.now(timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
+        from zoneinfo import ZoneInfo
+        now = datetime.now(ZoneInfo("Europe/Kyiv")).strftime("%d.%m.%Y %H:%M (Київ)")
         c.drawRightString(w - 16, 12, now)
         c.restoreState()
 
@@ -119,9 +124,12 @@ class Badge(Flowable):
 
 
 def section(title: str) -> list:
-    return [Spacer(1, 11), Paragraph(title, S_SEC),
-            HRFlowable(width="100%", thickness=1.4, color=YELLOW,
-                       spaceBefore=3, spaceAfter=7, lineCap="round")]
+    items = [Spacer(1, 11), Paragraph(title, S_SEC),
+             HRFlowable(width="100%", thickness=1.4, color=YELLOW,
+                        spaceBefore=3, spaceAfter=7, lineCap="round")]
+    for it in items:            # заголовок не остаётся один внизу страницы
+        it.keepWithNext = True
+    return items
 
 
 def card(inner: list, width: float, pad: int = 9) -> Table:
@@ -169,6 +177,9 @@ def build_pdf(f: Findings) -> bytes:
     el += [Badge(txt, LEVEL_COLOR[level], W), Spacer(1, 2)]
     el += _summary_strip(f, W)
     el += _request_block(f, W)
+    if f.notes:
+        el += [Spacer(1, 6), card([Paragraph("<b>Важно</b>", S_KEY)] +
+                                  [Paragraph("• " + esc(n), S_BODY) for n in f.notes], W, pad=8)]
 
     # 1. Основное
     el += section("Основное")
@@ -179,6 +190,8 @@ def build_pdf(f: Findings) -> bytes:
         ("Тип номера", r.kind),
         ("Регион", r.region),
     ]
+    if r.allocated_to:
+        rows.append(("Блок номеров выделен", r.allocated_to + " — реестр ресурса нумерации НКЕК"))
     data = [[Paragraph(k, S_KEY), Paragraph(f"<b>{esc(v)}</b>", S_VAL)] for k, v in rows]
     t = Table(data, colWidths=[52 * mm, W - 52 * mm])
     t.setStyle(TableStyle([
@@ -189,6 +202,10 @@ def build_pdf(f: Findings) -> bytes:
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
     ]))
     el.append(t)
+
+    # Официальные реестры
+    el += section("Официальные госреестры (data.gov.ua)")
+    el += _registry_block(f, W)
 
     # 2. Базы отзывов
     el += section("Базы отзывов о звонках")
@@ -258,6 +275,13 @@ def build_pdf(f: Findings) -> bytes:
     # Футер-дисклеймер
     el += [Spacer(1, 14),
            HRFlowable(width="100%", thickness=0.8, color=LINE, spaceAfter=6),
+           Paragraph("<b>Методика и ограничения.</b> Упоминания найдены через поисковый индекс Google "
+                     "(видно только то, что он проиндексировал); каждая страница открыта ботом, текст вокруг "
+                     "номера и SHA-256 страницы зафиксированы в момент загрузки. Реестры адвокатов, нотариусов, "
+                     "судебных экспертов и ресурса нумерации — официальные наборы data.gov.ua, обновляются "
+                     "еженедельно. Связь номера с компанией означает, что номер был указан как её контакт.",
+                     S_FOOT),
+           Spacer(1, 4),
            Paragraph("Отчёт собран только из открытых общедоступных источников. "
                      "Он не содержит данных, добытых в обход настроек приватности, "
                      "и не предназначен для преследования или давления на людей.", S_FOOT)]
@@ -320,6 +344,24 @@ def _companies_block(f: Findings, W: float) -> list:
         out += [KeepTogether(card(inner, W, pad=8)), Spacer(1, 5)]
     out.append(Paragraph("Номер указан в открытых источниках как контакт этих юрлиц. "
                          "Это не доказывает, что номер сейчас принадлежит им.", S_MUTED))
+    return out
+
+
+def _registry_block(f: Findings, W: float) -> list:
+    if not f.registry:
+        msg = ("Номера нет в реестрах адвокатов, нотариусов и судебных экспертов."
+               if f.registry_ready else "Реестры ещё загружаются — повторите проверку через несколько минут.")
+        return [card([Paragraph(msg, S_MUTED)], W)]
+    out: list = []
+    for m in f.registry:
+        inner = [Paragraph(f"<b>{esc(m.role.capitalize())}: {esc(m.name)}</b>", S_LINKT)]
+        if m.details:
+            inner += [Spacer(1, 2), Paragraph(esc(m.details), S_BODY)]
+        inner += [Spacer(1, 3), Paragraph(f'источник: <a href="{esc(m.url)}">{esc(m.source)}</a>', S_META)]
+        out += [KeepTogether(card(inner, W, pad=8)), Spacer(1, 5)]
+    out.append(Paragraph("Телефон указан в официальном реестре, который ведёт держатель реестра. "
+                         "Совпадение подтверждает, что номер заявлен как рабочий контакт этого лица/учреждения.",
+                         S_MUTED))
     return out
 
 
@@ -437,8 +479,11 @@ def _hit_card(h: Hit, f: Findings, W: float) -> Table:
         inner += [Spacer(1, 3), Paragraph("<b>Рядом с номером:</b> " + esc(", ".join(h.details)), S_SNIP)]
     meta = [f"найдено: {h.found_by}" if h.found_by else "", h.fetch_status,
             f"загружено {h.fetched_at}" if h.fetched_at and h.sha256 else "",
-            f"SHA-256 {h.sha256[:16]}…" if h.sha256 else ""]
+            f"SHA-256 {h.sha256}" if h.sha256 else ""]
     inner += [Spacer(1, 4), Paragraph(esc(" · ".join(x for x in meta if x)), S_META)]
+    if h.archive_url:
+        inner.append(Paragraph(f'копия в Internet Archive: <a href="{esc(h.archive_url)}">'
+                               f'{esc(h.archive_url[:110])}</a>', S_META))
     return card(inner, W, pad=8)
 
 
@@ -456,10 +501,12 @@ def _hits_block(f: Findings, W: float) -> list:
                                    "поисковикам не видны.", S_MUTED)], W))
     for cat, hs in groups:
         col = CAT_COLOR.get(cat, "#0A3D73")
-        out.append(Paragraph(f'<font color="{col}"><b>{esc(cat)}</b></font> '
-                             f'<font color="#6B7280">— {len(hs)}</font>',
-                             _st("cat", fontSize=10.5, leading=14, spaceBefore=4)))
-        out.append(Spacer(1, 4))
+        head = Paragraph(f'<font color="{col}"><b>{esc(cat)}</b></font> '
+                         f'<font color="#6B7280">— {len(hs)}</font>',
+                         _st("cat", fontSize=10.5, leading=14, spaceBefore=4))
+        sp = Spacer(1, 4)
+        head.keepWithNext = sp.keepWithNext = True
+        out += [head, sp]
         for h in hs[:30]:
             out += [_hit_card(h, f, W), Spacer(1, 5)]
     return out

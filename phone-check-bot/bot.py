@@ -19,6 +19,7 @@ import phonenumbers
 import re
 import uuid
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from lookup import (Findings, InvalidNumber, Report, build_report, check_spam_dbs, coverage,
                     deep_search, enrich, enrich_companies, extract_companies, number_pattern,
@@ -30,6 +31,7 @@ try:
 except Exception:  # noqa: BLE001 — без reportlab отчёт уйдёт текстом
     build_pdf = None
 
+import opendata
 import tg_check
 from tg_check import tg_configured, tg_lookup
 
@@ -74,6 +76,19 @@ def render_summary(f: Findings) -> list[str]:
         f"{e(r.operator)} · {e(r.kind)} · {e(r.region)}\n\n"
         f"{LEVEL_ICON[level]} <b>{e(text)}</b>"
     ]
+    if f.notes:
+        out.append("\n".join(f"❗️ {e(n)}" for n in f.notes))
+
+    if f.registry:
+        blk = [f"🏛 <b>Номер в официальных госреестрах: {len(f.registry)}</b>"]
+        for m in f.registry[:8]:
+            blk.append(f"• <b>{e(m.role)}</b>: {e(_short(m.name, 160))}")
+            if m.details:
+                blk.append(f"   {e(_short(m.details, 200))}")
+            blk.append(f"   <i>источник: <a href=\"{e(m.url)}\">{e(m.source)}</a></i>")
+        out.append("\n".join(blk))
+    elif f.registry_ready:
+        out.append("🏛 В реестрах адвокатов, нотариусов и судебных экспертов номера нет.")
 
     blk = ["⚠️ <b>Базы отзывов о звонках</b>"]
     if f.spam:
@@ -173,6 +188,26 @@ async def start(m: Message) -> None:
 @dp.message(Command("myid"))
 async def myid(m: Message) -> None:
     await m.answer(f"Ваш Telegram ID: <code>{m.from_user.id}</code>")
+
+
+@dp.message(Command("sources"))
+async def show_sources(m: Message) -> None:
+    """Состояние госреестров; «/sources update» — принудительно обновить."""
+    if not access.is_admin(m.from_user.id):
+        return
+    if "update" in (m.text or ""):
+        await m.answer("⏳ Обновляю реестры с data.gov.ua (около минуты)…")
+        res = await opendata.sync(force=True)
+        await m.answer("\n".join(f"• {e(k)}: {e(v)}" for k, v in res.items()))
+        return
+    st = opendata.status()
+    lines = ["🏛 <b>Госреестры</b>"]
+    for src, meta in opendata.SOURCES.items():
+        x = st.get(src)
+        when = datetime.fromtimestamp(x["updated"], timezone.utc).strftime("%Y-%m-%d") if x else ""
+        lines.append(f"• {e(meta['title'])}: " + (f"{x['rows']} записей, обновлено {when}" if x else "не загружен"))
+    lines.append("\nОбновить сейчас: <code>/sources update</code>")
+    await m.answer("\n".join(lines))
 
 
 @dp.message(Command("log"))
@@ -327,7 +362,9 @@ async def check(m: Message) -> None:
         return
 
     req_id = uuid.uuid4().hex[:10].upper()
-    started = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    now = datetime.now(timezone.utc)
+    started = (now.astimezone(ZoneInfo("Europe/Kyiv")).strftime("%Y-%m-%d %H:%M:%S Київ")
+               + now.strftime(" (%H:%M:%S UTC)"))
     status = await m.answer(f"🔍 Запрос <code>{req_id}</code>: проверяю <b>{e(r.e164)}</b> по базам, "
                             "реестрам, соцсетям и объявлениям, открываю найденные страницы — до 1–2 минут…")
 
@@ -367,7 +404,13 @@ async def check(m: Message) -> None:
             logging.exception("company enrichment failed")
 
     who = f"@{m.from_user.username}" if m.from_user.username else (m.from_user.full_name or str(uid))
-    f = Findings(r=r, spam=spam, hits=hits if search_configured() and not err else None,
+    try:
+        registry = await asyncio.to_thread(opendata.lookup, r.core)
+        registry_ready = bool(opendata.status())
+    except Exception:  # noqa: BLE001
+        logging.exception("registry lookup failed")
+        registry, registry_ready = [], False
+    f = Findings(r=r, spam=spam, registry=registry, registry_ready=registry_ready, hits=hits if search_configured() and not err else None,
                  searched=search_configured(), search_error=err,
                  companies=companies, tg=tg,
                  search_partial=len(errs) if not err else 0, request_id=req_id,
@@ -393,7 +436,7 @@ async def check(m: Message) -> None:
     digest = hashlib.sha256(data).hexdigest()
     access.audit(uid, m.from_user.username, r.e164, request_id=req_id, purpose=purpose,
                  found=f.exact_count, companies=len(f.companies),
-                 tg_found=bool(tg and tg.found), report_sha256=digest)
+                 registry=len(f.registry), tg_found=bool(tg and tg.found), report_sha256=digest)
     await m.answer_document(BufferedInputFile(data, filename=name),
                             caption=f"📄 Отчёт по запросу <code>{req_id}</code>\n"
                                     f"SHA-256 файла: <code>{digest}</code>")
@@ -404,7 +447,11 @@ async def main() -> None:
     if not token:
         raise SystemExit("Задай переменную окружения BOT_TOKEN (токен от @BotFather)")
     bot = Bot(token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-    await dp.start_polling(bot)
+    sync_task = asyncio.create_task(opendata.sync_forever())   # госреестры: загрузка/обновление раз в неделю
+    try:
+        await dp.start_polling(bot)
+    finally:
+        sync_task.cancel()
 
 
 if __name__ == "__main__":

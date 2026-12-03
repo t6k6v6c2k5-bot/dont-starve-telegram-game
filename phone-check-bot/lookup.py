@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import html as htmllib
+import logging
 import os
 import re
 from dataclasses import dataclass, field
@@ -10,6 +11,7 @@ from urllib.parse import quote_plus
 
 import aiohttp
 import phonenumbers
+log = logging.getLogger(__name__)
 from phonenumbers import carrier, geocoder, number_type, PhoneNumberType
 
 TYPE_NAMES = {
@@ -49,6 +51,8 @@ class Report:
     social_search: list[tuple[str, str]] = field(default_factory=list)
     spam_db: list[tuple[str, str]] = field(default_factory=list)
     core: str = ""       # XXXXXXXXX — 9 цифр без кода страны и нуля
+    area_len: int = 0    # длина кода города (для стационарных)
+    allocated_to: str = ""   # кому выделен блок номеров — по реестру НКЕК
 
 
 def parse_ua(raw: str) -> phonenumbers.PhoneNumber:
@@ -92,6 +96,19 @@ def _g(q: str) -> str:
     return "https://www.google.com/search?q=" + quote_plus(q)
 
 
+_ORG_FORMS = {"приватне акціонерне товариство": "ПрАТ", "публічне акціонерне товариство": "ПАТ",
+              "акціонерне товариство": "АТ", "товариство з обмеженою відповідальністю": "ТОВ",
+              "державне підприємство": "ДП", "комунальне підприємство": "КП"}
+
+
+def _short_org(name: str) -> str:
+    low = name.lower()
+    for full, short in _ORG_FORMS.items():
+        if low.startswith(full):
+            return f"{short} {name[len(full):].strip()}"
+    return name
+
+
 def build_report(raw: str) -> Report:
     num = parse_ua(raw)
     e164 = phonenumbers.format_number(num, phonenumbers.PhoneNumberFormat.E164)
@@ -99,8 +116,10 @@ def build_report(raw: str) -> Report:
     local = "0" + digits[3:]
     op_code = local[1:3]
 
-    operator = carrier.name_for_number(num, "ru") or UA_OPERATORS.get(op_code, "неизвестен")
-    region = geocoder.description_for_number(num, "ru") or "Украина"
+    operator = carrier.name_for_number(num, "uk") or UA_OPERATORS.get(op_code, "")
+    if operator and number_type(num) == PhoneNumberType.MOBILE:
+        operator += " (по коду сети; номер мог быть перенесён к другому оператору)"
+    region = geocoder.description_for_number(num, "uk") or "Україна"
 
     r = Report(
         e164=e164,
@@ -111,7 +130,17 @@ def build_report(raw: str) -> Report:
         kind=TYPE_NAMES.get(number_type(num), "неизвестно"),
         region=region,
         core=digits[3:],
+        area_len=phonenumbers.length_of_geographical_area_code(num),
     )
+    if r.area_len:
+        try:
+            import opendata
+            r.allocated_to = opendata.numbering_owner(r.core, r.area_len, region) or ""
+        except Exception:  # noqa: BLE001
+            log.exception("numbering lookup failed")
+    if r.allocated_to and not operator:
+        r.operator = _short_org(r.allocated_to.split(" (ЄДРПОУ")[0])
+    r.operator = r.operator or "неизвестен"
     r.variants = text_variants(local)
 
     any_fmt = " OR ".join(f'"{v}"' for v in (e164, local, r.variants[3], r.variants[5]))
@@ -252,6 +281,7 @@ class Hit:
     exact: bool         # номер прямо виден в заголовке/описании/адресе
     category: str = "Прочее"
     found_by: str = ""                 # каким запросом/площадкой найдено
+    archive_url: str = ""              # копия в Internet Archive, если сама страница не открылась
     contexts: list[str] = field(default_factory=list)  # текст страницы вокруг номера
     page_title: str = ""
     page_desc: str = ""
@@ -647,6 +677,19 @@ def _contexts(text: str, pat: re.Pattern[str], width: int = 230, limit: int = 3)
     return out
 
 
+_ANYPHONE = re.compile(r"(?<!\d)(?:\+?38)?\(?0\d{2}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}(?!\d)")
+_BOILER = ("Спробуйте наш новий додаток", "Попробуйте наше новое приложение", "Інші номери в нашій базі",
+           "Другие номера в нашей базе", "Facebook LinkedIn Youtube")
+
+
+def _trim_boiler(c: str) -> str:
+    for b in _BOILER:
+        i = c.find(b)
+        if i > 40:
+            c = c[:i].rstrip(" .,") + "…"
+    return c
+
+
 async def _fetch_page(s: aiohttp.ClientSession, url: str) -> tuple[int, bytes | None, str, str | None]:
     """(HTTP-статус, тело страницы или None, конечный адрес после редиректов, кодировка)."""
     try:
@@ -698,9 +741,12 @@ async def enrich(r: Report, hits: list[Hit]) -> None:
         if "google.com/goto" in h.url or "google.com/url" in h.url:
             h.url = final                       # вместо редиректа Google — настоящий адрес
             h.category = classify(final)
+            h.found_by = _probe_for(final) or "Весь интернет"
         h.fetched_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         if body is None:
             h.fetch_status = "закрыта для ботов" if status in (401, 403, 429) else "не загрузилась"
+            if h.exact:
+                h.archive_url = await _wayback(s, h.url)
             return
         h.sha256 = hashlib.sha256(body).hexdigest()
         page = _decode(body, charset)
@@ -710,8 +756,13 @@ async def enrich(r: Report, hits: list[Hit]) -> None:
             if name.lower() in ("og:description", "description") and not h.page_desc:
                 h.page_desc = htmllib.unescape(val)[:300]
         text = _text(page)
-        h.contexts = _contexts(text, pat)
+        h.contexts = [_trim_boiler(c) for c in _contexts(text, pat)]
         h.fetch_status = "страница загружена"
+        if h.contexts and all(len(_ANYPHONE.findall(c)) >= 5 for c in h.contexts):
+            # номер стоит только в перечне чужих номеров («Інші номери в нашій базі») — это не упоминание
+            h.contexts, h.exact = [], False
+            h.fetch_status = "номер только в списке других номеров"
+            return
         if h.contexts:
             h.exact = True
             joined = " ".join(h.contexts)
@@ -722,7 +773,26 @@ async def enrich(r: Report, hits: list[Hit]) -> None:
     timeout = aiohttp.ClientTimeout(total=12)
     async with aiohttp.ClientSession(timeout=timeout) as s:
         await asyncio.gather(*(one(h) for h in todo), return_exceptions=True)
-    hits.sort(key=lambda h: (not h.exact, not h.contexts))
+    # после раскрытия редиректов одна и та же страница могла попасть дважды
+    seen: set[str] = set()
+    uniq = []
+    for h in sorted(hits, key=lambda h: (not h.exact, not h.contexts)):
+        key = h.sha256 or re.sub(r"^https?://(www\.)?", "", h.url).rstrip("/")
+        if key in seen:
+            continue
+        seen.add(key)
+        uniq.append(h)
+    hits[:] = uniq
+
+
+async def _wayback(s: aiohttp.ClientSession, url: str) -> str:
+    """Ссылка на сохранённую копию страницы в Internet Archive, если она есть."""
+    try:
+        async with s.get("https://archive.org/wayback/available", params={"url": url}, headers=UA) as r:
+            snap = (await r.json(content_type=None)).get("archived_snapshots", {}).get("closest") or {}
+            return snap.get("url", "") if snap.get("available") else ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def coverage(f: "Findings") -> list[Coverage]:
@@ -736,6 +806,18 @@ def coverage(f: "Findings") -> list[Coverage]:
             out.append(Coverage(n, "найдено" if info.has_data else "нет данных", int(info.has_data)))
         else:
             out.append(Coverage(n, "ошибка", note="сайт не ответил"))
+    try:
+        import opendata
+        st = opendata.status()
+        for src in ("advocates", "notaries", "experts"):
+            title = opendata.SOURCES[src]["title"]
+            if src not in st:
+                out.append(Coverage(title, "не подключён", note="реестр ещё загружается"))
+            else:
+                n = sum(1 for m in f.registry if m.source == title)
+                out.append(Coverage(title, "найдено" if n else "нет данных", n))
+    except Exception:  # noqa: BLE001
+        log.exception("registry coverage")
     if f.tg is not None:
         t = f.tg
         out.append(Coverage("Telegram", "ошибка" if t.error else ("найдено" if t.found else "нет данных"),
@@ -772,6 +854,24 @@ class Findings:
     purpose: str = ""               # основание / номер дела — со слов пользователя
     requested_by: str = ""
     started_at: str = ""
+    registry: list = field(default_factory=list)   # opendata.RegMatch — совпадения в госреестрах
+    registry_ready: bool = False
+
+    @property
+    def notes(self) -> list[str]:
+        """Выводы, которые важно не пропустить."""
+        out = []
+        codes = {c.code for c in self.companies if c.code}
+        if len(codes) >= 3:
+            out.append(f"Номер указан контактным у {len(codes)} разных юрлиц — вероятно, это телефон "
+                       "бизнес-центра, бухгалтерской или регистрационной фирмы; конкретного человека он "
+                       "не идентифицирует.")
+        if any("спільний телефон" in m.name for m in self.registry):
+            out.append("В госреестре это общий телефон учреждения — за ним стоит организация, а не один человек.")
+        if self.r.allocated_to:
+            out.append(f"Блок номеров выделен: {self.r.allocated_to} (реестр ресурса нумерации НКЕК). "
+                       "Абонента знает только этот оператор — по запросу суда/следователя.")
+        return out
 
     def by_category(self) -> list[tuple[str, list[Hit]]]:
         groups: dict[str, list[Hit]] = {}
@@ -791,6 +891,10 @@ class Findings:
 
 def risk_verdict(spam: list[SpamInfo], f: "Findings | None" = None) -> tuple[str, str]:
     """(текст, уровень: high/mid/low/info/clean) — общий для чата и PDF."""
+    if f and f.registry:
+        m = f.registry[0]
+        who = m.name if "спільний телефон" in m.name else f"{m.role} {m.name}"
+        return f"Номер есть в официальном реестре: {who}", "info"
     pct = None
     for i in spam:
         m = re.search(r"опасность (\d+)%", i.summary)

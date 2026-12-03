@@ -22,6 +22,20 @@ def build_document(f: Findings) -> str:
          f"Оператор             : {r.operator}", f"Тип номера           : {r.kind}",
          f"Регион               : {r.region}", ""]
 
+    if r.allocated_to:
+        o.insert(len(o) - 1,
+                 f"Блок номеров выдан    : {r.allocated_to}")
+    if f.notes:
+        o += ["ВАЖНО:"] + [f"  ! {n}" for n in f.notes] + [""]
+    o += ["ОФИЦИАЛЬНЫЕ ГОСРЕЕСТРЫ", SUB]
+    if f.registry:
+        for m in f.registry:
+            o += [f"• {m.role}: {m.name}", f"  {m.details}", f"  источник: {m.source} {m.url}"]
+    else:
+        o.append("Номера нет в реестрах адвокатов, нотариусов, судебных экспертов."
+                 if f.registry_ready else "Реестры ещё загружаются.")
+    o.append("")
+
     o += ["2. БАЗЫ ОТЗЫВОВ О ЗВОНКАХ", SUB]
     o += [f"{i.source}: {i.summary}\n  {i.url}" for i in f.spam] or ["Базы не ответили."]
     o.append("")
@@ -68,6 +82,8 @@ def build_document(f: Findings) -> str:
                 o += [f"  • {h.page_title or h.title or h.url}", f"    {h.url}"]
                 for c in h.contexts or ([h.snippet] if h.snippet else []):
                     o.append(f"    «{c}»")
+                if h.archive_url:
+                    o.append(f"    копия в Internet Archive: {h.archive_url}")
                 if h.sha256:
                     o.append(f"    загружено {h.fetched_at}, SHA-256 {h.sha256}")
             o.append("")
