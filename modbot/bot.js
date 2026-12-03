@@ -31,6 +31,8 @@ const cfg = {
   checkForwards: true,                        // пересылки из каналов и историй от новичков
   checkFlood: true,                           // флуд
   checkDups: true,                            // повторы
+  notices: true,                              // писать в чат, за что наказан участник
+  chatCommands: false,                        // команды админов в чате (/ban, /mute...); по умолчанию бот в чате команд не принимает
   adminPassword: env.ADMIN_PASSWORD || '',    // пароль веб-админки (без него админка выключена)
   port: num('PORT', 3000),                    // порт веб-админки
 };
@@ -38,7 +40,7 @@ const defaults = { ...cfg };
 
 // Что можно менять из админки: 'bool', 'list', 'str' или [мин, макс] для целых чисел.
 const SETTINGS = {
-  enabled: 'bool', checkAds: 'bool', checkLinks: 'bool', checkForwards: 'bool', checkFlood: 'bool', checkDups: 'bool', deleteJoins: 'bool',
+  enabled: 'bool', notices: 'bool', chatCommands: 'bool', checkAds: 'bool', checkLinks: 'bool', checkForwards: 'bool', checkFlood: 'bool', checkDups: 'bool', deleteJoins: 'bool',
   trustedMsgs: [0, 1000], newcomerHours: [0, 720], floodMax: [1, 100], floodWindow: [1, 600], dupMax: [2, 50],
   muteMinutes: [1, 525600], strikesToBan: [1, 20], strikeDays: [1, 365], noticeSeconds: [0, 3600],
   allowedDomains: 'list', stopWords: 'list', logChatId: 'str',
@@ -322,7 +324,8 @@ function mention(who) {
   return `<a href="tg://user?id=${who.id}">${esc(displayName(who))}</a>`;
 }
 
-async function notice(chatId, html, threadId) {
+async function notice(chatId, html, threadId, force) {
+  if (!cfg.notices && !force) return;
   const sent = await tryApi('sendMessage', {
     chat_id: chatId,
     text: html,
@@ -488,20 +491,20 @@ async function handleCommand(msg) {
   if (!fromAdmin) return false; // обычное сообщение — пусть проходит общую проверку
 
   tryApi('deleteMessage', { chat_id: chatId, message_id: msg.message_id });
-  if (cmd === 'help') return notice(chatId, help(), thread), true;
+  if (cmd === 'help') return notice(chatId, help(), thread, true), true;
 
   const reply = msg.reply_to_message && !msg.reply_to_message.forum_topic_created ? msg.reply_to_message : null;
   let who = null;
   if (reply) who = reply.sender_chat && reply.sender_chat.id !== chatId && !reply.is_automatic_forward ? reply.sender_chat : reply.from;
   else if (/^\d+$/.test(args[0] || '')) who = { id: +args.shift() };
-  if (!who) return notice(chatId, 'Ответьте командой на сообщение нарушителя (или укажите его ID).', thread), true;
-  if (who.id === me.id || (admins && admins.has(who.id))) return notice(chatId, 'Админов и себя не трогаю.', thread), true;
+  if (!who) return notice(chatId, 'Ответьте командой на сообщение нарушителя (или укажите его ID).', thread, true), true;
+  if (who.id === me.id || (admins && admins.has(who.id))) return notice(chatId, 'Админов и себя не трогаю.', thread, true), true;
 
   const minutes = Math.max(1, parseInt(args[0], 10) || cfg.muteMinutes);
   if ((cmd === 'ban' || cmd === 'warn') && reply) await tryApi('deleteMessage', { chat_id: chatId, message_id: reply.message_id });
   const res = await moderate(chatId, who, cmd, { minutes, by: 'admin', msg: cmd === 'ban' || cmd === 'warn' ? reply : null });
   const name = who.first_name || who.type ? mention(who) : `<code>${who.id}</code>`;
-  await notice(chatId, res.ok ? `${name}: ${res.done}.` : 'Не получилось — проверьте, что у бота есть права админа.', thread);
+  await notice(chatId, res.ok ? `${name}: ${res.done}.` : 'Не получилось — проверьте, что у бота есть права админа.', thread, true);
   if (res.ok) await report(msg.chat, who, `${res.done} (вручную)`, cmd === 'ban' || cmd === 'warn' ? reply : null);
   return true;
 }
@@ -511,7 +514,7 @@ async function handleCommand(msg) {
 async function handleMessage(msg, isEdit) {
   const chat = msg.chat;
   if (chat.type === 'private') {
-    if (!isEdit) await tryApi('sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: 'Я модератор групп. Добавьте меня в группу и дайте права админа: «Удаление сообщений» и «Блокировка участников».\n\n' + help() });
+    if (!isEdit) await tryApi('sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: 'Я модератор групп. Добавьте меня в группу и дайте права админа: «Удаление сообщений» и «Блокировка участников».\n\nВ группе я работаю молча: без команд и кнопок.' + (cfg.chatCommands ? '\n\n' + help() : '') });
     return;
   }
   if (chat.type !== 'group' && chat.type !== 'supergroup') return;
@@ -533,12 +536,12 @@ async function handleMessage(msg, isEdit) {
   if (msg.is_automatic_forward) return; // пост из привязанного канала
   if (msg.sender_chat && msg.sender_chat.id === chat.id) {
     // анонимный админ
-    if (!isEdit && msg.text && msg.text.startsWith('/')) await handleCommand(msg);
+    if (cfg.chatCommands && !isEdit && msg.text && msg.text.startsWith('/')) await handleCommand(msg);
     return;
   }
   if (!msg.from) return;
 
-  if (!isEdit && msg.text && msg.text.startsWith('/') && (await handleCommand(msg))) return;
+  if (cfg.chatCommands && !isEdit && msg.text && msg.text.startsWith('/') && (await handleCommand(msg))) return;
 
   // пишет от имени канала или от себя
   const who = msg.sender_chat || msg.from;

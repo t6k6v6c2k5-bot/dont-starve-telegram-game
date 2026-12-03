@@ -75,7 +75,22 @@ test('ссылку дописали правкой сообщения', async ()
   assert.deepEqual(await send(msg(5, t, url(t)), true), ['deleteMessage', 'sendMessage']);
 });
 
+test('по умолчанию бот в чате на команды не реагирует', async () => {
+  const target = msg(5, 'что-то плохое');
+  for (const c of ['/ban', '/help', '/start', '/mute 10']) assert.deepEqual(await send(msg(1, c, { reply_to_message: target })), []);
+  assert.deepEqual(await send(msg(6, '/help')), []);
+});
+
+test('тихий режим: удаляет и наказывает, но в чат не пишет', async () => {
+  bot.cfg.notices = false;
+  const t = 'гляньте https://example.com/x';
+  assert.deepEqual(await send(msg(5, t, url(t))), ['deleteMessage']);
+  assert.deepEqual(await send(msg(5, t, url(t))), ['deleteMessage', 'restrictChatMember']);
+  assert.deepEqual(await send(msg(5, t, url(t))), ['deleteMessage', 'banChatMember']);
+});
+
 test('/ban от админа работает, от обычного участника — нет', async () => {
+  bot.cfg.chatCommands = true;
   const target = msg(5, 'что-то плохое');
   assert.deepEqual(await send(msg(1, '/ban', { reply_to_message: target })), ['deleteMessage', 'deleteMessage', 'banChatMember', 'sendMessage']);
   assert.deepEqual(await send(msg(6, '/ban', { reply_to_message: target })), []);
