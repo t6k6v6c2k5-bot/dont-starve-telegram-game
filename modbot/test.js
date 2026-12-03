@@ -1,13 +1,16 @@
 'use strict';
+process.env.NOTICE_SECONDS = '0';
+process.env.DATA_DIR = require('os').tmpdir();
 const test = require('node:test');
 const assert = require('node:assert');
 const bot = require('./bot.js');
 
-bot.cfg.noticeSeconds = 0;
+
 const CHAT = { id: -100, type: 'supergroup', title: 'Тест' };
 let calls;
 let nextId = 1;
 
+globalThis.__nativeFetch = global.fetch;
 global.fetch = async (url, opts) => {
   const method = url.split('/').pop();
   const params = JSON.parse(opts.body);
@@ -84,4 +87,85 @@ test('сообщение о входе удаляется, вошедший — 
   assert.deepEqual(await send({ message_id: 1, chat: CHAT, from: { id: 5 }, new_chat_members: [{ id: 5 }] }), ['deleteMessage']);
   const t = 'https://example.com';
   assert.deepEqual(await send(msg(5, t, url(t))), ['deleteMessage', 'sendMessage']);
+});
+
+// ---------- админка ----------
+test('админка: вход, настройки, действия', async () => {
+  const realFetch = global.fetch;
+  const tg = realFetch;
+  const { startAdmin } = require('./admin.js');
+  const server = startAdmin(bot.panel, 'correct horse', 0);
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const net = globalThis.__nativeFetch;
+  global.fetch = (url, opts) => (String(url).startsWith('https://api.telegram.org') ? tg(url, opts) : net(url, opts));
+  let cookie = '';
+  const req = async (path, body, headers = {}) => {
+    const res = await net(base + path, body === undefined ? { headers: { cookie } } : { method: 'POST', headers: { 'content-type': 'application/json', cookie, ...headers }, body: JSON.stringify(body) });
+    return { status: res.status, json: await res.json(), res };
+  };
+  try {
+    // спамер, чтобы было что показывать
+    const t = 'гляньте https://example.com/x';
+    await send(msg(5, t, url(t)));
+
+    assert.equal((await req('/api/state')).status, 401);
+    assert.equal((await req('/api/login', { password: 'nope' })).status, 401);
+    assert.equal((await req('/api/login', {})).status, 401);
+    const login = await req('/api/login', { password: 'correct horse' });
+    assert.equal(login.status, 200);
+    cookie = login.res.headers.get('set-cookie').split(';')[0];
+    assert.match(login.res.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
+
+    let st = (await req('/api/state')).json;
+    assert.equal(st.chats[0].title, 'Тест');
+    assert.equal(st.users[0].strikes, 1);
+    assert.equal(st.log[0].action, 'warn');
+    assert.ok(!JSON.stringify(st).includes('correct horse'));
+
+    // не-JSON POST (защита от CSRF) и мусор в настройках
+    assert.equal((await req('/api/settings', {}, { 'content-type': 'text/plain' })).status, 415);
+    assert.equal((await req('/api/settings', { floodMax: 0 })).status, 400);
+    assert.equal((await req('/api/settings', { stopWords: 'x' })).status, 400);
+    assert.equal((await req('/api/settings', { token: 'x', adminPassword: 'y' })).status, 200);
+    assert.notEqual(bot.cfg.adminPassword, 'y');
+
+    st = (await req('/api/settings', { checkLinks: false, floodMax: 3, allowedDomains: ['https://www.YouTube.com/x'], stopWords: ['Продам Гараж'] })).json;
+    assert.deepEqual(st.settings.allowedDomains, ['youtube.com']);
+    assert.equal(bot.cfg.floodMax, 3);
+    assert.deepEqual(await send(msg(7, t, url(t))), []); // ссылки теперь можно
+    assert.deepEqual(await send(msg(8, 'ПРОДАМ ГАРАЖ недорого')), ['deleteMessage', 'banChatMember', 'sendMessage']);
+
+    // пауза чата и общий выключатель
+    await req('/api/chat', { chatId: '-100', paused: true });
+    assert.deepEqual(await send(msg(9, 'продам гараж недорого')), []);
+    await req('/api/chat', { chatId: '-100', paused: false });
+    await req('/api/settings', { enabled: false });
+    assert.deepEqual(await send(msg(9, 'продам гараж недорого')), []);
+    await req('/api/settings', { enabled: true });
+
+    // действия
+    calls = [];
+    const un = await req('/api/action', { chatId: '-100', userId: '8', action: 'unban' });
+    assert.equal(un.status, 200);
+    assert.equal(calls[0].method, 'unbanChatMember');
+    assert.equal(un.json.log[0].by, 'panel');
+    assert.ok(!un.json.users.some((u) => u.userId === '8'));
+    assert.equal((await req('/api/action', { chatId: '-999', userId: '8', action: 'ban' })).status, 400);
+    assert.equal((await req('/api/action', { chatId: '-100', userId: '8; drop', action: 'ban' })).status, 400);
+    assert.equal((await req('/api/action', { chatId: '-100', userId: '8', action: 'nuke' })).status, 400);
+
+    st = (await req('/api/settings/reset', {})).json;
+    assert.equal(st.settings.floodMax, 6);
+
+    assert.equal((await req('/api/logout', {})).status, 200);
+    assert.equal((await req('/api/state')).status, 401);
+
+    // перебор пароля блокируется
+    for (let i = 0; i < 4; i++) await req('/api/login', { password: 'x' + i });
+    assert.equal((await req('/api/login', { password: 'correct horse' })).status, 429);
+  } finally {
+    global.fetch = realFetch;
+    server.close();
+  }
 });

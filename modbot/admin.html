@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модератор — админка</title>
+<style>
+/* Раскладка: узкая колонка, шапка с главным выключателем, четыре вкладки. */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --line: #dfe2e8; --fg: #1b1f27; --muted: #667085;
+  --accent: #2f6fde; --accent-fg: #ffffff; --soft: #eef1f6;
+  --ok: #1d7f4f; --ok-bg: #e2f4ea; --warn: #92600a; --warn-bg: #fbefd2; --bad: #b3261e; --bad-bg: #fbe4e2;
+  --radius: 8px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14161b; --surface: #1d2027; --line: #30343e; --fg: #e8eaee; --muted: #98a0af;
+    --accent: #6b9cf2; --accent-fg: #10131a; --soft: #262a33;
+    --ok: #6fd39f; --ok-bg: #173526; --warn: #f0c060; --warn-bg: #3a2e12; --bad: #f28b82; --bad-bg: #42201d;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+[hidden] { display: none !important; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 16px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 20px 0 14px; }
+header h1 { font-size: 20px; margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+header h1 small { color: var(--muted); font-weight: 400; font-size: 14px; margin-left: 6px; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+
+nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; overflow-x: auto; }
+nav button { border: 0; background: none; color: var(--muted); font: inherit; padding: 10px 14px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+nav button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+
+.stack { display: flex; flex-direction: column; gap: 24px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; }
+td.wide { min-width: 220px; overflow-wrap: anywhere; }
+
+button.btn, .btn { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 6px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--soft); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.btn.danger { color: var(--bad); }
+.btn.sm { padding: 3px 9px; font-size: 13px; }
+.btn:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+input[type=text], input[type=password], input[type=number], input[type=search], select, textarea {
+  font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; max-width: 100%;
+}
+textarea { width: 100%; min-height: 110px; resize: vertical; }
+input[type=number] { width: 110px; }
+
+.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+.switch input { appearance: none; width: 38px; height: 22px; border-radius: 11px; background: var(--line); position: relative; margin: 0; cursor: pointer; flex: none; transition: background .15s; }
+.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); transition: transform .15s; }
+.switch input:checked { background: var(--ok); }
+.switch input:checked::after { transform: translateX(16px); }
+@media (prefers-reduced-motion: reduce) { .switch input, .switch input::after { transition: none; } }
+
+.field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.field:last-child { border-bottom: 0; }
+.field .hint { grid-column: 1; }
+.field .ctl { grid-row: 1 / span 2; grid-column: 2; }
+.field.block { grid-template-columns: minmax(0, 1fr); }
+.field.block .ctl { grid-row: auto; grid-column: 1; }
+
+.badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--soft); color: var(--muted); }
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.bad { background: var(--bad-bg); color: var(--bad); }
+.quote { margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--line); color: var(--muted); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.savebar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line); }
+[data-narrow] { display: none; }
+@media (max-width: 640px) {
+  .opt { display: none; }
+  [data-narrow] { display: block; }
+  /* на телефоне строки журнала и нарушителей складываются в столбик */
+  table.rows thead { display: none; }
+  table.rows, table.rows tbody, table.rows tr { display: block; }
+  table.rows tr { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  table.rows tr:last-child { border-bottom: 0; }
+  table.rows td { border: 0; padding: 0; }
+  table.rows td.wide { flex: 1 1 100%; min-width: 0; }
+  table.rows td.opt { display: none; }
+}
+.banner { padding: 10px 14px; border-radius: var(--radius); background: var(--warn-bg); color: var(--warn); margin-bottom: 16px; }
+
+#login { max-width: 340px; margin: 14vh auto 0; padding: 0 16px; }
+#login form { display: flex; flex-direction: column; gap: 12px; }
+#login input { width: 100%; }
+.err { color: var(--bad); min-height: 1.4em; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 9px 16px; border-radius: 6px; max-width: calc(100vw - 32px); z-index: 5; }
+#toast.bad { background: var(--bad); color: #fff; }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <form id="loginForm">
+    <h1 style="font-size:20px;margin:0">Админка модератора</h1>
+    <label for="pw" class="muted small">Пароль (переменная ADMIN_PASSWORD)</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button class="btn primary" type="submit">Войти</button>
+    <p class="err" id="loginErr" role="alert"></p>
+  </form>
+</div>
+
+<div class="wrap" id="app" hidden>
+  <header>
+    <h1>Модератор <small id="botName"></small></h1>
+    <label class="switch"><input type="checkbox" id="enabled"><span id="enabledLabel"></span></label>
+    <button class="btn" id="logout" type="button">Выйти</button>
+  </header>
+  <nav role="tablist" id="tabs"></nav>
+  <main id="view"></main>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+
+// Все данные из Telegram (имена, тексты) попадают на страницу только как текст — h() никогда не вставляет HTML.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+
+const TABS = [['overview', 'Обзор'], ['settings', 'Настройки'], ['users', 'Нарушители'], ['log', 'Журнал']];
+const RULES = [
+  ['checkAds', 'Реклама', 'Заработок, крипта, казино, «пиши в лс» и подобное. Со ссылкой от новичка — сразу бан.'],
+  ['checkLinks', 'Ссылки от новичков', 'Удалять сообщения новичков со ссылками, кроме разрешённых доменов.'],
+  ['checkForwards', 'Пересылки от новичков', 'Удалять пересланное из каналов и историй.'],
+  ['checkFlood', 'Флуд', 'Слишком много сообщений подряд.'],
+  ['checkDups', 'Повторы', 'Одно и то же сообщение несколько раз за 10 минут.'],
+  ['deleteJoins', 'Убирать «вступил / вышел»', 'Удалять служебные сообщения о входе и выходе.'],
+];
+const NUMBERS = [
+  ['trustedMsgs', 'Сообщений до доверия', 'Пока участник написал меньше — он новичок.'],
+  ['newcomerHours', 'Часов новичком после входа', ''],
+  ['floodMax', 'Флуд: сообщений', 'Больше стольких сообщений…'],
+  ['floodWindow', 'Флуд: за сколько секунд', '…за это время.'],
+  ['dupMax', 'Повторов до нарушения', ''],
+  ['strikesToBan', 'Бан на нарушении №', 'Предыдущее нарушение — мут, более ранние — предупреждения.'],
+  ['muteMinutes', 'Мут, минут', ''],
+  ['strikeDays', 'Нарушения сгорают через, дней', ''],
+  ['noticeSeconds', 'Удалять уведомления бота через, секунд', '0 — не удалять.'],
+];
+const ACTIONS = {
+  warn: ['Предупреждение', 'warn'], mute: ['Мут', 'warn'], ban: ['Бан', 'bad'], unban: ['Разбан', 'ok'],
+  unmute: ['Мут снят', 'ok'], reset: ['Сброс нарушений', ''], error: ['Ошибка', 'bad'],
+};
+const BY = { auto: 'бот', admin: 'админ в чате', panel: 'админка' };
+
+let data = null;
+let tab = TABS.some(([id]) => '#' + id === location.hash) ? location.hash.slice(1) : 'overview';
+let draft = null;          // несохранённые правки настроек
+let logFilter = { action: '', chat: '', q: '' };
+let timer = 0;
+
+function toast(text, bad) {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = bad ? 'bad' : '';
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), bad ? 6000 : 2500);
+}
+
+async function call(path, body) {
+  const res = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const json = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== '/api/login') {
+    showLogin();
+    throw new Error('Сессия закончилась, войдите снова');
+  }
+  if (!res.ok) throw new Error(json.error || 'Ошибка сервера');
+  return json;
+}
+
+// Запрос, который возвращает свежее состояние; ошибки показываем всплывашкой.
+async function act(path, body, okText) {
+  try {
+    data = await call(path, body);
+    if (okText || data.done) toast(okText || data.done);
+    render();
+    return true;
+  } catch (e) {
+    toast(e.message, true);
+    return false;
+  }
+}
+
+function showLogin() {
+  clearInterval(timer);
+  $('app').hidden = true;
+  $('login').hidden = false;
+  $('pw').focus();
+}
+
+async function load(silent) {
+  try {
+    data = await call('/api/state');
+    $('login').hidden = true;
+    $('app').hidden = false;
+    // не перерисовываем, пока человек что-то вводит — иначе сбросится фокус
+    const typing = silent && /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName) && $('view').contains(document.activeElement);
+    if (!typing) render();
+  } catch (e) {
+    if (!silent && !$('app').hidden) toast(e.message, true);
+  }
+}
+
+const fmtTime = (t) => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const chatTitle = (id) => (data.chats.find((c) => String(c.id) === String(id)) || {}).title || String(id);
+
+function ago(t) {
+  const m = Math.max(0, Math.round((data.now - t) / 60e3));
+  if (m < 1) return 'только что';
+  if (m < 60) return m + ' мин назад';
+  if (m < 1440) return Math.round(m / 60) + ' ч назад';
+  return Math.round(m / 1440) + ' дн назад';
+}
+
+function render() {
+  $('botName').textContent = data.bot ? '@' + data.bot : '';
+  $('enabled').checked = data.settings.enabled;
+  $('enabledLabel').textContent = data.settings.enabled ? 'Автомодерация включена' : 'Автомодерация на паузе';
+  $('tabs').replaceChildren(...TABS.map(([id, title]) =>
+    h('button', { role: 'tab', type: 'button', 'aria-selected': String(id === tab), onclick: () => { tab = id; history.replaceState(null, '', '#' + id); render(); } }, title)));
+  const view = { overview, settings, users, log }[tab]();
+  $('view').replaceChildren(
+    data.settings.enabled ? '' : h('div', { class: 'banner' }, 'Автомодерация на паузе: бот ничего не удаляет сам. Команды админов в чате и кнопки здесь работают.'),
+    view);
+}
+
+// ---------- Обзор ----------
+function overview() {
+  const days = (n) => {
+    const sum = {};
+    for (let i = 0; i < n; i++) {
+      const day = new Date(data.now - i * 86400e3).toISOString().slice(0, 10);
+      for (const [k, v] of Object.entries(data.stats[day] || {})) sum[k] = (sum[k] || 0) + v;
+    }
+    return sum;
+  };
+  const cols = [days(1), days(7), days(30)];
+  const rows = [['msgs', 'Проверено сообщений'], ['deleted', 'Удалено автоматически'], ['warn', 'Предупреждений'], ['mute', 'Мутов'], ['ban', 'Банов']];
+  return h('div', { class: 'stack' },
+    h('section', { class: 'panel' },
+      h('h2', {}, 'Статистика'),
+      h('div', { class: 'scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'num' }, 'Сегодня'), h('th', { class: 'num' }, '7 дней'), h('th', { class: 'num' }, '30 дней'))),
+        h('tbody', {}, rows.map(([k, title]) => h('tr', {}, h('td', {}, title), cols.map((c) => h('td', { class: 'num' }, String(c[k] || 0)))))))),
+      h('p', { class: 'muted small', style: 'margin-top:8px' }, 'Сутки считаются по UTC. Мутов и банов — вместе с выданными вручную.')),
+    h('section', { class: 'panel' },
+      h('h2', {}, 'Чаты'),
+      data.chats.length
+        ? h('div', { class: 'scroll' }, h('table', {},
+            h('thead', {}, h('tr', {}, h('th', {}, 'Чат'), h('th', {}, 'Последнее сообщение'), h('th', {}, 'Автомодерация'))),
+            h('tbody', {}, data.chats.map((c) => h('tr', {},
+              h('td', { class: 'wide' }, c.title, h('div', { class: 'muted small' }, 'ID ' + c.id)),
+              h('td', {}, ago(c.seen)),
+              h('td', {}, h('label', { class: 'switch' },
+                h('input', { type: 'checkbox', checked: !c.paused, onchange: (e) => act('/api/chat', { chatId: c.id, paused: !e.target.checked }, e.target.checked ? 'Модерация в чате включена' : 'Чат на паузе') }),
+                h('span', {}, c.paused ? 'пауза' : 'работает'))))))))
+        : h('p', { class: 'muted' }, 'Бот ещё не видел ни одного сообщения. Добавьте его в группу и дайте права админа — чат появится здесь после первого сообщения.')));
+}
+
+// ---------- Настройки ----------
+function settings() {
+  const s = draft || (draft = JSON.parse(JSON.stringify(data.settings)));
+  const dirty = () => JSON.stringify(s) !== JSON.stringify(data.settings);
+  const saveBtn = h('button', { class: 'btn primary', type: 'submit', disabled: !dirty() }, 'Сохранить');
+  const touch = () => (saveBtn.disabled = !dirty());
+  const field = (title, hint, ctl, block) => h('div', { class: 'field' + (block ? ' block' : '') },
+    h('label', { for: ctl.id || ctl.firstChild.id }, title), h('div', { class: 'ctl' }, ctl), hint ? h('div', { class: 'hint muted small' }, hint) : null);
+  const lines = (key, placeholder) => h('textarea', { id: 'f_' + key, placeholder, spellcheck: false, value: s[key].join('\n'),
+    oninput: (e) => { s[key] = e.target.value.split('\n').map((x) => x.trim()).filter(Boolean); touch(); } });
+
+  return h('form', { class: 'stack', onsubmit: async (e) => {
+      e.preventDefault();
+      const sent = { ...s };
+      delete sent.enabled; // главный выключатель живёт в шапке и сохраняется сразу
+      if (await act('/api/settings', sent, 'Настройки сохранены')) { draft = null; render(); }
+    } },
+    h('section', { class: 'panel' }, h('h2', {}, 'Что проверять'),
+      RULES.map(([key, title, hint]) => field(title, hint,
+        h('label', { class: 'switch' }, h('input', { type: 'checkbox', id: 'f_' + key, checked: s[key], onchange: (e) => { s[key] = e.target.checked; touch(); } }))))),
+    h('section', { class: 'panel' }, h('h2', {}, 'Пороги и наказания'),
+      NUMBERS.map(([key, title, hint]) => field(title, hint,
+        h('input', { type: 'number', id: 'f_' + key, required: true, step: 1, min: data.limits[key][0], max: data.limits[key][1], value: s[key],
+          oninput: (e) => { s[key] = e.target.value === '' ? null : Number(e.target.value); touch(); } })))),
+    h('section', { class: 'panel' }, h('h2', {}, 'Списки'),
+      field('Запрещённые слова и фразы', 'По одной на строке. Сообщение с такой фразой удаляется у любого участника, новичка — бан.', lines('stopWords', 'продам аккаунт'), true),
+      field('Разрешённые домены', 'По одному на строке. Ссылки на них новичкам можно.', lines('allowedDomains', 'youtube.com'), true)),
+    h('section', { class: 'panel' }, h('h2', {}, 'Отчёты'),
+      field('Чат для отчётов', 'ID чата или @канал, куда бот шлёт текст каждого удалённого сообщения. Бот должен быть в этом чате. Пусто — не слать.',
+        h('input', { type: 'text', id: 'f_logChatId', placeholder: '-1001234567890', value: s.logChatId, oninput: (e) => { s.logChatId = e.target.value.trim(); touch(); } }))),
+    h('div', { class: 'savebar' }, saveBtn,
+      h('button', { class: 'btn', type: 'button', onclick: () => { draft = null; render(); } }, 'Отменить правки'),
+      h('button', { class: 'btn danger', type: 'button', onclick: async (e) => {
+        if (e.target.dataset.sure) { if (await act('/api/settings/reset', {}, 'Настройки сброшены')) { draft = null; render(); } }
+        else { e.target.dataset.sure = 1; e.target.textContent = 'Точно сбросить?'; }
+      } }, 'Сбросить к исходным')));
+}
+
+// ---------- Нарушители ----------
+function userAct(u, action, extra) {
+  return act('/api/action', { chatId: u.chatId, userId: u.userId, action, ...extra });
+}
+
+function users() {
+  const list = [...data.users].sort((a, b) => b.strikeAt - a.strikeAt);
+  const status = (u) => u.banned ? h('span', { class: 'badge bad' }, 'бан')
+    : u.mutedUntil ? h('span', { class: 'badge warn' }, 'мут до ' + fmtTime(u.mutedUntil))
+    : h('span', { class: 'badge' }, 'в чате');
+  const btn = (title, fn, cls) => h('button', { class: 'btn sm ' + (cls || ''), type: 'button', onclick: fn }, title);
+  const buttons = (u) => h('div', { class: 'actions' },
+    u.banned ? btn('Разбанить', () => userAct(u, 'unban')) : btn('Забанить', () => userAct(u, 'ban'), 'danger'),
+    !u.banned && !u.isChat && (u.mutedUntil ? btn('Снять мут', () => userAct(u, 'unmute')) : btn('Мут', () => userAct(u, 'mute'))),
+    u.strikes > 0 && btn('Сбросить нарушения', () => userAct(u, 'reset')));
+
+  const manual = h('form', { class: 'bar', onsubmit: (e) => {
+      e.preventDefault();
+      const f = e.target.elements;
+      userAct({ chatId: f.m_chat.value, userId: f.m_user.value.trim() }, f.m_action.value).then((ok) => ok && (f.m_user.value = ''));
+    } },
+    h('select', { id: 'm_chat', 'aria-label': 'Чат', required: true }, data.chats.map((c) => h('option', { value: c.id }, c.title))),
+    h('input', { type: 'text', id: 'm_user', 'aria-label': 'ID участника', placeholder: 'ID участника', inputMode: 'numeric', pattern: '-?[0-9]+', required: true }),
+    h('select', { id: 'm_action', 'aria-label': 'Действие' },
+      [['unban', 'Разбанить'], ['ban', 'Забанить'], ['mute', 'Мут'], ['unmute', 'Снять мут']].map(([v, t]) => h('option', { value: v }, t))),
+    h('button', { class: 'btn', type: 'submit' }, 'Применить'));
+
+  return h('div', { class: 'stack' },
+    h('section', { class: 'panel' },
+      h('h2', {}, 'С нарушениями, в муте или в бане'),
+      list.length
+        ? h('div', { class: 'scroll' }, h('table', { class: 'rows' },
+            h('thead', {}, h('tr', {}, h('th', {}, 'Участник'), h('th', { class: 'opt' }, 'Чат'), h('th', { class: 'num' }, 'Нарушений'), h('th', {}, 'Статус'), h('th', {}, ''))),
+            h('tbody', {}, list.map((u) => h('tr', {},
+              h('td', { class: 'wide' }, u.name, h('div', { class: 'muted small' }, (u.isChat ? 'канал · ' : '') + 'ID ' + u.userId),
+                h('div', { class: 'muted small', 'data-narrow': '' }, chatTitle(u.chatId))),
+              h('td', { class: 'opt' }, chatTitle(u.chatId)),
+              h('td', { class: 'num' }, u.strikes + ' / ' + data.settings.strikesToBan),
+              h('td', {}, status(u)),
+              h('td', {}, buttons(u)))))))
+        : h('p', { class: 'muted' }, 'Пока никого. Здесь появятся участники с предупреждениями, мутом или баном.')),
+    data.chats.length ? h('section', { class: 'panel' },
+      h('h2', {}, 'Действие по ID'),
+      manual,
+      h('p', { class: 'muted small' }, 'Для тех, кого нет в списке. ID участника виден в журнале и в отчётах бота.')) : null);
+}
+
+// ---------- Журнал ----------
+function log() {
+  const q = logFilter.q.toLowerCase();
+  const rows = data.log.filter((e) =>
+    (!logFilter.action || e.action === logFilter.action) &&
+    (!logFilter.chat || String(e.chatId) === logFilter.chat) &&
+    (!q || (e.name + ' ' + e.userId + ' ' + e.text + ' ' + e.reason).toLowerCase().includes(q)));
+  const set = (key) => (e) => { logFilter[key] = e.target.value; const keep = e.target.id; render(); const el = $(keep); el.focus(); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); };
+  return h('section', { class: 'panel' },
+    h('div', { class: 'bar' },
+      h('input', { type: 'search', id: 'l_q', 'aria-label': 'Поиск', placeholder: 'Имя, ID или текст', value: logFilter.q, oninput: set('q') }),
+      h('select', { id: 'l_action', 'aria-label': 'Действие', value: logFilter.action, onchange: set('action') },
+        h('option', { value: '' }, 'Все действия'), Object.entries(ACTIONS).map(([v, [t]]) => h('option', { value: v, selected: v === logFilter.action }, t))),
+      h('select', { id: 'l_chat', 'aria-label': 'Чат', onchange: set('chat') },
+        h('option', { value: '' }, 'Все чаты'), data.chats.map((c) => h('option', { value: c.id, selected: String(c.id) === logFilter.chat }, c.title))),
+      h('span', { class: 'muted small' }, `${rows.length} из ${data.log.length}`)),
+    rows.length
+      ? h('div', { class: 'scroll' }, h('table', { class: 'rows' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Когда'), h('th', {}, 'Действие'), h('th', {}, 'Участник и причина'), h('th', { class: 'opt' }, 'Чат'), h('th', { class: 'opt' }, 'Кто'))),
+          h('tbody', {}, rows.map((e) => {
+            const [title, cls] = ACTIONS[e.action] || [e.action, ''];
+            return h('tr', {},
+              h('td', { style: 'white-space:nowrap' }, fmtTime(e.t)),
+              h('td', {}, h('span', { class: 'badge ' + cls }, title)),
+              h('td', { class: 'wide' }, e.name, h('span', { class: 'muted small' }, ' · ID ' + e.userId),
+                e.reason ? h('div', { class: 'small' }, e.reason) : null,
+                h('div', { class: 'muted small', 'data-narrow': '' }, chatTitle(e.chatId) + ' · ' + (BY[e.by] || e.by)),
+                e.text ? h('div', { class: 'quote' }, e.text) : null),
+              h('td', { class: 'opt' }, chatTitle(e.chatId)),
+              h('td', { class: 'opt muted' }, BY[e.by] || e.by));
+          }))))
+      : h('p', { class: 'muted' }, data.log.length ? 'Ничего не найдено — измените фильтры.' : 'Журнал пуст. Здесь появятся удаления, предупреждения, муты и баны.'),
+    h('p', { class: 'muted small', style: 'margin-top:8px' }, 'Хранятся последние 500 событий, показаны 300.'));
+}
+
+// ---------- запуск ----------
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('loginErr').textContent = '';
+  try {
+    await call('/api/login', { password: $('pw').value });
+    $('pw').value = '';
+    start();
+  } catch (err) {
+    $('loginErr').textContent = err.message;
+  }
+});
+$('logout').addEventListener('click', async () => { await call('/api/logout', {}).catch(() => {}); showLogin(); });
+$('enabled').addEventListener('change', (e) => act('/api/settings', { enabled: e.target.checked }, e.target.checked ? 'Автомодерация включена' : 'Автомодерация на паузе').then(() => { if (draft) draft.enabled = data.settings.enabled; }));
+
+function start() {
+  clearInterval(timer);
+  timer = setInterval(() => { if (!document.hidden && tab !== 'settings') load(true); }, 15000);
+  return load();
+}
+start();
+</script>
+</body>
+</html>

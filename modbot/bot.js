@@ -25,6 +25,23 @@ const cfg = {
   deleteJoins: env.DELETE_JOIN_MESSAGES !== 'false', // убирать «вступил / вышел»
   allowedDomains: list('ALLOWED_DOMAINS'),    // ссылки на эти домены новичкам можно
   stopWords: list('STOP_WORDS'),              // свои запрещённые слова/фразы
+  enabled: true,                              // общий выключатель автомодерации
+  checkAds: true,                             // рекламные фразы
+  checkLinks: true,                           // ссылки от новичков
+  checkForwards: true,                        // пересылки из каналов и историй от новичков
+  checkFlood: true,                           // флуд
+  checkDups: true,                            // повторы
+  adminPassword: env.ADMIN_PASSWORD || '',    // пароль веб-админки (без него админка выключена)
+  port: num('PORT', 3000),                    // порт веб-админки
+};
+const defaults = { ...cfg };
+
+// Что можно менять из админки: 'bool', 'list', 'str' или [мин, макс] для целых чисел.
+const SETTINGS = {
+  enabled: 'bool', checkAds: 'bool', checkLinks: 'bool', checkForwards: 'bool', checkFlood: 'bool', checkDups: 'bool', deleteJoins: 'bool',
+  trustedMsgs: [0, 1000], newcomerHours: [0, 720], floodMax: [1, 100], floodWindow: [1, 600], dupMax: [2, 50],
+  muteMinutes: [1, 525600], strikesToBan: [1, 20], strikeDays: [1, 365], noticeSeconds: [0, 3600],
+  allowedDomains: 'list', stopWords: 'list', logChatId: 'str',
 };
 
 const API = `https://api.telegram.org/bot${cfg.token}/`;
@@ -60,7 +77,7 @@ function spamHits(text) {
   // латиницу и цифры меняем на кириллицу только внутри слов, где кириллица уже есть
   const cyr = raw.replace(/\S+/g, (w) => (/[а-яё]/.test(w) ? w.replace(/[abcehkmoptxy03]/g, (ch) => HOMOGLYPHS[ch]) : w));
   let hits = 0;
-  for (const re of SPAM_PATTERNS) if (re.test(raw) || re.test(cyr)) hits++;
+  if (cfg.checkAds) for (const re of SPAM_PATTERNS) if (re.test(raw) || re.test(cyr)) hits++;
   for (const w of cfg.stopWords) if (raw.includes(w) || cyr.includes(w)) hits += 2;
   return hits;
 }
@@ -111,14 +128,14 @@ function detect(msg, user, rt, now, isEdit) {
   if (hits >= 2) return { action: newcomer ? 'ban' : 'strike', reason: 'спам-рассылка' };
   if (newcomer) {
     if (hits >= 1) return { action: 'strike', reason: 'похоже на рекламу' };
-    if (link) return { action: 'strike', reason: 'ссылки от новых участников запрещены' };
-    if (msg.forward_origin && msg.forward_origin.type === 'channel') return { action: 'strike', reason: 'пересылка из канала от нового участника' };
-    if (msg.story) return { action: 'strike', reason: 'пересылка истории от нового участника' };
+    if (link && cfg.checkLinks) return { action: 'strike', reason: 'ссылки от новых участников запрещены' };
+    if (cfg.checkForwards && msg.forward_origin && msg.forward_origin.type === 'channel') return { action: 'strike', reason: 'пересылка из канала от нового участника' };
+    if (cfg.checkForwards && msg.story) return { action: 'strike', reason: 'пересылка истории от нового участника' };
   }
   if (isEdit) return null;
 
   // флуд: альбом из нескольких фото считаем за одно сообщение
-  if (!msg.media_group_id || msg.media_group_id !== rt.lastGroup) {
+  if (cfg.checkFlood && (!msg.media_group_id || msg.media_group_id !== rt.lastGroup)) {
     rt.lastGroup = msg.media_group_id;
     rt.times = rt.times.filter((t) => now - t < cfg.floodWindow * 1000);
     rt.times.push(now);
@@ -130,7 +147,7 @@ function detect(msg, user, rt, now, isEdit) {
 
   // повторы одного и того же текста
   const norm = clean(text);
-  if (norm.length >= 15) {
+  if (cfg.checkDups && norm.length >= 15) {
     rt.texts = rt.texts.filter((x) => now - x.t < 600e3);
     rt.texts.push({ t: now, s: norm });
     if (rt.texts.filter((x) => x.s === norm).length >= cfg.dupMax) {
@@ -143,18 +160,23 @@ function detect(msg, user, rt, now, isEdit) {
 
 // ---------- состояние ----------
 
-let state = { users: {} }; // "chatId:userId" -> { msgs, joined, strikes, strikeAt }
+const emptyState = () => ({ users: {}, chats: {}, log: [], stats: {}, settings: {} });
+// users: "chatId:userId" -> { msgs, joined, strikes, strikeAt, name, isChat, banned, mutedUntil }
+// chats: chatId -> { title, seen, paused };  log: последние события;  stats: "ГГГГ-ММ-ДД" -> счётчики
+let state = emptyState();
 let dirty = false;
 const runtime = new Map(); // "chatId:userId" -> { times, texts, lastGroup }
 const adminCache = new Map(); // chatId -> { at, ids }
 
 function loadState() {
   try {
-    state = JSON.parse(fs.readFileSync(cfg.dataFile, 'utf8'));
-    if (!state.users) state.users = {};
+    state = { ...emptyState(), ...JSON.parse(fs.readFileSync(cfg.dataFile, 'utf8')) };
   } catch {
-    state = { users: {} };
+    state = emptyState();
   }
+  const saved = state.settings;
+  state.settings = {};
+  applySettings(saved); // настройки из админки важнее переменных окружения
 }
 
 function saveState() {
@@ -166,6 +188,77 @@ function saveState() {
   } catch (e) {
     console.error('Не удалось сохранить состояние:', e.message);
   }
+}
+
+/** Проверяет и применяет настройки из админки. Возвращает текст ошибки или null. */
+function applySettings(input) {
+  const next = {};
+  for (const [key, value] of Object.entries(input || {})) {
+    const rule = SETTINGS[key];
+    if (!rule) continue;
+    if (rule === 'bool') {
+      if (typeof value !== 'boolean') return `${key}: нужно true или false`;
+      next[key] = value;
+    } else if (rule === 'list') {
+      if (!Array.isArray(value) || value.length > 300 || value.some((x) => typeof x !== 'string' || x.length > 100)) return `${key}: слишком длинный или неверный список`;
+      const items = value.map((x) => x.trim().toLowerCase()).filter(Boolean);
+      next[key] = [...new Set(key === 'allowedDomains' ? items.map(hostOf).filter(Boolean) : items)];
+    } else if (rule === 'str') {
+      const str = String(value).trim();
+      if (!/^(-?\d{1,20}|@\w{4,32})?$/.test(str)) return `${key}: нужен числовой ID чата или @username`;
+      next[key] = str;
+    } else {
+      if (!Number.isInteger(value) || value < rule[0] || value > rule[1]) return `${key}: нужно целое число от ${rule[0]} до ${rule[1]}`;
+      next[key] = value;
+    }
+  }
+  Object.assign(cfg, next);
+  Object.assign(state.settings, next);
+  dirty = true;
+  return null;
+}
+
+function resetSettings() {
+  for (const key of Object.keys(SETTINGS)) cfg[key] = defaults[key];
+  state.settings = {};
+  dirty = true;
+}
+
+const dayKey = (t) => new Date(t).toISOString().slice(0, 10);
+
+function bump(counter) {
+  const today = dayKey(Date.now());
+  if (!state.stats[today]) {
+    state.stats[today] = {};
+    const oldest = dayKey(Date.now() - 30 * 86400e3);
+    for (const day of Object.keys(state.stats)) if (day < oldest) delete state.stats[day];
+  }
+  state.stats[today][counter] = (state.stats[today][counter] || 0) + 1;
+  dirty = true;
+}
+
+function displayName(who) {
+  if (who.type) return who.title || 'канал';
+  return [who.first_name, who.last_name].filter(Boolean).join(' ') || who.username || String(who.id);
+}
+
+function logEvent(chatId, who, action, reason, msg, by) {
+  state.log.push({
+    t: Date.now(), chatId, userId: who.id, name: displayName(who), action, reason: reason || '', by: by || 'auto',
+    text: msg ? (msg.text || msg.caption || '').slice(0, 300) : '',
+  });
+  if (state.log.length > 500) state.log.splice(0, state.log.length - 500);
+  bump(action);
+}
+
+function touchChat(chat, now) {
+  const c = state.chats[chat.id] || (state.chats[chat.id] = { title: '', seen: 0, paused: false });
+  if (c.title !== chat.title || now - c.seen > 60e3) {
+    c.title = chat.title || String(chat.id);
+    c.seen = now;
+    dirty = true;
+  }
+  return c;
 }
 
 function userRec(chatId, userId) {
@@ -225,9 +318,8 @@ async function getAdmins(chatId) {
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 function mention(who) {
-  if (who.type) return esc(who.title || 'канал'); // отправитель — канал
-  const name = [who.first_name, who.last_name].filter(Boolean).join(' ') || who.username || String(who.id);
-  return `<a href="tg://user?id=${who.id}">${esc(name)}</a>`;
+  if (who.type) return esc(displayName(who)); // отправитель — канал
+  return `<a href="tg://user?id=${who.id}">${esc(displayName(who))}</a>`;
 }
 
 async function notice(chatId, html, threadId) {
@@ -292,28 +384,87 @@ async function punish(msg, who, user, verdict) {
   const chatId = msg.chat.id;
   const thread = msg.is_topic_message ? msg.message_thread_id : undefined;
   await tryApi('deleteMessage', { chat_id: chatId, message_id: msg.message_id });
+  bump('deleted');
 
   const strikes = verdict.action === 'ban' ? cfg.strikesToBan : addStrike(user, Date.now());
   if (strikes >= cfg.strikesToBan || (who.type && strikes >= 2)) {
     // каналу мут выдать нельзя, поэтому бан уже на втором нарушении
     const ok = await banUser(chatId, who);
     user.strikes = 0;
-    dirty = true;
+    if (ok) user.banned = true;
+    logEvent(chatId, who, ok ? 'ban' : 'error', ok ? verdict.reason : `бан не удался — ${verdict.reason}`, msg);
     if (ok) await notice(chatId, `🚫 ${mention(who)} забанен: ${esc(verdict.reason)}.`, thread);
     await report(msg.chat, who, `бан${ok ? '' : ' НЕ УДАЛСЯ'} — ${verdict.reason}`, msg);
   } else if (strikes === cfg.strikesToBan - 1 && !who.type) {
     const ok = await muteUser(chatId, who.id, cfg.muteMinutes);
+    if (ok) user.mutedUntil = Date.now() + cfg.muteMinutes * 60e3;
+    logEvent(chatId, who, ok ? 'mute' : 'error', ok ? verdict.reason : `мут не удался — ${verdict.reason}`, msg);
     if (ok) await notice(chatId, `🔇 ${mention(who)}, мут на ${cfg.muteMinutes} мин: ${esc(verdict.reason)}. Следующее нарушение — бан.`, thread);
     await report(msg.chat, who, `мут${ok ? '' : ' НЕ УДАЛСЯ'} — ${verdict.reason}`, msg);
   } else {
+    logEvent(chatId, who, 'warn', verdict.reason, msg);
     await notice(chatId, `⚠️ ${mention(who)}, сообщение удалено: ${esc(verdict.reason)}. Предупреждение ${strikes}/${cfg.strikesToBan}.`, thread);
     await report(msg.chat, who, `предупреждение ${strikes}/${cfg.strikesToBan} — ${verdict.reason}`, msg);
   }
 }
 
+// ---------- ручные действия (команды в чате и кнопки в админке) ----------
+
+/**
+ * @param {'ban'|'unban'|'mute'|'unmute'|'warn'|'reset'} action
+ * @returns {Promise<{ok: boolean, done?: string, error?: string}>}
+ */
+async function moderate(chatId, who, action, opts = {}) {
+  const user = userRec(chatId, who.id);
+  let done;
+  try {
+    if (action === 'ban') {
+      await (who.type
+        ? api('banChatSenderChat', { chat_id: chatId, sender_chat_id: who.id })
+        : api('banChatMember', { chat_id: chatId, user_id: who.id, revoke_messages: true }));
+      user.banned = true;
+      user.strikes = 0;
+      done = '🚫 забанен';
+    } else if (action === 'unban') {
+      await (who.type
+        ? api('unbanChatSenderChat', { chat_id: chatId, sender_chat_id: who.id })
+        : api('unbanChatMember', { chat_id: chatId, user_id: who.id, only_if_banned: true }));
+      user.banned = false;
+      user.strikes = 0;
+      done = '✅ разбанен';
+    } else if (action === 'mute' || action === 'unmute') {
+      if (who.type) return { ok: false, error: 'Каналу нельзя выдать мут — только бан.' };
+      if (action === 'mute') {
+        const minutes = Math.min(525600, Math.max(1, Math.floor(opts.minutes) || cfg.muteMinutes));
+        if (!(await muteUser(chatId, who.id, minutes))) return { ok: false, error: 'Telegram отклонил мут — проверьте права бота.' };
+        user.mutedUntil = Date.now() + minutes * 60e3;
+        done = `🔇 мут на ${minutes} мин`;
+      } else {
+        if (!(await unmuteUser(chatId, who.id))) return { ok: false, error: 'Telegram отклонил снятие мута — проверьте права бота.' };
+        user.mutedUntil = 0;
+        user.strikes = 0;
+        done = '🔊 мут снят';
+      }
+    } else if (action === 'warn') {
+      done = `⚠️ предупреждение ${addStrike(user, Date.now())}/${cfg.strikesToBan}`;
+    } else if (action === 'reset') {
+      user.strikes = 0;
+      done = 'нарушения сброшены';
+    } else {
+      return { ok: false, error: 'Неизвестное действие' };
+    }
+  } catch (e) {
+    console.error(e.message);
+    return { ok: false, error: e.message };
+  }
+  dirty = true;
+  logEvent(chatId, who, action, opts.reason || '', opts.msg, opts.by);
+  return { ok: true, done };
+}
+
 // ---------- команды админов ----------
 
-const HELP = [
+const help = () => [
   '<b>Команды для админов</b> (ответом на сообщение нарушителя):',
   '/ban — удалить сообщение и забанить',
   '/mute 30 — мут на 30 минут (по умолчанию ' + cfg.muteMinutes + ')',
@@ -337,7 +488,7 @@ async function handleCommand(msg) {
   if (!fromAdmin) return false; // обычное сообщение — пусть проходит общую проверку
 
   tryApi('deleteMessage', { chat_id: chatId, message_id: msg.message_id });
-  if (cmd === 'help') return notice(chatId, HELP, thread), true;
+  if (cmd === 'help') return notice(chatId, help(), thread), true;
 
   const reply = msg.reply_to_message && !msg.reply_to_message.forum_topic_created ? msg.reply_to_message : null;
   let who = null;
@@ -346,38 +497,12 @@ async function handleCommand(msg) {
   if (!who) return notice(chatId, 'Ответьте командой на сообщение нарушителя (или укажите его ID).', thread), true;
   if (who.id === me.id || (admins && admins.has(who.id))) return notice(chatId, 'Админов и себя не трогаю.', thread), true;
 
-  const user = userRec(chatId, who.id);
-  const del = () => reply && tryApi('deleteMessage', { chat_id: chatId, message_id: reply.message_id });
-  let ok;
-  let done;
-  if (cmd === 'ban') {
-    await del();
-    ok = await banUser(chatId, who);
-    done = '🚫 забанен';
-  } else if (cmd === 'unban') {
-    ok = who.type
-      ? await tryApi('unbanChatSenderChat', { chat_id: chatId, sender_chat_id: who.id })
-      : await tryApi('unbanChatMember', { chat_id: chatId, user_id: who.id, only_if_banned: true });
-    user.strikes = 0;
-    dirty = true;
-    done = '✅ разбанен';
-  } else if (cmd === 'mute') {
-    const minutes = Math.max(1, parseInt(args[0], 10) || cfg.muteMinutes);
-    ok = !who.type && (await muteUser(chatId, who.id, minutes));
-    done = `🔇 мут на ${minutes} мин`;
-  } else if (cmd === 'unmute') {
-    ok = !who.type && (await unmuteUser(chatId, who.id));
-    user.strikes = 0;
-    dirty = true;
-    done = '🔊 мут снят';
-  } else {
-    await del();
-    ok = true;
-    done = `⚠️ предупреждение ${addStrike(user, Date.now())}/${cfg.strikesToBan}`;
-  }
+  const minutes = Math.max(1, parseInt(args[0], 10) || cfg.muteMinutes);
+  if ((cmd === 'ban' || cmd === 'warn') && reply) await tryApi('deleteMessage', { chat_id: chatId, message_id: reply.message_id });
+  const res = await moderate(chatId, who, cmd, { minutes, by: 'admin', msg: cmd === 'ban' || cmd === 'warn' ? reply : null });
   const name = who.first_name || who.type ? mention(who) : `<code>${who.id}</code>`;
-  await notice(chatId, ok ? `${name}: ${done}.` : 'Не получилось — проверьте, что у бота есть права админа.', thread);
-  if (ok) await report(msg.chat, who, `${done} (вручную)`, cmd === 'ban' || cmd === 'warn' ? reply : null);
+  await notice(chatId, res.ok ? `${name}: ${res.done}.` : 'Не получилось — проверьте, что у бота есть права админа.', thread);
+  if (res.ok) await report(msg.chat, who, `${res.done} (вручную)`, cmd === 'ban' || cmd === 'warn' ? reply : null);
   return true;
 }
 
@@ -386,11 +511,12 @@ async function handleCommand(msg) {
 async function handleMessage(msg, isEdit) {
   const chat = msg.chat;
   if (chat.type === 'private') {
-    if (!isEdit) await tryApi('sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: 'Я модератор групп. Добавьте меня в группу и дайте права админа: «Удаление сообщений» и «Блокировка участников».\n\n' + HELP });
+    if (!isEdit) await tryApi('sendMessage', { chat_id: chat.id, parse_mode: 'HTML', text: 'Я модератор групп. Добавьте меня в группу и дайте права админа: «Удаление сообщений» и «Блокировка участников».\n\n' + help() });
     return;
   }
   if (chat.type !== 'group' && chat.type !== 'supergroup') return;
   const now = Date.now();
+  const chatRec = touchChat(chat, now);
 
   // служебные сообщения о входе / выходе
   if (msg.new_chat_members || msg.left_chat_member) {
@@ -422,13 +548,70 @@ async function handleMessage(msg, isEdit) {
   if (!msg.sender_chat && admins.has(who.id)) return;
 
   const user = userRec(chat.id, who.id);
-  const verdict = detect(msg, user, runtimeRec(chat.id, who.id), now, isEdit);
+  user.name = displayName(who);
+  if (who.type) user.isChat = true;
+  if (!isEdit) bump('msgs');
+  const active = cfg.enabled && !chatRec.paused;
+  const verdict = active ? detect(msg, user, runtimeRec(chat.id, who.id), now, isEdit) : null;
   if (verdict) return punish(msg, who, user, verdict);
   if (!isEdit) {
     user.msgs++;
     dirty = true;
   }
 }
+
+// ---------- данные и действия для веб-админки ----------
+
+function panelSnapshot() {
+  const now = Date.now();
+  const users = [];
+  for (const [key, u] of Object.entries(state.users)) {
+    const strikes = now - u.strikeAt > cfg.strikeDays * 86400e3 ? 0 : u.strikes;
+    const muted = u.mutedUntil > now;
+    if (!strikes && !u.banned && !muted) continue;
+    const [chatId, userId] = key.split(':');
+    users.push({ chatId, userId, name: u.name || userId, isChat: !!u.isChat, strikes, banned: !!u.banned, mutedUntil: muted ? u.mutedUntil : 0, strikeAt: u.strikeAt });
+  }
+  const settings = {};
+  for (const key of Object.keys(SETTINGS)) settings[key] = cfg[key];
+  return {
+    bot: me.username,
+    settings,
+    limits: SETTINGS,
+    chats: Object.entries(state.chats).map(([id, c]) => ({ id, ...c })),
+    users,
+    log: state.log.slice(-300).reverse(),
+    stats: state.stats,
+    now,
+  };
+}
+
+async function panelAction(body) {
+  const chatId = String(body.chatId || '');
+  const userId = String(body.userId || '');
+  if (!state.chats[chatId]) return { ok: false, error: 'Неизвестный чат' };
+  if (!/^-?\d{1,20}$/.test(userId)) return { ok: false, error: 'ID участника — это число' };
+  if (+userId === me.id) return { ok: false, error: 'Себя не трогаю.' };
+  const known = state.users[`${chatId}:${userId}`] || {};
+  const who = known.isChat || userId.startsWith('-') ? { id: +userId, type: 'channel', title: known.name } : { id: +userId, first_name: known.name };
+  return moderate(+chatId, who, body.action, { minutes: body.minutes, by: 'panel' });
+}
+
+function panelSetChat(body) {
+  const c = state.chats[String(body.chatId || '')];
+  if (!c || typeof body.paused !== 'boolean') return { ok: false, error: 'Неизвестный чат' };
+  c.paused = body.paused;
+  dirty = true;
+  return { ok: true };
+}
+
+const panel = {
+  snapshot: panelSnapshot,
+  action: panelAction,
+  setChat: panelSetChat,
+  setSettings: (input) => { const error = applySettings(input); saveState(); return error; },
+  resetSettings: () => { resetSettings(); saveState(); },
+};
 
 async function main() {
   if (!cfg.token) {
@@ -438,6 +621,12 @@ async function main() {
   loadState();
   me = await api('getMe');
   console.log(`Бот @${me.username} запущен`);
+
+  if (cfg.adminPassword.length >= 8) {
+    require('./admin.js').startAdmin(panel, cfg.adminPassword, cfg.port);
+  } else {
+    console.log(cfg.adminPassword ? 'Веб-админка выключена: ADMIN_PASSWORD короче 8 символов.' : 'Веб-админка выключена: задайте ADMIN_PASSWORD, чтобы включить.');
+  }
 
   setInterval(saveState, 30e3).unref();
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => (saveState(), process.exit(0)));
@@ -467,4 +656,7 @@ async function main() {
 
 if (require.main === module) main().catch((e) => (console.error(e.message), process.exit(1)));
 
-module.exports = { cfg, detect, spamHits, linksOf, handleMessage, _reset: () => { state = { users: {} }; runtime.clear(); adminCache.clear(); } };
+module.exports = {
+  cfg, detect, spamHits, linksOf, handleMessage, panel,
+  _reset: () => { state = emptyState(); Object.assign(cfg, defaults); runtime.clear(); adminCache.clear(); },
+};
