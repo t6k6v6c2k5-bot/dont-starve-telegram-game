@@ -15,6 +15,11 @@ from lookup import (Hit, InvalidNumber, Report, SpamInfo, build_report, check_sp
                     deep_search, search_configured)
 from report import build_document
 
+try:
+    from report_pdf import build_pdf
+except Exception:  # noqa: BLE001 — без reportlab отчёт уйдёт текстом
+    build_pdf = None
+
 logging.basicConfig(level=logging.INFO)
 dp = Dispatcher()
 
@@ -135,13 +140,20 @@ async def check(m: Message) -> None:
     for p in parts:
         await m.answer(p, disable_web_page_preview=True)
 
-    # Отдельный документ со всем, что собрано
-    doc = build_document(r, spam, hits if not err else None, searched)
-    fname = f"report_{r.digits}.txt"
-    await m.answer_document(
-        BufferedInputFile(doc.encode("utf-8"), filename=fname),
-        caption="📄 Полный отчёт по номеру — открытые источники",
-    )
+    # Отдельный отчёт со всем, что собрано — красивым PDF (txt как запасной вариант)
+    found = hits if not err else None
+    pdf = None
+    if build_pdf is not None:
+        try:
+            pdf = await asyncio.to_thread(build_pdf, r, spam, found, searched)
+        except Exception:  # noqa: BLE001
+            logging.exception("pdf build failed")
+    if pdf:
+        doc_file = BufferedInputFile(pdf, filename=f"zvit_{r.digits}.pdf")
+    else:
+        txt = build_document(r, spam, found, searched)
+        doc_file = BufferedInputFile(txt.encode("utf-8"), filename=f"report_{r.digits}.txt")
+    await m.answer_document(doc_file, caption="📄 Полный отчёт по номеру — открытые источники")
 
 
 async def main() -> None:
