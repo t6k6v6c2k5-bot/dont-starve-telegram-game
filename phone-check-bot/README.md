@@ -10,16 +10,20 @@ Telegram-бот, который проверяет украинский номе
   и отдельно по Facebook, Instagram, TikTok, LinkedIn, X, Telegram, OLX, Prom, Rozetka,
   Work.ua, Robota.ua, Auto.ria, Dom.ria, YouTube, VK
 - Ссылки на базы отзывов о звонках (CallFilter, Should I Answer, Tellows)
-- **Опционально**: автопоиск упоминаний прямо в чате через Google Programmable Search API
+- Сам заходит в базы отзывов о звонках (КтоЗвонил, Телефонний довідник) и показывает сводку:
+  сколько отзывов, оценка опасности, на кого номер записан в справочнике
+- **Автопоиск упоминаний** (нужен ключ поискового API): 10 запросов на номер — 16 вариантов записи,
+  отдельно соцсети, доски объявлений, реестры компаний, PDF-документы. Результаты приходят в чат,
+  страницы, где номер виден прямо в описании, идут первыми
 
 ## Запуск
 ```bash
 cd phone-check-bot
 pip install -r requirements.txt
 export BOT_TOKEN="токен от @BotFather"
-# опционально — автопоиск упоминаний:
-export GOOGLE_API_KEY="..."   # https://console.cloud.google.com → Custom Search API
-export GOOGLE_CSE_ID="..."    # https://programmablesearchengine.google.com (поиск по всему интернету)
+# автопоиск упоминаний — любой из двух (можно оба):
+export SERPER_API_KEY="..."   # https://serper.dev — выдача Google
+export BRAVE_API_KEY="..."    # https://brave.com/search/api — выдача Brave
 python bot.py
 ```
 

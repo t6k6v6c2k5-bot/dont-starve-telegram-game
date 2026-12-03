@@ -10,7 +10,8 @@ from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from lookup import InvalidNumber, Report, auto_web_search, build_report
+from lookup import (Hit, InvalidNumber, Report, SpamInfo, build_report, check_spam_dbs,
+                    deep_search, search_configured)
 
 logging.basicConfig(level=logging.INFO)
 dp = Dispatcher()
@@ -21,8 +22,9 @@ HELP = (
     "Я покажу:\n"
     "• оператора и тип номера\n"
     "• ссылки на Telegram / WhatsApp / Viber по номеру\n"
-    "• поиск упоминаний в соцсетях, OLX, сайтах работы и т.д.\n"
-    "• базы отзывов о звонках (спам/мошенники)\n\n"
+    "• что о номере пишут в базах отзывов о звонках (спам/мошенники)\n"
+    "• упоминания номера в интернете: соцсети, объявления, реестры, документы\n"
+    "• кнопки для ручного поиска по 25+ площадкам\n\n"
     "Используются только открытые источники."
 )
 
@@ -38,7 +40,8 @@ def links_kb(r: Report) -> InlineKeyboardMarkup:
     if pair:
         rows.append(pair)
     rows.append([InlineKeyboardButton(text=f"⚠️ {n}", url=u) for n, u in r.spam_db[:2]])
-    rows.append([InlineKeyboardButton(text=f"⚠️ {n}", url=u) for n, u in r.spam_db[2:]])
+    rows.append([InlineKeyboardButton(text=f"⚠️ {n}", url=u) for n, u in r.spam_db[2:4]])
+    rows.append([InlineKeyboardButton(text=f"⚠️ {n}", url=u) for n, u in r.spam_db[4:]])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -55,12 +58,6 @@ def render(r: Report) -> str:
         "<b>Варианты записи для ручного поиска:</b>",
         *(f"<code>{e(v)}</code>" for v in r.variants),
     ]
-    if r.web_hits is not None:
-        lines += ["", "<b>Найденные упоминания в интернете:</b>"]
-        if r.web_hits:
-            lines += [f"• <a href=\"{e(u)}\">{e(t) or e(u)}</a>" for t, u in r.web_hits]
-        else:
-            lines.append("ничего не найдено")
     lines += ["", "👇 Поиск по соцсетям и базам — кнопки ниже"]
     return "\n".join(lines)
 
@@ -71,6 +68,43 @@ async def start(m: Message) -> None:
     await m.answer(HELP)
 
 
+def render_spam(infos: list[SpamInfo]) -> str:
+    e = html.escape
+    if not infos:
+        return "⚠️ <b>Базы отзывов о звонках:</b> не ответили, проверь кнопками выше."
+    lines = ["⚠️ <b>Базы отзывов о звонках:</b>"]
+    lines += [f"{'🔴' if i.has_data else '⚪️'} <a href=\"{e(i.url)}\">{e(i.source)}</a>: {e(i.summary)}"
+              for i in infos]
+    return "\n".join(lines)
+
+
+def render_hits(hits: list[Hit], err: str | None) -> list[str]:
+    """Возвращает список сообщений (режет по лимиту Telegram)."""
+    e = html.escape
+    if err:
+        return [f"🌐 Поиск по интернету не сработал: {e(err)}"]
+    exact = [h for h in hits if h.exact]
+    maybe = [h for h in hits if not h.exact][:8]
+    if not hits:
+        return ["🌐 <b>Упоминаний в интернете не найдено.</b>\n"
+                "Поисковики видят не всё: закрытые профили и то, что не проиндексировано, сюда не попадает."]
+    blocks = [f"🌐 <b>Номер найден на страницах: {len(exact)}</b>" if exact
+              else "🌐 <b>Точных совпадений нет.</b>"]
+    for h in exact:
+        blocks.append(f"• <a href=\"{e(h.url)}\">{e(h.title) or e(h.url)}</a>\n<i>{e(h.snippet)}</i>")
+    if maybe:
+        blocks.append("<b>Возможные совпадения</b> (номера не видно в описании, открой и проверь):")
+        blocks += [f"• <a href=\"{e(h.url)}\">{e(h.title) or e(h.url)}</a>" for h in maybe]
+    msgs, cur = [], ""
+    for b in blocks:
+        if len(cur) + len(b) + 2 > 3800:
+            msgs.append(cur)
+            cur = ""
+        cur += b + "\n\n"
+    msgs.append(cur)
+    return msgs[:6]
+
+
 @dp.message(F.text)
 async def check(m: Message) -> None:
     try:
@@ -78,8 +112,23 @@ async def check(m: Message) -> None:
     except InvalidNumber as ex:
         await m.answer(f"❌ {ex}\n\n{HELP}")
         return
-    r.web_hits = await auto_web_search(r)
     await m.answer(render(r), reply_markup=links_kb(r), disable_web_page_preview=True)
+
+    status = await m.answer("🔍 Проверяю базы отзывов и ищу упоминания, это займёт до минуты…")
+    spam_task = asyncio.create_task(check_spam_dbs(r))
+    if search_configured():
+        hits, err = await deep_search(r)
+        parts = render_hits(hits, err)
+    else:
+        parts = ["🌐 Автопоиск по интернету не подключён — пользуйся кнопками поиска выше."]
+    try:
+        spam = await spam_task
+    except Exception:  # noqa: BLE001
+        logging.exception("spam db check failed")
+        spam = []
+    await status.edit_text(render_spam(spam), disable_web_page_preview=True)
+    for p in parts:
+        await m.answer(p, disable_web_page_preview=True)
 
 
 async def main() -> None:
