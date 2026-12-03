@@ -405,10 +405,13 @@ async def enrich_companies(companies: list[Company], limit: int = 6) -> None:
             return
         word = max(core, key=len).lower()
         for item in res:
-            m = re.search(r"(?:company_details|company|edr|/c)/(\d{8})(?!\d)|(?<!\d)(\d{8})(?!\d)",
-                          item["url"] + " " + item["title"])
-            if m and word in item["title"].lower():
-                c.code = m.group(1) or m.group(2)
+            if word not in item["title"].lower():
+                continue
+            # код берём из заголовка или из адреса карточки реестра — не любые 8 цифр в URL (даты, id)
+            m = (re.search(r"(?<!\d)(\d{8})(?!\d)", item["title"])
+                 or re.search(r"(?:company_details|company|edr|/c)/(\d{8})(?!\d)", item["url"]))
+            if m:
+                c.code = m.group(1)
                 return
 
     async with aiohttp.ClientSession(timeout=TIMEOUT) as s:
@@ -625,12 +628,14 @@ def _contexts(text: str, pat: re.Pattern[str], width: int = 230, limit: int = 3)
     spans: list[list[int]] = []
     for m in pat.finditer(text):
         a, b = max(0, m.start() - width), min(len(text), m.end() + width)
+        if spans and a <= spans[-1][1] and b - spans[-1][0] <= 700:
+            spans[-1][1] = b                    # склеиваем соседние, но не больше ~700 символов
+            continue
         if spans and a <= spans[-1][1]:
-            spans[-1][1] = b
-        else:
-            spans.append([a, b])
+            a = spans[-1][1]
         if len(spans) >= limit:
             break
+        spans.append([a, b])
     out = []
     for a, b in spans:
         chunk = text[a:b].strip()
@@ -642,17 +647,32 @@ def _contexts(text: str, pat: re.Pattern[str], width: int = 230, limit: int = 3)
     return out
 
 
-async def _fetch_page(s: aiohttp.ClientSession, url: str) -> tuple[int, bytes | None, str]:
-    """(HTTP-статус, тело страницы или None, конечный адрес после редиректов)."""
+async def _fetch_page(s: aiohttp.ClientSession, url: str) -> tuple[int, bytes | None, str, str | None]:
+    """(HTTP-статус, тело страницы или None, конечный адрес после редиректов, кодировка)."""
     try:
         async with s.get(url, headers=UA, allow_redirects=True) as resp:
             final = str(resp.url)
             ctype = resp.headers.get("Content-Type", "")
             if resp.status != 200 or not ("html" in ctype or "text" in ctype):
-                return resp.status, None, final
-            return 200, await resp.content.read(MAX_PAGE), final
+                return resp.status, None, final, None
+            buf = bytearray()                   # read(n) отдаёт лишь первый кусок — читаем целиком
+            async for chunk in resp.content.iter_chunked(65536):
+                buf += chunk
+                if len(buf) >= MAX_PAGE:
+                    break
+            return 200, bytes(buf[:MAX_PAGE]), final, resp.charset
     except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
-        return 0, None, url
+        return 0, None, url, None
+
+
+def _decode(body: bytes, charset: str | None) -> str:
+    if not charset:
+        m = re.search(rb'charset=["\']?([\w-]+)', body[:4096], re.I)
+        charset = m.group(1).decode("ascii") if m else None
+    try:
+        return body.decode(charset or "utf-8", errors="replace")
+    except LookupError:
+        return body.decode("utf-8", errors="replace")
 
 
 async def enrich(r: Report, hits: list[Hit]) -> None:
@@ -674,7 +694,7 @@ async def enrich(r: Report, hits: list[Hit]) -> None:
             h.fetch_status = "PDF — описание из выдачи"
             return
         async with sem:
-            status, body, final = await _fetch_page(s, h.url)
+            status, body, final, charset = await _fetch_page(s, h.url)
         if "google.com/goto" in h.url or "google.com/url" in h.url:
             h.url = final                       # вместо редиректа Google — настоящий адрес
             h.category = classify(final)
@@ -683,7 +703,7 @@ async def enrich(r: Report, hits: list[Hit]) -> None:
             h.fetch_status = "закрыта для ботов" if status in (401, 403, 429) else "не загрузилась"
             return
         h.sha256 = hashlib.sha256(body).hexdigest()
-        page = body.decode("utf-8", errors="replace")
+        page = _decode(body, charset)
         t = _TITLE.search(page)
         h.page_title = _text(t.group(1))[:160] if t else ""
         for name, val in _META.findall(page):
@@ -716,6 +736,10 @@ def coverage(f: "Findings") -> list[Coverage]:
             out.append(Coverage(n, "найдено" if info.has_data else "нет данных", int(info.has_data)))
         else:
             out.append(Coverage(n, "ошибка", note="сайт не ответил"))
+    if f.tg is not None:
+        t = f.tg
+        out.append(Coverage("Telegram", "ошибка" if t.error else ("найдено" if t.found else "нет данных"),
+                            int(t.found), t.error or ""))
     if not f.searched:
         out.append(Coverage("Поиск по интернету", "не подключён"))
         return out
@@ -730,10 +754,6 @@ def coverage(f: "Findings") -> list[Coverage]:
     if f.search_partial:
         out.append(Coverage("Поиск по интернету", "частично",
                             note=f"не выполнено запросов: {f.search_partial}"))
-    if f.tg is not None:
-        t = f.tg
-        out.append(Coverage("Telegram", "ошибка" if t.error else ("найдено" if t.found else "нет данных"),
-                            int(t.found), t.error or ""))
     return out
 
 

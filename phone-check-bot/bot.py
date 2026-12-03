@@ -15,13 +15,14 @@ from aiogram.types import (BufferedInputFile, FSInputFile, InlineKeyboardButton,
 
 import access
 import hashlib
+import phonenumbers
 import re
 import uuid
 from datetime import datetime, timezone
 
 from lookup import (Findings, InvalidNumber, Report, build_report, check_spam_dbs, coverage,
-                    deep_search, enrich, enrich_companies, extract_companies, risk_verdict,
-                    search_configured)
+                    deep_search, enrich, enrich_companies, extract_companies, number_pattern,
+                    risk_verdict, search_configured)
 from report import build_document
 
 try:
@@ -119,19 +120,30 @@ def render_summary(f: Findings) -> list[str]:
             out.append("🌐 <b>Точных упоминаний номера в интернете не найдено.</b>\n"
                        "Закрытые профили и непроиндексированные страницы поисковикам не видны.")
         else:
+            pat = number_pattern(f.r)
             blk = [f"🌐 <b>Номер найден на страницах: {f.exact_count}</b>"]
             for cat, hs in groups:
                 blk.append(f"\n<b>{e(cat)}</b> — {len(hs)}")
                 for h in hs[:4]:
                     blk.append(f"• <a href=\"{e(h.url)}\">{e(h.page_title or h.title or h.url)}</a>")
-                    quote = h.contexts[0] if h.contexts else h.snippet
+                    quote = _quote(h.contexts[0], pat) if h.contexts else _short(h.snippet or "")
                     if quote:
-                        blk.append(f"  <i>«{e(_short(quote))}»</i>")
+                        blk.append(f"  <i>«{e(quote)}»</i>")
                 if len(hs) > 4:
                     blk.append(f"  …ещё {len(hs) - 4} — в PDF")
             out.append("\n".join(blk))
 
     return split_messages(out)
+
+
+def _quote(t: str, pat, n: int = 220) -> str:
+    """Кусок цитаты, в котором точно виден номер (а не 220 символов перед ним)."""
+    m = pat.search(t)
+    if not m or len(t) <= n:
+        return _short(t, n)
+    a = max(0, m.start() - n // 2)
+    b = min(len(t), a + n)
+    return ("…" if a else "") + t[a:b].strip(" …") + ("…" if b < len(t) else "")
 
 
 def split_messages(blocks: list[str], limit: int = 3500) -> list[str]:
@@ -243,6 +255,10 @@ async def tg_code(m: Message, state: FSMContext) -> None:
     await _drop(m)
     try:
         res = await tg_check.login_code(code)
+    except tg_check.errors.PhoneCodeInvalidError:
+        # не сбрасываем вход: повторный запрос кода Telegram быстро блокирует на часы
+        await m.answer("❌ Код неверный — пришлите ещё раз (с пробелами между цифрами) или /cancel.")
+        return
     except Exception as ex:  # noqa: BLE001
         await state.clear()
         await tg_check.login_cancel()
@@ -262,6 +278,9 @@ async def tg_password(m: Message, state: FSMContext) -> None:
     await _drop(m)
     try:
         await tg_check.login_password(pw)
+    except tg_check.errors.PasswordHashInvalidError:
+        await m.answer("❌ Пароль неверный — пришлите ещё раз или /cancel.")
+        return
     except Exception as ex:  # noqa: BLE001
         await state.clear()
         await tg_check.login_cancel()
@@ -276,6 +295,14 @@ _NUM = re.compile(r"(?:\+?3?8)?[\s(\-]*0[\d\s()\-]{8,14}\d|\+?380\d{9}")
 
 def split_input(text: str) -> tuple[str, str]:
     """Номер и необязательное основание/номер дела из одного сообщения."""
+    try:   # libphonenumber не «съедает» соседние цифры номера дела, в отличие от регулярки
+        # номера дел вида 1-кп/123/2026 маскируем пробелами, чтобы их цифры не прилипли к телефону
+        masked = re.sub(r"\S*/\S*", lambda x: " " * len(x.group(0)), text)
+        for pm in phonenumbers.PhoneNumberMatcher(masked, "UA", leniency=phonenumbers.Leniency.VALID):
+            if pm.number.country_code == 380:
+                return text[pm.start:pm.end], (text[:pm.start] + " " + text[pm.end:]).strip(" ,;:-—")[:200]
+    except Exception:  # noqa: BLE001
+        pass
     m = _NUM.search(text)
     if not m:
         return text.strip(), ""
@@ -326,7 +353,9 @@ async def check(m: Message) -> None:
     tg = None
     if tg_t:
         try:
-            tg = await tg_t
+            tg = await asyncio.wait_for(tg_t, timeout=45)
+        except asyncio.TimeoutError:
+            tg = tg_check.TgInfo(found=False, error="Telegram не ответил за 45 с (очередь проверок) — повторите позже")
         except Exception:  # noqa: BLE001
             logging.exception("telegram check failed")
 

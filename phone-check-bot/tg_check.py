@@ -28,6 +28,10 @@ try:
 except ImportError:  # библиотека не установлена — проверка просто выключена
     HAVE_TELETHON = False
 
+    class errors:  # noqa: N801 — заглушки, чтобы except-блоки в bot.py не падали
+        class PhoneCodeInvalidError(Exception): ...
+        class PasswordHashInvalidError(Exception): ...
+
 _client = None
 _lock = asyncio.Lock()
 _last = 0.0
@@ -51,14 +55,14 @@ SESSION_FILE = os.path.join(os.getenv("DATA_DIR", os.path.join(os.path.dirname(_
 
 
 def _session_string() -> str:
-    """Сессия из переменной TG_SESSION или из файла, сохранённого командой /tg_login."""
-    if os.getenv("TG_SESSION"):
-        return os.environ["TG_SESSION"]
+    """Сессия из файла /tg_login (свежее) или из переменной TG_SESSION."""
     try:
         with open(SESSION_FILE, encoding="utf-8") as fh:
-            return fh.read().strip()
+            if s := fh.read().strip():
+                return s
     except OSError:
-        return ""
+        pass
+    return os.getenv("TG_SESSION", "")
 
 
 def api_configured() -> bool:
@@ -73,11 +77,21 @@ def tg_configured() -> bool:
 _login: dict = {}
 
 
+def _new_client(session: str = ""):
+    # flood_sleep_threshold=0: FloodWait возвращается ошибкой, а не тихим сном под блокировкой
+    return TelegramClient(StringSession(session), int(os.environ["TG_API_ID"]), os.environ["TG_API_HASH"],
+                          flood_sleep_threshold=0, connection_retries=2, timeout=10)
+
+
 async def login_start(phone: str) -> None:
-    global _client
-    client = TelegramClient(StringSession(), int(os.environ["TG_API_ID"]), os.environ["TG_API_HASH"])
+    await login_cancel()                  # закрываем предыдущую попытку входа
+    client = _new_client()
     await client.connect()
-    sent = await client.send_code_request(phone)
+    try:
+        sent = await client.send_code_request(phone)
+    except Exception:
+        await client.disconnect()
+        raise
     _login.clear()
     _login.update(client=client, phone=phone, hash=sent.phone_code_hash)
 
@@ -105,8 +119,10 @@ def _save(client) -> None:
     fd = os.open(SESSION_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(client.session.save())
-    _client = client                      # сразу используем для проверок
+    old, _client = _client, client        # сразу используем для проверок
     _login.clear()
+    if old is not None and old is not client:
+        asyncio.ensure_future(old.disconnect())
 
 
 async def login_cancel() -> None:
@@ -137,8 +153,7 @@ def _status(user) -> str | None:
 async def _get_client():
     global _client
     if _client is None:
-        _client = TelegramClient(StringSession(_session_string()),
-                                 int(os.environ["TG_API_ID"]), os.environ["TG_API_HASH"])
+        _client = _new_client(_session_string())
     if not _client.is_connected():
         await _client.connect()
     if not await _client.is_user_authorized():
@@ -159,6 +174,8 @@ async def tg_lookup(e164: str) -> TgInfo:
                                               phone=e164, first_name="check", last_name="")
             res = await client(functions.contacts.ImportContactsRequest([contact]))
             if not res.users:
+                if getattr(res, "retry_contacts", None):
+                    return TgInfo(found=False, error="Telegram временно ограничил проверку — повторите позже")
                 return TgInfo(found=False)
             u = res.users[0]
             try:
