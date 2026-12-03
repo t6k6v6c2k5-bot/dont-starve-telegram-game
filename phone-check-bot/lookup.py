@@ -247,6 +247,7 @@ class Hit:
     url: str
     snippet: str
     exact: bool         # номер прямо виден в заголовке/описании/адресе
+    category: str = "Прочее"
 
 
 def number_pattern(r: Report) -> re.Pattern[str]:
@@ -261,12 +262,104 @@ def number_pattern(r: Report) -> re.Pattern[str]:
     return re.compile(rf"(?<!\d)(?:\+?380|0)?{sep}{body}(?!\d)")
 
 
-SOCIAL = ["facebook.com", "instagram.com", "tiktok.com", "linkedin.com", "x.com", "twitter.com",
-          "t.me", "youtube.com", "vk.com", "threads.net", "ok.ru", "pinterest.com"]
-ADS = ["olx.ua", "prom.ua", "rozetka.com.ua", "work.ua", "robota.ua", "auto.ria.com", "dom.ria.com",
-       "besplatka.ua", "lun.ua", "flatfy.ua", "kidstaff.com.ua", "shafa.ua", "izi.ua", "kabanchik.ua"]
-REGISTRY = ["youcontrol.com.ua", "opendatabot.ua", "clarity-project.info", "prozorro.gov.ua",
-            "telegra.ph", "docs.google.com", "2gis.ua", "zoon.com.ua"]
+# Категории площадок (по домену найденной страницы). Список временных SMS-сервисов —
+# из сканера googlesearch проекта PhoneInfoga (sundowndev/phoneinfoga, GPL-3.0).
+CATEGORIES: dict[str, list[str]] = {
+    "Соцсети и мессенджеры": [
+        "facebook.com", "instagram.com", "tiktok.com", "linkedin.com", "x.com", "twitter.com",
+        "t.me", "telegram.me", "youtube.com", "vk.com", "threads.net", "ok.ru", "pinterest.com"],
+    "Объявления и маркетплейсы": [
+        "olx.ua", "prom.ua", "rozetka.com.ua", "ria.com", "besplatka.ua", "lun.ua", "flatfy.ua",
+        "kidstaff.com.ua", "shafa.ua", "izi.ua", "kabanchik.ua", "bon.ua", "all.biz", "epicentrk.ua",
+        "skidka.ua", "obyava.ua", "ukrboard.com.ua"],
+    "Работа и резюме": ["work.ua", "robota.ua", "jooble.org", "grc.ua", "jobs.ua", "rabota.ua"],
+    "Компании и госреестры": [
+        "youcontrol.com.ua", "opendatabot.ua", "clarity-project.info", "prozorro.gov.ua", "vkursi.pro",
+        "e-construction.gov.ua", "zvitnist.com", "kompass.com", "ua-region.com.ua", "edr.data-gov-ua.org",
+        "data.gov.ua", "smida.gov.ua", "gov.ua", "spending.gov.ua", "infobank.ua", "catalog.ua",
+        "2gis.ua", "zoon.com.ua", "ukrbiz.net", "business-guide.com.ua", "dzo.com.ua"],
+    "Суды": ["reyestr.court.gov.ua", "court.gov.ua", "conp.com.ua", "zakononline.com.ua"],
+    "Отзывы о звонках": [
+        "ktozvonil.net", "telefonnyjdovidnyk.com.ua", "callfilter.app", "tellows", "shouldianswer",
+        "neberitrubku", "zvonili.com", "kto-zvonil", "nomer.org", "whocalled", "who-calledme",
+        "findwhocallsme", "cejnomer"],
+    "Временные SMS-номера": [
+        "hs3x.com", "receive-sms-now.com", "smslisten.com", "smsnumbersonline.com", "freesmscode.com",
+        "catchsms.com", "smstibo.com", "smsreceiving.com", "getfreesmsnumber.com", "sellaite.com",
+        "receive-sms-online.info", "receivesmsonline.com", "receive-a-sms.com", "sms-receive.net",
+        "receivefreesms.com", "receive-sms.com", "receivetxt.com", "freephonenum.com",
+        "freesmsverification.com", "receive-sms-online.com", "smslive.co", "sms24.me",
+        "quackr.io", "temp-number.com", "anonymsms.com"],
+    "Утечки и пасты (только ссылка)": ["pastebin.com", "ghostbin", "rentry.co", "justpaste.it"],
+    "Документы": ["docs.google.com", "drive.google.com", "scribd.com", "studfile", "pdf"],
+}
+
+
+def classify(url: str) -> str:
+    """Категория по домену; при нескольких совпадениях побеждает самый длинный домен
+    (reyestr.court.gov.ua → «Суды», а не общий gov.ua → «Госреестры»)."""
+    host = re.sub(r"^https?://(www\.|m\.)?", "", url.lower()).split("/")[0]
+    path = url.lower().split("?")[0]
+    best, best_len = "Прочее", 0
+    for cat, domains in CATEGORIES.items():
+        for d in domains:
+            if "." in d:
+                ok = host == d or host.endswith("." + d)
+            elif d == "pdf":
+                ok = path.endswith(".pdf")
+            else:
+                ok = d in host
+            if ok and len(d) > best_len:
+                best, best_len = cat, len(d)
+    return best
+
+
+CATEGORY_ORDER = list(CATEGORIES) + ["Прочее"]
+
+
+@dataclass
+class Company:
+    code: str           # ЄДРПОУ (8 цифр) или пусто
+    name: str
+    source: str         # URL, где нашли связь с номером
+
+    @property
+    def youcontrol(self) -> str:
+        return f"https://youcontrol.com.ua/catalog/company_details/{self.code}/" if self.code else ""
+
+
+_EDRPOU = re.compile(r"(?:ЄДРПОУ|ЕДРПОУ|EDRPOU|код)\D{0,6}(\d{8})(?!\d)", re.I)
+_YC_URL = re.compile(r"youcontrol\.com\.ua/catalog/company_details/(\d{8})")
+_OWNER = re.compile(r"належить компанії:\s*([^.(]{3,120})", re.I)
+_NAME_AFTER_CODE = re.compile(r"\d{8}\s*[-–—]\s*([^|.]{3,100})")
+_NAME_BEFORE_CODE = re.compile(r"^(.{3,100}?)\s*[-–—,(]\s*(?:Код\s*)?(?:ЄДРПОУ|ЕДРПОУ)", re.I)
+
+
+def extract_companies(hits: list[Hit]) -> list[Company]:
+    """Компании/ФОП, у которых этот номер указан в открытых реестрах и справочниках."""
+    found: dict[str, Company] = {}
+    for h in hits:
+        if not h.exact:
+            continue
+        text = f"{h.title} {h.snippet}"
+        codes = set(_EDRPOU.findall(text)) | set(_YC_URL.findall(h.url))
+        name = ""
+        for part in (h.title, h.snippet):          # заголовок надёжнее описания
+            for rx in (_OWNER, _NAME_AFTER_CODE, _NAME_BEFORE_CODE):
+                m = rx.search(part)
+                if m:
+                    name = m.group(1).strip(" ,;:-–—\"«»…")
+                    break
+            if name:
+                break
+        if codes:
+            for code in codes:
+                if code not in found or (name and not found[code].name):
+                    found[code] = Company(code, name, h.url)
+        elif name and h.category in ("Компании и госреестры", "Отзывы о звонках"):
+            key = "n:" + name.lower()
+            found.setdefault(key, Company("", name, h.url))
+    return list(found.values())
 
 
 def build_queries(r: Report) -> list[str]:
@@ -286,6 +379,9 @@ def build_queries(r: Report) -> list[str]:
         f"0{op} {a} {b}{c}",         # 067 452 1212
         f"0{d} хто дзвонив",         # отзывы/жалобы
         f"0{d} відгуки",
+        f"0{d} ЄДРПОУ",              # компании/ФОП с этим номером в реестрах
+        f"380{d} receive sms",       # публичные «одноразовые» SMS-номера
+        f"0{d} оголошення",          # объявления
     ]
     seen: set[str] = set()
     out: list[str] = []
@@ -362,9 +458,58 @@ async def deep_search(r: Report) -> tuple[list[Hit], str | None]:
         seen.add(key)
         blob = _text(f'{item["title"]} {item["snippet"]}') + " " + url
         exact = bool(number_pattern(r).search(blob))
-        hits.append(Hit(_text(item["title"])[:90], url, _text(item["snippet"])[:160], exact))
+        hits.append(Hit(_text(item["title"])[:90], url, _text(item["snippet"])[:200], exact,
+                        classify(url)))
     hits.sort(key=lambda h: not h.exact)
     err = None
     if errors and not hits:
         err = errors[0]
     return hits, err
+
+
+@dataclass
+class Findings:
+    """Всё, что собрано по номеру — для чата, PDF и текстового отчёта."""
+    r: Report
+    spam: list[SpamInfo]
+    hits: list[Hit] | None          # None — поиск не делался или упал
+    searched: bool
+    search_error: str | None = None
+    companies: list[Company] = field(default_factory=list)
+    tg: object | None = None        # tg_check.TgInfo, если проверка подключена
+
+    def by_category(self) -> list[tuple[str, list[Hit]]]:
+        groups: dict[str, list[Hit]] = {}
+        for h in self.hits or []:
+            if h.exact:
+                groups.setdefault(h.category, []).append(h)
+        return [(c, groups[c]) for c in CATEGORY_ORDER if c in groups]
+
+    @property
+    def maybe(self) -> list[Hit]:
+        return [h for h in self.hits or [] if not h.exact]
+
+    @property
+    def exact_count(self) -> int:
+        return sum(1 for h in self.hits or [] if h.exact)
+
+
+def risk_verdict(spam: list[SpamInfo], f: "Findings | None" = None) -> tuple[str, str]:
+    """(текст, уровень: high/mid/low/info/clean) — общий для чата и PDF."""
+    pct = None
+    for i in spam:
+        m = re.search(r"опасность (\d+)%", i.summary)
+        if m:
+            pct = max(pct or 0, int(m.group(1)))
+    disposable = bool(f and any(c == "Временные SMS-номера" for c, _ in f.by_category()))
+    if disposable:
+        return "Номер засвечен на сервисах временных SMS — им может пользоваться кто угодно", "high"
+    if pct is not None:
+        if pct >= 50:
+            return f"Высокий риск спама — {pct}% по оценкам в базах", "high"
+        if pct >= 20:
+            return f"Есть жалобы — риск {pct}%", "mid"
+        return f"Низкий риск — {pct}%", "low"
+    if any(i.has_data for i in spam):
+        return "Есть сведения в справочниках номеров", "info"
+    return "Жалоб в базах отзывов о звонках нет", "clean"

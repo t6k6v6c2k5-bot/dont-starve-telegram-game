@@ -17,7 +17,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, HRFlowable, PageTemplate,
                                 Paragraph, Spacer, Table, TableStyle)
 
-from lookup import Hit, Report, SpamInfo
+from lookup import Findings, Hit, Report, risk_verdict
 
 # ── Палитра ────────────────────────────────────────────────────────────────
 BLUE = colors.HexColor("#0B5CAD")
@@ -139,25 +139,12 @@ def card(inner: list, width: float, pad: int = 9) -> Table:
     return t
 
 
-def _risk(infos: list[SpamInfo]) -> tuple[str, colors.Color]:
-    pct = None
-    for i in infos:
-        m = re.search(r"опасность (\d+)%", i.summary)
-        if m:
-            pct = max(pct or 0, int(m.group(1)))
-    if pct is None:
-        if any(i.has_data for i in infos):
-            return "Есть упоминания в базах отзывов", BLUE
-        return "В базах отзывов о звонках номер чист", GREEN
-    if pct >= 50:
-        return f"Высокий риск спама — {pct}%", RED
-    if pct >= 20:
-        return f"Есть жалобы — риск {pct}%", colors.HexColor("#E08E0B")
-    return f"Низкий риск — {pct}%", GREEN
+LEVEL_COLOR = {"high": RED, "mid": colors.HexColor("#E08E0B"), "low": GREEN,
+               "info": BLUE, "clean": GREEN}
 
 
-def build_pdf(r: Report, infos: list[SpamInfo], hits: list[Hit] | None,
-              searched: bool) -> bytes:
+def build_pdf(f: Findings) -> bytes:
+    r, infos = f.r, f.spam
     buf = io.BytesIO()
     doc = BaseDocTemplate(buf, pagesize=A4,
                           leftMargin=16 * mm, rightMargin=16 * mm,
@@ -178,8 +165,9 @@ def build_pdf(r: Report, infos: list[SpamInfo], hits: list[Hit] | None,
     el: list = [Header(r, W), Spacer(1, 12)]
 
     # Вердикт
-    txt, col = _risk(infos)
-    el += [Badge(txt, col, W), Spacer(1, 2)]
+    txt, level = risk_verdict(infos, f)
+    el += [Badge(txt, LEVEL_COLOR[level], W), Spacer(1, 2)]
+    el += _summary_strip(f, W)
 
     # 1. Основное
     el += section("Основное")
@@ -228,6 +216,15 @@ def build_pdf(r: Report, infos: list[SpamInfo], hits: list[Hit] | None,
         el.append(card([Paragraph("Базы не ответили на запрос. Проверьте вручную по ссылкам ниже.",
                                   S_MUTED)], W))
 
+    # Связанные компании
+    el += section("Связанные компании и ФОП")
+    el += _companies_block(f, W)
+
+    # Telegram
+    if f.tg is not None:
+        el += section("Публичный профиль Telegram")
+        el += _tg_block(f.tg, W)
+
     # 3. Мессенджеры
     el += section("Мессенджеры")
     el.append(Paragraph("Ссылки открывают профиль или чат, если номер там есть "
@@ -252,7 +249,7 @@ def build_pdf(r: Report, infos: list[SpamInfo], hits: list[Hit] | None,
 
     # 4. Упоминания в интернете
     el += section("Упоминания в интернете")
-    el += _hits_block(hits, searched, W)
+    el += _hits_block(f, W)
 
     # 5. Варианты записи
     el += section("Варианты записи номера")
@@ -290,33 +287,126 @@ def build_pdf(r: Report, infos: list[SpamInfo], hits: list[Hit] | None,
     return buf.getvalue()
 
 
-def _hits_block(hits: list[Hit] | None, searched: bool, W: float) -> list:
-    if not searched:
+def _summary_strip(f: Findings, W: float) -> list:
+    """Строка-сводка из 4 счётчиков под вердиктом."""
+    def cell(num: str, label: str) -> Paragraph:
+        return Paragraph(f'<font size="15" color="#0A3D73"><b>{num}</b></font><br/>'
+                         f'<font size="7.5" color="#6B7280">{label}</font>',
+                         _st("cnt", alignment=TA_CENTER, leading=16))
+    tg = "—"
+    if f.tg is not None:
+        tg = "есть" if getattr(f.tg, "found", False) else "нет"
+    cats = len(f.by_category())
+    data = [[cell(str(f.exact_count) if f.searched else "—", "страниц с номером"),
+             cell(str(cats) if f.searched else "—", "категорий площадок"),
+             cell(str(len(f.companies)), "компаний / ФОП"),
+             cell(tg, "профиль Telegram")]]
+    t = Table(data, colWidths=[W / 4] * 4)
+    t.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.8, LINE),
+        ("INNERGRID", (0, 0), (-1, -1), 0.8, LINE),
+        ("BACKGROUND", (0, 0), (-1, -1), CARD),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+    ]))
+    return [Spacer(1, 6), t]
+
+
+def _companies_block(f: Findings, W: float) -> list:
+    if not f.companies:
+        msg = ("Номер не найден в карточках компаний и ФОП." if f.searched
+               else "Нужен автопоиск по интернету (ключ поискового API).")
+        return [card([Paragraph(msg, S_MUTED)], W)]
+    body = [[Paragraph("<b>Компания / ФОП</b>", S_KEY), Paragraph("<b>ЄДРПОУ</b>", S_KEY),
+             Paragraph("<b>Где найдено</b>", S_KEY)]]
+    for c in f.companies:
+        name = esc(c.name or "без названия")
+        if c.youcontrol:
+            name = f'<a href="{esc(c.youcontrol)}">{name}</a>'
+        body.append([Paragraph(f"<b>{name}</b>", S_LINKT),
+                     Paragraph(f'<font face="{MONO}">{esc(c.code or "—")}</font>', S_BODY),
+                     Paragraph(f'<a href="{esc(c.source)}">{esc(_host(c.source))}</a>', S_SNIP)])
+    t = Table(body, colWidths=[W * 0.5, W * 0.17, W * 0.33])
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EDF2F9")),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.6, LINE),
+        ("BOX", (0, 0), (-1, -1), 0.8, LINE),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    return [t, Spacer(1, 3),
+            Paragraph("Номер указан в открытых реестрах/справочниках как контакт этих юрлиц или ФОП. "
+                      "Это не доказывает, что номер сейчас принадлежит им.", S_MUTED)]
+
+
+def _tg_block(t, W: float) -> list:
+    if t.error:
+        return [card([Paragraph(f"Проверка не удалась: {esc(t.error)}", S_MUTED)], W)]
+    if not t.found:
+        return [card([Paragraph("Аккаунт не найден, либо владелец запретил находить его по номеру.",
+                                S_MUTED)], W)]
+    rows = [("Имя в профиле", t.name or "—"),
+            ("Username", f"@{t.username}" if t.username else "не задан"),
+            ("Активность", t.last_seen or "скрыто"),
+            ("ID", str(t.user_id))]
+    flags = [x for x, ok in (("Premium", t.premium), ("верифицирован", t.verified), ("бот", t.bot)) if ok]
+    if flags:
+        rows.append(("Отметки", ", ".join(flags)))
+    data = [[Paragraph(k, S_KEY), Paragraph(f"<b>{esc(v)}</b>", S_VAL)] for k, v in rows]
+    tt = Table(data, colWidths=[52 * mm, W - 52 * mm])
+    tt.setStyle(TableStyle([
+        ("LINEBELOW", (0, 0), (-1, -2), 0.6, LINE),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 2),
+    ]))
+    return [tt, Spacer(1, 3),
+            Paragraph("Данные, которые владелец сам открыл в настройках приватности Telegram.", S_MUTED)]
+
+
+def _host(url: str) -> str:
+    return re.sub(r"^https?://(www\.)?", "", url).split("/")[0]
+
+
+CAT_COLOR = {
+    "Временные SMS-номера": "#D64545", "Утечки и пасты (только ссылка)": "#D64545",
+    "Суды": "#7C3AED", "Компании и госреестры": "#0B5CAD", "Отзывы о звонках": "#E08E0B",
+}
+
+
+def _hits_block(f: Findings, W: float) -> list:
+    if not f.searched:
         return [card([Paragraph("Автопоиск по интернету не подключён. "
                                 "Воспользуйтесь ссылками ручного поиска ниже.", S_MUTED)], W)]
-    if not hits:
-        return [card([Paragraph("Поисковики не нашли страниц с этим номером. "
-                                "Закрытые профили и непроиндексированные страницы "
-                                "в выдачу не попадают.", S_MUTED)], W)]
-    exact = [h for h in hits if h.exact]
-    maybe = [h for h in hits if not h.exact]
-    out: list = [Paragraph(f'Страниц, где номер виден прямо в тексте: '
-                           f'<b><font color="#0B5CAD">{len(exact)}</font></b>', S_BODY),
-                 Spacer(1, 6)]
-    for h in exact[:25]:
-        inner = [Paragraph(f'<a href="{esc(h.url)}">{esc(h.title) or esc(h.url)}</a>', S_LINKT),
-                 Paragraph(esc(h.url), S_LINKU)]
-        if h.snippet:
-            inner.append(Spacer(1, 2))
-            inner.append(Paragraph(esc(h.snippet), S_SNIP))
-        out.append(card(inner, W, pad=8))
-        out.append(Spacer(1, 5))
-    if maybe:
-        out.append(Spacer(1, 3))
-        out.append(Paragraph("Возможные совпадения "
-                             "(номера не видно в описании — откройте и проверьте):", S_MUTED))
+    if f.search_error:
+        return [card([Paragraph(f"Поиск не сработал: {esc(f.search_error)}", S_MUTED)], W)]
+    groups = f.by_category()
+    out: list = []
+    if not groups:
+        out.append(card([Paragraph("Поисковики не нашли страниц, где номер виден в тексте. "
+                                   "Закрытые профили и непроиндексированные страницы "
+                                   "в выдачу не попадают.", S_MUTED)], W))
+    for cat, hs in groups:
+        col = CAT_COLOR.get(cat, "#0A3D73")
+        out.append(Paragraph(f'<font color="{col}"><b>{esc(cat)}</b></font> '
+                             f'<font color="#6B7280">— {len(hs)}</font>',
+                             _st("cat", fontSize=10.5, leading=14, spaceBefore=4)))
         out.append(Spacer(1, 4))
+        for h in hs[:25]:
+            inner = [Paragraph(f'<a href="{esc(h.url)}">{esc(h.title) or esc(h.url)}</a>', S_LINKT),
+                     Paragraph(esc(h.url[:140]), S_LINKU)]
+            if h.snippet:
+                inner += [Spacer(1, 2), Paragraph(esc(h.snippet), S_SNIP)]
+            out += [card(inner, W, pad=8), Spacer(1, 5)]
+    maybe = f.maybe
+    if maybe:
+        out += [Spacer(1, 3),
+                Paragraph("Возможные совпадения (номера не видно в описании — откройте и проверьте):",
+                          S_MUTED), Spacer(1, 4)]
         for h in maybe[:15]:
-            out.append(Paragraph(f'• <a href="{esc(h.url)}">{esc(h.title) or esc(h.url)}</a>',
+            out.append(Paragraph(f'• <a href="{esc(h.url)}">{esc(h.title) or esc(_host(h.url))}</a>'
+                                 f' <font color="#9AA3AF" size="7">{esc(_host(h.url))}</font>',
                                  _st("maybe", fontSize=8.5, leading=12, textColor=BLUE)))
     return out
