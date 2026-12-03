@@ -54,10 +54,15 @@ export BOT_TOKEN=... SERPER_API_KEY=... ADMIN_IDS=123456789
 python bot.py
 ```
 
+## Первый запуск: администратор из чата
+При старте без `ADMIN_IDS` бот пишет в лог Railway строку `ADMIN CLAIM CODE: XXXXXXXX`.
+Отправьте боту `/claim XXXXXXXX` — вы администратор, бот закрывается для посторонних.
+Доступ сотрудникам: `/allow ID`, `/deny ID`, список — `/users`.
+
 ## Проверка в Telegram (по желанию)
 1. Заведите **отдельный** Telegram-аккаунт (за частые проверки Telegram может его ограничить).
 2. На https://my.telegram.org → API development tools получите `api_id` и `api_hash`.
-3. Добавьте их в Railway как `TG_API_ID` и `TG_API_HASH`.
-4. В чате с ботом (вы должны быть в `ADMIN_IDS`): `/tg_login` → номер служебного аккаунта →
+3. В чате с ботом (вы администратор): `/tg_login` → api_id → api_hash (сохраняются на томе /data,
+   переменные Railway `TG_API_ID`/`TG_API_HASH` тоже поддерживаются) → номер служебного аккаунта →
    код **через пробелы** (`1 2 3 4 5`, иначе Telegram аннулирует код) → пароль 2FA, если есть.
    Сессия сохраняется в `/data/tg_session.txt` и переживает перезапуски.

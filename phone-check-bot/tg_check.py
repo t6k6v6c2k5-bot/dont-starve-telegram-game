@@ -65,8 +65,32 @@ def _session_string() -> str:
     return os.getenv("TG_SESSION", "")
 
 
+API_FILE = os.path.join(os.path.dirname(SESSION_FILE), "tg_api.json")
+
+
+def _api() -> tuple[int, str] | None:
+    """api_id/api_hash из переменных окружения или из файла, сохранённого через /tg_login."""
+    if os.getenv("TG_API_ID") and os.getenv("TG_API_HASH"):
+        return int(os.environ["TG_API_ID"]), os.environ["TG_API_HASH"]
+    try:
+        import json
+        with open(API_FILE, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return int(d["api_id"]), str(d["api_hash"])
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def save_api(api_id: int, api_hash: str) -> None:
+    import json
+    os.makedirs(os.path.dirname(API_FILE), exist_ok=True)
+    fd = os.open(API_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump({"api_id": api_id, "api_hash": api_hash}, fh)
+
+
 def api_configured() -> bool:
-    return HAVE_TELETHON and bool(os.getenv("TG_API_ID") and os.getenv("TG_API_HASH"))
+    return HAVE_TELETHON and _api() is not None
 
 
 def tg_configured() -> bool:
@@ -79,7 +103,8 @@ _login: dict = {}
 
 def _new_client(session: str = ""):
     # flood_sleep_threshold=0: FloodWait возвращается ошибкой, а не тихим сном под блокировкой
-    return TelegramClient(StringSession(session), int(os.environ["TG_API_ID"]), os.environ["TG_API_HASH"],
+    api_id, api_hash = _api()
+    return TelegramClient(StringSession(session), api_id, api_hash,
                           flood_sleep_threshold=0, connection_retries=2, timeout=10)
 
 

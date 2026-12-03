@@ -185,6 +185,40 @@ async def start(m: Message) -> None:
     await m.answer(HELP)
 
 
+@dp.message(Command("claim"))
+async def claim_admin(m: Message) -> None:
+    code = (m.text or "").partition(" ")[2]
+    if access.claim(m.from_user.id, code):
+        await m.answer("👑 Вы администратор. Бот теперь закрыт для посторонних.\n\n"
+                       "• /allow <code>ID</code> — дать доступ сотруднику (ID он узнает командой /myid)\n"
+                       "• /deny <code>ID</code> — забрать доступ · /users — список\n"
+                       "• /tg_login — подключить проверку Telegram\n"
+                       "• /sources — госреестры · /log — журнал проверок")
+    else:
+        await m.answer("Код неверный или администратор уже назначен.")
+
+
+@dp.message(Command("allow", "deny"))
+async def allow_user(m: Message) -> None:
+    if not access.is_admin(m.from_user.id):
+        return
+    arg = (m.text or "").partition(" ")[2].strip()
+    if not arg.isdigit():
+        await m.answer("Формат: <code>/allow 123456789</code> (ID пользователь узнаёт командой /myid).")
+        return
+    allow = m.text.startswith("/allow")
+    access.set_allowed(int(arg), allow)
+    await m.answer(("✅ Доступ выдан: " if allow else "🚫 Доступ закрыт: ") + f"<code>{arg}</code>")
+
+
+@dp.message(Command("users"))
+async def list_users(m: Message) -> None:
+    if not access.is_admin(m.from_user.id):
+        return
+    ids = access.allowed_list()
+    await m.answer("👥 Доступ есть у: " + (", ".join(f"<code>{i}</code>" for i in ids) or "только администраторы"))
+
+
 @dp.message(Command("myid"))
 async def myid(m: Message) -> None:
     await m.answer(f"Ваш Telegram ID: <code>{m.from_user.id}</code>")
@@ -236,6 +270,8 @@ async def export_log(m: Message) -> None:
 
 # ── Проверка номера ──────────────────────────────────────────────────────────
 class TgLogin(StatesGroup):
+    api_id = State()
+    api_hash = State()
     phone = State()
     code = State()
     password = State()
@@ -253,9 +289,16 @@ async def _drop(m: Message) -> None:
 async def tg_login(m: Message, state: FSMContext) -> None:
     if not access.is_admin(m.from_user.id):
         return
+    if not tg_check.HAVE_TELETHON:
+        await m.answer("На сервере не установлена библиотека telethon.")
+        return
     if not tg_check.api_configured():
-        await m.answer("Сначала добавьте в Railway переменные <code>TG_API_ID</code> и "
-                       "<code>TG_API_HASH</code> (my.telegram.org → API development tools).")
+        await state.set_state(TgLogin.api_id)
+        await m.answer("🔐 Подключение проверки Telegram — 3 шага, всё здесь в чате.\n\n"
+                       "<b>Шаг 1.</b> Откройте https://my.telegram.org → войдите номером "
+                       "<b>служебного</b> аккаунта → <b>API development tools</b> → заполните "
+                       "App title / Short name любыми словами → <b>Create application</b>.\n\n"
+                       "Пришлите сюда <b>App api_id</b> (число). /cancel — отмена.")
         return
     await state.set_state(TgLogin.phone)
     await m.answer("🔐 Вход служебного аккаунта для проверки номеров в Telegram.\n"
@@ -268,6 +311,30 @@ async def tg_cancel(m: Message, state: FSMContext) -> None:
     await state.clear()
     await tg_check.login_cancel()
     await m.answer("Вход отменён.")
+
+
+@dp.message(TgLogin.api_id, F.text)
+async def tg_api_id(m: Message, state: FSMContext) -> None:
+    v = m.text.strip()
+    if not v.isdigit():
+        await m.answer("api_id — это число, например <code>1234567</code>. Пришлите ещё раз или /cancel.")
+        return
+    await state.update_data(api_id=int(v))
+    await state.set_state(TgLogin.api_hash)
+    await m.answer("<b>Шаг 2.</b> Теперь <b>App api_hash</b> — строка из 32 символов (сообщение удалю).")
+
+
+@dp.message(TgLogin.api_hash, F.text)
+async def tg_api_hash(m: Message, state: FSMContext) -> None:
+    v = m.text.strip()
+    await _drop(m)
+    if not re.fullmatch(r"[0-9a-fA-F]{32}", v):
+        await m.answer("api_hash — 32 символа (цифры и буквы a–f). Пришлите ещё раз или /cancel.")
+        return
+    tg_check.save_api((await state.get_data())["api_id"], v.lower())
+    await state.set_state(TgLogin.phone)
+    await m.answer("✅ Ключи сохранены.\n\n<b>Шаг 3.</b> Пришлите номер служебного аккаунта (+380…) — "
+                   "Telegram пришлёт в него код входа.")
 
 
 @dp.message(TgLogin.phone, F.text)
