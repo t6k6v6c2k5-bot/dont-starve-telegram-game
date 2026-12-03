@@ -46,8 +46,74 @@ class TgInfo:
     error: str | None = None
 
 
+SESSION_FILE = os.path.join(os.getenv("DATA_DIR", os.path.join(os.path.dirname(__file__), "data")),
+                            "tg_session.txt")
+
+
+def _session_string() -> str:
+    """Сессия из переменной TG_SESSION или из файла, сохранённого командой /tg_login."""
+    if os.getenv("TG_SESSION"):
+        return os.environ["TG_SESSION"]
+    try:
+        with open(SESSION_FILE, encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def api_configured() -> bool:
+    return HAVE_TELETHON and bool(os.getenv("TG_API_ID") and os.getenv("TG_API_HASH"))
+
+
 def tg_configured() -> bool:
-    return HAVE_TELETHON and all(os.getenv(k) for k in ("TG_API_ID", "TG_API_HASH", "TG_SESSION"))
+    return api_configured() and bool(_session_string())
+
+
+# ── Вход служебного аккаунта прямо из чата с ботом (/tg_login) ────────────────
+_login: dict = {}
+
+
+async def login_start(phone: str) -> None:
+    global _client
+    client = TelegramClient(StringSession(), int(os.environ["TG_API_ID"]), os.environ["TG_API_HASH"])
+    await client.connect()
+    sent = await client.send_code_request(phone)
+    _login.clear()
+    _login.update(client=client, phone=phone, hash=sent.phone_code_hash)
+
+
+async def login_code(code: str) -> str:
+    """'ok' — вошли, 'password' — нужен пароль двухэтапной проверки."""
+    client = _login["client"]
+    try:
+        await client.sign_in(_login["phone"], code, phone_code_hash=_login["hash"])
+    except errors.SessionPasswordNeededError:
+        return "password"
+    _save(client)
+    return "ok"
+
+
+async def login_password(password: str) -> None:
+    client = _login["client"]
+    await client.sign_in(password=password)
+    _save(client)
+
+
+def _save(client) -> None:
+    global _client
+    os.makedirs(os.path.dirname(SESSION_FILE), exist_ok=True)
+    fd = os.open(SESSION_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(client.session.save())
+    _client = client                      # сразу используем для проверок
+    _login.clear()
+
+
+async def login_cancel() -> None:
+    c = _login.get("client")
+    _login.clear()
+    if c is not None:
+        await c.disconnect()
 
 
 def _status(user) -> str | None:
@@ -71,12 +137,12 @@ def _status(user) -> str | None:
 async def _get_client():
     global _client
     if _client is None:
-        _client = TelegramClient(StringSession(os.environ["TG_SESSION"]),
+        _client = TelegramClient(StringSession(_session_string()),
                                  int(os.environ["TG_API_ID"]), os.environ["TG_API_HASH"])
     if not _client.is_connected():
         await _client.connect()
     if not await _client.is_user_authorized():
-        raise RuntimeError("сессия TG_SESSION недействительна — создайте заново make_tg_session.py")
+        raise RuntimeError("сессия Telegram недействительна — администратору нужно заново выполнить /tg_login")
     return _client
 
 

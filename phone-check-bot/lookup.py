@@ -183,7 +183,10 @@ TIMEOUT = aiohttp.ClientTimeout(total=15)
 
 def _text(page: str) -> str:
     page = re.sub(r"(?s)<(script|style).*?</\1>", " ", page)
-    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", page)))
+    txt = htmllib.unescape(re.sub(r"<[^>]+>", " ", page))
+    if "&" in txt:                      # часть сайтов кодирует кавычки дважды (&amp;quot;)
+        txt = htmllib.unescape(txt)
+    return re.sub(r"\s+", " ", txt)
 
 
 async def _get(s: aiohttp.ClientSession, url: str) -> str | None:
@@ -328,10 +331,103 @@ class Company:
     code: str           # ЄДРПОУ (8 цифр) или пусто
     name: str
     source: str         # URL, где нашли связь с номером
+    # Карточка из ЄДР (открытые зеркала реестра), заполняется enrich_companies()
+    full_name: str = ""
+    status: str = ""
+    director: str = ""
+    address: str = ""
+    kved: str = ""
+    reg_date: str = ""
+    capital: str = ""
+    card_url: str = ""
 
     @property
     def youcontrol(self) -> str:
         return f"https://youcontrol.com.ua/catalog/company_details/{self.code}/" if self.code else ""
+
+
+# Поля карточки компании: подпись на странице → атрибут Company
+_CARD_FIELDS = {
+    "Повна назва": "full_name", "Статус": "status", "Дата реєстрації": "reg_date",
+    "Основний КВЕД": "kved", "Юридична адреса": "address", "Статутний капітал": "capital",
+    "Керівник": "director",
+}
+
+
+def _parse_card(page: str) -> dict[str, str]:
+    """Карточка в виде «подпись | значение» (pravosvit.com.ua, ua-region.com.ua)."""
+    page = re.sub(r"(?s)<(script|style).*?</\1>", " ", page)
+    cells = [htmllib.unescape(re.sub(r"\s+", " ", c)).strip()
+             for c in re.split(r"<[^>]+>", page)]
+    cells = [c for c in cells if c]
+    out: dict[str, str] = {}
+    for i, c in enumerate(cells[:-1]):
+        attr = _CARD_FIELDS.get(c)
+        if attr and attr not in out:
+            val = cells[i + 1]
+            if attr == "kved" and "—" not in val and i + 2 < len(cells):
+                continue                       # «Основний КВЕД | 01.11» без расшифровки — ищем дальше
+            val = htmllib.unescape(val)
+            if 2 <= len(val) <= 250 and val not in _CARD_FIELDS:
+                out[attr] = val
+    return out
+
+
+async def enrich_companies(companies: list[Company], limit: int = 6) -> None:
+    """По коду ЄДРПОУ подтягивает карточку из открытых зеркал ЄДР: статус, руководитель,
+    адрес, КВЕД, дата регистрации, уставный капитал."""
+    async def one(s: aiohttp.ClientSession, c: Company) -> None:
+        for url in (f"https://pravosvit.com.ua/company/{c.code}",
+                    f"https://www.ua-region.com.ua/{c.code}"):
+            page = await _get(s, url)
+            if not page or c.code not in page:
+                continue
+            data = _parse_card(page)
+            if not data:
+                continue
+            for k, v in data.items():
+                if not getattr(c, k):
+                    setattr(c, k, v)
+            c.card_url = c.card_url or url
+            if c.status and c.director and c.address:
+                return
+
+    async def find_code(s: aiohttp.ClientSession, c: Company) -> None:
+        """Только название (из телефонного справочника) → ищем код ЄДРПОУ по названию."""
+        key = os.getenv("SERPER_API_KEY")
+        core = re.sub(r"\b(ТОВ|ПАТ|ПрАТ|АТ|ФОП|ТОВАРИСТВО З ОБМЕЖЕНОЮ ВІДПОВІДАЛЬНІСТЮ)\b|[\"«»,]", " ",
+                      c.name, flags=re.I).split()
+        if not key or not core:
+            return
+        try:
+            res = await _serper(s, key, f"{' '.join(core[:4])} ЄДРПОУ")
+        except Exception:  # noqa: BLE001
+            return
+        word = max(core, key=len).lower()
+        for item in res:
+            m = re.search(r"(?:company_details|company|edr|/c)/(\d{8})(?!\d)|(?<!\d)(\d{8})(?!\d)",
+                          item["url"] + " " + item["title"])
+            if m and word in item["title"].lower():
+                c.code = m.group(1) or m.group(2)
+                return
+
+    async with aiohttp.ClientSession(timeout=TIMEOUT) as s:
+        await asyncio.gather(*[find_code(s, c) for c in companies if not c.code][:3],
+                             return_exceptions=True)
+        todo = [c for c in companies if c.code][:limit]
+        await asyncio.gather(*(one(s, c) for c in todo), return_exceptions=True)
+    # после поиска кода одна компания могла найтись дважды — склеиваем
+    seen: dict[str, Company] = {}
+    for c in list(companies):
+        if c.code and c.code in seen:
+            companies.remove(c)
+        elif c.code:
+            seen[c.code] = c
+    for c in companies:
+        for attr in ("name", "full_name", "director", "address", "kved"):
+            setattr(c, attr, htmllib.unescape(htmllib.unescape(getattr(c, attr))))
+        if not c.name and c.full_name:
+            c.name = c.full_name
 
 
 _EDRPOU = re.compile(r"(?:ЄДРПОУ|ЕДРПОУ|EDRPOU|код)\D{0,6}(\d{8})(?!\d)", re.I)

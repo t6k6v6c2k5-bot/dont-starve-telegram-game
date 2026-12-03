@@ -7,7 +7,9 @@ import os
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandStart, StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (BufferedInputFile, FSInputFile, InlineKeyboardButton,
                            InlineKeyboardMarkup, Message)
 
@@ -18,7 +20,8 @@ import uuid
 from datetime import datetime, timezone
 
 from lookup import (Findings, InvalidNumber, Report, build_report, check_spam_dbs, coverage,
-                    deep_search, enrich, extract_companies, risk_verdict, search_configured)
+                    deep_search, enrich, enrich_companies, extract_companies, risk_verdict,
+                    search_configured)
 from report import build_document
 
 try:
@@ -26,12 +29,8 @@ try:
 except Exception:  # noqa: BLE001 — без reportlab отчёт уйдёт текстом
     build_pdf = None
 
-try:
-    from tg_check import tg_configured, tg_lookup
-except Exception:  # noqa: BLE001 — telethon не установлен
-    def tg_configured() -> bool:
-        return False
-    tg_lookup = None
+import tg_check
+from tg_check import tg_configured, tg_lookup
 
 logging.basicConfig(level=logging.INFO)
 dp = Dispatcher()
@@ -87,8 +86,13 @@ def render_summary(f: Findings) -> list[str]:
         blk = [f"🏢 <b>Связанные компании / ФОП: {len(f.companies)}</b>"]
         for c in f.companies[:10]:
             code = f" · ЄДРПОУ <code>{c.code}</code>" if c.code else ""
-            link = c.youcontrol or c.source
-            blk.append(f"• <a href=\"{e(link)}\">{e(c.name or 'без названия')}</a>{code}")
+            link = c.card_url or c.youcontrol or c.source
+            blk.append(f"• <a href=\"{e(link)}\"><b>{e(c.name or 'без названия')}</b></a>{code}")
+            for label, val in (("статус", c.status), ("руководитель", c.director),
+                               ("адрес", c.address), ("деятельность", c.kved),
+                               ("зарегистрирована", c.reg_date)):
+                if val:
+                    blk.append(f"   {label}: {e(_short(val, 120))}")
         out.append("\n".join(blk))
 
     if f.tg is not None:
@@ -184,6 +188,89 @@ async def export_log(m: Message) -> None:
 
 
 # ── Проверка номера ──────────────────────────────────────────────────────────
+class TgLogin(StatesGroup):
+    phone = State()
+    code = State()
+    password = State()
+
+
+async def _drop(m: Message) -> None:
+    """Удаляем из чата сообщения с кодом/паролем."""
+    try:
+        await m.delete()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@dp.message(Command("tg_login"))
+async def tg_login(m: Message, state: FSMContext) -> None:
+    if not access.is_admin(m.from_user.id):
+        return
+    if not tg_check.api_configured():
+        await m.answer("Сначала добавьте в Railway переменные <code>TG_API_ID</code> и "
+                       "<code>TG_API_HASH</code> (my.telegram.org → API development tools).")
+        return
+    await state.set_state(TgLogin.phone)
+    await m.answer("🔐 Вход служебного аккаунта для проверки номеров в Telegram.\n"
+                   "Используйте <b>отдельный</b> аккаунт, не личный.\n\n"
+                   "Пришлите номер служебного аккаунта (+380…). /cancel — отмена.")
+
+
+@dp.message(Command("cancel"), StateFilter(TgLogin))
+async def tg_cancel(m: Message, state: FSMContext) -> None:
+    await state.clear()
+    await tg_check.login_cancel()
+    await m.answer("Вход отменён.")
+
+
+@dp.message(TgLogin.phone, F.text)
+async def tg_phone(m: Message, state: FSMContext) -> None:
+    try:
+        await tg_check.login_start(m.text.strip())
+    except Exception as ex:  # noqa: BLE001
+        await state.clear()
+        await m.answer(f"❌ Не удалось отправить код: {e(str(ex))}")
+        return
+    await state.set_state(TgLogin.code)
+    await m.answer("Telegram прислал код в служебный аккаунт.\n"
+                   "⚠️ Пришлите его <b>с пробелами между цифрами</b> (например <code>1 2 3 4 5</code>) — "
+                   "иначе Telegram заметит пересылку кода и аннулирует его.")
+
+
+@dp.message(TgLogin.code, F.text)
+async def tg_code(m: Message, state: FSMContext) -> None:
+    code = re.sub(r"\D", "", m.text)
+    await _drop(m)
+    try:
+        res = await tg_check.login_code(code)
+    except Exception as ex:  # noqa: BLE001
+        await state.clear()
+        await tg_check.login_cancel()
+        await m.answer(f"❌ Код не подошёл: {e(str(ex))}. Начните заново: /tg_login")
+        return
+    if res == "password":
+        await state.set_state(TgLogin.password)
+        await m.answer("Включена двухэтапная проверка — пришлите пароль (сообщение удалю).")
+        return
+    await state.clear()
+    await m.answer("✅ Готово. Проверка номеров в Telegram включена.")
+
+
+@dp.message(TgLogin.password, F.text)
+async def tg_password(m: Message, state: FSMContext) -> None:
+    pw = m.text
+    await _drop(m)
+    try:
+        await tg_check.login_password(pw)
+    except Exception as ex:  # noqa: BLE001
+        await state.clear()
+        await tg_check.login_cancel()
+        await m.answer(f"❌ Пароль не подошёл: {e(str(ex))}. Начните заново: /tg_login")
+        return
+    await state.clear()
+    await m.answer("✅ Готово. Проверка номеров в Telegram включена.")
+
+
 _NUM = re.compile(r"(?:\+?3?8)?[\s(\-]*0[\d\s()\-]{8,14}\d|\+?380\d{9}")
 
 
@@ -243,10 +330,17 @@ async def check(m: Message) -> None:
         except Exception:  # noqa: BLE001
             logging.exception("telegram check failed")
 
+    companies = extract_companies(hits or [])
+    if companies:
+        try:
+            await enrich_companies(companies)
+        except Exception:  # noqa: BLE001
+            logging.exception("company enrichment failed")
+
     who = f"@{m.from_user.username}" if m.from_user.username else (m.from_user.full_name or str(uid))
     f = Findings(r=r, spam=spam, hits=hits if search_configured() and not err else None,
                  searched=search_configured(), search_error=err,
-                 companies=extract_companies(hits or []), tg=tg,
+                 companies=companies, tg=tg,
                  search_partial=len(errs) if not err else 0, request_id=req_id,
                  purpose=purpose, requested_by=f"{who} (ID {uid})", started_at=started)
 

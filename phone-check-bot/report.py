@@ -30,6 +30,12 @@ def build_document(f: Findings) -> str:
     if f.companies:
         for c in f.companies:
             o.append(f"• {c.name or 'без названия'}" + (f" — ЄДРПОУ {c.code}" if c.code else ""))
+            for label, val in (("Полное название", c.full_name), ("Статус", c.status),
+                               ("Руководитель", c.director), ("Адрес", c.address),
+                               ("Деятельность", c.kved), ("Зарегистрирована", c.reg_date),
+                               ("Уставный капитал", c.capital), ("Карточка", c.card_url)):
+                if val:
+                    o.append(f"  {label}: {val}")
             o.append(f"  источник: {c.source}")
     else:
         o.append("Не найдено.")

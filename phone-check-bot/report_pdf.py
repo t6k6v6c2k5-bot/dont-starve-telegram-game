@@ -293,31 +293,34 @@ def _summary_strip(f: Findings, W: float) -> list:
 
 def _companies_block(f: Findings, W: float) -> list:
     if not f.companies:
-        msg = ("Номер не найден в карточках компаний и ФОП." if f.searched
+        msg = ("Номер не найден в карточках компаний." if f.searched
                else "Нужен автопоиск по интернету (ключ поискового API).")
         return [card([Paragraph(msg, S_MUTED)], W)]
-    body = [[Paragraph("<b>Компания / ФОП</b>", S_KEY), Paragraph("<b>ЄДРПОУ</b>", S_KEY),
-             Paragraph("<b>Где найдено</b>", S_KEY)]]
+    out: list = []
     for c in f.companies:
-        name = esc(c.name or "без названия")
-        if c.youcontrol:
-            name = f'<a href="{esc(c.youcontrol)}">{name}</a>'
-        body.append([Paragraph(f"<b>{name}</b>", S_LINKT),
-                     Paragraph(f'<font face="{MONO}">{esc(c.code or "—")}</font>', S_BODY),
-                     Paragraph(f'<a href="{esc(c.source)}">{esc(_host(c.source))}</a>', S_SNIP)])
-    t = Table(body, colWidths=[W * 0.5, W * 0.17, W * 0.33])
-    t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EDF2F9")),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.6, LINE),
-        ("BOX", (0, 0), (-1, -1), 0.8, LINE),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ("LEFTPADDING", (0, 0), (-1, -1), 7),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-    ]))
-    return [t, Spacer(1, 3),
-            Paragraph("Номер указан в открытых реестрах/справочниках как контакт этих юрлиц или ФОП. "
-                      "Это не доказывает, что номер сейчас принадлежит им.", S_MUTED)]
+        title = esc(c.full_name or c.name or "без названия")
+        link = c.card_url or c.youcontrol
+        if link:
+            title = f'<a href="{esc(link)}">{title}</a>'
+        inner = [Paragraph(f"<b>{title}</b>", S_LINKT)]
+        rows = [("ЄДРПОУ", c.code), ("Статус", c.status), ("Руководитель", c.director),
+                ("Адрес", c.address), ("Основной КВЭД", c.kved), ("Дата регистрации", c.reg_date),
+                ("Уставный капитал", c.capital)]
+        data = [[Paragraph(k, S_KEY), Paragraph(esc(v), S_BODY)] for k, v in rows if v]
+        if data:
+            t = Table(data, colWidths=[38 * mm, W - 38 * mm - 16])
+            t.setStyle(TableStyle([("TOPPADDING", (0, 0), (-1, -1), 1.5),
+                                   ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+                                   ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+            inner += [Spacer(1, 3), t]
+        src = f"номер найден: {_host(c.source)}"
+        if c.card_url:
+            src += f" · карточка ЄДР: {_host(c.card_url)}"
+        inner += [Spacer(1, 3), Paragraph(esc(src), S_META)]
+        out += [KeepTogether(card(inner, W, pad=8)), Spacer(1, 5)]
+    out.append(Paragraph("Номер указан в открытых источниках как контакт этих юрлиц. "
+                         "Это не доказывает, что номер сейчас принадлежит им.", S_MUTED))
+    return out
 
 
 def _tg_block(t, W: float) -> list:
