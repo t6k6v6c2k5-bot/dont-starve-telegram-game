@@ -8,10 +8,12 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandStart
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup,
+                           Message)
 
 from lookup import (Hit, InvalidNumber, Report, SpamInfo, build_report, check_spam_dbs,
                     deep_search, search_configured)
+from report import build_document
 
 logging.basicConfig(level=logging.INFO)
 dp = Dispatcher()
@@ -116,7 +118,10 @@ async def check(m: Message) -> None:
 
     status = await m.answer("🔍 Проверяю базы отзывов и ищу упоминания, это займёт до минуты…")
     spam_task = asyncio.create_task(check_spam_dbs(r))
-    if search_configured():
+    searched = search_configured()
+    hits: list[Hit] = []
+    err: str | None = None
+    if searched:
         hits, err = await deep_search(r)
         parts = render_hits(hits, err)
     else:
@@ -129,6 +134,14 @@ async def check(m: Message) -> None:
     await status.edit_text(render_spam(spam), disable_web_page_preview=True)
     for p in parts:
         await m.answer(p, disable_web_page_preview=True)
+
+    # Отдельный документ со всем, что собрано
+    doc = build_document(r, spam, hits if not err else None, searched)
+    fname = f"report_{r.digits}.txt"
+    await m.answer_document(
+        BufferedInputFile(doc.encode("utf-8"), filename=fname),
+        caption="📄 Полный отчёт по номеру — открытые источники",
+    )
 
 
 async def main() -> None:
