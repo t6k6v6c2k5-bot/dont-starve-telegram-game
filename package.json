@@ -4,7 +4,8 @@
   "description": "2D top-down multiplayer survival game (Don't Starve style) - Telegram WebApp + Railway ready",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "bot": "node modbot/bot.js"
   },
   "engines": {
     "node": ">=18.0.0"
