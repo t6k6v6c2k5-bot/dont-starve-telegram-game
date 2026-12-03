@@ -1,0 +1,77 @@
+<b>🎬 Делаешь контент? 8 бесплатных инструментов, с которыми Claude становится твоей студией</b>
+
+<b>Что получится</b>
+Claude Code монтирует твои дубли, делает ролики с титрами и мультики, озвучивает текст, пишет бит, собирает игру в Godot, рисует макеты и схемы.
+
+<b>Сложность · время · цена</b>
+Средне · 10–30 минут на проект · код бесплатный, нужна подписка Claude.
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. video-use (монтаж)</b>
+Нужны ffmpeg, uv и ключ ElevenLabs (расшифровка речи).
+<pre>git clone https://github.com/browser-use/video-use ~/Developer/video-use
+ln -sfn ~/Developer/video-use ~/.claude/skills/video-use
+cd ~/Developer/video-use && uv sync
+cp .env.example .env</pre>
+В <code>.env</code> впиши <code>ELEVENLABS_API_KEY=...</code>. Открой Claude Code в папке с видео и попроси смонтировать ролик. Сначала он покажет план и ждёт «ок».
+
+<b>2. HyperFrames (ролики с титрами)</b>
+Node.js 22.19+ и FFmpeg.
+<pre>npx skills add heygen-com/hyperframes</pre>
+Выбери «Core Skills», затем попроси Claude сделать короткий ролик через /hyperframes.
+
+<b>3. Animated Shorts (мультик-шортс)</b>
+Нужны Remotion с <code>@remotion/three</code>, Node, Python 3, ffmpeg.
+<pre>git clone https://github.com/mromidev/claude-animated-shorts ~/.claude/skills/cartoon-3d-short</pre>
+В Claude Code попроси сделать шортс через cartoon short skill и назови тему. Голос запиши свой.
+
+<b>4. yovoice (озвучка и песни)</b>
+Установщик из Releases (.dmg / -setup.exe / .deb). В Settings скачай модель Kokoro-82M. Чтобы Claude управлял им, дай Claude Code ссылку на скилл:
+<code>github.com/leemysw/yovoice/tree/main/skills/yovoice</code>
+
+<b>5. Strudel MCP (музыка)</b>
+Node.js 22+:
+<pre>npm install -g @williamzujkowski/live-coding-music-mcp
+npx playwright install chromium
+claude mcp add strudel live-coding-music-mcp</pre>
+Откроется окно strudel.cc — звук идёт в колонки.
+
+<b>6. Godot MCP (игры)</b>
+Поставь Godot, затем:
+<pre>claude mcp add godot -- npx @coding-solo/godot-mcp</pre>
+Если Godot не найден: добавь <code>-e GODOT_PATH=/путь/к/godot</code>.
+
+<b>7. OpenPencil (макеты)</b>
+macOS:
+<pre>brew tap zseven-w/openpencil
+brew trust --tap zseven-w/openpencil
+brew install --cask openpencil</pre>
+Windows:
+<pre>scoop bucket add openpencil https://github.com/zseven-w/scoop-openpencil
+scoop install openpencil</pre>
+Linux — .AppImage/.deb из Releases. MCP для Claude Code ставится в приложении в один клик.
+
+<b>8. Excalidraw MCP (схемы)</b>
+Node 20+, без ключей:
+<pre>npx -y mcp-excalidraw-server install-skill
+npx -y mcp-excalidraw-server start</pre>
+
+<b>Проверка</b>
+<code>claude mcp list</code> → у сервера ✓ Connected.
+
+<b>Если не работает</b>
+1. Сервер не виден → перезапусти Claude Code.
+2. <code>npx</code>/<code>uv</code>/<code>ffmpeg</code> не найдены → вернись к Шагу 0.
+3. Ошибка версии Node → обнови Node.js.
+
+<b>Честно об ограничениях</b>
+• Нужен компьютер и Claude Code (подписка Claude).
+• video-use шлёт звук в ElevenLabs для расшифровки — нужен их ключ.
+• yovoice тяжёлый: лучше Apple Silicon или видеокарта; клонируй только свой голос.
+• Remotion бесплатен не для всех компаний — проверь лицензию.
+• Strudel MCP под AGPL-3.0.
+• Игру и дизайн Claude делает по частям, вкус — за тобой.
+
+<b>Ссылки</b>
+<a href="https://github.com/browser-use/video-use">video-use</a> · <a href="https://github.com/heygen-com/hyperframes">hyperframes</a> · <a href="https://github.com/mromidev/claude-animated-shorts">claude-animated-shorts</a> · <a href="https://github.com/leemysw/yovoice">yovoice</a> · <a href="https://github.com/williamzujkowski/live-coding-music-mcp">live-coding-music-mcp</a> · <a href="https://github.com/Coding-Solo/godot-mcp">godot-mcp</a> · <a href="https://github.com/ZSeven-W/openpencil">openpencil</a> · <a href="https://github.com/yctimlin/mcp_excalidraw">mcp_excalidraw</a>
