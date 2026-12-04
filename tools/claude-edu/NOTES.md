@@ -65,6 +65,7 @@
 | ep34 «Свой ИИ-агент в Telegram» — NanoClaw (формат ep33, голос Gemini Puck 3.1-flash-tts-preview ×1.16, 21,6 с, без ElevenLabs) | 04.12.2026 ~16:10 UTC | 18600962491068927 | Telegraph tgagent |
 | ep36 «Озвучка бесплатно — почти как ElevenLabs» (Gemini/Edge/Vosk/Piper; голос Puck) | 04.12.2026 19:23 UTC | 18381706294215371 | коммент 17963045559015273, Telegraph freevoice, TG 50 |
 | ep35 «Канал на YouTube без съёмок» — MoneyPrinterTurbo (голос Puck) | 04.12.2026 20:26 UTC | 18040929872887251 | Telegraph ytshorts |
+| ep37 «Сайт для своего дела за вечер и 0 ₴» — Claude + GitHub Pages (голос Puck) | 04.12.2026 21:26 UTC | 18036985859855898 | Telegraph sitefree |
 
 ## Процесс (что сработало)
 - Факты: сценарий → агент-фактчекер → правки → озвучка. Картинка: 2 агента QA (визуал; звук+текст) → правки → агент-верификатор.
