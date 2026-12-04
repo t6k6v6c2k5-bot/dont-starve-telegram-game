@@ -8,5 +8,5 @@ cd nanoclaw
 bash nanoclaw.sh
 3. В мастере выбери Claude и Telegram, вставь токен, отправь боту код из 6 цифр.
 Нужно: подписка Claude (Pro от $20/мес) или API-ключ и компьютер, который не выключается.
-Пошагово для новичков: {TELEGRAPH_URL}
+Пошагово для новичков: https://telegra.ph/Svoj-II-agent-v-Telegram-na-Claude-NanoClaw-12-04
 Все инструкции: t.me/ya_promptik
