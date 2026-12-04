@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<style>
+
+:root{--bg:#F3F4EE;--ink:#14161A;--mut:#6B7068;--line:#E1E3DA;--card:#FFFFFF;--lime:#C6F432;--lime2:#A9DB12;--yel:#FFE14D;--dark:#14161A;--tg:#3AA0E6;--chat:#DDE7CF;--out:#E3F8C6}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-family:Inter,sans-serif;color:var(--ink)}
+#bg{position:absolute;inset:0;background:radial-gradient(900px 700px at 85% 8%,#E9F8B8 0%,transparent 60%),radial-gradient(900px 800px at 0% 100%,#FFF4C9 0%,transparent 55%),var(--bg)}
+#bg:after{content:"";position:absolute;inset:0;background-image:radial-gradient(#14161A14 2px,transparent 2.5px);background-size:44px 44px}
+#cam{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 900px}
+.scene{position:absolute;inset:0;display:none}
+.win{position:absolute;background:var(--card);border:3px solid var(--ink);border-radius:34px;box-shadow:0 14px 0 var(--ink),0 40px 90px #14161A22;overflow:hidden}
+.bar{height:72px;background:#FAFAF6;border-bottom:3px solid var(--ink);display:flex;align-items:center;padding:0 26px;gap:12px}
+.dot{width:20px;height:20px;border-radius:50%;border:2.5px solid var(--ink)}
+.url{flex:1;margin-left:16px;height:44px;border-radius:22px;background:#EEF0E8;display:flex;align-items:center;padding:0 22px;font:600 25px "JetBrains Mono";color:#3B3F3A;white-space:nowrap;overflow:hidden}
+.hl{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 62%/var(--w,100%) 78%;padding:0 10px;border-radius:10px}
+.head{position:absolute;left:60px;right:60px;top:140px;display:flex;align-items:center;gap:22px}
+.chipL{background:var(--lime);border:3px solid var(--ink);border-radius:999px;padding:10px 26px;font:800 40px Inter;white-space:nowrap}
+.headT{font:800 54px/1.05 "Inter Display";letter-spacing:-1px;white-space:nowrap}
+/* hook */
+#h1{position:absolute;left:0;right:0;top:92px;text-align:center}
+#h1 div{width:max-content;margin:0 auto;white-space:nowrap;font:900 124px/1.04 "Inter Display";letter-spacing:-4px}
+#h1 .sub{font:800 50px/1.2 Inter;letter-spacing:-.5px;color:#3E423C;margin-top:14px}
+#h1 .sub s{text-decoration-thickness:6px;text-decoration-color:#E5484D}
+.wave{position:absolute;display:flex;align-items:center;justify-content:center;gap:9px}
+.wave i{display:block;width:13px;border-radius:7px;background:var(--ink)}
+.wave i.l{background:var(--lime2)}
+#wcard{position:absolute;left:60px;right:60px;top:430px;height:330px;background:#fff;border:3px solid var(--ink);border-radius:34px;box-shadow:0 12px 0 var(--ink)}
+#wcard .play{position:absolute;left:34px;top:115px;width:100px;height:100px;border-radius:50%;background:var(--lime);border:3.5px solid var(--ink);display:flex;align-items:center;justify-content:center}
+#wcard .tm{position:absolute;right:34px;top:26px;font:700 28px "JetBrains Mono";color:var(--mut)}
+#wcard .nm{position:absolute;left:34px;top:26px;font:800 30px Inter}
+#wv1{left:160px;right:40px;top:80px;height:200px}
+#price{position:absolute;right:52px;top:330px;transform:rotate(8deg);background:var(--lime);border:6px solid var(--ink);border-radius:26px;padding:6px 30px 10px;font:900 150px/1 "Inter Display";letter-spacing:-5px;box-shadow:0 12px 0 var(--ink);z-index:3}
+#picker{position:absolute;left:60px;right:60px;top:800px;background:#fff;border:3px solid var(--ink);border-radius:34px;box-shadow:0 12px 0 var(--ink);padding:22px 30px 14px}
+#picker .ph{font:800 30px Inter;color:var(--mut);margin-bottom:8px;display:flex;justify-content:space-between}
+.vr{display:flex;align-items:center;gap:20px;height:74px;border-radius:20px;padding:0 18px;font:800 38px Inter}
+.vr .rd{width:38px;height:38px;border-radius:50%;border:3px solid var(--ink);flex:none;display:flex;align-items:center;justify-content:center}
+.vr.on{background:#F1FFC9;outline:3px solid var(--ink)}
+.vr.on .rd:after{content:"";width:20px;height:20px;border-radius:50%;background:var(--ink)}
+.vr .ds{font:600 30px Inter;color:var(--mut)}
+.vr .lg{margin-left:auto;font:800 24px "JetBrains Mono";border:2.5px solid var(--ink);border-radius:12px;padding:2px 12px;background:#FAFAF6}
+#stampF{position:absolute;left:300px;top:560px;transform:rotate(-8deg);border:7px solid var(--ink);border-radius:18px;padding:12px 30px;background:var(--yel);font:900 70px/1 "Inter Display";letter-spacing:1px;white-space:nowrap;box-shadow:0 10px 0 var(--ink);display:none;z-index:4}
+/* proof */
+#pf{position:absolute;left:0;right:0;top:150px;text-align:center}
+#pf .t{font:900 104px/1.05 "Inter Display";letter-spacing:-3px}
+#spk{position:absolute;left:340px;top:420px;width:400px;height:400px;border-radius:50%;background:var(--lime);border:6px solid var(--ink);box-shadow:0 14px 0 var(--ink);display:flex;align-items:center;justify-content:center}
+.ring{position:absolute;left:540px;top:620px;border:5px solid var(--ink);border-radius:50%;transform:translate(-50%,-50%)}
+#wv2{left:60px;right:60px;top:900px;height:200px}
+#pchips{position:absolute;left:0;right:0;top:1150px;display:flex;justify-content:center;gap:18px}
+#pchips span{background:#fff;border:3px solid var(--ink);border-radius:999px;padding:10px 26px;font:800 36px Inter;box-shadow:0 6px 0 var(--ink)}
+#pchips span.l{background:var(--lime)}
+/* gemini */
+.btn{display:inline-flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border-radius:999px;padding:14px 30px;font:800 32px Inter}
+#keyf{margin:0 34px;height:76px;border:3px solid var(--ink);border-radius:18px;display:flex;align-items:center;padding:0 22px;font:700 30px "JetBrains Mono";background:#FAFAF6;gap:16px}
+#keyf .ok{margin-left:auto;font:800 26px Inter;background:var(--lime);border:2.5px solid var(--ink);border-radius:999px;padding:4px 16px}
+#vgrid{display:flex;flex-wrap:wrap;gap:10px;padding:0 34px}
+#vgrid span{font:700 25px Inter;border:2.5px solid var(--ink);border-radius:999px;padding:5px 15px;background:#fff}
+#vgrid span.on{background:var(--lime)}
+#gchips{position:absolute;left:60px;right:60px;top:1110px;display:flex;gap:16px;justify-content:center}
+#gchips span{background:#fff;border:3px solid var(--ink);border-radius:22px;padding:12px 22px;font:800 36px Inter;box-shadow:0 8px 0 var(--ink);white-space:nowrap}
+#cursor{position:absolute;width:56px;height:56px;z-index:6}
+/* alt + honest share .hc from ep34 */
+.hc .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.hc .meta i{font:700 24px "JetBrains Mono";font-style:normal;border:2.5px solid var(--ink);border-radius:12px;padding:3px 12px;background:#FAFAF6}
+.hc .meta i.l{background:var(--lime)}
+.tag.g{background:var(--lime)}
+/* honest */
+.hc{position:absolute;left:60px;right:60px;display:flex;gap:26px;align-items:flex-start;border:3px solid var(--ink);border-radius:28px;background:#fff;box-shadow:0 10px 0 var(--ink);padding:30px 32px}
+.hc .ic{font-size:64px;line-height:1;flex:none;width:80px;text-align:center}
+.hc b{display:block;font:800 48px/1.1 "Inter Display";letter-spacing:-.5px}
+.hc span{display:block;font:600 33px/1.3 Inter;color:#3E423C;margin-top:10px}
+.tag{position:absolute;right:26px;top:-24px;font:900 28px Inter;padding:6px 18px;border-radius:999px;border:3px solid var(--ink);background:var(--yel)}
+/* cta */
+#ctaT{position:absolute;left:0;right:0;top:170px;text-align:center}
+#ctaT div{font:900 120px/1.05 "Inter Display";letter-spacing:-3px;white-space:nowrap}
+.cmt{position:absolute;left:60px;right:60px;border:3px solid var(--ink);border-radius:30px;background:#fff;box-shadow:0 10px 0 var(--ink);padding:26px 30px}
+.cav{width:84px;height:84px;border-radius:50%;border:3px solid var(--ink);overflow:hidden;flex:none;background:#FFE0CC}
+.inp{flex:1;height:84px;border:3px solid var(--ink);border-radius:42px;display:flex;align-items:center;padding:0 30px;font:900 48px Inter;letter-spacing:2px}
+.snd{width:84px;height:84px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 40px Inter;flex:none}
+.dm{position:absolute;left:150px;right:60px;border:3px solid var(--ink);border-radius:30px 30px 8px 30px;background:var(--lime);box-shadow:0 10px 0 var(--ink);padding:24px 30px;font:700 38px/1.3 Inter}
+.dm small{display:block;font:700 26px Inter;color:#3B4A0A;margin-bottom:6px}
+/* overlays */
+#cap{position:absolute;left:50px;right:50px;top:1330px;height:220px;display:flex;align-items:center;justify-content:center}
+#capB{background:#fff;border:3px solid var(--ink);border-radius:34px;box-shadow:0 10px 0 var(--ink);padding:14px 26px;text-align:center;max-width:980px}
+#capT{font:900 76px/1.12 "Inter Display";letter-spacing:-1px;display:inline-block}
+#capT i{font-style:normal;display:inline-block;padding:0 10px;border-radius:16px;margin:2px 0}
+#capT i.c{background:var(--lime)}
+#capT i.f{color:#B4B8AE}
+#stk{position:absolute;left:50%;top:1580px;transform:translateX(-50%) rotate(-2.5deg);background:var(--yel);color:var(--ink);font:800 44px/1.1 Inter;padding:22px 34px;border-radius:22px;border:4px solid var(--ink);box-shadow:0 10px 0 var(--ink);white-space:nowrap;display:none}
+#stk b{font-weight:900;background:var(--lime);padding:0 10px;border-radius:10px}
+</style></head><body>
+<div id="bg"></div>
+<div id="cam">
+ <!-- HOOK: live waveform + $0 + voice picker with real Gemini voice names -->
+ <div class="scene" id="s-hook">
+  <div id="h1"><div id="h1a">Озвучка <span class="hl" id="hAg">бесплатно</span></div><div class="sub" id="h1b">почти как в ElevenLabs</div></div>
+  <div id="wcard"><div class="nm">🎙 voice.mp3</div><div class="tm" id="tm1">0:00</div>
+   <div class="play"><svg width="44" height="48" viewBox="0 0 44 48"><path d="M6 4 L40 24 L6 44 Z" fill="#14161A"/></svg></div>
+   <div class="wave" id="wv1"></div></div>
+  <div id="price">$0</div>
+  <div id="stampF">GEMINI · FREE</div>
+  <div id="picker"><div class="ph"><span>Голос</span><span>30 голосов</span></div>
+   <div class="vr on" id="v0"><span class="rd"></span>Puck<span class="ds">Upbeat</span><span class="lg">RU</span></div>
+   <div class="vr" id="v1"><span class="rd"></span>Kore<span class="ds">Firm</span><span class="lg">RU</span></div>
+   <div class="vr" id="v2"><span class="rd"></span>Charon<span class="ds">Informative</span><span class="lg">RU</span></div>
+   <div class="vr" id="v3"><span class="rd"></span>Aoede<span class="ds">Breezy</span><span class="lg">RU</span></div>
+  </div>
+ </div>
+ <!-- PROOF: this very voice -->
+ <div class="scene" id="s-proof">
+  <div id="pf"><div class="t">Этот голос —</div><div class="t"><span class="hl">бесплатный</span></div></div>
+  <div class="ring" id="rg1"></div><div class="ring" id="rg2"></div>
+  <div id="spk"><svg width="220" height="220" viewBox="0 0 100 100"><path d="M14 38 H32 L54 18 V82 L32 62 H14 Z" fill="#fff" stroke="#14161A" stroke-width="5" stroke-linejoin="round"/><path d="M66 34 Q76 50 66 66" fill="none" stroke="#14161A" stroke-width="6" stroke-linecap="round"/><path d="M76 24 Q92 50 76 76" fill="none" stroke="#14161A" stroke-width="6" stroke-linecap="round"/></svg></div>
+  <div class="wave" id="wv2"></div>
+  <div id="pchips"><span class="l">Gemini TTS</span><span>голос Puck</span><span class="l">$0</span></div>
+ </div>
+ <!-- GEMINI: AI Studio window -->
+ <div class="scene" id="s-gem">
+  <div class="head" style="top:120px"><span class="chipL">Gemini TTS</span><span class="headT" style="font-size:44px;color:var(--mut)">от Google</span></div>
+  <div class="win" style="left:60px;top:250px;width:960px;height:830px">
+   <div class="bar"><span class="dot" style="background:#FF6B5E"></span><span class="dot" style="background:#FFC93C"></span><span class="dot" style="background:var(--lime)"></span><span class="url">aistudio.google.com/generate-speech</span></div>
+   <div style="padding:26px 34px 18px;display:flex;align-items:center;gap:20px"><span class="btn" id="gbtn">🔑 Get API key</span><span style="font:700 28px Inter;color:var(--mut)">бесплатно</span></div>
+   <div id="keyf"><span id="keyt"></span><span class="ok" id="keyok">✓ ключ</span></div>
+   <div style="padding:26px 34px 12px;font:800 30px Inter;display:flex;justify-content:space-between"><span>Голоса</span><span id="vcnt" style="font-family:'JetBrains Mono'">0 / 30</span></div>
+   <div id="vgrid"></div>
+  </div>
+  <svg id="cursor" viewBox="0 0 40 40"><path d="M6 3 L6 33 L14 25 L20 37 L25 35 L19 23 L30 23 Z" fill="#fff" stroke="#14161A" stroke-width="3" stroke-linejoin="round"/></svg>
+  <div id="gchips"><span id="gc0">🔑 ключ $0</span><span id="gc1">🗣 30 голосов</span><span id="gc2">🇷🇺 по-русски</span></div>
+ </div>
+ <!-- ALT: backups -->
+ <div class="scene" id="s-alt">
+  <div class="head"><span class="chipL">Запасные</span><span class="headT" style="font-size:46px;color:var(--mut)">тоже $0</span></div>
+  <div class="hc" id="a0" style="top:300px"><div class="ic">🌐</div><div><b>edge-tts</b><span>голоса Microsoft Edge, есть русские и украинские</span><div class="meta"><i>ru-RU-SvetlanaNeural</i><i>uk-UA-OstapNeural</i><i class="l">★ 12,7k</i></div></div><span class="tag">онлайн</span></div>
+  <div class="hc" id="a1" style="top:640px"><div class="ic">📦</div><div><b>Vosk TTS</b><span>работает без интернета, 5 русских голосов</span><div class="meta"><i>vosk-model-tts-ru</i><i class="l">Apache-2.0</i></div></div><span class="tag g">офлайн</span></div>
+  <div class="hc" id="a2" style="top:960px"><div class="ic">🐦</div><div><b>Piper</b><span>локально, быстрый, русские голоса</span><div class="meta"><i>ru_RU-dmitri</i><i class="l">GPL-3.0</i></div></div><span class="tag g">офлайн</span></div>
+ </div>
+ <!-- HONEST -->
+ <div class="scene" id="s-honest">
+  <div class="head"><span class="headT" style="font-size:96px;letter-spacing:-3px"><span class="hl">Честно</span></span></div>
+  <div class="hc" id="hc1" style="top:300px"><div class="ic">⏳</div><div><b>Лимит в день</b><span>у нас выходило около 10 озвучек в день на модель</span></div><span class="tag">free</span></div>
+  <div class="hc" id="hc2" style="top:610px"><div class="ic">👀</div><div><b>Тексты видит Google</b><span>на бесплатном тарифе их могут использовать для улучшения продуктов</span></div></div>
+  <div class="hc" id="hc3" style="top:950px"><div class="ic">⚠️</div><div><b>edge-tts неофициальный</b><span>может в любой день перестать работать</span></div></div>
+ </div>
+ <!-- CTA -->
+ <div class="scene" id="s-cta">
+  <div id="ctaT"><div>Напиши</div><div><span class="hl">«КЛОД»</span></div></div>
+  <div class="cmt" id="cmt" style="top:500px"><div style="font:700 28px Inter;color:var(--mut);margin-bottom:18px">Комментарии</div><div style="display:flex;gap:20px;align-items:center"><div class="cav"><svg viewBox="0 0 100 100" width="84" height="84"><rect width="100" height="100" fill="#FFE0CC"/><path d="M14 104 Q16 72 50 70 Q84 72 86 104Z" fill="#4C7DFF"/><rect x="44" y="58" width="12" height="14" fill="#E9B993"/><circle cx="50" cy="45" r="20" fill="#E9B993"/><path d="M29 44 Q30 22 50 21 Q70 22 71 44 Q66 32 50 31 Q34 32 29 44Z" fill="#5A3A22"/><circle cx="43" cy="46" r="2.6" fill="#14161A"/><circle cx="57" cy="46" r="2.6" fill="#14161A"/><path d="M44 54 Q50 59.5 56 54" fill="none" stroke="#14161A" stroke-width="2.4" stroke-linecap="round"/></svg></div><div class="inp" id="inp"></div><div class="snd">↑</div></div></div>
+  <div class="dm" id="dm" style="top:820px"><small>Директ · @ya.promptik</small>📎 Ссылки: Gemini, edge-tts, Vosk, Piper<br>📖 Инструкция: ключ и первая озвучка</div>
+ </div>
+</div>
+<div id="cap"><div id="capB"><span id="capT"></span></div></div>
+<div id="stk">🎁 Инструкция бесплатно — пиши <b>КЛОД</b></div>
+<script>
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const out=x=>1-Math.pow(1-clamp(x),3);
+const back=x=>{x=clamp(x);const c=1.7;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+// 30 prebuilt Gemini TTS voices (ai.google.dev/gemini-api/docs/speech-generation, 04.12.2026)
+const VOICES=['Zephyr','Puck','Charon','Kore','Fenrir','Leda','Orus','Aoede','Callirrhoe','Autonoe','Enceladus','Iapetus','Umbriel','Algieba','Despina','Erinome','Algenib','Rasalgethi','Laomedeia','Achernar','Alnilam','Schedar','Gacrux','Pulcherrima','Achird','Zubenelgenubi','Vindemiatrix','Sadachbia','Sadaltager','Sulafat'];
+let ENV=[];
+function bars(id,n){const e=$(id);e.innerHTML='';for(let i=0;i<n;i++){const b=document.createElement('i');e.appendChild(b)}}
+function wave(id,t,maxH,lit){const e=$(id);const bs=e.children;const n=bs.length;
+  for(let i=0;i<n;i++){const k=Math.round(t*30)-(n-1-i);const v=k>=0&&k<ENV.length?ENV[k]:0;
+    const wig=0.10+0.06*Math.sin(t*9+i*0.9);const h=Math.max(10,maxH*Math.max(wig,v*(0.75+0.25*Math.sin(i*1.7))));
+    bs[i].style.height=h+'px';bs[i].className=(lit&&i>n*0.55)?'l':''}}
+window.init=function(){bars('wv1',44);bars('wv2',62);
+  $('vgrid').innerHTML=VOICES.map((v,i)=>`<span id="vg${i}">${v}</span>`).join('')};
+window.fit=function(){$('s-hook').style.display='block';const e=$('h1a');let fs=124;e.style.fontSize=fs+'px';while(e.offsetWidth>980&&fs>70){fs-=2;e.style.fontSize=fs+'px'}$('s-hook').style.display='none'};
+const KEY='AIzaSy••••••••••••••••••';
+const SC={
+ hook:{el:'s-hook',cam:[1.0,1.03,540,700],draw:(lt,t,d)=>{
+   $('hAg').style.setProperty('--w',(30+70*out(t/0.45))+'%');
+   wave('wv1',t,190,true);
+   $('tm1').textContent='0:'+String(Math.floor(t)).padStart(2,'0');
+   const pp=back((t+0.1)/0.35);$('price').style.transform=`rotate(8deg) scale(${0.7+0.3*pp+0.03*Math.sin(t*5)})`;
+   // selection hops across voices, lands on Puck
+   const seq=[[0,3],[0.35,2],[0.7,1],[1.05,0]];let sel=3;seq.forEach(([a,i])=>{if(t>=a)sel=i});
+   for(let i=0;i<4;i++)$('v'+i).className='vr'+(i===sel?' on':'');
+   const sa=1.25,sp=(t-sa)/0.22,st=$('stampF');
+   if(t>=sa){st.style.display='block';st.style.transform=`rotate(-8deg) scale(${1+1.4*(1-out(sp))})`;st.style.opacity=clamp(sp*2)}else st.style.display='none';
+ }},
+ proof:{el:'s-proof',cam:[1.0,1.05,540,700],draw:(lt,t,d)=>{
+   wave('wv2',t,200,true);
+   const k=Math.round(t*30),v=ENV[k]||0;$('spk').style.transform=`scale(${1+0.06*v})`;
+   [['rg1',0],['rg2',0.5]].forEach(([id,o])=>{const p=((lt*1.1+o)%1);const r=400+260*p;const e=$(id);e.style.width=r+'px';e.style.height=r+'px';e.style.opacity=1-p});
+   [...$('pchips').children].forEach((c,i)=>{const p=out((lt-0.15-0.18*i)/0.2);c.style.opacity=p;c.style.transform=`translateY(${30*(1-p)}px)`});
+ }},
+ gem:{el:'s-gem',cam:[1.0,1.04,540,800],draw:(lt,t,d,M)=>{
+   const k0=M.key!=null?M.key:0.6,v0=M.voices!=null?M.voices:d*0.5,r0=M.ru!=null?M.ru:d*0.75;
+   // cursor flies to the button and clicks just before "бесплатный ключ"
+   const cp=ease((lt)/Math.max(0.3,k0-0.15));const cx=760-480*cp,cy=1180-830*cp;const c=$('cursor');c.style.left=cx+'px';c.style.top=cy+'px';
+   const click=lt>=k0-0.15&&lt<k0+0.1;$('gbtn').style.transform=click?'scale(0.94)':'scale(1)';c.style.opacity=lt<v0?1:clamp(1-(lt-v0)/0.2);
+   const kp=clamp((lt-k0)/0.5);$('keyt').textContent=KEY.slice(0,Math.round(KEY.length*kp));$('keyok').style.opacity=kp>=1?1:0;
+   const vp=clamp((lt-v0+0.1)/0.7);const nv=Math.round(30*vp);$('vcnt').textContent=nv+' / 30';
+   VOICES.forEach((v,i)=>{const e=$('vg'+i);e.style.opacity=i<nv?1:0.15;e.className=(v==='Puck'&&i<nv)?'on':''});
+   [['gc0',k0],['gc1',v0],['gc2',r0]].forEach(([id,a])=>{const e=$(id);const p=back((lt-a)/0.3);e.style.opacity=clamp((lt-a)/0.1);e.style.transform=`scale(${0.6+0.4*p})`;e.style.background=lt>=a&&(id==='gc2'?true:lt<[k0,v0,r0][['gc0','gc1','gc2'].indexOf(id)+1])?'#C6F432':'#fff'});
+ }},
+ alt:{el:'s-alt',cam:[1.0,1.03,540,800],draw:(lt,t,d,M)=>{
+   const on=[0,M.vosk!=null?M.vosk:d*0.45,M.piper!=null?M.piper:d*0.75];
+   on.forEach((a,i)=>{const e=$('a'+i);const k=lt-a;const p=out(k/0.22);e.style.opacity=k>=0?1:0;
+     e.style.transform=`translateX(${60*(1-p)}px) rotate(${[-1,0.8,-0.5][i]}deg) scale(${1+0.04*Math.exp(-Math.max(0,k)/0.15)})`;
+     e.style.background=(k>=0&&(i===2||lt<on[i+1]))?'#F7FFDC':'#fff'});
+ }},
+ honest:{el:'s-honest',cam:[1.0,1.03,540,700],draw:(lt,t,d,M)=>{
+   const h2=M.h2!=null?M.h2:d*0.45,h3=Math.max(h2+0.9,d*0.78);
+   [['hc1',0.05],['hc2',h2],['hc3',h3]].forEach(([id,a])=>{const e=$(id);const p=out((lt-a)/0.22);e.style.opacity=p;e.style.transform=`translateY(${60*(1-p)}px) rotate(${id==='hc1'?-1:id==='hc2'?0.8:-0.5}deg)`});
+ }},
+ cta:{el:'s-cta',cam:[1.03,1.0,540,800],draw:(lt,t,d)=>{
+   const w='КЛОД';const tp=clamp((lt-0.2)/0.5);$('inp').innerHTML=w.slice(0,Math.round(w.length*tp))+(tp<1||Math.floor(t*3)%2?'<span class="cur" style="background:#14161A;width:5px;height:50px;vertical-align:-8px;margin-left:4px"></span>':'');
+   const dp=back((lt-0.9)/0.35);const dm=$('dm');dm.style.opacity=clamp((lt-0.9)/0.15);dm.style.transform=`scale(${0.6+0.4*dp})`;dm.style.transformOrigin='100% 100%';
+   const pulse=1+0.04*Math.sin(t*6);$('ctaT').style.transform=`scale(${pulse})`;
+ }},
+};
+window.render=function(t,cfg){
+  ENV=cfg.env||[];
+  const cur=cfg.scenes.find(s=>t>=s[1]&&t<s[2])||cfg.scenes[cfg.scenes.length-1];
+  const [name,s0,s1]=cur;const S=SC[name];const lt=t-s0,d=s1-s0;
+  document.querySelectorAll('.scene').forEach(e=>e.style.display='none');$(S.el).style.display='block';
+  S.draw(lt,t,d,(cfg.marks&&cfg.marks[name])||{});
+  const [a,b,ox,oy]=S.cam;const zp=ease(lt/d);
+  const punch=0.045*Math.exp(-lt/0.12)*(s0>0?1:0);
+  const c=$('cam');c.style.transformOrigin=`${ox}px ${oy}px`;c.style.transform=`scale(${a+(b-a)*zp+punch})`;
+  const cp=cfg.caps.find(c=>t>=c.a&&t<c.b);const ce=$('capT'),cb=$('cap');
+  if(cp&&t>=cfg.hookEnd){
+    const key=cp.w.map(w=>w[0]).join(' ');
+    if(ce.dataset.h!==key){ce.dataset.h=key;ce.innerHTML=cp.w.map((w,i)=>`<i id="cw${i}">${w[0]}</i>`).join(' ');let fs=76;ce.style.fontSize=fs+'px';while(ce.offsetHeight>fs*1.12*2+16&&fs>50){fs-=2;ce.style.fontSize=fs+'px'}}
+    let ci=-1;cp.w.forEach((w,i)=>{if(t>=w[1])ci=i});
+    cp.w.forEach((w,i)=>{const e=$('cw'+i);e.className=i===ci?'c':(i>ci?'f':'')});
+    const k=t-cp.a;cb.style.display='flex';$('capB').style.transform=`scale(${0.9+0.1*out(k/0.12)})`;cb.style.opacity=clamp(k/0.06);
+  }else cb.style.display='none';
+  const stk=$('stk');stk.style.display=cfg.stk.some(r=>t>=r[0]&&t<r[1])?'block':'none';
+  stk.style.top=(name==='hook'?1330:1150)+'px';cb.style.top=(name==='cta'?1290:1330)+'px';
+};
+</script></body></html>
