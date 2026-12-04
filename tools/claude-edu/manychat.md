@@ -358,3 +358,27 @@ edge-tts --voice ru-RU-SvetlanaNeural --text "Привет" --write-media voice.
 Честно: у Gemini лимит в день, а тексты на бесплатном тарифе Google может использовать для улучшения продуктов.
 Пошагово для новичков: https://telegra.ph/Besplatnaya-ozvuchka-dlya-rolikov-bez-ElevenLabs-12-04
 Все инструкции: t.me/ya_promptik
+
+## ep35 — канал на YouTube Shorts без съёмок (MoneyPrinterTurbo) (Директ)
+Привет! Вот MoneyPrinterTurbo 🎬
+github.com/harry0703/MoneyPrinterTurbo (MIT, бесплатно)
+1. Возьми бесплатный ключ: pexels.com/api
+2. Скачай приложение для Mac/Windows из Releases или в терминале:
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install mpt
+mpt webui
+3. В «Основных настройках» вставь ключ Pexels, выбери провайдера LLM (Anthropic Claude или Claude Code), язык сценария русский. Впиши тему → «Создать видео».
+Озвучка Edge TTS бесплатная. Claude: API-ключ или подписка Pro от $20/мес.
+Пошагово для новичков: https://telegra.ph/Kanal-na-YouTube-Shorts-bez-syomok-MoneyPrinterTurbo-12-04
+Все инструкции: t.me/ya_promptik
+
+## ep37 — сайт для своего дела: Claude + GitHub Pages (Директ)
+Привет! Вот как сделать сайт-визитку бесплатно 🌐
+1. В claude.ai опиши дело словами: услуги, цены, график, телефон, где записаться. Попроси сайт одним файлом index.html и скачай его.
+2. На github.com: + → New repository → имя твой-логин.github.io, Public → Create repository.
+3. Add file → Upload files → index.html → Commit changes.
+4. Settings → Pages → Deploy from a branch → main, /(root) → Save. Через 1–10 минут сайт откроется: твой-логин.github.io
+Цена: 0 ₴. Свой домен по желанию, около $11 в год.
+Пошагово для новичков: https://telegra.ph/Sajt-dlya-svoego-dela-za-vecher-Claude-pishet-GitHub-Pages-hostit-besplatno-12-04
+Все инструкции: t.me/ya_promptik

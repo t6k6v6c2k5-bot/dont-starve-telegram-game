@@ -5,5 +5,5 @@
 3. Add file → Upload files → index.html → Commit changes.
 4. Settings → Pages → Deploy from a branch → main, /(root) → Save. Через 1–10 минут сайт откроется: твой-логин.github.io
 Цена: 0 ₴. Свой домен по желанию, около $11 в год.
-Пошагово для новичков: {TELEGRAPH_URL}
+Пошагово для новичков: https://telegra.ph/Sajt-dlya-svoego-dela-za-vecher-Claude-pishet-GitHub-Pages-hostit-besplatno-12-04
 Все инструкции: t.me/ya_promptik
