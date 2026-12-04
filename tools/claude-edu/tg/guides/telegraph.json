@@ -138,5 +138,10 @@
   "path": "Claude-vedyot-tvoj-strim-v-OBS-obs-mcp-12-04",
   "url": "https://telegra.ph/Claude-vedyot-tvoj-strim-v-OBS-obs-mcp-12-04",
   "title": "🎬 Claude ведёт твой стрим в OBS (obs-mcp)"
+ },
+ "pcbcheck": {
+  "path": "Claude-proveryaet-tvoyu-platu-do-zakaza-kicad-happy-12-04",
+  "url": "https://telegra.ph/Claude-proveryaet-tvoyu-platu-do-zakaza-kicad-happy-12-04",
+  "title": "🔍 Claude проверяет твою плату до заказа (kicad-happy)"
  }
 }
