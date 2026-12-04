@@ -26,5 +26,16 @@
 - Альтернативы (не выбраны): xDarkzx/OBS_MCP (★32, Apache-2.0, 148 tools), ironystock/agentic-obs (★45, MIT), sbroenne/mcp-server-obs (★17, MIT, обновлён 03.12.2026) — меньше звёзд; royshil/obs-mcp проще в установке (один npx, без клонирования).
 - Не в журнале NOTES.md и не в списках ep14/16/18/20–26 (OBS упоминался только в ideas_addons.md как идея).
 - Формат: «запись экрана / product demo» — HTML (ep28/demo.html) + Playwright покадрово (ep28/render.js), без рисованных сцен lib_*/scenes.js и без ИИ-картинок.
-Озвучка: НЕ сгенерирована — у ElevenLabs осталось 1272 кредита (< 2500, правило PIPELINE.md «остановиться и сообщить»). Оценка вызова: ~294 кредита (estimate_only, ничего не списано).
+## Перепроверка счёта команд 04.12.2026 (для версии без голоса)
+- `gh api -X GET search/repositories -f q='repo:royshil/obs-mcp'`: ★177, 30 форков, GPL-2.0, не archived, pushed_at 2025-08-26 (без изменений). `gh api repos/...` (contents/commits) в этой сессии закрыт (403), поэтому код читал с raw.githubusercontent.com.
+- raw main: src/tools/index.ts импортирует ровно 13 модулей; в них 127 вызовов `server.tool(` (config 17, inputs 20, outputs 17, filters 10, general 10, record 9, transitions 9, scenes 8, ui 8, scene-items 7, streaming 5, media-inputs 4, sources 3), 127 уникальных имён `obs-…`. package.json в main — version 1.0.1 (отстаёт от npm).
+- npm `obs-mcp@latest` = 1.1.0 (modified 2025-08-26), `npm pack`: build/tools/*.js — 125 вызовов `server.tool(`, 125 уникальных имён (= ep28/tool_names.txt, 125 строк).
+- ИТОГ: везде «125 команд» = то, что ставит `npx -y obs-mcp@latest` из README. Подпись в кадре исправлена с «команд в коде obs-mcp» (в коде main их 127 — было неточно) на «команд в obs-mcp 1.1.0 (npm)»; счётчик в кадре больше не «докручивается» (в старом превью кадр ловил промежуточное «51»), сразу показывает 125 = длина tool_names.txt.
+- Проверено на согласованность: caption.txt («в опубликованной версии 1.1.0 — 125 команд»), шапка ролика «125 команд в OBS», script.txt, tg/guides/obs.html («Всего 125 команд»); comment.txt, tg_cap.txt, manychat_block.md, guide.md чисел команд не содержат.
+- tg/guides/obs.html уже существовал (2574 видимых символа ≤ 3800, блок конфига дословно из README) — новый не создавался.
+
+## Версия без голоса (финал) — out/ep28_final.mp4
+ElevenLabs не вызывался (кредиты исчерпаны). `node render.js --novoice` (фразовая шкала зашита в render.js, пишется в out/timeline_novoice.json) → out/silent_novoice.mp4 → `bash ep28/mux_novoice.sh` (музыка ../pro/music.mp3, как ep30/mux30.sh, loudnorm I=−15, затухание 19.6–21.0 с; итог −15.2 LUFS, пик −2.0 dBFS). 21.0 с, 1080×1920, 30 fps, H.264 + AAC 48 кГц. QA 360×640 — out/qa3/.
+
+Озвучка (старый план, отложен): НЕ сгенерирована — у ElevenLabs осталось 1272 кредита (< 2500, правило PIPELINE.md «остановиться и сообщить»). Оценка вызова: ~294 кредита (estimate_only, ничего не списано).
 Текст для озвучки — ep28/voice_text.txt; после разрешения владельца: 1 вызов creative_generate_speech (voice ws3YyKFd5whKb21yaXES, eleven_v4, generations_count 1, flow 6prER7Taj0TIlWyja0VZ) → out/voice.mp3 → ./finish.sh.

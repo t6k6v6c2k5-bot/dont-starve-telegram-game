@@ -75,7 +75,7 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-f
 #hook div.y{color:var(--yel)}
 #cap{position:absolute;left:60px;right:60px;top:1300px;height:260px;display:flex;align-items:center;justify-content:center;text-align:center}
 #cap span{font:900 92px/1.05 "Inter Display";letter-spacing:-1px;text-transform:uppercase;color:#fff;paint-order:stroke;-webkit-text-stroke:14px #000;text-shadow:0 10px 30px #000c;display:inline-block}
-#cap em{font-style:normal;color:var(--yel)}
+#cap em{font-style:normal;color:var(--yel);white-space:nowrap}
 #stk{position:absolute;left:50%;top:1450px;transform:translateX(-50%) rotate(-2deg);background:var(--yel);color:#111;font:800 40px/1.1 Inter;padding:22px 32px;border-radius:20px;white-space:nowrap;box-shadow:0 14px 40px #000a;display:none}
 #stk b{font-weight:900}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
@@ -103,7 +103,7 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-f
  <div class="scene" id="s-tools">
   <div class="win" style="left:50px;top:300px;width:980px;height:960px">
    <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t">obs-mcp · tools</span></div>
-   <div class="cnt" id="cnt">0</div><div class="cntl">команд в коде obs-mcp</div>
+   <div class="cnt" id="cnt">0</div><div class="cntl">команд в obs-mcp 1.1.0 (npm)</div>
    <div class="list"><div id="listIn"></div></div>
   </div>
  </div>
@@ -179,7 +179,7 @@ function studio(st){ // st:{cam:0..1, rec:bool, recSec, title}
 }
 const SC={
  cover:{el:'s-studio',draw:(lt,t)=>studio({cam:1,rec:true,recSec:7+lt,t}),cam:[1.0,1.02,540,800]},
- tools:{el:'s-tools',draw:(lt,t,d)=>{const p=out(lt/Math.max(.5,d*0.85));$('cnt').textContent=Math.round(125*p);
+ tools:{el:'s-tools',draw:(lt,t,d)=>{const p=out(lt/Math.max(.5,d*0.85)),pc=1;$('cnt').textContent=Math.round(TOOLS.length*pc);
    $('listIn').style.transform=`translateY(${-p*(TOOLS.length*58-560)}px)`},cam:[1.06,1.0,540,700]},
  config:{el:'s-config',draw:(lt,t,d)=>{const p=clamp(lt/(d*0.55));const n=CFG_JSON.length;let h='';
    for(let i=0;i<n;i++){const vis=p*n>i;h+=`<span class="ln">${i+1}</span>${vis?CFG_JSON[i][0]:''}\n`}
@@ -225,10 +225,10 @@ window.render=function(t,cfg){
   const hk=$('hook');hk.style.display=t<cfg.hookEnd?'block':'none';
   // captions
   const cp=cfg.caps.find(c=>t>=c[1]&&t<c[2]);const ce=$('capT');
-  if(cp&&t>=cfg.hookEnd){ce.innerHTML=cp[0];const k=t-cp[1];const s=0.82+0.18*out(k/0.12)+0.03*Math.sin(clamp(k/0.2)*Math.PI);ce.style.transform=`scale(${s})`;ce.style.opacity=clamp(k/0.06);ce.parentNode.style.display='flex'}else ce.parentNode.style.display='none';
+  if(cp&&t>=cfg.hookEnd){if(ce.dataset.h!==cp[0]){ce.dataset.h=cp[0];ce.innerHTML=cp[0];ce.parentNode.style.display='flex';let fs=92;ce.style.fontSize=fs+'px';while(ce.offsetHeight>fs*1.05*2+8&&fs>56){fs-=2;ce.style.fontSize=fs+'px'}}const k=t-cp[1];const s=0.82+0.18*out(k/0.12)+0.03*Math.sin(clamp(k/0.2)*Math.PI);ce.style.transform=`scale(${s})`;ce.style.opacity=clamp(k/0.06);ce.parentNode.style.display='flex'}else ce.parentNode.style.display='none';
   const stk=$('stk');const on=cfg.stk.some(r=>t>=r[0]&&t<r[1]);stk.style.display=on?'block':'none';
   // captions sit above sticker when both visible
-  $('cap').style.top=on?'1250px':'1300px';
+  $('cap').style.top=on?'1170px':'1300px';
 };
 // fit hook lines
 window.fit=function(){$('hook').style.display='block';['h1','h2'].forEach(id=>{const e=$(id);let fs=104;e.style.fontSize=fs+'px';while(e.offsetWidth>940&&fs>60){fs-=2;e.style.fontSize=fs+'px'}})};
