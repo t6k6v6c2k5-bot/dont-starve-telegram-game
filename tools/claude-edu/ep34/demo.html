@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<style>
+:root{--bg:#F3F4EE;--ink:#14161A;--mut:#6B7068;--line:#E1E3DA;--card:#FFFFFF;--lime:#C6F432;--lime2:#A9DB12;--yel:#FFE14D;--dark:#14161A;--tg:#3AA0E6;--chat:#DDE7CF;--out:#E3F8C6}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-family:Inter,sans-serif;color:var(--ink)}
+#bg{position:absolute;inset:0;background:radial-gradient(900px 700px at 85% 8%,#E9F8B8 0%,transparent 60%),radial-gradient(900px 800px at 0% 100%,#FFF4C9 0%,transparent 55%),var(--bg)}
+#bg:after{content:"";position:absolute;inset:0;background-image:radial-gradient(#14161A14 2px,transparent 2.5px);background-size:44px 44px}
+#cam{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 900px}
+.scene{position:absolute;inset:0;display:none}
+.win{position:absolute;background:var(--card);border:3px solid var(--ink);border-radius:34px;box-shadow:0 14px 0 var(--ink),0 40px 90px #14161A22;overflow:hidden}
+.bar{height:72px;background:#FAFAF6;border-bottom:3px solid var(--ink);display:flex;align-items:center;padding:0 26px;gap:12px}
+.dot{width:20px;height:20px;border-radius:50%;border:2.5px solid var(--ink)}
+.url{flex:1;margin-left:16px;height:44px;border-radius:22px;background:#EEF0E8;display:flex;align-items:center;padding:0 22px;font:600 25px "JetBrains Mono";color:#3B3F3A;white-space:nowrap;overflow:hidden}
+.hl{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 62%/var(--w,100%) 78%;padding:0 10px;border-radius:10px}
+.head{position:absolute;left:60px;right:60px;top:140px;display:flex;align-items:center;gap:22px}
+.chipL{background:var(--lime);border:3px solid var(--ink);border-radius:999px;padding:10px 26px;font:800 40px Inter;white-space:nowrap}
+.headT{font:800 54px/1.05 "Inter Display";letter-spacing:-1px;white-space:nowrap}
+/* hook */
+#h1{position:absolute;left:0;right:0;top:96px;text-align:center}
+#h1 div{width:max-content;margin:0 auto;white-space:nowrap;font:900 118px/1.04 "Inter Display";letter-spacing:-4px}
+.plane{display:inline-block;width:98px;height:98px;border-radius:50%;background:var(--tg);border:4px solid var(--ink);vertical-align:-8px;margin-left:14px;position:relative}
+.plane svg{position:absolute;left:14px;top:18px;width:64px;height:60px}
+#phone{position:absolute;left:190px;top:395px;width:700px;height:885px;border:5px solid var(--ink);border-radius:64px;background:var(--ink);box-shadow:0 16px 0 #14161A,0 40px 90px #14161A33;padding:16px;}
+#scr{position:relative;width:100%;height:100%;border-radius:50px;overflow:hidden;background:var(--chat)}
+#scr:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#7E9A6A33 3px,transparent 3.5px),radial-gradient(#7E9A6A22 2px,transparent 2.5px);background-size:60px 60px,38px 38px;background-position:0 0,19px 25px}
+.tgh{position:absolute;left:0;right:0;top:0;height:118px;background:#fff;border-bottom:2.5px solid #14161A22;display:flex;align-items:center;gap:18px;padding:30px 26px 0}
+.tgh .bk{font:700 44px Inter;color:var(--tg)}
+.ava{width:68px;height:68px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 34px "Inter Display";flex:none}
+.tgh .nm{font:800 32px Inter}.tgh .st{font:600 24px Inter;color:var(--tg)}
+#msgs{position:absolute;left:0;right:0;bottom:118px;padding:0 22px;display:flex;flex-direction:column;gap:14px}
+.mb{max-width:540px;padding:14px 20px 12px;border-radius:26px;font:600 29px/1.3 Inter;border:2.5px solid #14161A;position:relative;box-shadow:0 4px 0 #14161A}
+.mb.o{align-self:flex-end;background:var(--out);border-bottom-right-radius:8px}
+.mb.i{align-self:flex-start;background:#fff;border-bottom-left-radius:8px}
+.mb .tm{display:block;text-align:right;font:600 20px Inter;color:#7C8279;margin-top:4px}
+.mb .tm.o:after{content:" ✓✓";color:#4FAE4F}
+.day{align-self:center;background:#14161A55;color:#fff;font:700 22px Inter;padding:6px 18px;border-radius:999px}
+.nr{display:flex;align-items:center;gap:12px;margin-top:10px}
+.nr .n{width:38px;height:38px;border-radius:50%;background:var(--lime);border:2.5px solid var(--ink);font:900 22px Inter;display:flex;align-items:center;justify-content:center;flex:none}
+.nr .bs{flex:1}.nr .bs i{display:block;height:13px;border-radius:7px;background:#D6D9CF;margin:5px 0}
+.nr .lk{font:700 20px Inter;color:var(--tg);flex:none}
+.tgin{position:absolute;left:0;right:0;bottom:0;height:104px;background:#fff;border-top:2.5px solid #14161A22;display:flex;align-items:center;padding:0 24px;gap:16px}
+.tgin .f{flex:1;height:62px;border-radius:31px;background:#F0F2EC;font:600 26px Inter;color:#9AA096;display:flex;align-items:center;padding:0 24px}
+.tgin .s{width:62px;height:62px;border-radius:50%;background:var(--tg);display:flex;align-items:center;justify-content:center}
+#ntf{position:absolute;left:18px;right:18px;top:16px;background:#FFFFFFF2;border:3px solid var(--ink);border-radius:30px;box-shadow:0 8px 0 var(--ink);padding:16px 20px;display:flex;gap:16px;align-items:center;z-index:5}
+#ntf .ava{width:60px;height:60px;font-size:30px}
+#ntf b{display:block;font:800 26px Inter}#ntf span{display:block;font:600 25px Inter;color:#3E423C;white-space:nowrap}
+/* repo */
+.repoH{padding:24px 34px 8px;font:700 42px Inter}
+.repoH .pub{font:700 24px Inter;border:2.5px solid var(--ink);border-radius:999px;padding:4px 14px;margin-left:12px;vertical-align:6px}
+.stats{display:flex;gap:18px;padding:8px 34px 14px;flex-wrap:wrap}
+.st{border:2.5px solid var(--ink);border-radius:16px;padding:8px 18px;font:800 32px Inter;background:#FAFAF6}
+.st.l{background:var(--lime)}
+.desc{padding:4px 34px 0;font:500 28px/1.35 "JetBrains Mono";color:#3B3F3A}
+#flow{position:absolute;left:34px;right:34px;top:380px;height:250px;border:2.5px solid var(--ink);border-radius:24px;background:#FAFAF6}
+.fn{position:absolute;top:40px;width:230px;text-align:center}
+.fn .c{width:120px;height:120px;margin:0 auto;border-radius:50%;border:3.5px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 54px "Inter Display";box-shadow:0 6px 0 var(--ink)}
+.fn b{display:block;font:800 28px Inter;margin-top:16px;white-space:nowrap}
+.fl{position:absolute;top:98px;height:5px;background:repeating-linear-gradient(90deg,var(--ink) 0 14px,transparent 14px 24px)}
+.pk{position:absolute;top:84px;width:34px;height:34px;border-radius:50%;background:var(--lime);border:3px solid var(--ink)}
+#big{position:absolute;left:0;right:0;top:650px;text-align:center}
+#big .v{font:900 170px/1 "Inter Display";letter-spacing:-6px}
+#big .v .s{color:#F2B705;-webkit-text-stroke:5px var(--ink)}
+#big .l{font:700 34px Inter;color:var(--mut);margin-top:6px}
+#stamp{position:absolute;left:590px;top:1170px;transform:rotate(-9deg);border:7px solid var(--ink);border-radius:18px;padding:12px 28px;background:var(--lime);font:900 52px/1 "Inter Display";letter-spacing:1px;white-space:nowrap;box-shadow:0 10px 0 var(--ink);display:none}
+#stamp small{display:block;font:800 28px Inter;letter-spacing:0;margin-top:6px;text-align:center}
+/* features */
+#feats{position:absolute;left:60px;right:60px;top:300px}
+.nd{position:relative;height:236px;margin-bottom:26px;display:flex;align-items:center;gap:28px;padding:0 30px;border:3px solid var(--ink);border-radius:30px;background:#fff;box-shadow:0 10px 0 var(--ink)}
+.nd .ic{width:120px;height:120px;border-radius:50%;border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font-size:62px;background:#F3F4EE;flex:none}
+.nd .tx b{display:block;font:800 52px/1.08 "Inter Display";letter-spacing:-.5px}
+.nd .tx span{display:block;font:600 29px/1.3 Inter;color:var(--mut);margin-top:10px}
+.nd .bd{position:absolute;right:26px;top:-24px;font:800 26px "JetBrains Mono";background:var(--lime);border:3px solid var(--ink);border-radius:14px;padding:4px 14px}
+.nd.on{background:#F7FFDC}
+/* setup */
+#steps{position:absolute;left:60px;right:60px;top:290px}
+.sp{position:relative;margin-bottom:24px;border:3px solid var(--ink);border-radius:30px;background:#fff;box-shadow:0 10px 0 var(--ink);padding:22px 26px 24px 26px}
+.sp .hd{display:flex;align-items:center;gap:20px}
+.sp .num{width:74px;height:74px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);font:900 40px "Inter Display";display:flex;align-items:center;justify-content:center;flex:none}
+.sp .hd b{font:800 44px "Inter Display";letter-spacing:-.5px;white-space:nowrap}
+.sp .hd .ok{margin-left:auto;width:60px;height:60px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 34px Inter}
+.sp .body{margin-top:16px}
+.bub{display:inline-block;padding:10px 18px;border-radius:20px;border:2.5px solid var(--ink);font:600 26px/1.3 Inter;margin:4px 0}
+.bub.o{background:var(--out)}.bub.i{background:#F3F4EE}
+.mono{font-family:"JetBrains Mono",monospace}
+.term{background:#14161A;border-radius:18px;padding:16px 20px;font:600 24px/38px "JetBrains Mono";color:#D9DED3;white-space:pre;overflow:hidden;min-height:150px}
+.term .p{color:var(--lime);font-weight:800}.term .m{color:#8D9388}.term .g{color:var(--lime);font-weight:800}
+.cur{display:inline-block;width:13px;height:28px;background:#D9DED3;vertical-align:-5px}
+/* honest */
+.hc{position:absolute;left:60px;right:60px;display:flex;gap:26px;align-items:flex-start;border:3px solid var(--ink);border-radius:28px;background:#fff;box-shadow:0 10px 0 var(--ink);padding:30px 32px}
+.hc .ic{font-size:64px;line-height:1;flex:none;width:80px;text-align:center}
+.hc b{display:block;font:800 48px/1.1 "Inter Display";letter-spacing:-.5px}
+.hc span{display:block;font:600 33px/1.3 Inter;color:#3E423C;margin-top:10px}
+.tag{position:absolute;right:26px;top:-24px;font:900 28px Inter;padding:6px 18px;border-radius:999px;border:3px solid var(--ink);background:var(--yel)}
+/* cta */
+#ctaT{position:absolute;left:0;right:0;top:170px;text-align:center}
+#ctaT div{font:900 120px/1.05 "Inter Display";letter-spacing:-3px;white-space:nowrap}
+.cmt{position:absolute;left:60px;right:60px;border:3px solid var(--ink);border-radius:30px;background:#fff;box-shadow:0 10px 0 var(--ink);padding:26px 30px}
+.cav{width:84px;height:84px;border-radius:50%;border:3px solid var(--ink);overflow:hidden;flex:none;background:#FFE0CC}
+.inp{flex:1;height:84px;border:3px solid var(--ink);border-radius:42px;display:flex;align-items:center;padding:0 30px;font:900 48px Inter;letter-spacing:2px}
+.snd{width:84px;height:84px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 40px Inter;flex:none}
+.dm{position:absolute;left:150px;right:60px;border:3px solid var(--ink);border-radius:30px 30px 8px 30px;background:var(--lime);box-shadow:0 10px 0 var(--ink);padding:24px 30px;font:700 38px/1.3 Inter}
+.dm small{display:block;font:700 26px Inter;color:#3B4A0A;margin-bottom:6px}
+/* overlays */
+#cap{position:absolute;left:50px;right:50px;top:1330px;height:220px;display:flex;align-items:center;justify-content:center}
+#capB{background:#fff;border:3px solid var(--ink);border-radius:34px;box-shadow:0 10px 0 var(--ink);padding:14px 26px;text-align:center;max-width:980px}
+#capT{font:900 76px/1.12 "Inter Display";letter-spacing:-1px;display:inline-block}
+#capT i{font-style:normal;display:inline-block;padding:0 10px;border-radius:16px;margin:2px 0}
+#capT i.c{background:var(--lime)}
+#capT i.f{color:#B4B8AE}
+#stk{position:absolute;left:50%;top:1580px;transform:translateX(-50%) rotate(-2.5deg);background:var(--yel);color:var(--ink);font:800 44px/1.1 Inter;padding:22px 34px;border-radius:22px;border:4px solid var(--ink);box-shadow:0 10px 0 var(--ink);white-space:nowrap;display:none}
+#stk b{font-weight:900;background:var(--lime);padding:0 10px;border-radius:10px}
+</style></head><body>
+<div id="bg"></div>
+<div id="cam">
+ <!-- HOOK: Telegram chat, bot writes by itself in the morning -->
+ <div class="scene" id="s-hook">
+  <div id="h1"><div id="h1a">Свой <span class="hl" id="hAg">ИИ-агент</span></div><div id="h1b">в Telegram<span class="plane"><svg viewBox="0 0 64 60"><path d="M4 28 L58 6 L48 54 L30 40 L22 52 L22 36 Z" fill="#fff" stroke="#14161A" stroke-width="4" stroke-linejoin="round"/><path d="M22 36 L50 14" stroke="#14161A" stroke-width="4"/></svg></span></div></div>
+  <div id="phone"><div id="scr">
+   <div class="tgh"><span class="bk">‹</span><div class="ava">N</div><div><div class="nm">Nano</div><div class="st" id="tgst">бот · печатает…</div></div></div>
+   <div id="msgs">
+    <div class="mb o">Каждое утро в 9:00 присылай 3 главные новости про ИИ<span class="tm o">21:14</span></div>
+    <div class="mb i">Готово ✅ Каждый день в 9:00<span class="tm">21:14</span></div>
+    <div class="mb i" id="m3" style="width:560px">☀️ Доброе утро! 3 главные новости про ИИ за ночь:
+     <div class="nr" id="r1"><span class="n">1</span><span class="bs"><i style="width:96%"></i><i style="width:70%"></i></span><span class="lk">🔗</span></div>
+     <div class="nr" id="r2"><span class="n">2</span><span class="bs"><i style="width:88%"></i><i style="width:76%"></i></span><span class="lk">🔗</span></div>
+     <div class="nr" id="r3"><span class="n">3</span><span class="bs"><i style="width:92%"></i><i style="width:58%"></i></span><span class="lk">🔗</span></div>
+     <span class="tm">09:00</span></div>
+   </div>
+   <div class="tgin"><div class="f">Сообщение</div><div class="s"><svg width="30" height="30" viewBox="0 0 30 30"><path d="M3 14 L27 4 L22 27 L14 20 Z" fill="#fff"/></svg></div></div>
+   <div id="ntf"><div class="ava">N</div><div><b>Nano · 09:00</b><span>☀️ Доброе утро! 3 главные новости…</span></div></div>
+  </div></div>
+ </div>
+ <!-- REPO -->
+ <div class="scene" id="s-repo">
+  <div class="head"><span class="chipL">NanoClaw</span><span class="headT" style="font-size:44px;color:var(--mut)">открытый код</span></div>
+  <div class="win" style="left:60px;top:290px;width:960px;height:980px">
+   <div class="bar"><span class="dot" style="background:#FF6B5E"></span><span class="dot" style="background:#FFC93C"></span><span class="dot" style="background:var(--lime)"></span><span class="url">github.com/nanocoai/nanoclaw</span></div>
+   <div class="repoH">nanocoai / nanoclaw<span class="pub">Public</span></div>
+   <div class="stats"><span class="st l" id="stStar">★ 31 214</span><span class="st">⑂ 12 591</span><span class="st">MIT</span></div>
+   <div class="desc">An AI assistant that runs agents securely in their own containers.</div>
+   <div id="flow">
+    <div class="fn" style="left:20px"><div class="c" style="background:var(--tg)"><svg width="62" height="58" viewBox="0 0 64 60"><path d="M4 28 L58 6 L48 54 L30 40 L22 52 L22 36 Z" fill="#fff" stroke="#14161A" stroke-width="4" stroke-linejoin="round"/></svg></div><b>Telegram</b></div>
+    <div class="fn" style="left:335px"><div class="c" style="background:#fff">N</div><b>твой компьютер</b></div>
+    <div class="fn" style="left:650px"><div class="c" style="background:#F4A97F">✳</div><b>Claude</b></div>
+    <div class="fl" style="left:200px;width:180px"></div><div class="fl" style="left:515px;width:180px"></div>
+    <div class="pk" id="pk"></div>
+   </div>
+   <div id="big"><div class="v"><span class="s">★</span> <span id="cnt">31 214</span></div><div class="l">звёзд на GitHub</div></div>
+  </div>
+  <div id="stamp">OPEN SOURCE<small>бесплатно · лицензия MIT</small></div>
+ </div>
+ <!-- FEATURES -->
+ <div class="scene" id="s-feat">
+  <div class="head"><span class="chipL">Что умеет</span><span class="headT" style="font-size:46px;color:var(--mut)">твой агент</span></div>
+  <div id="feats">
+   <div class="nd" id="f0"><div class="ic">🔎</div><div class="tx"><b>Ищет в интернете</b><span>находит и читает страницы</span></div><span class="bd">web</span></div>
+   <div class="nd" id="f1"><div class="ic">🧠</div><div class="tx"><b>Помнит тебя</b><span>своя память и инструкции<br>у каждого агента</span></div><span class="bd">CLAUDE.md</span></div>
+   <div class="nd" id="f2"><div class="ic">⏰</div><div class="tx"><b>Работает<br>по расписанию</b><span>сам пишет в нужное время</span></div><span class="bd">09:00</span></div>
+  </div>
+ </div>
+ <!-- SETUP -->
+ <div class="scene" id="s-setup">
+  <div class="head" style="top:130px"><span class="chipL">Установка</span><span class="headT">3 шага</span></div>
+  <div id="steps">
+   <div class="sp" id="p0"><div class="hd"><span class="num">1</span><b>Бот в @BotFather</b><span class="ok">✓</span></div>
+    <div class="body"><span class="bub o mono">/newbot</span><br><span class="bub i">Use this token to access the HTTP API:<br><span class="mono" style="font-weight:800">123456:ABC-DEF…</span></span></div></div>
+   <div class="sp" id="p1"><div class="hd"><span class="num">2</span><b>Пара команд</b><span class="ok">✓</span></div>
+    <div class="body"><div class="term" id="term"></div></div></div>
+   <div class="sp" id="p2"><div class="hd"><span class="num">3</span><b>Токен → код → готово</b><span class="ok">✓</span></div>
+    <div class="body"><span class="bub i">📲 Отправь боту 6 цифр из терминала</span></div></div>
+  </div>
+ </div>
+ <!-- HONEST -->
+ <div class="scene" id="s-honest">
+  <div class="head"><span class="headT" style="font-size:96px;letter-spacing:-3px"><span class="hl">Честно</span></span></div>
+  <div class="hc" id="hc1" style="top:330px"><div class="ic">💳</div><div><b>Подписка Claude</b><span>Pro от $20 в месяц или API-ключ с оплатой за запросы</span></div><span class="tag">платно</span></div>
+  <div class="hc" id="hc2" style="top:640px"><div class="ic">💻</div><div><b>Компьютер не выключаешь</b><span>агент живёт на твоём ПК или сервере: Docker и ~4 ГБ памяти</span></div></div>
+  <div class="hc" id="hc3" style="top:950px"><div class="ic">✅</div><div><b>Код и бот бесплатные</b><span>лицензия MIT, бот из @BotFather</span></div></div>
+ </div>
+ <!-- CTA -->
+ <div class="scene" id="s-cta">
+  <div id="ctaT"><div>Напиши</div><div><span class="hl">«КЛОД»</span></div></div>
+  <div class="cmt" id="cmt" style="top:500px"><div style="font:700 28px Inter;color:var(--mut);margin-bottom:18px">Комментарии</div><div style="display:flex;gap:20px;align-items:center"><div class="cav"><svg viewBox="0 0 100 100" width="84" height="84"><rect width="100" height="100" fill="#FFE0CC"/><path d="M14 104 Q16 72 50 70 Q84 72 86 104Z" fill="#4C7DFF"/><rect x="44" y="58" width="12" height="14" fill="#E9B993"/><circle cx="50" cy="45" r="20" fill="#E9B993"/><path d="M29 44 Q30 22 50 21 Q70 22 71 44 Q66 32 50 31 Q34 32 29 44Z" fill="#5A3A22"/><circle cx="43" cy="46" r="2.6" fill="#14161A"/><circle cx="57" cy="46" r="2.6" fill="#14161A"/><path d="M44 54 Q50 59.5 56 54" fill="none" stroke="#14161A" stroke-width="2.4" stroke-linecap="round"/></svg></div><div class="inp" id="inp"></div><div class="snd">↑</div></div></div>
+  <div class="dm" id="dm" style="top:820px"><small>Директ · @ya.promptik</small>📎 Ссылка на GitHub<br>📖 Инструкция: от @BotFather до первого ответа бота</div>
+ </div>
+</div>
+<div id="cap"><div id="capB"><span id="capT"></span></div></div>
+<div id="stk">🎁 Инструкция бесплатно — пиши <b>КЛОД</b></div>
+<script>
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const out=x=>1-Math.pow(1-clamp(x),3);
+const back=x=>{x=clamp(x);const c=1.7;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+window.init=function(){};
+window.fit=function(){$('s-hook').style.display='block';['h1a','h1b'].forEach(id=>{const e=$(id);let fs=118;e.style.fontSize=fs+'px';while(e.offsetWidth>980&&fs>70){fs-=2;e.style.fontSize=fs+'px'}});$('s-hook').style.display='none'};
+function typed(s,p){return s.slice(0,Math.round(s.length*clamp(p)))}
+const CMDS=['git clone https://github.com/nanocoai/nanoclaw.git','cd nanoclaw','bash nanoclaw.sh'];
+const fmt=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+const SC={
+ hook:{el:'s-hook',cam:[1.0,1.03,540,700],draw:(lt,t,d)=>{
+   $('hAg').style.setProperty('--w',(30+70*out(t/0.45))+'%');
+   // new morning message pops in from frame 0
+   const m=$('m3');const mp=back(t/0.32);m.style.transform=`scale(${0.82+0.18*mp})`;m.style.transformOrigin='0% 100%';m.style.opacity=clamp(0.85+t/0.15);
+   [['r1',-0.2],['r2',0.55],['r3',1.0]].forEach(([id,a])=>{const e=$(id);const p=out((t-a)/0.25);e.style.opacity=p;e.style.transform=`translateX(${-30*(1-p)}px)`});
+   $('tgst').textContent=t<1.4?'бот · печатает…':'бот · в сети';
+   // push notification drops in at 0, leaves at ~2.2 s
+   const n=$('ntf');const np=out((t+0.12)/0.3)-out((t-2.2)/0.35);n.style.transform=`translateY(${-170*(1-np)}px)`;n.style.opacity=clamp(np*1.5);
+   $('phone').style.transform=`rotate(${-1.2+0.6*Math.sin(t*1.6)}deg)`;
+ }},
+ repo:{el:'s-repo',cam:[1.0,1.05,540,900],draw:(lt,t,d,M)=>{
+   const c0=M.cnt!=null?M.cnt:d*0.45,c1=M.cntEnd!=null?M.cntEnd:d*0.85;
+   const cp=ease((lt-c0)/Math.max(0.3,c1-c0));$('cnt').textContent=fmt(31214*cp);
+   $('big').style.transform=`scale(${1+0.05*Math.sin(cp*Math.PI)})`;
+   // packet travels Telegram -> N -> Claude and back
+   const ph=(lt*0.9)%2;const x=ph<1?95+ph*630:725-(ph-1)*630;$('pk').style.left=(x+60)+'px';
+   const sa=M.stamp!=null?M.stamp:d*0.25;const sp=(lt-sa)/0.22;const st=$('stamp');
+   if(lt>=sa){st.style.display='block';const s=1+1.4*(1-out(sp));st.style.transform=`rotate(-9deg) scale(${s})`;st.style.opacity=clamp(sp*2)}else st.style.display='none';
+ }},
+ feat:{el:'s-feat',cam:[1.0,1.04,540,800],draw:(lt,t,d,M)=>{
+   const on=[0,M.f1!=null?M.f1:d*.35,M.f2!=null?M.f2:d*.62];let cur=0;on.forEach((a,i)=>{if(lt>=a)cur=i});
+   on.forEach((a,i)=>{const e=$('f'+i);const k=lt-a;const vis=k>=0;e.style.opacity=vis?1:0.3;e.className='nd'+(i===cur?' on':'');
+     const p=out(k/0.22);e.style.transform=vis?`translateX(${40*(1-p)}px) scale(${1+0.05*Math.exp(-Math.max(0,k)/0.15)})`:'scale(0.97)';
+     e.querySelector('.bd').style.opacity=vis?clamp(k/0.15):0;});
+ }},
+ setup:{el:'s-setup',cam:[1.0,1.03,540,800],draw:(lt,t,d,M)=>{
+   const a1=M.s2!=null?M.s2:d*0.35,a2=Math.min(d-0.35,Math.max(a1+0.8,d*0.75));
+   [['p0',0],['p1',a1],['p2',a2]].forEach(([id,a],i)=>{const e=$(id);const k=lt-a;const vis=k>=0;const p=out(k/0.2);
+     e.style.opacity=vis?1:0.35;e.style.background=vis&&(i===2||lt<[a1,a2,99][i])?'#F7FFDC':'#fff';
+     e.style.transform=vis?`scale(${1+0.04*Math.exp(-k/0.12)})`:'scale(0.98)';
+     e.querySelector('.ok').style.opacity=(i===0?lt>=a1-0.1:i===1?lt>=a2-0.05:lt>=a2+0.5)?1:0;});
+   // terminal typing during step 2 (starts slightly before, so it is already running)
+   const T0=a1-0.6,span=Math.max(0.9,a2-T0-0.1);const L=CMDS.map(c=>c.length+6);const tot=L.reduce((x,y)=>x+y,0);
+   let chars=Math.max(0,(lt-T0)/span)*tot;let h='';
+   CMDS.forEach((c,i)=>{if(chars<=0)return;const n=Math.min(c.length,chars);h+=`<span class="p">$</span> ${c.slice(0,Math.round(n))}${n<c.length?'<span class="cur"></span>':''}\n`;chars-=L[i]});
+   if(lt>=a2-0.05)h=`<span class="p">$</span> bash nanoclaw.sh\n<span class="m">Paste the bot token from BotFather</span>\n<span class="g">✓ бот на связи</span>`;
+   $('term').innerHTML=h;
+ }},
+ honest:{el:'s-honest',cam:[1.0,1.03,540,700],draw:(lt,t,d,M)=>{
+   [['hc1',0.05],['hc2',M.h2!=null?M.h2:d*0.55],['hc3',Math.max((M.h2!=null?M.h2:d*0.55)+0.6,d*0.8)]].forEach(([id,a])=>{const e=$(id);const p=out((lt-a)/0.22);e.style.opacity=p;e.style.transform=`translateY(${60*(1-p)}px) rotate(${id==='hc1'?-1:id==='hc2'?0.8:-0.5}deg)`});
+ }},
+ cta:{el:'s-cta',cam:[1.03,1.0,540,800],draw:(lt,t,d)=>{
+   const w='КЛОД';const tp=clamp((lt-0.2)/0.5);$('inp').innerHTML=w.slice(0,Math.round(w.length*tp))+(tp<1||Math.floor(t*3)%2?'<span class="cur" style="background:#14161A;width:5px;height:50px;vertical-align:-8px;margin-left:4px"></span>':'');
+   const dp=back((lt-0.9)/0.35);const dm=$('dm');dm.style.opacity=clamp((lt-0.9)/0.15);dm.style.transform=`scale(${0.6+0.4*dp})`;dm.style.transformOrigin='100% 100%';
+   const pulse=1+0.04*Math.sin(t*6);$('ctaT').style.transform=`scale(${pulse})`;
+ }},
+};
+window.render=function(t,cfg){
+  const cur=cfg.scenes.find(s=>t>=s[1]&&t<s[2])||cfg.scenes[cfg.scenes.length-1];
+  const [name,s0,s1]=cur;const S=SC[name];const lt=t-s0,d=s1-s0;
+  document.querySelectorAll('.scene').forEach(e=>e.style.display='none');$(S.el).style.display='block';
+  S.draw(lt,t,d,(cfg.marks&&cfg.marks[name])||{});
+  const [a,b,ox,oy]=S.cam;const zp=ease(lt/d);
+  const punch=0.045*Math.exp(-lt/0.12)*(s0>0?1:0);
+  const c=$('cam');c.style.transformOrigin=`${ox}px ${oy}px`;c.style.transform=`scale(${a+(b-a)*zp+punch})`;
+  const cp=cfg.caps.find(c=>t>=c.a&&t<c.b);const ce=$('capT'),cb=$('cap');
+  if(cp&&t>=cfg.hookEnd){
+    const key=cp.w.map(w=>w[0]).join(' ');
+    if(ce.dataset.h!==key){ce.dataset.h=key;ce.innerHTML=cp.w.map((w,i)=>`<i id="cw${i}">${w[0]}</i>`).join(' ');let fs=76;ce.style.fontSize=fs+'px';while(ce.offsetHeight>fs*1.12*2+16&&fs>50){fs-=2;ce.style.fontSize=fs+'px'}}
+    let ci=-1;cp.w.forEach((w,i)=>{if(t>=w[1])ci=i});
+    cp.w.forEach((w,i)=>{const e=$('cw'+i);e.className=i===ci?'c':(i>ci?'f':'')});
+    const k=t-cp.a;cb.style.display='flex';$('capB').style.transform=`scale(${0.9+0.1*out(k/0.12)})`;cb.style.opacity=clamp(k/0.06);
+  }else cb.style.display='none';
+  const stk=$('stk');stk.style.display=cfg.stk.some(r=>t>=r[0]&&t<r[1])?'block':'none';
+  stk.style.top=(name==='hook'?1310:1150)+'px';cb.style.top=(name==='cta'?1290:1330)+'px';
+};
+</script></body></html>
