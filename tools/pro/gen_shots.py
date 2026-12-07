@@ -6,13 +6,13 @@ def build(d, segs, end, cards):
         t1=segs[i+1][1] if i+1<len(segs) else end
         sh={"img":img,"start":t0,"end":t1,"keys":[{"t":t0,"z":z0,"fx":fx,"fy":fy},{"t":t1,"z":z1,"fx":fx,"fy":fy}]}
         if i==0: sh["nocutin"]=True
-        if opt.get("whip"): sh["whip"]=True; sfx.append({"file":"sfx_whoosh.mp3","t":round(t0-0.15,2),"vol":0.3})
-        if "punch" in opt: sh["punch"]=opt["punch"]; sfx+= [{"file":"sfx_shimmer.mp3","t":round(p-0.06,2),"vol":0.3} for p in opt["punch"]]
+        if opt.get("whip"): sh["whip"]=True; sfx.append({"file":"sfx_whoosh.mp3","t":round(t0-0.15,2),"vol":0.18})
+        if "punch" in opt: sh["punch"]=opt["punch"]; sfx+= [{"file":"sfx_shimmer.mp3","t":round(p-0.06,2),"vol":0.18} for p in opt["punch"]]
         shots.append(sh)
-    for c in cards: sfx.append({"file":"sfx_ding.mp3","t":c["t"],"vol":0.8})
-    sfx.append({"file":"sfx_shimmer.mp3","t":segs[-1][1],"vol":0.35})
+    for c in cards: sfx.append({"file":"sfx_ding.mp3","t":c["t"],"vol":0.45})
+    sfx.append({"file":"sfx_shimmer.mp3","t":segs[-1][1],"vol":0.2})
     for c in cards: c.setdefault("x",540); c.setdefault("y",430); c.setdefault("color",[255,221,51])
-    json.dump({"tail":1.2,"music_vol":0.13,"lufs":-14,"shots":shots,"cards":cards,"sfx":sfx},open(d+"/shots.json","w"),ensure_ascii=False)
+    json.dump({"tail":1.2,"music_vol":0.08,"lufs":-14,"shots":shots,"cards":cards,"sfx":sfx},open(d+"/shots.json","w"),ensure_ascii=False)
 W={"whip":True}
 if sys.argv[1]=="ep66":
     build("ep66",[

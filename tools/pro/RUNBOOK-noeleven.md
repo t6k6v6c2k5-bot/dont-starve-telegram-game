@@ -32,3 +32,7 @@ ElevenLabs НЕ использовать: ни их MCP, ни модели eleve
 Как раньше: файл videos/epNN-slug.mp4 → строки в topics.md и playbook.md → commit и push →
 проверка raw 200 → IG create_video_post (Windsor) → комментарий Капи → YouTube через Metricool
 (запланировать на +2,2 ч) → id записать в replied.txt.
+
+## Громкость (пользователь, 07.12)
+Фоновая музыка и звуки не должны перекрывать голос. В gen_shots.py: music_vol 0.08, whoosh и shimmer 0.18–0.2, ding 0.45.
+Не повышать. Если голос всё равно тонет, снизить фон ещё.
