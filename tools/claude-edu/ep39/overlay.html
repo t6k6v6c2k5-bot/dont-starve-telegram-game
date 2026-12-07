@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; background: transparent; overflow: hidden; }
+  body { font-family: 'Inter', 'Noto Color Emoji', sans-serif; }
+  .layer { position: absolute; inset: 0; display: none; }
+  body.hook #hook, body.end #end { display: block; }
+  /* safe zone: x 64..930 (right 150 px kept clear), nothing below y 1570 */
+  #hook .h1 { position: absolute; left: 64px; width: 866px; top: 250px; text-align: left; color: #fff; font-weight: 900; font-size: 92px; line-height: 1.04; letter-spacing: -0.02em;
+    text-shadow: 0 3px 0 rgba(0,0,0,.35), 0 0 28px rgba(0,0,0,.55), 0 6px 40px rgba(0,0,0,.45); }
+  #hook .h1 em { font-style: normal; color: #C8F25A; }
+  #hook .pill { position: absolute; left: 64px; top: 520px; display: inline-block; background: rgba(255,255,255,.94); color: #141414; font-weight: 700; font-size: 35px; padding: 13px 24px 14px; border-radius: 40px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  #end .sticker { position: absolute; left: 70px; top: 1300px; width: 850px; box-sizing: border-box; background: #C8F25A; color: #111; font-weight: 800; font-size: 52px; line-height: 1.1; padding: 26px 34px 28px; border-radius: 30px; transform: rotate(-2.2deg); box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+  #end .sticker .e { font-family: 'Noto Color Emoji'; font-weight: 400; }
+  #end .skill { position: absolute; left: 78px; top: 1518px; color: #fff; font-weight: 700; font-size: 36px; text-shadow: 0 2px 0 rgba(0,0,0,.4), 0 0 18px rgba(0,0,0,.65); }
+</style></head>
+<body>
+  <div id="hook" class="layer">
+    <div class="h1">Claude снял это<br><em>по одной фразе</em></div>
+    <div class="pill">three.js · бесплатный скилл · открытый код</div>
+  </div>
+  <div id="end" class="layer">
+    <div class="sticker"><span class="e">🎁</span> Инструкция бесплатно —<br>пиши КЛОД</div>
+    <div class="skill">Скилл: threejs-cinematic-scenes (MIT)</div>
+  </div>
+</body></html>
