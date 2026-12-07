@@ -7,7 +7,9 @@ ElevenLabs НЕ использовать: ни их MCP, ни модели eleve
 - `python3 tools/pro/edge_voice.py "$(cat EP/script.txt)" EP` (по умолчанию ru-RU-DmitryNeural +20%)
   Скрипт пишет EP/voice_raw.mp3 и EP/words_raw.json и сам повторяет попытку до 10 раз.
   ГОЛОС КАПИ МУЖСКОЙ (пользователь, 07.12). Женский голос (Svetlana) НЕ использовать.
-  Dmitry иногда сбоит: скрипт делает 8 попыток, потом переходит на мужской en-US-AndrewMultilingualNeural.
+  Dmitry часто не отвечает: скрипт озвучивает текст по предложениям с повторами, а если Microsoft недоступен —
+  весь текст озвучивает локальный Piper (мужской, env PIPER_VOICE, по умолчанию denis; нужен `pip install piper-tts`,
+  модель скачается сама в ~/.cache/piper). Andrew и женские голоса ЗАПРЕЩЕНЫ (пользователь 07.12).
   Какой голос сработал, видно в строке «voice …»; укажи его в отчёте.
 - `python3 voice_edit.py EP 1.0`, затем `python3 tools/pro/punct.py EP`: возвращает пунктуацию в
   words.json, без этого субтитры склеивают предложения.
