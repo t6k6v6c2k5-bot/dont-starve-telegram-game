@@ -1,0 +1,1 @@
+https://github.com/michaelheina/threejs-cinematic-skill-for-agents (MIT) commit 036ee2a
