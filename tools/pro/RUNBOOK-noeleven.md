@@ -4,9 +4,11 @@ ElevenLabs НЕ использовать: ни их MCP, ни модели eleve
 
 ## Голос (бесплатно)
 - `pip install edge-tts`, затем один раз: `cat /root/.ccr/ca-bundle.crt >> $(python3 -c "import certifi;print(certifi.where())")`
-- `python3 tools/pro/edge_voice.py "$(cat EP/script.txt)" EP ru-RU-SvetlanaNeural +18%`
+- `python3 tools/pro/edge_voice.py "$(cat EP/script.txt)" EP` (по умолчанию ru-RU-DmitryNeural +20%)
   Скрипт пишет EP/voice_raw.mp3 и EP/words_raw.json и сам повторяет попытку до 10 раз.
-  ru-RU-DmitryNeural сейчас не работает.
+  ГОЛОС КАПИ МУЖСКОЙ (пользователь, 07.12). Женский голос (Svetlana) НЕ использовать.
+  Dmitry иногда сбоит: скрипт делает 8 попыток, потом переходит на мужской en-US-AndrewMultilingualNeural.
+  Какой голос сработал, видно в строке «voice …»; укажи его в отчёте.
 - `python3 voice_edit.py EP 1.0`, затем `python3 tools/pro/punct.py EP`: возвращает пунктуацию в
   words.json, без этого субтитры склеивают предложения.
 - Цель: 85–95 слов, 37–40 с. Если длиннее, поднять rate (+18% → +22%).
