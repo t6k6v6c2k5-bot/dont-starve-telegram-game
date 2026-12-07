@@ -7,7 +7,7 @@ D = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(D, 'guides')
 TOK = json.load(open(os.path.expanduser('~/.config/promptik/telegraph.json')))['result']['access_token']
 OUT = os.path.join(G, 'telegraph.json')
 pages = json.load(open(OUT)) if os.path.exists(OUT) else {}
-ORDER = ['base', 'forest', 'car', 'planes', 'tv', 'printer', 'smarthome', 'sleep', 'minecraft', 'limits', 'headunit', 'pcb', 'telescope', 'freeapps', 'ocean', 'realthings2', 'sitedesign', 'receipt', 'buddy', 'homeworkshop', 'mcbuilder', 'oldtech', 'pixelpanel', 'boardgames', 'blackout','studio','workbench','obs','pcbcheck','contentskills','tgagent','freevoice','ytshorts','sitefree']
+ORDER = ['base', 'forest', 'car', 'planes', 'tv', 'printer', 'smarthome', 'sleep', 'minecraft', 'limits', 'headunit', 'pcb', 'telescope', 'freeapps', 'ocean', 'realthings2', 'sitedesign', 'receipt', 'buddy', 'homeworkshop', 'mcbuilder', 'oldtech', 'pixelpanel', 'boardgames', 'blackout','studio','workbench','obs','pcbcheck','contentskills','tgagent','freevoice','ytshorts','sitefree','nosubs']
 TAGMAP = {'b': 'b', 'i': 'i', 'u': 'u', 'code': 'code', 'a': 'a', 'strong': 'b', 'em': 'i'}
 
 class P(HTMLParser):  # inline parser -> list of nodes
