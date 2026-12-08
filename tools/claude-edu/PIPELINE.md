@@ -3,7 +3,7 @@
 Расписание: 3 запуска в день (11:17, 15:17, 20:17 МСК), в каждом — аналитика + 1 ролик. Главная цель — охваты и качество.
 
 Аккаунт: @ya.promptik, Windsor instagram account 17841480895589730 (НЕ Капи 17841450551309146).
-Голос (с 04.12): ОСНОВНОЙ — бесплатный Gemini TTS, голос Puck: `python3 tts_gemini.py voice_text.txt out/voice.mp3` (модель gemini-3.8-flash-tts; передавать ТОЛЬКО текст — инструкции он зачитывает вслух; лимит ~5 запросов/мин).
+Голос (с 07.12 по требованию пользователя: «звук ужасный, верни как было»): ОСНОВНОЙ — снова ElevenLabs Evgeniy (ws3YyKFd5whKb21yaXES, eleven_v4, generations_count 1). Gemini/Vosk/Edge НЕ использовать для роликов. Ранее (04–07.12) был бесплатный Gemini TTS, голос Puck: `python3 tts_gemini.py voice_text.txt out/voice.mp3` (модель gemini-3.8-flash-tts; передавать ТОЛЬКО текст — инструкции он зачитывает вслух; лимит ~5 запросов/мин).
 Запасной без интернета — Vosk TTS (Apache-2.0, vosk-model-tts-ru-0.9-multi). Edge TTS — сервис edgetts на Railway (неофициальный, может отваливаться).
 ElevenLabs Evgeniy (ws3YyKFd5whKb21yaXES, eleven_v4, generations_count 1, flow 6prER7Taj0TIlWyja0VZ) — только если пользователь попросит; картинки ElevenLabs НЕ генерировать, всю графику рисуем кодом.
 Форматы (чередовать и миксовать, см. «Стратегия» в NOTES.md):
