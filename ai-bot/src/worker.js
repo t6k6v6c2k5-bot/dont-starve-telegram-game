@@ -4,7 +4,7 @@ import { History, Requests, Sites, Usage, Users } from './db.js';
 import { broadcastStep, draftBroadcast, handleAdminCallback, openAdmin } from './admin.js';
 import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
 import { BTN, inline, mainMenu, makeTg } from './telegram.js';
-import { runJob, testImagePipeline } from './jobs.js';
+import { IDEA_UI, runJob, testImagePipeline } from './jobs.js';
 import { genRaster } from './images.js';
 import { bannerHtml, sendBanner } from './design.js';
 import { EXAMPLES, clearExamples, getExample, readyCount, replayExample } from './examples.js';
@@ -13,9 +13,9 @@ import { PAYSUPPORT, adminRefund, handlePreCheckout, handleSuccessfulPayment, of
 
 const MODE_HINT = {
   chat: '💬 <b>Режим чата</b>\n<blockquote>Спрашивайте что угодно — текстом, голосом или с фото.</blockquote>',
-  image: '🎨 <b>Режим картинок</b>\n<blockquote>Опишите, что нарисовать — на любом языке.\n📷 Или пришлите своё фото с подписью, что изменить.</blockquote>',
-  project: '💻 <b>Режим сайтов и кода</b>\n<blockquote>Опишите проект — задам пару вопросов, соберу сайт, пришлю скриншоты, ZIP и ссылку-превью. Код проверит 🧐 критик.</blockquote>',
-  doc: '📄 <b>Режим документов</b>\n<blockquote>Презентация, Excel, Word или PDF — опишите, что нужно, и я пришлю готовый файл.</blockquote>',
+  image: '🎨 <b>Режим картинок</b>\n<blockquote>Опишите идею — я подскажу стиль и детали, соберу карточку идеи, и по кнопке «🎨 Рисуем» начну.\n📷 Своё фото с подписью, что изменить, — сразу в работу.</blockquote>',
+  project: '💻 <b>Режим сайтов и кода</b>\n<blockquote>Расскажите, какой сайт нужен, — обсудим идею: разделы, стиль, контакты. Когда всё устроит, жмите «🚀 Делаем сайт» — соберу сайт, пришлю скриншоты, ZIP и ссылку-превью.</blockquote>',
+  doc: '📄 <b>Режим документов</b>\n<blockquote>Расскажите, какой документ нужен, — обсудим структуру и содержание, а по кнопке «📄 Делаем документ» пришлю готовый файл.</blockquote>',
 };
 const MODE_LABEL = { chat: '💬 Чат', image: '🎨 Картинки', project: '💻 Сайты и код (ZIP)', doc: '📄 Документы' };
 const TEXT_EXT = /\.(txt|md|csv|json|js|mjs|ts|tsx|jsx|py|html|css|scss|java|kt|go|rs|c|cpp|h|cs|php|rb|sql|xml|yaml|yml|ini|log|sh|bat)$/i;
@@ -135,7 +135,7 @@ async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
     return tg.send(chatId, '⏳ Подождите, я ещё обрабатываю ваш прошлый запрос.');
   }
   const label = payload.photoFileId ? '[фото] ' : payload.file ? `[файл ${payload.file.name}] ` : '';
-  await Requests.log(env, user.id, jobKind === 'brief' ? 'project' : kind, label + (payload.text ?? '')).catch((e) => console.error('log', e));
+  if (!payload.go) await Requests.log(env, user.id, jobKind === 'brief' ? (payload.target ?? 'project') : kind, label + (payload.text ?? '')).catch((e) => console.error('log', e));
 }
 
 /** Собрать недостающие примеры по очереди (результаты приходят в чат chatId). */
@@ -296,8 +296,18 @@ async function handleCallback(env, cfg, tg, cq) {
       await refreshCabinet();
       return tg.answer(cq.id, 'Готово');
     case 'brief_go':
-      await tg.answer(cq.id, '⚡ Начинаю');
-      return enqueue(env, cfg, tg, user, chatId, 'chat', { text: '', jobKind: 'brief', force: true });
+    case 'idea_go':
+      await tg.answer(cq.id, '🚀 Начинаю');
+      return enqueue(env, cfg, tg, user, chatId, 'chat', { text: '', jobKind: 'brief', go: true });
+    case 'idea_reset': {
+      let kind = 'project';
+      try {
+        kind = JSON.parse(user.brief ?? 'null')?.kind ?? KIND_BY_MODE[user.mode] ?? 'project';
+      } catch {}
+      await Users.set(env, user.id, 'brief', null);
+      await tg.answer(cq.id, '🔄 Начинаем заново');
+      return tg.send(chatId, IDEA_UI[kind]?.ask ?? IDEA_UI.project.ask);
+    }
     case 'edit_project':
       await Users.set(env, user.id, 'mode', 'project');
       await tg.answer(cq.id, '✏️ Режим доработки');
@@ -450,8 +460,15 @@ async function handleMessage(env, cfg, tg, msg) {
 /** Отправить запрос в работу согласно текущему режиму пользователя. */
 function routeByMode(env, cfg, tg, user, chatId, payload) {
   const kind = KIND_BY_MODE[user.mode] ?? 'chat';
-  // Новый проект: сначала бриф с уточняющими вопросами (стоит как одно сообщение чата)
-  if (kind === 'project' && !user.last_project) return enqueue(env, cfg, tg, user, chatId, 'chat', { ...payload, jobKind: 'brief' });
+  // 💡 Сначала формируем идею (стоит как одно сообщение чата), работа — по кнопке «Делаем».
+  // Без вложений: правка открытого проекта, фото и файлы идут сразу в работу.
+  let active = false; // идея уже обсуждается (например, карточка пришла из чата) — продолжаем её, а не правим старый проект
+  try {
+    const b = JSON.parse(user.brief ?? 'null');
+    active = b?.kind === kind && Date.now() - (b.updatedAt ?? 0) < 24 * 60 * 60 * 1000;
+  } catch {}
+  const idea = !payload.photoFileId && !payload.file && (kind === 'doc' || kind === 'image' || (kind === 'project' && (!user.last_project || active)));
+  if (idea) return enqueue(env, cfg, tg, user, chatId, 'chat', { ...payload, jobKind: 'brief', target: kind });
   return enqueue(env, cfg, tg, user, chatId, kind, payload);
 }
 

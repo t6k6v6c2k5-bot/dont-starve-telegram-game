@@ -156,14 +156,21 @@ async function runChat(c, job) {
     await History.add(env, userId, 'assistant', `${res.text}\n[Сгенерировал картинку: ${res.caption || res.prompt}]`.trim());
     const src = await chained(c, 'image');
     if (src) await runImage(c, job.text, { prompt: res.prompt, caption: res.caption }, src);
-  } else if (res.type === 'project') {
-    await History.add(env, userId, 'assistant', `${res.text}\n[Собрал проект по ТЗ: ${res.task.slice(0, 500)}]`.trim());
-    const src = await chained(c, 'project');
-    if (src) await runProject(c, res.task, false, src);
-  } else if (res.type === 'doc') {
-    await History.add(env, userId, 'assistant', `${res.text}\n[Создал документ: ${res.task.slice(0, 300)}]`.trim());
-    const src = await chained(c, 'doc');
-    if (src) await runDoc(c, res.task, res.format, src);
+  } else if (res.type === 'project' || res.type === 'doc') {
+    // Не начинаем сразу: показываем карточку идеи с кнопкой «Делаем»
+    const kind = res.type;
+    await History.add(env, userId, 'assistant', `${res.text}\n[Предложил идею: ${res.task.slice(0, 500)}]`.trim());
+    const brief = { kind, dialog: [{ r: 'u', t: job.text }], task: res.task, format: res.format || null, summary: res.task.slice(0, 700) };
+    try {
+      const out = await claude.ideaStudio(kind, [{ r: 'u', t: `${job.text}\n\n(Черновое ТЗ: ${res.task})` }]);
+      await record(c, out.usages);
+      Object.assign(brief, { summary: out.result.summary, task: out.result.task || res.task, format: out.result.format || brief.format });
+    } catch (e) {
+      console.error('idea card', e);
+    }
+    await Users.set(env, userId, 'brief', JSON.stringify({ ...brief, updatedAt: Date.now() }));
+    await Users.set(env, userId, 'mode', kind); // следующие сообщения дополняют идею
+    await sendIdeaCard(tg, chatId, brief);
   }
 }
 
@@ -300,45 +307,102 @@ async function vectorArt(c, desc, say) {
 }
 
 // ───────────────────────── Бриф: уточняющие вопросы перед новым проектом ─────────────────────────
+export const IDEA_UI = {
+  project: { title: 'Идея сайта', go: '🚀 Делаем сайт', ask: '💻 Расскажите, какой сайт нужен — например: «сайт для СТО в Киеве».' },
+  doc: { title: 'Идея документа', go: '📄 Делаем документ', ask: '📄 Расскажите, какой документ нужен — например: «презентация для инвесторов».' },
+  image: { title: 'Идея картинки', go: '🎨 Рисуем', ask: '🎨 Опишите, что нарисовать.' },
+};
+const IDEA_TTL = 24 * 60 * 60 * 1000;
+
+/** Карточка идеи с кнопкой запуска. */
+export async function sendIdeaCard(tg, chatId, brief) {
+  const ui = IDEA_UI[brief.kind];
+  await tg.html(
+    chatId,
+    `📋 <b>${ui.title}</b>\n<blockquote>${mdToHtml(brief.summary || '—')}</blockquote>\n<i>Пишите, что добавить или изменить, — или жмите «${ui.go}».</i>`,
+    { reply_markup: inline([[[ui.go, 'idea_go']], [['🔄 Начать заново', 'idea_reset']]]) },
+  );
+}
+
+/** 💡 Студия идей: обсуждаем идею, работа стартует только по кнопке (или «делай»). */
 async function runBrief(c, job) {
   const { env, cfg, tg, claude, userId, chatId } = c;
   const user = await Users.get(env, userId);
-  let brief = user.brief ? JSON.parse(user.brief) : null;
-  if (!brief || Date.now() - (brief.updatedAt ?? 0) > 2 * 60 * 60 * 1000) brief = { parts: [] }; // старый бриф не смешиваем с новым
-  if (job.text) brief.parts.push(job.text);
-  brief.updatedAt = Date.now();
-  // Сразу проверяем, есть ли вообще проект на сегодня — чтобы не задавать вопросы впустую
-  const avail = await canReserve(env, cfg, user, 'project');
+  let brief = null;
+  try {
+    brief = user.brief ? JSON.parse(user.brief) : null;
+  } catch {}
+  const kind = job.target ?? brief?.kind ?? 'project';
+  if (!brief?.dialog || brief.kind !== kind || Date.now() - (brief.updatedAt ?? 0) > IDEA_TTL) brief = { kind, dialog: [] };
+  const save = () => Users.set(env, userId, 'brief', JSON.stringify({ ...brief, updatedAt: Date.now() }));
+
+  // Сразу проверяем, есть ли лимит на саму работу — чтобы не обсуждать впустую
+  const avail = await canReserve(env, cfg, user, kind);
   if (!avail.ok) {
     await refund(env, cfg, userId, 'chat', job.source);
     return tg.send(chatId, avail.reason, avail.offer ? { reply_markup: offerKb(avail.offer) } : {});
   }
-  if (!brief.parts.length) {
-    await refund(env, cfg, userId, 'chat', job.source);
-    return tg.send(chatId, '💻 Опишите, какой сайт или проект нужен — например: «сайт для СТО».');
+
+  let start = Boolean(job.go);
+  if (start) await refund(env, cfg, userId, 'chat', job.source); // нажатие кнопки не тратит сообщение
+  if (start && !brief.task) {
+    return tg.send(chatId, IDEA_UI[kind].ask);
   }
-  const stop = keepAction(tg, chatId, 'typing');
-  let r;
-  try {
-    const out = await claude.briefProject(brief.parts, job.force || brief.parts.length >= 3);
-    await record(c, out.usages);
-    r = out.result;
-  } catch (err) {
-    console.error('brief error', err);
+  if (!start) {
+    if (!job.text) {
+      await refund(env, cfg, userId, 'chat', job.source);
+      return tg.send(chatId, IDEA_UI[kind].ask);
+    }
+    brief.dialog.push({ r: 'u', t: job.text });
+    brief.dialog = brief.dialog.slice(-16);
+    let recentImage = null;
+    if (kind === 'image') {
+      try {
+        const last = JSON.parse(user.last_image ?? 'null');
+        if (last?.result && Date.now() - (last.at ?? 0) < 6 * 60 * 60 * 1000) recentImage = last.text;
+      } catch {}
+    }
+    const stop = keepAction(tg, chatId, 'typing');
+    let r;
+    try {
+      const out = await claude.ideaStudio(kind, brief.dialog, recentImage);
+      await record(c, out.usages);
+      r = out.result;
+    } catch (err) {
+      console.error('idea error', err);
+      stop();
+      brief.dialog.pop();
+      await refund(env, cfg, userId, 'chat', job.source);
+      return tg.send(chatId, errorText(err));
+    }
     stop();
-    await refund(env, cfg, userId, 'chat', job.source);
-    return tg.send(chatId, errorText(err));
+    brief.dialog.push({ r: 'b', t: r.reply });
+    Object.assign(brief, { summary: r.summary, task: r.task, format: r.format || null });
+    await save();
+    // Мелкая правка недавней картинки — без лишних вопросов
+    if (r.start_now && kind === 'image' && recentImage) return startIdea(c, brief, job.text);
+    if (r.start_now) {
+      start = true;
+      await sendLong(tg, chatId, `👌 ${r.reply}`);
+    } else {
+      await sendLong(tg, chatId, r.reply);
+      return sendIdeaCard(tg, chatId, brief);
+    }
   }
-  stop();
-  if (!r.ready || !r.task) {
-    await Users.set(env, userId, 'brief', JSON.stringify(brief));
-    return sendLong(tg, chatId, `📝 ${r.message}`, { reply_markup: inline([[['⚡ Делай как есть — придумай сам', 'brief_go']]]) });
-  }
-  const src = await chained(c, 'project');
-  if (!src) return Users.set(env, userId, 'brief', JSON.stringify(brief)); // ответы сохранены — купит пакет и продолжит
+  return startIdea(c, brief);
+}
+
+/** Запуск работы по сформированной идее. */
+async function startIdea(c, brief, editText = null) {
+  const { env, userId, tg, chatId } = c;
+  const src = await chained(c, brief.kind);
+  if (!src) return; // идея сохранена — купит пакет и нажмёт кнопку снова
   await Users.set(env, userId, 'brief', null);
-  if (r.message) await sendLong(tg, chatId, `👌 ${r.message}`);
-  await runProject(c, r.task, false, src);
+  if (brief.kind === 'project') return runProject(c, brief.task, false, src);
+  if (brief.kind === 'doc') return runDoc(c, brief.task, brief.format, src);
+  if (editText) return runImage(c, editText, null, src);
+  await tg.action(chatId, 'upload_photo');
+  return runImage(c, brief.task, null, src, null, true);
 }
 
 // ───────────────────────── Проекты + критик ─────────────────────────
