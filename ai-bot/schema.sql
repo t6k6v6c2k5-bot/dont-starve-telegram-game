@@ -14,7 +14,10 @@ CREATE TABLE IF NOT EXISTS users (
   credits_project INTEGER NOT NULL DEFAULT 0,
   credits_doc INTEGER NOT NULL DEFAULT 0,
   last_image TEXT,
-  brief TEXT
+  brief TEXT,
+  lang TEXT,
+  referred_by INTEGER,
+  ref_rewarded INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS usage (
   user_id INTEGER NOT NULL,
@@ -68,6 +71,25 @@ CREATE TABLE IF NOT EXISTS sites (
   user_id INTEGER NOT NULL,
   name TEXT,
   files TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  permanent INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sites_user ON sites(user_id, created_at);
+
+-- Язык интерфейса (по языку Telegram) и реферальная программа
+-- ALTER TABLE users ADD COLUMN lang TEXT;
+-- ALTER TABLE users ADD COLUMN referred_by INTEGER;
+-- ALTER TABLE users ADD COLUMN ref_rewarded INTEGER NOT NULL DEFAULT 0;
+-- Превью сайта навсегда (оплачено)
+-- ALTER TABLE sites ADD COLUMN permanent INTEGER NOT NULL DEFAULT 0;
+
+-- 📂 Мои работы: картинки, документы, сайты
+CREATE TABLE IF NOT EXISTS works (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS works_user ON works(user_id, id);

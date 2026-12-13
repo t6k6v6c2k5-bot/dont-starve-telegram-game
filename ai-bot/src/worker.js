@@ -1,40 +1,35 @@
 import { DurableObject } from 'cloudflare:workers';
 import { makeConfig } from './config.js';
-import { History, Requests, Sites, Usage, Users } from './db.js';
+import { History, Requests, Sites, Usage, Users, Works } from './db.js';
 import { broadcastStep, draftBroadcast, handleAdminCallback, openAdmin } from './admin.js';
 import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
-import { BTN, inline, mainMenu, makeTg } from './telegram.js';
-import { IDEA_UI, runJob, testImagePipeline } from './jobs.js';
+import { inline, makeTg } from './telegram.js';
+import { LANGS, LOCALE, mainMenu, menuKey, tr } from './i18n.js';
+import { ideaAsk, runJob, testImagePipeline } from './jobs.js';
 import { genRaster } from './images.js';
 import { bannerHtml, sendBanner } from './design.js';
-import { EXAMPLES, clearExamples, getExample, readyCount, replayExample } from './examples.js';
+import { EXAMPLES, EXAMPLE_LANGS, clearExamples, examplesFor, getExample, readyCount, replayExample } from './examples.js';
 import { hostingGuideHtml, renderArt, screenshots, serveSite } from './sites.js';
-import { PAYSUPPORT, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendInvoice, shopKb, shopText } from './payments.js';
+import { HOST_STARS, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendHostInvoice, sendInvoice, shopKb, shopText } from './payments.js';
 
-const MODE_HINT = {
-  chat: '💬 <b>Режим чата</b>\n<blockquote>Спрашивайте что угодно — текстом, голосом или с фото.</blockquote>',
-  image: '🎨 <b>Режим картинок</b>\n<blockquote>Опишите идею — я подскажу стиль и детали, соберу карточку идеи, и по кнопке «🎨 Рисуем» начну.\n📷 Своё фото с подписью, что изменить, — сразу в работу.</blockquote>',
-  project: '💻 <b>Режим сайтов и кода</b>\n<blockquote>Расскажите, какой сайт нужен, — обсудим идею: разделы, стиль, контакты. Когда всё устроит, жмите «🚀 Делаем сайт» — соберу сайт, пришлю скриншоты, ZIP и ссылку-превью.</blockquote>',
-  doc: '📄 <b>Режим документов</b>\n<blockquote>Расскажите, какой документ нужен, — обсудим структуру и содержание, а по кнопке «📄 Делаем документ» пришлю готовый файл.</blockquote>',
-};
-const MODE_LABEL = { chat: '💬 Чат', image: '🎨 Картинки', project: '💻 Сайты и код (ZIP)', doc: '📄 Документы' };
 const TEXT_EXT = /\.(txt|md|csv|json|js|mjs|ts|tsx|jsx|py|html|css|scss|java|kt|go|rs|c|cpp|h|cs|php|rb|sql|xml|yaml|yml|ini|log|sh|bat)$/i;
 const KIND_BY_MODE = { chat: 'chat', image: 'image', project: 'project', doc: 'doc' };
+const MODES = new Set(Object.keys(KIND_BY_MODE));
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const fmt = (n) => (Number.isFinite(n) ? Number(n).toLocaleString('ru-RU') : '∞');
+const fmtN = (lang) => (n) => (Number.isFinite(n) ? Number(n).toLocaleString(LOCALE[lang] ?? 'uk-UA') : '∞');
 function bar(used, max, len = 10) {
   if (!Number.isFinite(max)) return '∞';
   const f = Math.min(len, Math.round((used / Math.max(max, 1)) * len));
   return '▰'.repeat(f) + '▱'.repeat(len - f);
 }
-function untilReset(cfg) {
+function untilReset(cfg, t) {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('en-GB', { timeZone: cfg.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(new Date())
       .map((x) => [x.type, x.value]),
   );
   const left = 24 * 60 - (Number(p.hour) * 60 + Number(p.minute));
-  return `${Math.floor(left / 60)} ч ${left % 60} мин`;
+  return t('hm', Math.floor(left / 60), left % 60);
 }
 async function hashKey(prefix, token) {
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prefix + token));
@@ -46,80 +41,148 @@ const adminKey = (cfg) => (cfg.adminKey ? Promise.resolve(cfg.adminKey) : hashKe
 async function keyOk(cfg, url) {
   return Boolean(cfg.telegramToken) && url.searchParams.get('key') === (await adminKey(cfg));
 }
+const siteAlive = (cfg, site) => Boolean(site) && (site.permanent || Date.now() - site.created_at < cfg.siteDays * 86400000);
+const projName = (user) => {
+  try {
+    return user.last_project ? JSON.parse(user.last_project).project_name : null;
+  } catch {
+    return null;
+  }
+};
 
-// ───────────────────────── Тексты ─────────────────────────
-const welcome = (cfg, name) => `👋 Привет${name ? `, <b>${escHtml(name)}</b>` : ''}! Я — <b>${escHtml(cfg.botName)}</b>, твой ИИ-помощник.
+// ───────────────────────── Экраны ─────────────────────────
+const welcomeKb = (t) =>
+  inline([
+    [[t('kb_draw'), 'mode_image'], [t('kb_site'), 'mode_project']],
+    [[t('kb_doc'), 'mode_doc'], [t('kb_examples'), 'examples']],
+    [[t('kb_cabinet'), 'cabinet_new'], [t('kb_vip'), 'shop']],
+    [[t('kb_invite'), 'invite']],
+  ]);
 
-<blockquote>💬 <b>Отвечу</b> на любой вопрос — с поиском в интернете
-🎨 <b>Нарисую</b> фото, арт, логотип или открытку
-💻 <b>Сделаю сайт</b> — со скриншотами и ссылкой-превью
-📄 <b>Соберу</b> презентацию, Excel, Word или PDF
-🎤 <b>Пойму</b> голосовое, фото, PDF и файлы с кодом</blockquote>
-
-🧐 Перед отправкой работу проверяет ИИ-критик.
-
-<b>Просто напиши или надиктуй, что нужно</b> 👇`;
-
-const welcomeKb = inline([
-  [['🎨 Нарисовать', 'mode_image'], ['💻 Сделать сайт', 'mode_project']],
-  [['📄 Документ', 'mode_doc'], ['💡 Примеры', 'examples']],
-  [['👤 Кабинет', 'cabinet_new'], ['⭐ VIP', 'shop']],
-]);
-
-
-const help = (cfg) => `<b>❓ Как пользоваться</b>
-
-<b>💬 Чат</b>
-<blockquote>Спрашивайте что угодно — текстом или голосом. Ищу свежую информацию в интернете, читаю ссылки, разбираю фото, PDF и код. Сам пойму, когда нужна картинка, сайт или документ.</blockquote>
-<b>🎨 Картинка</b>
-<blockquote>Фото, арт, логотипы, постеры. Пришлите своё фото с подписью, что изменить, или напишите правку к прошлой картинке («сделай фон синим»).</blockquote>
-<b>💻 Сайт / Код</b>
-<blockquote>Опишите проект — задам пару вопросов, соберу сайт и пришлю скриншоты, ZIP и ссылку-превью. Следующие сообщения <b>дорабатывают</b> проект.</blockquote>
-<b>📄 Документ</b>
-<blockquote>Презентации PowerPoint, таблицы Excel, Word и PDF.</blockquote>
-<b>⌨️ Команды</b>
-/cabinet — кабинет и лимиты
-/shop — VIP и пакеты
-/new — начать диалог заново
-${cfg.support ? `\n🙋 Помощь с сайтом, ботом или оплатой — @${cfg.support}\n` : ''}
-<i>Лимиты обновляются в полночь по Киеву. Диалоги хранятся для работы бота.</i>`;
-
-async function cabinetText(env, cfg, user) {
+async function cabinetText(env, cfg, user, lang = user.lang) {
+  const t = tr(lang);
+  const fmt = fmtN(lang);
   const lim = limitsFor(cfg, user);
-  const [u, t] = await Promise.all([Usage.get(env, cfg, user.id), Usage.totals(env, user.id)]);
-  const proj = user.last_project ? JSON.parse(user.last_project).project_name : null;
-  const row = (icon, name, used, max) => `${icon} ${name} <b>${fmt(Math.max(0, max - used))}</b> из ${fmt(max)}\n<code>${bar(used, max, 12)}</code>`;
+  const [u, tot, refs] = await Promise.all([Usage.get(env, cfg, user.id), Usage.totals(env, user.id), Users.refCount(env, user.id)]);
+  const proj = projName(user);
+  const row = (icon, name, used, max) => `${icon} ${name} <b>${fmt(Math.max(0, max - used))}</b> ${t('of')} ${fmt(max)}\n<code>${bar(used, max, 12)}</code>`;
   const credits = [['💬', user.credits_chat], ['🎨', user.credits_image], ['💻', user.credits_project], ['📄', user.credits_doc]]
     .filter(([, n]) => n > 0)
     .map(([i, n]) => `${i} ${fmt(n)}`)
     .join('  ');
-  return `👤 <b>${escHtml(user.first_name ?? 'Кабинет')}</b>${user.username ? ` · @${escHtml(user.username)}` : ''}
+  return `👤 <b>${escHtml(user.first_name ?? t('cab_name'))}</b>${user.username ? ` · @${escHtml(user.username)}` : ''}
 <code>ID ${user.id}</code>
 
-🏷 Тариф: <b>${planName(cfg, user)}</b>
-🎛 Режим: ${MODE_LABEL[user.mode] ?? user.mode}${proj ? `\n📦 Проект: <b>${escHtml(proj)}</b>` : ''}
+🏷 ${t('cab_plan')}: <b>${planName(cfg, user, lang)}</b>
+🎛 ${t('cab_mode')}: ${t(`label_${MODES.has(user.mode) ? user.mode : 'chat'}`)}${proj ? `\n📦 ${t('cab_project')}: <b>${escHtml(proj)}</b>` : ''}
 
-<b>Осталось сегодня</b> · сброс через ${untilReset(cfg)}
-<blockquote>${row('💬', 'Сообщения', u.chat, lim.chat)}
-${row('🎨', 'Картинки', u.image, lim.image)}
-${row('💻', 'Сайты', u.project, lim.project)}
-${row('📄', 'Документы', u.doc, lim.doc)}</blockquote>
-${credits ? `🎒 <b>Пакеты:</b> ${credits}\n` : ''}
-📊 За всё время: 💬 ${fmt(t.chat)} · 🎨 ${fmt(t.image)} · 💻 ${fmt(t.project)} · 📄 ${fmt(t.doc)}`;
+${t('cab_left', untilReset(cfg, t))}
+<blockquote>${row('💬', t('n_msgs'), u.chat, lim.chat)}
+${row('🎨', t('n_images'), u.image, lim.image)}
+${row('💻', t('n_sites'), u.project, lim.project)}
+${row('📄', t('n_docs'), u.doc, lim.doc)}</blockquote>
+${credits ? `🎒 <b>${t('cab_packs')}:</b> ${credits}\n` : ''}${refs ? `${t('cab_friends', refs)}\n` : ''}
+📊 ${t('cab_total')}: 💬 ${fmt(tot.chat)} · 🎨 ${fmt(tot.image)} · 💻 ${fmt(tot.project)} · 📄 ${fmt(tot.doc)}`;
 }
-const cabinetKb = (user) =>
-  inline([
-    [['⭐ Магазин: VIP и пакеты', 'shop']],
-    [['🧹 Очистить диалог', 'clear_history']],
-    ...(user.last_project ? [[['🗑 Забыть последний проект', 'reset_project']]] : []),
-    [['🔄 Обновить', 'cabinet']],
+const cabinetKb = (user) => {
+  const t = tr(user.lang);
+  return inline([
+    [[t('btn_works'), 'works'], [t('kb_invite'), 'invite']],
+    [[t('btn_shop_full'), 'shop']],
+    [[t('btn_clear'), 'clear_history']],
+    ...(user.last_project ? [[[t('btn_forget_project'), 'reset_project']]] : []),
+    [[t('btn_refresh'), 'cabinet']],
   ]);
+};
+
+// ───────────────────────── 🎁 Рефералы ─────────────────────────
+const refLink = (cfg, id) => `https://t.me/${cfg.botUsername || 'nexuse_ai_bot'}?start=ref_${id}`;
+async function sendInvite(env, cfg, tg, chatId, user) {
+  const t = tr(user.lang);
+  const link = refLink(cfg, user.id);
+  const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t('share_text', cfg.botName))}`;
+  return tg.html(chatId, t('invite', link, await Users.refCount(env, user.id), cfg.refBonus), { reply_markup: inline([[[t('btn_share'), { url: share }]]]) });
+}
+/** Награда за приглашённого — после его первой успешной задачи. */
+async function rewardReferral(env, cfg, tg, user) {
+  if (!user.referred_by || user.ref_rewarded) return;
+  const inviterId = await Users.markRefRewarded(env, user.id);
+  if (!inviterId) return;
+  const inviter = await Users.get(env, inviterId);
+  const b = cfg.refBonus;
+  await Users.addCredits(env, user.id, 'image', b.friendImage);
+  await tg.html(user.id, tr(user.lang)('ref_welcome', b)).catch(() => {});
+  if (!inviter || inviter.banned) return;
+  await Users.addCredits(env, inviterId, 'image', b.image);
+  await Users.addCredits(env, inviterId, 'project', b.project);
+  await tg.html(inviterId, tr(inviter.lang)('ref_reward', b)).catch(() => {});
+}
+
+// ───────────────────────── 📂 Мои работы ─────────────────────────
+const WORKS_PAGE = 8;
+const WORK_ICON = { image: '🎨', doc: '📄', site: '💻' };
+async function worksList(env, user, offset = 0) {
+  const t = tr(user.lang);
+  const [total, items] = await Promise.all([Works.count(env, user.id), Works.list(env, user.id, WORKS_PAGE, offset)]);
+  if (!total) return { text: t('works_empty'), extra: {} };
+  const date = (ms) => new Intl.DateTimeFormat(LOCALE[user.lang] ?? 'uk-UA', { day: 'numeric', month: 'short' }).format(new Date(ms));
+  const rows = items.map((w) => [[`${WORK_ICON[w.kind] ?? '📎'} ${w.title.slice(0, 40)} · ${date(w.created_at)}`, `w:${w.id}`]]);
+  const nav = [];
+  if (offset > 0) nav.push([t('works_prev'), `wp:${Math.max(0, offset - WORKS_PAGE)}`]);
+  if (offset + WORKS_PAGE < total) nav.push([t('works_next'), `wp:${offset + WORKS_PAGE}`]);
+  return { text: `${t('works_title', total)}\n${t('works_hint')}`, extra: { reply_markup: inline([...rows, ...(nav.length ? [nav] : [])]) } };
+}
+async function sendWorks(env, tg, chatId, user, offset = 0, editMsgId = null) {
+  const { text, extra } = await worksList(env, user, offset);
+  if (editMsgId) return tg.edit(chatId, editMsgId, text, { parse_mode: 'HTML', ...extra });
+  return tg.html(chatId, text, extra);
+}
+const workData = (w) => {
+  try {
+    return JSON.parse(w.data);
+  } catch {
+    return {};
+  }
+};
+async function openWork(env, cfg, tg, chatId, user, id) {
+  const t = tr(user.lang);
+  const w = await Works.get(env, user.id, id);
+  if (!w) return tg.send(chatId, t('works_gone'));
+  const d = workData(w);
+  if (w.kind === 'image') {
+    return tg.call('sendPhoto', {
+      chat_id: chatId,
+      photo: d.photo,
+      caption: `🖼 <b>${escHtml(w.title)}</b>`,
+      parse_mode: 'HTML',
+      reply_markup: inline([[[t('btn_edit_image'), `wi:${w.id}`]], [[t('btn_redo'), `wr:${w.id}`]]]),
+    });
+  }
+  if (w.kind === 'doc') {
+    for (const f of (d.files ?? []).slice(0, 5)) await tg.call('sendDocument', { chat_id: chatId, document: f.id, caption: `📄 ${f.name}` });
+    return;
+  }
+  // сайт / проект
+  const site = d.site ? await Sites.meta(env, d.site) : null;
+  const alive = siteAlive(cfg, site);
+  const url = alive ? `${cfg.publicUrl}/s/${d.site}/` : null;
+  const rows = [
+    ...(url ? [[[t('btn_open_site'), { url }]]] : []),
+    ...(url && !site.permanent ? [[[t('btn_host_forever', HOST_STARS), `host_buy:${d.site}`]]] : []),
+    ...(d.memory ? [[[t('btn_edit_project'), `we:${w.id}`]]] : []),
+    ...(d.site ? [[[t('btn_how_host'), 'host_help']]] : []),
+  ];
+  const caption = t('works_site', w.title, url, Boolean(site?.permanent), cfg.siteDays);
+  if (d.zip) return tg.call('sendDocument', { chat_id: chatId, document: d.zip, caption, parse_mode: 'HTML', reply_markup: inline(rows) });
+  return tg.html(chatId, caption, { reply_markup: inline(rows) });
+}
 
 // ───────────────────────── Обработка апдейтов ─────────────────────────
 async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
-  if (!cfg.anthropicKey) return tg.send(chatId, '🔧 Бот ещё настраивается — ИИ подключат совсем скоро. Загляните чуть позже!');
+  const t = tr(user.lang);
+  if (!cfg.anthropicKey) return tg.send(chatId, t('not_ready'));
   const r = await reserve(env, cfg, user, kind);
-  if (!r.ok) return tg.send(chatId, r.reason, r.offer ? { reply_markup: offerKb(r.offer) } : {});
+  if (!r.ok) return tg.send(chatId, r.reason, r.offer ? { reply_markup: offerKb(r.offer, user.lang) } : {});
   const stub = env.AGENT.get(env.AGENT.idFromName(String(user.id)));
   const { jobKind, ...rest } = payload;
   let accepted;
@@ -128,26 +191,28 @@ async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
   } catch (e) {
     console.error('enqueue error', e);
     await refund(env, cfg, user.id, kind, r.source);
-    return tg.send(chatId, '⚠️ Сбой сервера, попытка не списана. Попробуйте ещё раз через минуту.');
+    return tg.send(chatId, t('server_fail'));
   }
   if (!accepted) {
     await refund(env, cfg, user.id, kind, r.source);
-    return tg.send(chatId, '⏳ Подождите, я ещё обрабатываю ваш прошлый запрос.');
+    return tg.send(chatId, t('busy'));
   }
   const label = payload.photoFileId ? '[фото] ' : payload.file ? `[файл ${payload.file.name}] ` : '';
   if (!payload.go) await Requests.log(env, user.id, jobKind === 'brief' ? (payload.target ?? 'project') : kind, label + (payload.text ?? '')).catch((e) => console.error('log', e));
+  await rewardReferral(env, cfg, tg, user).catch((e) => console.error('ref', e));
 }
 
 /** Собрать недостающие примеры по очереди (результаты приходят в чат chatId). */
-async function startExampleBuild(env, chatId) {
+async function startExampleBuild(env, chatId, lang = 'ru') {
   const queue = [];
-  for (let i = 0; i < EXAMPLES.length; i++) if (!(await getExample(env, i))) queue.push(i);
-  if (!queue.length) return '✅ Все примеры уже готовы.';
+  for (let i = 0; i < EXAMPLES.length; i++) if (!(await getExample(env, i, lang))) queue.push(i);
+  if (!queue.length) return `✅ Все примеры (${lang}) уже готовы.`;
   const [first, ...rest] = queue;
+  const ex = examplesFor(lang)[first];
   const stub = env.AGENT.get(env.AGENT.idFromName(String(chatId)));
-  const ok = await stub.enqueue({ userId: chatId, chatId, kind: EXAMPLES[first][1], text: EXAMPLES[first][2], example: first, buildQueue: rest, source: null });
+  const ok = await stub.enqueue({ userId: chatId, chatId, kind: ex[1], text: ex[2], example: first, lang, buildQueue: rest, source: null });
   return ok
-    ? `🛠 Собираю готовые примеры для кнопки «💡 Примеры» (${queue.length} шт.) — по очереди, 15–25 минут. Результаты придут сюда, после этого пользователи будут видеть их мгновенно.`
+    ? `🛠 Собираю готовые примеры (${lang}, ${queue.length} шт.) — по очереди, 15–25 минут. Результаты придут сюда, после этого пользователи будут видеть их мгновенно.`
     : '⏳ Сначала дождитесь окончания текущей задачи.';
 }
 
@@ -165,18 +230,25 @@ async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
     unban: ['banned', 0, '✅ Разбанен:'],
   };
   if (cmd === 'examples') {
-    if (arg === 'reset') {
-      await clearExamples(env);
-      return tg.send(chatId, '🗑 Готовые примеры удалены. /examples build — собрать заново.');
+    const [sub, l] = arg.split(/\s+/);
+    const lang = EXAMPLE_LANGS.includes(l) ? l : 'ru';
+    if (sub === 'reset') {
+      await clearExamples(env, lang);
+      return tg.send(chatId, `🗑 Готовые примеры (${lang}) удалены. /examples build ${lang} — собрать заново.`);
     }
-    if (arg === 'build') return tg.send(chatId, await startExampleBuild(env, chatId));
-    const n = await readyCount(env);
-    return tg.html(chatId, `💡 <b>Примеры:</b> готово ${n} из ${EXAMPLES.length}\n\n/examples build — собрать недостающие\n/examples reset — удалить и собрать заново`);
+    if (sub === 'build') return tg.send(chatId, await startExampleBuild(env, chatId, lang));
+    const counts = await Promise.all(EXAMPLE_LANGS.map(async (x) => `${x}: ${await readyCount(env, x)}/${EXAMPLES.length}`));
+    return tg.html(chatId, `💡 <b>Примеры:</b> ${counts.join(' · ')}\n\n/examples build uk|ru|en — собрать недостающие\n/examples reset uk|ru|en — удалить`);
   }
   if (cmd === 'delsite') {
     if (!/^[a-z0-9]{6,16}$/.test(arg)) return tg.send(chatId, 'Использование: /delsite <id> (из ссылки /s/<id>/)');
     await env.DB.prepare('DELETE FROM sites WHERE id = ?').bind(arg).run();
     return tg.send(chatId, '🗑 Превью удалено.');
+  }
+  if (cmd === 'forever') {
+    if (!/^[a-z0-9]{6,16}$/.test(arg)) return tg.send(chatId, 'Использование: /forever <id сайта> — разместить навсегда бесплатно');
+    await Sites.makePermanent(env, arg);
+    return tg.send(chatId, `♾ Сайт ${cfg.publicUrl}/s/${arg}/ теперь работает навсегда.`);
   }
   if (cmd === 'refund') {
     if (!arg) return tg.send(chatId, 'Использование: /refund <id платежа> (есть в /admin)');
@@ -190,7 +262,8 @@ async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
     const [to, ...words] = arg.split(/\s+/);
     if (!/^\d+$/.test(to ?? '') || !words.length) return tg.send(chatId, 'Использование: /reply <id> <текст>');
     try {
-      await tg.html(Number(to), `💬 <b>Ответ поддержки:</b>\n${escHtml(words.join(' '))}`);
+      const u = await Users.get(env, Number(to));
+      await tg.html(Number(to), `${tr(u?.lang)('support_reply')}\n${escHtml(words.join(' '))}`);
     } catch (e) {
       return tg.send(chatId, `⚠️ Не доставлено: ${String(e.message).slice(0, 200)}`);
     }
@@ -199,7 +272,7 @@ async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
   let target = await resolveTarget(env, arg);
   if (cmd === 'user') {
     if (!target) return tg.send(chatId, 'Использование: /user <id или @username>');
-    return tg.html(chatId, (await cabinetText(env, cfg, target)) + `\n⛔ Бан: ${target.banned ? 'да' : 'нет'}`);
+    return tg.html(chatId, (await cabinetText(env, cfg, target, 'ru')) + `\n🌐 Язык: ${target.lang ?? '—'}\n⛔ Бан: ${target.banned ? 'да' : 'нет'}`);
   }
   const a = actions[cmd];
   if (!a) return false;
@@ -218,46 +291,91 @@ async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
   return tg.send(chatId, `${a[2]} ${target.username ? '@' + target.username : target.id}`);
 }
 
+async function showExamples(tg, chatId, t, lang) {
+  return tg.html(chatId, t('ex_list'), { reply_markup: inline(examplesFor(lang).map(([title], i) => [[title, `ex_${i}`]])) });
+}
+
 async function handleCallback(env, cfg, tg, cq) {
   const user = await Users.upsert(env, cq.from);
-  if (user.banned && !isAdmin(cfg, user.id)) return tg.answer(cq.id, '⛔ Доступ закрыт');
+  const t = tr(user.lang);
+  const menu = mainMenu(user.lang);
+  if (user.banned && !isAdmin(cfg, user.id)) return tg.answer(cq.id, t('banned_short'));
   const chatId = cq.message?.chat.id;
   const msgId = cq.message?.message_id;
+  const data = cq.data ?? '';
   const refreshCabinet = async () => {
     const u = await Users.get(env, user.id);
     await tg.edit(chatId, msgId, await cabinetText(env, cfg, u), { parse_mode: 'HTML', reply_markup: cabinetKb(u) });
   };
-  if (cq.data?.startsWith('adm:')) {
+  if (data.startsWith('adm:')) {
     if (!isAdmin(cfg, user.id)) return tg.answer(cq.id, 'Нет доступа');
     return handleAdminCallback(env, cfg, tg, cq);
   }
-  if (cq.data?.startsWith('ex_')) {
-    const i = Number(cq.data.slice(3));
-    const ex = EXAMPLES[i];
+  if (data.startsWith('ex_')) {
+    const i = Number(data.slice(3));
+    const ex = examplesFor(user.lang)[i];
     await tg.answer(cq.id);
     if (!ex) return;
-    await tg.html(chatId, `💡 <b>Пример запроса:</b>\n<blockquote>${escHtml(ex[2])}</blockquote>`);
-    const saved = await getExample(env, i);
+    await tg.html(chatId, `${t('ex_req')}\n<blockquote>${escHtml(ex[2])}</blockquote>`);
+    const saved = await getExample(env, i, user.lang, true);
     if (saved) {
       await tg.action(chatId, 'typing');
       await replayExample(tg, chatId, saved);
       await Users.set(env, user.id, 'mode', KIND_BY_MODE[ex[1]] ?? 'chat');
-      return tg.html(chatId, `👆 Так выглядит результат. <b>Теперь напишите свой запрос</b> — сделаю под вас.`, { reply_markup: inline([[['💡 Другие примеры', 'examples']]]) });
+      return tg.html(chatId, t('ex_after'), { reply_markup: inline([[[t('ex_other'), 'examples']]]) });
     }
     // Ещё не готов — выполняем по-настоящему и запоминаем для всех
-    return enqueue(env, cfg, tg, user, chatId, ex[1], { text: ex[2], example: i });
+    return enqueue(env, cfg, tg, user, chatId, ex[1], { text: ex[2], example: i, lang: user.lang });
   }
-  if (cq.data?.startsWith('buy_')) {
+  if (data.startsWith('buy_')) {
     await tg.answer(cq.id);
-    return sendInvoice(tg, cfg, chatId, user.id, cq.data.slice(4));
+    return sendInvoice(tg, cfg, chatId, user, data.slice(4));
   }
-  switch (cq.data) {
+  if (data.startsWith('host_buy:')) {
+    await tg.answer(cq.id);
+    return sendHostInvoice(env, tg, chatId, user, data.slice(9));
+  }
+  if (data.startsWith('wp:')) {
+    await tg.answer(cq.id);
+    return sendWorks(env, tg, chatId, user, Math.max(0, Number(data.slice(3)) || 0), msgId);
+  }
+  if (/^w[ire]?:\d+$/.test(data)) {
+    const [op, idStr] = data.split(':');
+    const w = await Works.get(env, user.id, Number(idStr));
+    await tg.answer(cq.id);
+    if (!w) return tg.send(chatId, t('works_gone'));
+    const d = workData(w);
+    if (op === 'w') return openWork(env, cfg, tg, chatId, user, w.id);
+    if (op === 'wi' && d.photo) {
+      // ✏️ Сделать эту картинку «последней» — следующая правка изменит её
+      await Users.set(env, user.id, 'last_image', JSON.stringify({ text: d.prompt ?? w.title, photo: null, result: d.photo, at: Date.now() }));
+      await Users.set(env, user.id, 'brief', null);
+      await Users.set(env, user.id, 'mode', 'image');
+      return tg.send(chatId, t('edit_image_prompt'), { reply_markup: menu });
+    }
+    if (op === 'wr' && d.prompt) return enqueue(env, cfg, tg, user, chatId, 'image', { text: d.prompt, redo: true });
+    if (op === 'we') {
+      if (!d.memory) return tg.send(chatId, t('works_no_memory'));
+      await Users.set(env, user.id, 'last_project', d.memory);
+      await Users.set(env, user.id, 'brief', null);
+      await Users.set(env, user.id, 'mode', 'project');
+      return tg.html(chatId, t('works_opened_project', w.title), { reply_markup: menu });
+    }
+    return;
+  }
+  switch (data) {
     case 'shop':
       await tg.answer(cq.id);
-      return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb() });
+      return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb(user.lang) });
+    case 'works':
+      await tg.answer(cq.id);
+      return sendWorks(env, tg, chatId, user);
+    case 'invite':
+      await tg.answer(cq.id);
+      return sendInvite(env, cfg, tg, chatId, user);
     case 'redo_image': {
-      await tg.answer(cq.id, '🔁 Рисую ещё вариант');
-      if (!user.last_image) return tg.send(chatId, 'Опишите, что нарисовать 🙂');
+      await tg.answer(cq.id, t('redo_ans'));
+      if (!user.last_image) return tg.send(chatId, t('redo_none'));
       let last;
       try {
         last = JSON.parse(user.last_image);
@@ -270,16 +388,14 @@ async function handleCallback(env, cfg, tg, cq) {
     case 'mode_project':
     case 'mode_doc':
     case 'mode_chat': {
-      const mode = cq.data.slice(5);
+      const mode = data.slice(5);
       await Users.set(env, user.id, 'mode', mode);
-      await tg.answer(cq.id, MODE_LABEL[mode]);
-      return tg.html(chatId, MODE_HINT[mode], { reply_markup: mainMenu });
+      await tg.answer(cq.id, t(`label_${mode}`));
+      return tg.html(chatId, t(`mode_${mode}`), { reply_markup: menu });
     }
     case 'examples':
       await tg.answer(cq.id);
-      return tg.html(chatId, '💡 <b>Примеры работ</b>\nНажмите — покажу готовый результат:', {
-        reply_markup: inline(EXAMPLES.map(([title], i) => [[title, `ex_${i}`]])),
-      });
+      return showExamples(tg, chatId, t, user.lang);
     case 'cabinet_new': {
       await tg.answer(cq.id);
       const u = await Users.get(env, user.id);
@@ -287,17 +403,17 @@ async function handleCallback(env, cfg, tg, cq) {
     }
     case 'cabinet':
       await refreshCabinet();
-      return tg.answer(cq.id, 'Обновлено');
+      return tg.answer(cq.id, t('updated'));
     case 'clear_history':
       await History.clear(env, user.id);
-      return tg.answer(cq.id, '🧹 Диалог очищен');
+      return tg.answer(cq.id, t('cleared'));
     case 'reset_project':
       await Users.set(env, user.id, 'last_project', null);
       await refreshCabinet();
-      return tg.answer(cq.id, 'Готово');
+      return tg.answer(cq.id, t('done'));
     case 'brief_go':
     case 'idea_go':
-      await tg.answer(cq.id, '🚀 Начинаю');
+      await tg.answer(cq.id, t('start_go'));
       return enqueue(env, cfg, tg, user, chatId, 'chat', { text: '', jobKind: 'brief', go: true });
     case 'idea_reset': {
       let kind = 'project';
@@ -305,25 +421,27 @@ async function handleCallback(env, cfg, tg, cq) {
         kind = JSON.parse(user.brief ?? 'null')?.kind ?? KIND_BY_MODE[user.mode] ?? 'project';
       } catch {}
       await Users.set(env, user.id, 'brief', null);
-      await tg.answer(cq.id, '🔄 Начинаем заново');
-      return tg.send(chatId, IDEA_UI[kind]?.ask ?? IDEA_UI.project.ask);
+      await tg.answer(cq.id, t('restart_ans'));
+      return tg.send(chatId, ideaAsk(t, kind));
     }
     case 'edit_project':
       await Users.set(env, user.id, 'mode', 'project');
-      await tg.answer(cq.id, '✏️ Режим доработки');
-      return tg.send(chatId, '✏️ Напишите, что поправить в проекте — я доработаю и пришлю новую версию.', { reply_markup: mainMenu });
+      await tg.answer(cq.id, t('edit_mode_ans'));
+      return tg.send(chatId, t('edit_prompt'), { reply_markup: menu });
     case 'host_help': {
       await tg.answer(cq.id);
       const site = await Sites.latest(env, user.id);
-      const url = site && Date.now() - site.created_at < cfg.siteDays * 86400000 ? `${cfg.publicUrl}/s/${site.id}/` : null;
-      return tg.html(chatId, hostingGuideHtml(url, cfg.siteDays, cfg.support), { link_preview_options: { is_disabled: true } });
+      const url = siteAlive(cfg, site) ? `${cfg.publicUrl}/s/${site.id}/` : null;
+      return tg.html(chatId, hostingGuideHtml(user.lang, url, cfg.siteDays, cfg.support, Boolean(site?.permanent)), {
+        ...(url && !site.permanent ? { reply_markup: inline([[[t('btn_host_forever', HOST_STARS), `host_buy:${site.id}`]]]) } : {}),
+      });
     }
     case 'new_project':
       await Users.set(env, user.id, 'brief', null);
       await Users.set(env, user.id, 'last_project', null);
       await Users.set(env, user.id, 'mode', 'project');
-      await tg.answer(cq.id, 'Готово');
-      return tg.send(chatId, '🆕 Опишите новый проект — что нужно сделать?');
+      await tg.answer(cq.id, t('done'));
+      return tg.send(chatId, t('new_project_prompt'));
     default:
       return tg.answer(cq.id);
   }
@@ -331,14 +449,18 @@ async function handleCallback(env, cfg, tg, cq) {
 
 async function handleMessage(env, cfg, tg, msg) {
   const chatId = msg.chat.id;
-  const user = await Users.upsert(env, msg.from);
+  // /start ref_<id> — пришёл по приглашению (засчитывается только новым пользователям)
+  const refMatch = typeof msg.text === 'string' ? msg.text.match(/^\/start\s+ref_(\d{1,15})\b/) : null;
+  const user = await Users.upsert(env, msg.from, refMatch ? Number(refMatch[1]) : null);
+  const t = tr(user.lang);
+  const menu = mainMenu(user.lang);
   const admin = isAdmin(cfg, user.id);
-  if (user.banned && !admin) return tg.send(chatId, '⛔ Доступ к боту для вас закрыт.');
+  if (user.banned && !admin) return tg.send(chatId, t('banned'));
 
   if (msg.document) {
     const d = msg.document;
     const name = d.file_name ?? 'file';
-    const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || 'Изучи этот файл и кратко расскажи, что в нём главное.';
+    const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || t('cap_file');
     const isPdf = d.mime_type === 'application/pdf' || /\.pdf$/i.test(name);
     const isText = (d.mime_type ?? '').startsWith('text/') || TEXT_EXT.test(name);
     const isImage = (d.mime_type ?? '').startsWith('image/') && /^image\/(jpeg|png|webp)$/.test(d.mime_type);
@@ -346,39 +468,32 @@ async function handleMessage(env, cfg, tg, msg) {
       // Картинка, отправленная «файлом», — обрабатываем как фото
       const photoCaption = msg.caption ?? '';
       if (user.mode === 'image') {
-        return enqueue(env, cfg, tg, user, chatId, 'image', {
-          text: photoCaption.slice(0, cfg.maxInputChars) || 'Сделай из этого фото красивую художественную картинку, сохранив узнаваемость',
-          photoFileId: d.file_id,
-        });
+        return enqueue(env, cfg, tg, user, chatId, 'image', { text: photoCaption.slice(0, cfg.maxInputChars) || t('cap_restyle'), photoFileId: d.file_id });
       }
-      return enqueue(env, cfg, tg, user, chatId, 'chat', { text: photoCaption.slice(0, cfg.maxInputChars) || 'Что на этом изображении?', photoFileId: d.file_id });
+      return enqueue(env, cfg, tg, user, chatId, 'chat', { text: photoCaption.slice(0, cfg.maxInputChars) || t('cap_photo'), photoFileId: d.file_id });
     }
-    if (!isPdf && !isText) {
-      return tg.send(chatId, '📎 Я читаю PDF, текстовые файлы и файлы с кодом (.txt, .md, .csv, .json, .js, .py, .html…). Этот формат пока не поддерживаю.');
-    }
-    if ((d.file_size ?? 0) > (isPdf ? 15 : 1) * 1024 * 1024) {
-      return tg.send(chatId, `📎 Файл слишком большой. Максимум — ${isPdf ? '15 МБ для PDF' : '1 МБ для текста'}.`);
-    }
+    if (!isPdf && !isText) return tg.send(chatId, t('file_unsupported'));
+    if ((d.file_size ?? 0) > (isPdf ? 15 : 1) * 1024 * 1024) return tg.send(chatId, t('file_big', isPdf));
     return enqueue(env, cfg, tg, user, chatId, 'chat', { text: caption, file: { id: d.file_id, name, kind: isPdf ? 'pdf' : 'text' } });
   }
   if (msg.photo && user.mode === 'image') {
     // Режим картинок: фото — основа для изменения («сделай в стиле аниме», «добавь шляпу»)
-    const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || 'Сделай из этого фото красивую художественную картинку, сохранив узнаваемость';
+    const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || t('cap_restyle');
     return enqueue(env, cfg, tg, user, chatId, 'image', { text: caption, photoFileId: msg.photo.at(-1).file_id });
   }
   if (msg.photo) {
-    const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || 'Что на этом изображении?';
+    const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || t('cap_photo');
     return enqueue(env, cfg, tg, user, chatId, 'chat', { text: caption, photoFileId: msg.photo.at(-1).file_id });
   }
   const voice = msg.voice ?? msg.audio ?? msg.video_note;
   if (voice) {
-    if ((voice.duration ?? 0) > 180) return tg.send(chatId, '🎤 Голосовое слишком длинное — максимум 3 минуты. Разбейте на части или напишите текстом.');
-    if ((voice.file_size ?? 0) > 20 * 1024 * 1024) return tg.send(chatId, '🎤 Файл слишком большой (максимум 20 МБ).');
+    if ((voice.duration ?? 0) > 180) return tg.send(chatId, t('voice_long'));
+    if ((voice.file_size ?? 0) > 20 * 1024 * 1024) return tg.send(chatId, t('voice_big'));
     return routeByMode(env, cfg, tg, user, chatId, { text: '', voiceFileId: voice.file_id });
   }
-  if (msg.sticker) return tg.send(chatId, `${msg.sticker.emoji ?? '🙂'} Классный стикер! Напишите или надиктуйте, что нужно сделать.`);
-  if (msg.video || msg.animation) return tg.send(chatId, '🎬 Видео я пока не понимаю. Пришлите фото, файл, голосовое или напишите текстом.');
-  if (typeof msg.text !== 'string') return tg.send(chatId, 'Я понимаю текст, голосовые, фото, PDF и файлы с кодом 🙂 Напишите, что нужно.');
+  if (msg.sticker) return tg.send(chatId, t('sticker', msg.sticker.emoji ?? '🙂'));
+  if (msg.video || msg.animation) return tg.send(chatId, t('video'));
+  if (typeof msg.text !== 'string') return tg.send(chatId, t('not_text'));
   const text = msg.text.trim();
 
   if (text.startsWith('/')) {
@@ -387,73 +502,76 @@ async function handleMessage(env, cfg, tg, msg) {
     const arg = rest.join(' ').trim();
     if (cmd === 'start') {
       await Users.set(env, user.id, 'mode', 'chat');
-      const caption = welcome(cfg, msg.from.first_name);
-      const ok = await sendBanner(env, cfg, tg, chatId, caption, { reply_markup: welcomeKb }).catch(() => false);
-      if (!ok) await tg.html(chatId, caption, { reply_markup: welcomeKb });
-      return tg.html(chatId, '⌨️ Меню всегда под рукой — внизу экрана.', { reply_markup: mainMenu });
+      const caption = t('welcome', msg.from.first_name, cfg.botName);
+      const ok = await sendBanner(env, cfg, tg, chatId, caption, { reply_markup: welcomeKb(t) }, user.lang).catch(() => false);
+      if (!ok) await tg.html(chatId, caption, { reply_markup: welcomeKb(t) });
+      return tg.html(chatId, t('menu_hint'), { reply_markup: menu });
     }
-    if (cmd === 'help') return tg.html(chatId, help(cfg), { reply_markup: mainMenu });
+    if (cmd === 'help') return tg.html(chatId, t('help', cfg.support), { reply_markup: menu });
     if (cmd === 'new') {
       await History.clear(env, user.id);
       await Users.set(env, user.id, 'brief', null);
-      return tg.send(chatId, '🧹 Диалог очищен — начинаем с чистого листа.');
+      return tg.send(chatId, t('cleared_long'));
     }
-    if (cmd === 'menu') return tg.html(chatId, '⌨️ Меню — внизу экрана.', { reply_markup: mainMenu });
+    if (cmd === 'menu') return tg.html(chatId, t('menu_hint'), { reply_markup: menu });
     if (cmd === 'cabinet' || cmd === 'profile' || cmd === 'me' || cmd === 'balance') return tg.html(chatId, await cabinetText(env, cfg, user), { reply_markup: cabinetKb(user) });
-    if (cmd === 'id') return tg.html(chatId, `Ваш ID: <code>${user.id}</code>`);
-    if (cmd === 'shop' || cmd === 'vip_buy' || cmd === 'buy' || cmd === 'vip' && !admin) return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb() });
+    if (cmd === 'works' || cmd === 'my' || cmd === 'history') return sendWorks(env, tg, chatId, user);
+    if (cmd === 'invite' || cmd === 'ref' || cmd === 'referral') return sendInvite(env, cfg, tg, chatId, user);
+    if (cmd === 'examples' && !admin) return showExamples(tg, chatId, t, user.lang);
+    if (cmd === 'id') return tg.html(chatId, t('your_id', user.id));
+    if (cmd === 'shop' || cmd === 'vip_buy' || cmd === 'buy' || (cmd === 'vip' && !admin)) return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb(user.lang) });
     if (cmd === 'paysupport' || cmd === 'support' || cmd === 'terms') {
-      if (!arg) return tg.html(chatId, `${PAYSUPPORT}\n\nНапишите одним сообщением: <code>/paysupport ваш вопрос</code>${cfg.support ? `\nИли напрямую администратору: @${cfg.support}` : ''}`);
+      if (!arg) return tg.html(chatId, `${t('paysupport')}\n\n${t('ps_how', cfg.support)}`);
       for (const a of cfg.adminIds) {
         await tg
-          .html(a, `🛟 Поддержка от ${user.username ? '@' + escHtml(user.username) : escHtml(user.first_name)} (<code>${user.id}</code>):\n${escHtml(arg)}`)
+          .html(a, `🛟 Поддержка от ${user.username ? '@' + escHtml(user.username) : escHtml(user.first_name)} (<code>${user.id}</code>, ${user.lang}):\n${escHtml(arg)}`)
           .catch(() => {});
       }
-      return tg.send(chatId, '✅ Сообщение отправлено администратору. Ответ придёт сюда.');
+      return tg.send(chatId, t('ps_sent'));
     }
     if (admin && cmd === 'broadcast') return draftBroadcast(env, cfg, tg, chatId, text.replace(/^\/\S+\s*/, '').trim());
     if (admin && (await handleAdmin(env, cfg, tg, chatId, cmd, arg)) !== false) return;
-    return tg.send(chatId, 'Неизвестная команда. /help');
+    return tg.send(chatId, t('unknown_cmd'));
   }
 
   const lim = limitsFor(cfg, user);
-  switch (text) {
-    case BTN.help:
-      return tg.html(chatId, help(cfg), { reply_markup: mainMenu });
-    case BTN.cabinet:
+  const fmt = fmtN(user.lang);
+  switch (menuKey(text)) {
+    case 'btn_help':
+      return tg.html(chatId, t('help', cfg.support), { reply_markup: menu });
+    case 'btn_cabinet':
       return tg.html(chatId, await cabinetText(env, cfg, user), { reply_markup: cabinetKb(user) });
-    case BTN.chat:
+    case 'btn_works':
+      return sendWorks(env, tg, chatId, user);
+    case 'btn_chat':
       await Users.set(env, user.id, 'mode', 'chat');
-      return tg.html(chatId, MODE_HINT.chat);
-    case BTN.doc: {
+      return tg.html(chatId, t('mode_chat'));
+    case 'btn_doc': {
       await Users.set(env, user.id, 'mode', 'doc');
       const u = await Usage.get(env, cfg, user.id);
-      return tg.html(chatId, `${MODE_HINT.doc}\nОсталось сегодня: <b>${fmt(Math.max(0, lim.doc - u.doc))}</b>`, {
-        reply_markup: inline([[['📊 Пример: презентация', `ex_${EXAMPLES.findIndex((e) => e[0].startsWith('📊'))}`], ['📈 Пример: Excel', `ex_${EXAMPLES.findIndex((e) => e[0].startsWith('📈'))}`]]]),
+      const exs = examplesFor(user.lang);
+      return tg.html(chatId, `${t('mode_doc')}\n${t('left_today', fmt(Math.max(0, lim.doc - u.doc)))}`, {
+        reply_markup: inline([[[t('ex_doc_pptx'), `ex_${exs.findIndex((e) => e[0].startsWith('📊'))}`], [t('ex_doc_xlsx'), `ex_${exs.findIndex((e) => e[0].startsWith('📈'))}`]]]),
       });
     }
-    case BTN.image: {
+    case 'btn_image': {
       await Users.set(env, user.id, 'mode', 'image');
       const u = await Usage.get(env, cfg, user.id);
-      return tg.html(chatId, `${MODE_HINT.image}\nОсталось сегодня: <b>${fmt(Math.max(0, lim.image - u.image))}</b>`);
+      return tg.html(chatId, `${t('mode_image')}\n${t('left_today', fmt(Math.max(0, lim.image - u.image)))}`);
     }
-    case BTN.project: {
+    case 'btn_project': {
       await Users.set(env, user.id, 'mode', 'project');
       const u = await Usage.get(env, cfg, user.id);
-      const proj = user.last_project ? JSON.parse(user.last_project).project_name : null;
+      const proj = projName(user);
       return tg.html(
         chatId,
-        `${MODE_HINT.project}\n` +
-          (proj ? `📦 Открыт проект <b>${escHtml(proj)}</b> — следующие сообщения будут его дорабатывать.\n` : '') +
-          `Осталось сегодня: <b>${fmt(Math.max(0, lim.project - u.project))}</b>`,
-        proj ? { reply_markup: inline([[['🆕 Новый проект', 'new_project']]]) } : {},
+        `${t('mode_project')}\n` + (proj ? `${t('project_open', proj)}\n` : '') + t('left_today', fmt(Math.max(0, lim.project - u.project))),
+        proj ? { reply_markup: inline([[[t('btn_new_project'), 'new_project']]]) } : {},
       );
     }
   }
 
-  if (text.length > cfg.maxInputChars) {
-    return tg.send(chatId, `✂️ Слишком длинное сообщение (${text.length} симв.). Максимум — ${cfg.maxInputChars}.`);
-  }
+  if (text.length > cfg.maxInputChars) return tg.send(chatId, t('too_long', text.length, cfg.maxInputChars));
   return routeByMode(env, cfg, tg, user, chatId, { text });
 }
 
@@ -475,7 +593,7 @@ function routeByMode(env, cfg, tg, user, chatId, payload) {
 async function handleUpdate(env, cfg, update) {
   const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
   if (update.callback_query) return handleCallback(env, cfg, tg, update.callback_query);
-  if (update.pre_checkout_query) return handlePreCheckout(tg, update.pre_checkout_query);
+  if (update.pre_checkout_query) return handlePreCheckout(env, tg, update.pre_checkout_query);
   const msg = update.message;
   if (!msg?.from || msg.chat.type !== 'private') return; // работаем только в личке
   if (msg.successful_payment) return handleSuccessfulPayment(env, cfg, tg, msg);
@@ -517,37 +635,23 @@ export default {
         drop_pending_updates: false, // не теряем платежи, пришедшие во время настройки
         max_connections: 40,
       });
-      await tg.call('setMyCommands', {
-        commands: [
-          { command: 'start', description: '🚀 Главное меню' },
-          { command: 'cabinet', description: '👤 Личный кабинет' },
-          { command: 'shop', description: '⭐ VIP и пакеты' },
-          { command: 'new', description: '🧹 Новый диалог' },
-          { command: 'help', description: '❓ Помощь' },
-          { command: 'paysupport', description: '🛟 Поддержка по оплате' },
-        ],
-      });
+      // Команды и описание бота — на языке пользователя (uk / ru / en, остальным — английский)
+      const COMMANDS = ['start', 'works', 'cabinet', 'invite', 'shop', 'new', 'help', 'paysupport'];
+      const branding = [];
+      for (const lang of [null, ...LANGS]) {
+        const t = tr(lang ?? 'en');
+        const code = lang ? { language_code: lang } : {};
+        branding.push(
+          ...(await Promise.allSettled([
+            tg.call('setMyCommands', { commands: COMMANDS.map((c) => ({ command: c, description: t(`cmd_${c}`) })), ...code }),
+            tg.call('setMyShortDescription', { short_description: t('bot_short'), ...code }),
+            tg.call('setMyDescription', { description: t('bot_desc', cfg.botName), ...code }),
+          ])),
+        );
+      }
       await tg.call('setChatMenuButton', { menu_button: { type: 'commands' } });
-      // Оформление профиля бота (ошибки не критичны: Telegram ограничивает частоту смены имени)
-      const branding = await Promise.allSettled([
-        me.first_name === `⚡ ${cfg.botName}` ? null : tg.call('setMyName', { name: `⚡ ${cfg.botName}` }),
-        tg.call('setMyShortDescription', {
-          short_description: '⚡ ИИ нового поколения: ответы с интернетом, картинки, сайты, презентации и документы',
-        }),
-        tg.call('setMyDescription', {
-          description:
-            `⚡ ${cfg.botName} — персональный ИИ-помощник на передовых нейросетях последнего поколения.\n\n` +
-            '💬 Отвечает на любые вопросы и понимает фото\n' +
-            '🎨 Рисует картинки по описанию\n' +
-            '🌐 Ищет свежую информацию в интернете\n' +
-            '💻 Делает сайты, игры и код — и присылает готовым ZIP-архивом\n' +
-            '📄 Собирает презентации, Excel, Word и PDF\n' +
-            '🧐 Работы проверяет ИИ-критик перед отправкой\n' +
-            '👤 Личный кабинет с лимитами и статистикой\n' +
-            '⭐ Бесплатно каждый день, VIP — за звёзды\n\n' +
-            'Нажми «Старт» и просто напиши, что нужно 👇',
-        }),
-      ]);
+      // Имя бота (ошибки не критичны: Telegram ограничивает частоту смены имени)
+      branding.push(...(await Promise.allSettled([me.first_name === `⚡ ${cfg.botName}` ? null : tg.call('setMyName', { name: `⚡ ${cfg.botName}` })])));
       return Response.json({
         ok: true,
         bot: `@${me.username}`,
@@ -563,13 +667,13 @@ export default {
     if (url.pathname === '/shot' && (await keyOk(cfg, url))) {
       if (url.searchParams.get('examples') === 'build') {
         const chat = cfg.adminIds[0];
-        const text = await startExampleBuild(env, chat);
+        const text = await startExampleBuild(env, chat, url.searchParams.get('lang') || 'ru');
         await makeTg(cfg.telegramToken, cfg.telegramRoot).send(chat, text).catch(() => {});
         return new Response(text);
       }
-      if (url.searchParams.get('examples') === 'status') return new Response(`${await readyCount(env)}/${EXAMPLES.length}`);
+      if (url.searchParams.get('examples') === 'status') return new Response(`${await readyCount(env, url.searchParams.get('lang') || 'ru')}/${EXAMPLES.length}`);
       if (url.searchParams.get('banner')) {
-        const img = await renderArt(env, { html: bannerHtml(cfg.botName), width: 1280, height: 640 });
+        const img = await renderArt(env, { html: bannerHtml(cfg.botName, url.searchParams.get('lang') || 'ru'), width: 1280, height: 640 });
         return img ? new Response(img, { headers: { 'content-type': 'image/jpeg' } }) : new Response('render failed', { status: 500 });
       }
       if (url.searchParams.get('pipe')) {
@@ -676,11 +780,11 @@ export class UserAgent extends DurableObject {
     // Сборка примеров админом: следующий по очереди
     if (job.buildQueue?.length) {
       const [next, ...rest] = job.buildQueue;
-      const ex = EXAMPLES[next];
-      await this.enqueue({ userId: job.userId, chatId: job.chatId, kind: ex[1], text: ex[2], example: next, buildQueue: rest, source: null });
+      const ex = examplesFor(job.lang ?? 'ru')[next];
+      await this.enqueue({ userId: job.userId, chatId: job.chatId, kind: ex[1], text: ex[2], example: next, lang: job.lang, buildQueue: rest, source: null });
     } else if (job.buildQueue) {
       const cfg = makeConfig(this.env);
-      await makeTg(cfg.telegramToken, cfg.telegramRoot).send(job.chatId, `✅ Сборка примеров завершена: готово ${await readyCount(this.env)} из ${EXAMPLES.length}.`).catch(() => {});
+      await makeTg(cfg.telegramToken, cfg.telegramRoot).send(job.chatId, `✅ Сборка примеров (${job.lang ?? 'ru'}) завершена: готово ${await readyCount(this.env, job.lang ?? 'ru')} из ${EXAMPLES.length}.`).catch(() => {});
     }
   }
 
@@ -688,7 +792,8 @@ export class UserAgent extends DurableObject {
     const cfg = makeConfig(this.env);
     try {
       await refund(this.env, cfg, job.userId, job.kind === 'brief' ? 'chat' : job.kind, job.source);
-      await makeTg(cfg.telegramToken, cfg.telegramRoot).send(job.chatId, '⚠️ Задача прервалась из-за обновления сервера. Попытка возвращена — отправьте запрос ещё раз.');
+      const lang = job.lang ?? (await Users.get(this.env, job.userId))?.lang;
+      await makeTg(cfg.telegramToken, cfg.telegramRoot).send(job.chatId, tr(lang)('interrupted'));
     } catch (e) {
       console.error('interrupted notify', e);
     }

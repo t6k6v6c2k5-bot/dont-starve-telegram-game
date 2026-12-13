@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Превью-хостинг готовых сайтов (/s/<id>/...), скриншоты через Browser Rendering и подсказки по размещению.
 import puppeteer from '@cloudflare/puppeteer';
 import { Sites } from './db.js';
@@ -43,7 +44,7 @@ export async function serveSite(env, cfg, pathname) {
   if (!m) return null;
   if (!m[2]) return Response.redirect(new URL(`/s/${m[1]}/`, cfg.publicUrl || 'https://x').toString(), 301);
   const site = await Sites.get(env, m[1]);
-  if (!site || Date.now() - site.created_at > cfg.siteDays * 86400000) {
+  if (!site || (!site.permanent && Date.now() - site.created_at > cfg.siteDays * 86400000)) {
     return new Response('Превью сайта не найдено или срок его хранения истёк.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   }
   let path;
@@ -100,51 +101,16 @@ export async function screenshots(env, url) {
   }
 }
 
-export const hostingGuideMd = (previewUrl, days, support = '') => `# Как разместить сайт в интернете
+/** Инструкция по размещению (сообщение в чате), на языке пользователя. */
+export const hostingGuideHtml = (lang, previewUrl, days, support = '', forever = false) => tr(lang)('host_html', previewUrl, days, support, forever);
 
-${previewUrl ? `## 0. Превью уже готово\nСсылка: ${previewUrl}\nМожно сразу показать заказчику или друзьям. Работает ${days} дней — для постоянного сайта выберите вариант ниже.\n` : ''}
-## 1. Netlify Drop — самый простой (бесплатно, 1 минута)
-1. Распакуйте архив.
-2. Откройте https://app.netlify.com/drop
-3. Перетащите папку с index.html в окно браузера.
-4. Готово — получите ссылку вида https://имя.netlify.app (зарегистрируйтесь, чтобы сайт не удалился и можно было сменить имя).
-
-## 2. Cloudflare Pages — быстро и надёжно (бесплатно)
-1. Зарегистрируйтесь на https://dash.cloudflare.com
-2. Workers & Pages → Create → Pages → Upload assets.
-3. Загрузите папку сайта → получите адрес https://имя.pages.dev
-
-## 3. GitHub Pages (бесплатно)
-1. Создайте репозиторий на https://github.com и загрузите файлы (Add file → Upload files).
-2. Settings → Pages → Branch: main → Save.
-3. Через минуту сайт будет на https://логин.github.io/репозиторий
-
-## Свой домен (например, sto-kyiv.com.ua)
-- Купить домен: .ua / .com.ua / .kiev.ua — imena.ua, hostiq.ua, ukraine.com.ua; .com и другие — Namecheap, Cloudflare, Porkbun. Обычно 150–800 грн в год.
-- В настройках Netlify / Cloudflare Pages / GitHub Pages добавьте домен (Custom domain) и пропишите DNS-записи, которые они покажут.
-- HTTPS-сертификат подключится автоматически и бесплатно.
-
-## Чтобы сайт находили
-- Добавьте сайт в Google Search Console (https://search.google.com/search-console) и Bing Webmaster Tools (https://www.bing.com/webmasters).
-- Для местного бизнеса (СТО, автомойка, салон, кафе) обязательно создайте профиль компании в Google (Google Business Profile → Google Maps) со ссылкой на сайт — это даёт больше всего клиентов. Добавьте ссылку в Instagram, Facebook и Telegram-канал.
-${support ? `\n## Нужна помощь?\nНе получается разместить, подключить домен или что-то настроить — напишите в Telegram: https://t.me/${support} — поможем установить.\n` : ''}`;
-
-export const hostingGuideHtml = (previewUrl, days, support = '') => `🌐 <b>Как разместить сайт, чтобы его увидели</b>
-${previewUrl ? `\n🔗 <b>Превью уже готово:</b> ${previewUrl}\nМожно сразу показать. Работает ${days} дней.\n` : ''}
-<b>1. Netlify Drop</b> — проще всего, бесплатно, 1 минута:
-распакуйте архив → откройте app.netlify.com/drop → перетащите папку с сайтом → получите ссылку.
-
-<b>2. Cloudflare Pages</b> — бесплатно и быстро:
-dash.cloudflare.com → Workers &amp; Pages → Create → Pages → Upload assets.
-
-<b>3. GitHub Pages</b> — бесплатно:
-загрузите файлы в репозиторий → Settings → Pages → Save.
-
-<b>🏷 Свой домен</b> (sto-kyiv.com.ua и т.п.): .ua / .com.ua — imena.ua, hostiq.ua, ukraine.com.ua; .com — Namecheap / Cloudflare. ~150–800 грн в год. Подключается в настройках хостинга (Custom domain), HTTPS — бесплатно.
-
-<b>🔎 Чтобы находили клиенты:</b> добавьте сайт в Google Search Console, а для местного бизнеса — профиль в Google Maps (Google Business Profile) со ссылкой на сайт. Ссылку — в Instagram, Facebook и Telegram.
-
-📄 Подробная инструкция лежит в архиве: <code>КАК_РАЗМЕСТИТЬ.md</code>${support ? `\n\n🙋 <b>Нужна помощь с установкой, доменом или настройкой?</b> Пишите @${support} — поможем.` : ''}`;
+/** Та же инструкция markdown-файлом в ZIP. */
+export const hostingGuideMd = (lang, previewUrl, days, support = '') =>
+  hostingGuideHtml(lang, previewUrl, days, support)
+    .replace(/<b>(.*?)<\/b>/g, '**$1**')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/^🌐 \*\*(.*?)\*\*/, '# $1') + '\n';
 
 /** Отрендерить HTML-картинку в JPEG. → Uint8Array или null, если браузер недоступен. */
 export async function renderArt(env, art) {

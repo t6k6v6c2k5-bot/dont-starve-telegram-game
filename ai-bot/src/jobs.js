@@ -1,30 +1,29 @@
 // Тяжёлые задачи (ИИ, картинки, проекты, документы). Выполняются внутри Durable Object пользователя,
 // у которого есть до 15 минут — сборка сайта с проверкой критиком не обрывается.
 import Anthropic from '@anthropic-ai/sdk';
-import { History, Requests, Users } from './db.js';
+import { History, Requests, Users, Works } from './db.js';
+import { tr } from './i18n.js';
 import { canReserve, recordUsage, refund, reserve } from './limits.js';
 import { DOC_FORMATS, RefusalError, makeClaude } from './claude.js';
 import { makeTg, inline } from './telegram.js';
 import { makeZip, serializeForMemory } from './zip.js';
 import { mdToHtml, splitMarkdown } from './format.js';
-import { offerKb } from './payments.js';
+import { HOST_STARS, offerKb } from './payments.js';
 import { genRaster } from './images.js';
 import { makeRecorder, saveExample } from './examples.js';
 import { hostingGuideMd, isStaticSite, publishPreview, renderArt, screenshots } from './sites.js';
 
 const MIN = 60 * 1000;
-const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many);
-
-export function errorText(err) {
-  if (err instanceof RefusalError) return '🙅 Я не могу помочь с этим запросом. Попробуйте что-нибудь другое.';
-  if (err instanceof Anthropic.RateLimitError) return '🚦 Сейчас слишком много запросов. Попробуйте через минуту.';
-  if (err instanceof Anthropic.AuthenticationError) return '🔑 Ошибка ключа ИИ. Сообщите администратору.';
-  if (err instanceof Anthropic.APIError && err.status === 529) return '🔥 Сервис перегружен, попробуйте чуть позже.';
-  if (err instanceof Anthropic.APIConnectionError) return '📡 Не удалось связаться с ИИ. Попробуйте ещё раз.';
-  if (err instanceof SyntaxError) return '⚠️ ИИ вернул повреждённый ответ. Попробуйте ещё раз — попытка не списана.';
+export function errorText(err, t = tr('uk')) {
+  if (err instanceof RefusalError) return t('err_refusal');
+  if (err instanceof Anthropic.RateLimitError) return t('err_rate');
+  if (err instanceof Anthropic.AuthenticationError) return t('err_auth');
+  if (err instanceof Anthropic.APIError && err.status === 529) return t('err_overload');
+  if (err instanceof Anthropic.APIConnectionError) return t('err_conn');
+  if (err instanceof SyntaxError) return t('err_broken');
   const m = String(err?.message ?? err);
-  if (/neuron|daily free allocation|4006|capacity|AiError/i.test(m)) return '🎨 Генератор картинок сейчас перегружен. Попробуйте через несколько минут — попытка не списана.';
-  return '⚠️ Не получилось выполнить запрос. Попробуйте ещё раз или переформулируйте — попытка не списана.';
+  if (/neuron|daily free allocation|4006|capacity|AiError/i.test(m)) return t('err_gen');
+  return t('err_generic');
 }
 
 export async function sendLong(tg, chatId, md, extra = {}) {
@@ -60,14 +59,15 @@ export async function runJob(env, cfg, job) {
   // Пример: выполняем по-настоящему и запоминаем результат для всех следующих пользователей
   const tg = makeRecorder(base);
   await runJobWith(env, cfg, job, tg);
-  const saved = await saveExample(env, job.example, job.kind, tg.rec).catch((e) => (console.error('save example', e), false));
+  const saved = await saveExample(env, job.example, job.kind, tg.rec, job.lang).catch((e) => (console.error('save example', e), false));
   if (saved) console.log('example saved', job.example);
   return saved;
 }
 
 async function runJobWith(env, cfg, job, tg) {
   const claude = makeClaude(cfg, (u) => recordUsage(env, cfg, job.userId, u));
-  const c = { env, cfg, tg, claude, userId: job.userId, chatId: job.chatId };
+  const lang = job.lang ?? (await Users.get(env, job.userId))?.lang ?? 'uk';
+  const c = { env, cfg, tg, claude, userId: job.userId, chatId: job.chatId, lang, t: tr(lang), example: job.example != null };
   if (job.voiceFileId) {
     // 🎤 Голосовое → текст (Whisper), дальше как обычное сообщение
     const kindForRefund = job.kind === 'brief' ? 'chat' : job.kind;
@@ -82,7 +82,7 @@ async function runJobWith(env, cfg, job, tg) {
     }
     if (!job.text) {
       await refund(env, cfg, job.userId, kindForRefund, job.source);
-      return tg.send(job.chatId, '🎤 Не удалось разобрать голосовое. Попробуйте ещё раз или напишите текстом.');
+      return tg.send(job.chatId, c.t('voice_fail'));
     }
     await tg.html(job.chatId, `🎤 <i>${escHtml(job.text.slice(0, 500))}</i>`).catch(() => {});
     await Requests.log(env, job.userId, kindForRefund, `[голосовое] ${job.text}`).catch(() => {});
@@ -97,7 +97,7 @@ async function runJobWith(env, cfg, job, tg) {
 async function chained(c, kind) {
   const user = await Users.get(c.env, c.userId);
   const r = await reserve(c.env, c.cfg, user, kind, { skipCooldown: true });
-  if (!r.ok) await c.tg.send(c.chatId, r.reason, r.offer ? { reply_markup: offerKb(r.offer) } : {});
+  if (!r.ok) await c.tg.send(c.chatId, r.reason, r.offer ? { reply_markup: offerKb(r.offer, c.lang) } : {});
   return r.ok ? r.source : null;
 }
 
@@ -143,7 +143,7 @@ async function runChat(c, job) {
     console.error('chat error', err);
     stop();
     await refund(env, cfg, userId, 'chat', job.source);
-    return tg.send(chatId, errorText(err));
+    return tg.send(chatId, errorText(err, c.t));
   }
   stop();
 
@@ -170,14 +170,15 @@ async function runChat(c, job) {
     }
     await Users.set(env, userId, 'brief', JSON.stringify({ ...brief, updatedAt: Date.now() }));
     await Users.set(env, userId, 'mode', kind); // следующие сообщения дополняют идею
-    await sendIdeaCard(tg, chatId, brief);
+    await sendIdeaCard(tg, chatId, brief, c.t);
   }
 }
 
 // ───────────────────────── Картинки: арт-директор → генерация вариантов → критик ─────────────────────────
 async function runImage(c, request, ready, source, photoFileId = null, redo = false) {
   const { env, cfg, tg, claude, userId, chatId } = c;
-  const status = await tg.send(chatId, photoFileId ? '🎨 Беру ваше фото в работу…' : '🎨 Арт-директор продумывает картинку…');
+  const t = c.t;
+  const status = await tg.send(chatId, t(photoFileId ? 'img_photo' : 'img_plan'));
   const say = (t) => tg.edit(chatId, status.message_id, t);
   const stop = keepAction(tg, chatId, 'upload_photo');
   const desc = ready?.prompt ? `${request}\n\nПодробности: ${ready.prompt}` : request;
@@ -197,7 +198,7 @@ async function runImage(c, request, ready, source, photoFileId = null, redo = fa
       if (ref) {
         plan.technique = 'photo';
         baseText = `${recent.text}; правка: ${baseText}`;
-        await say('✏️ Вношу правки в прошлую картинку…');
+        await say(t('img_edit'));
       }
     }
     let res = null;
@@ -221,32 +222,32 @@ async function runImage(c, request, ready, source, photoFileId = null, redo = fa
     stop();
     const caption = res.caption || plan.caption || ready?.caption;
     const sent = await tg.photo(chatId, res.image, 'image.jpg', {
-      caption: `🖼 <b>${escHtml((caption || 'Готово!').slice(0, 700))}</b>${res.note ? `\n<i>${res.note}</i>` : ''}\n\n✏️ Напишите правку — или нажмите «Ещё вариант»\n⚡ <i>${escHtml(cfg.botName)}</i>`,
+      caption: `🖼 <b>${escHtml((caption || t('img_done')).slice(0, 700))}</b>${res.note ? `\n<i>${res.note}</i>` : ''}\n\n${t('img_footer')}\n⚡ <i>${escHtml(cfg.botName)}</i>`,
       parse_mode: 'HTML',
-      reply_markup: inline([[['🔁 Ещё вариант', 'redo_image']]]),
+      reply_markup: inline([[[t('btn_redo'), 'redo_image']]]),
     });
-    await Users.set(
-      env,
-      userId,
-      'last_image',
-      JSON.stringify({ text: baseText.slice(0, 2000), photo: photoFileId, result: sent?.photo?.at(-1)?.file_id ?? null, at: Date.now() }),
-    );
+    const resultId = sent?.photo?.at(-1)?.file_id ?? null;
+    await Users.set(env, userId, 'last_image', JSON.stringify({ text: baseText.slice(0, 2000), photo: photoFileId, result: resultId, at: Date.now() }));
+    if (resultId && !c.example) {
+      await Works.add(env, userId, 'image', caption || baseText.slice(0, 80), { photo: resultId, prompt: baseText.slice(0, 2000) }).catch((e) => console.error('works', e));
+    }
     await tg.del(chatId, status.message_id);
   } catch (err) {
     console.error('image error', err);
     stop();
     await refund(env, cfg, userId, 'image', source);
-    await say(errorText(err));
+    await say(errorText(err, t));
   }
 }
 
 /** Нейросеть-генератор: 2 варианта параллельно → критик выбирает лучший → при необходимости ещё раунд. */
 async function rasterArt(c, desc, plan, ref, say) {
   const { env, cfg, claude } = c;
+  const t = c.t ?? tr('ru');
   let prompt = plan.prompt;
   let best = null;
   for (let round = 0; round < 2; round++) {
-    await say(round ? '🎨 Рисую улучшенные варианты…' : '🎨 Рисую несколько вариантов…');
+    await say(t(round ? 'img_variants2' : 'img_variants'));
     const settled = await Promise.allSettled([0, 1].map(() => genRaster(env, cfg, prompt, plan.aspect, ref)));
     const imgs = settled.filter((r) => r.status === 'fulfilled').map((r) => r.value);
     if (!imgs.length) {
@@ -254,7 +255,7 @@ async function rasterArt(c, desc, plan, ref, say) {
       throw settled[0].reason ?? new Error('генератор не ответил');
     }
     if (!cfg.criticEnabled) return { image: imgs[0] };
-    await say('🧐 Арт-директор сравнивает варианты…');
+    await say(t('img_compare'));
     let crit;
     try {
       const out = await claude.pickImage(desc, prompt, imgs);
@@ -267,16 +268,17 @@ async function rasterArt(c, desc, plan, ref, say) {
     }
     if (!best || crit.score > best.score) best = { image: imgs[crit.best], score: crit.score, round };
     if (crit.score >= cfg.imageRedoThreshold || !crit.improved_prompt) break;
-    await say(`🔧 Не идеально (${crit.score}/10): ${crit.problems}`.slice(0, 300));
+    await say(t('img_not_ideal', crit.score, crit.problems).slice(0, 300));
     prompt = crit.improved_prompt;
   }
-  return { image: best.image, note: best.round > 0 ? '✨ Доработано арт-директором' : '' };
+  return { image: best.image, note: best.round > 0 ? t('img_improved') : '' };
 }
 
 /** Рисование кодом (SVG/CSS → браузер): логотипы, постеры с текстом, инфографика. null — если браузер недоступен. */
 async function vectorArt(c, desc, say) {
   const { env, cfg, claude } = c;
-  await say('✍️ Рисую векторную графику… (1–2 минуты)');
+  const t = c.t ?? tr('ru');
+  await say(t('img_vector'));
   let out = await claude.drawArt(desc);
   await record(c, out.usages);
   let art = out.result;
@@ -285,11 +287,11 @@ async function vectorArt(c, desc, say) {
   let improved = false;
   if (cfg.criticEnabled) {
     try {
-      await say('🧐 Арт-директор проверяет результат…');
+      await say(t('img_check'));
       const crit = await claude.critiqueArt(desc, bytesToB64(image));
       await record(c, crit.usages);
       if (crit.result.score < cfg.imageRedoThreshold && crit.result.problems) {
-        await say(`🔧 Дорабатываю: ${crit.result.problems}`.slice(0, 300));
+        await say(t('img_fixing', crit.result.problems).slice(0, 300));
         out = await claude.drawArt(desc, { html: art.html, problems: crit.result.problems });
         await record(c, out.usages);
         const better = await renderArt(env, out.result);
@@ -303,24 +305,21 @@ async function vectorArt(c, desc, say) {
       console.error('vector critic error', e);
     }
   }
-  return { image, caption: art.caption, note: improved ? '✨ Доработано арт-директором' : '' };
+  return { image, caption: art.caption, note: improved ? t('img_improved') : '' };
 }
 
 // ───────────────────────── Бриф: уточняющие вопросы перед новым проектом ─────────────────────────
-export const IDEA_UI = {
-  project: { title: 'Идея сайта', go: '🚀 Делаем сайт', ask: '💻 Расскажите, какой сайт нужен — например: «сайт для СТО в Киеве».' },
-  doc: { title: 'Идея документа', go: '📄 Делаем документ', ask: '📄 Расскажите, какой документ нужен — например: «презентация для инвесторов».' },
-  image: { title: 'Идея картинки', go: '🎨 Рисуем', ask: '🎨 Опишите, что нарисовать.' },
-};
+const IDEA_KINDS = new Set(['project', 'doc', 'image']);
+export const ideaAsk = (t, kind) => t(`idea_ask_${IDEA_KINDS.has(kind) ? kind : 'project'}`);
 const IDEA_TTL = 24 * 60 * 60 * 1000;
 
 /** Карточка идеи с кнопкой запуска. */
-export async function sendIdeaCard(tg, chatId, brief) {
-  const ui = IDEA_UI[brief.kind];
+export async function sendIdeaCard(tg, chatId, brief, t) {
+  const go = t(`idea_go_${brief.kind}`);
   await tg.html(
     chatId,
-    `📋 <b>${ui.title}</b>\n<blockquote>${mdToHtml(brief.summary || '—')}</blockquote>\n<i>Пишите, что добавить или изменить, — или жмите «${ui.go}».</i>`,
-    { reply_markup: inline([[[ui.go, 'idea_go']], [['🔄 Начать заново', 'idea_reset']]]) },
+    `📋 <b>${t(`idea_title_${brief.kind}`)}</b>\n<blockquote>${mdToHtml(brief.summary || '—')}</blockquote>\n${t('idea_footer', go)}`,
+    { reply_markup: inline([[[go, 'idea_go']], [[t('idea_restart'), 'idea_reset']]]) },
   );
 }
 
@@ -340,18 +339,18 @@ async function runBrief(c, job) {
   const avail = await canReserve(env, cfg, user, kind);
   if (!avail.ok) {
     await refund(env, cfg, userId, 'chat', job.source);
-    return tg.send(chatId, avail.reason, avail.offer ? { reply_markup: offerKb(avail.offer) } : {});
+    return tg.send(chatId, avail.reason, avail.offer ? { reply_markup: offerKb(avail.offer, c.lang) } : {});
   }
 
   let start = Boolean(job.go);
   if (start) await refund(env, cfg, userId, 'chat', job.source); // нажатие кнопки не тратит сообщение
   if (start && !brief.task) {
-    return tg.send(chatId, IDEA_UI[kind].ask);
+    return tg.send(chatId, ideaAsk(c.t, kind));
   }
   if (!start) {
     if (!job.text) {
       await refund(env, cfg, userId, 'chat', job.source);
-      return tg.send(chatId, IDEA_UI[kind].ask);
+      return tg.send(chatId, ideaAsk(c.t, kind));
     }
     brief.dialog.push({ r: 'u', t: job.text });
     brief.dialog = brief.dialog.slice(-16);
@@ -373,7 +372,7 @@ async function runBrief(c, job) {
       stop();
       brief.dialog.pop();
       await refund(env, cfg, userId, 'chat', job.source);
-      return tg.send(chatId, errorText(err));
+      return tg.send(chatId, errorText(err, c.t));
     }
     stop();
     brief.dialog.push({ r: 'b', t: r.reply });
@@ -386,7 +385,7 @@ async function runBrief(c, job) {
       await sendLong(tg, chatId, `👌 ${r.reply}`);
     } else {
       await sendLong(tg, chatId, r.reply);
-      return sendIdeaCard(tg, chatId, brief);
+      return sendIdeaCard(tg, chatId, brief, c.t);
     }
   }
   return startIdea(c, brief);
@@ -408,10 +407,11 @@ async function startIdea(c, brief, editText = null) {
 // ───────────────────────── Проекты + критик ─────────────────────────
 async function runProject(c, task, continuePrevious, source) {
   const { env, cfg, tg, claude, userId, chatId } = c;
+  const t = c.t;
   const user = await Users.get(env, userId);
   const previous = continuePrevious && user.last_project ? JSON.parse(user.last_project) : null;
-  let stage = previous ? `🛠 Дорабатываю проект «${previous.project_name}»…` : '🛠 Проектирую и пишу код…';
-  const status = await tg.send(chatId, `${stage}\nЭто 2–6 минут: код пишет разработчик, потом проверяет критик.`);
+  let stage = previous ? t('proj_improving', previous.project_name) : t('proj_designing');
+  const status = await tg.send(chatId, `${stage}\n${t('proj_time')}`);
   const stopAction = keepAction(tg, chatId, 'upload_document');
   const started = Date.now();
   const elapsed = () => {
@@ -438,7 +438,7 @@ async function runProject(c, task, continuePrevious, source) {
     let shots = [];
     const snap = async () => {
       if (!isStaticSite(project)) return;
-      await show('📸 Открываю сайт в браузере и делаю скриншоты…');
+      await show(t('proj_shots'));
       previewUrl = await publishPreview(env, cfg, userId, project).catch((e) => (console.error('preview', e), null));
       shots = await screenshots(env, previewUrl);
     };
@@ -446,7 +446,7 @@ async function runProject(c, task, continuePrevious, source) {
 
     // 🧐 Критик: код-ревью по ТЗ + смотрит на скриншоты, при серьёзных замечаниях — исправление
     if (cfg.criticEnabled) {
-      await show(shots.length ? '🧐 Критик проверяет код и смотрит на скриншоты…' : '🧐 Критик проверяет код и дизайн…');
+      await show(t(shots.length ? 'proj_critic_shots' : 'proj_critic'));
       try {
         const crit = await claude.critiqueProject(task, project, shots);
         await record(c, crit.usages);
@@ -455,7 +455,7 @@ async function runProject(c, task, continuePrevious, source) {
         const timeLeft = Date.now() - started < 5 * MIN; // исправление ≈ ещё одна сборка — не рискуем лимитом в 15 минут
         if (timeLeft && (review.score < cfg.projectFixThreshold || serious.length)) {
           const toFix = (serious.length ? serious : review.issues).slice(0, 12);
-          await show(`🔧 Исправляю замечания критика (${toFix.length})…`);
+          await show(t('proj_fixing', toFix.length));
           const fixTask =
             'Исправь замечания код-ревью, ничего не ломая:\n' +
             toFix.map((i, n) => `${n + 1}. [${i.severity}] ${i.file}: ${i.problem} → ${i.fix}`).join('\n') +
@@ -475,74 +475,77 @@ async function runProject(c, task, continuePrevious, source) {
     const site = isStaticSite(project);
     const memory = serializeForMemory(project);
     const zip = makeZip(
-      site ? { ...project, files: [...project.files, { path: 'КАК_РАЗМЕСТИТЬ.md', content: hostingGuideMd(previewUrl, cfg.siteDays, cfg.support) }] } : project,
+      site ? { ...project, files: [...project.files, { path: t('host_md_name'), content: hostingGuideMd(c.lang, previewUrl, cfg.siteDays, cfg.support) }] } : project,
     );
     stop();
     if (shots.length) {
       await tg
-        .album(chatId, shots, `📸 <b>Так выглядит сайт</b> — на компьютере и на телефоне${previewUrl ? `\n🔗 Живое превью: ${previewUrl}` : ''}`)
+        .album(chatId, shots, t('proj_album', previewUrl))
         .catch((e) => console.error('album', e));
     }
-    await tg.document(chatId, zip.bytes, zip.filename, {
-      caption: `📦 <b>${escHtml(zip.filename)}</b>\n${zip.files.length} ${plural(zip.files.length, 'файл', 'файла', 'файлов')}${site ? ' · распакуйте и откройте <code>index.html</code>' : ''}`,
+    const zipMsg = await tg.document(chatId, zip.bytes, zip.filename, {
+      caption: `📦 <b>${escHtml(zip.filename)}</b>\n${t('proj_zip', zip.files.length, site)}`,
       parse_mode: 'HTML',
     });
     const shown = zip.files.slice(0, 8).map((f) => `\`${f}\``).join(' · ');
-    const more = zip.files.length > 8 ? ` · …ещё ${zip.files.length - 8}` : '';
+    const more = zip.files.length > 8 ? ` · ${t('proj_more', zip.files.length - 8)}` : '';
     let criticPart = '';
     if (review) {
       criticPart = fixed.length
-        ? `\n\n## 🧐 Проверка критика\nЧерновик получил **${review.score}/10** — замечания исправлены перед отправкой:\n` +
+        ? `\n\n${t('proj_critic_h')}\n${t('proj_critic_fixed', review.score)}\n` +
           fixed.slice(0, 5).map((i) => `- ${i.problem}`).join('\n') +
-          (fixed.length > 5 ? `\n- …и ещё ${fixed.length - 5}` : '')
-        : `\n\n## 🧐 Проверка критика\nОценка **${review.score}/10** — ${review.strengths}`;
+          (fixed.length > 5 ? `\n- ${t('proj_and_more', fixed.length - 5)}` : '')
+        : `\n\n${t('proj_critic_h')}\n${t('proj_critic_ok', review.score, review.strengths)}`;
     }
-    const next = memory
-      ? user.mode === 'project' || continuePrevious
-        ? '✏️ Напишите, что поправить, — я доработаю этот проект.'
-        : '✏️ Чтобы внести правки, нажмите «Доработать проект».'
-      : '⚠️ Проект слишком большой для доработки по сообщениям — опишите правки как новый проект.';
+    const next = memory ? (user.mode === 'project' || continuePrevious ? t('proj_next_write') : t('proj_next_btn')) : t('proj_too_big');
+    const siteId = previewUrl?.match(/\/s\/([a-z0-9]+)\//)?.[1] ?? null;
     await sendLong(
       tg,
       chatId,
-      `✅ **Готово!**\n> ${project.summary.replace(/\n+/g, ' ')}` +
-        (previewUrl ? `\n\n🔗 **Превью:** ${previewUrl}\n_Работает ${cfg.siteDays} дней_` : '') +
-        `\n\n## 📁 Файлы\n${shown}${more}` +
-        `\n\n## ▶️ Как запустить\n${project.run_instructions}` +
+      `${t('proj_ready')}\n> ${project.summary.replace(/\n+/g, ' ')}` +
+        (previewUrl ? `\n\n${t('proj_preview')} ${previewUrl}\n${t('proj_works_days', cfg.siteDays)}` : '') +
+        `\n\n${t('proj_files')}\n${shown}${more}` +
+        `\n\n${t('proj_run')}\n${project.run_instructions}` +
         criticPart +
         `\n\n${next}` +
-        (cfg.support ? `\n🙋 Помощь с размещением — @${cfg.support}` : ''),
+        (cfg.support ? `\n${t('proj_help', cfg.support)}` : ''),
       {
         reply_markup: {
           inline_keyboard: [
-            ...(previewUrl ? [[{ text: '🌐 Открыть сайт', url: previewUrl }]] : []),
-            ...(site ? [[{ text: '🚀 Как разместить в интернете', callback_data: 'host_help' }]] : []),
-            ...(memory && user.mode !== 'project' ? [[{ text: '✏️ Доработать проект', callback_data: 'edit_project' }]] : []),
-            [{ text: '🆕 Новый проект', callback_data: 'new_project' }],
+            ...(previewUrl ? [[{ text: t('btn_open_site'), url: previewUrl }]] : []),
+            ...(siteId ? [[{ text: t('btn_host_forever', HOST_STARS), callback_data: `host_buy:${siteId}` }]] : []),
+            ...(site ? [[{ text: t('btn_how_host'), callback_data: 'host_help' }]] : []),
+            ...(memory && user.mode !== 'project' ? [[{ text: t('btn_edit_project'), callback_data: 'edit_project' }]] : []),
+            [{ text: t('btn_new_project'), callback_data: 'new_project' }],
           ],
         },
       },
     );
     if (memory) await Users.set(env, userId, 'last_project', memory);
+    if (!c.example) {
+      const data = { name: project.project_name, site: siteId, zip: zipMsg?.document?.file_id ?? null, memory: memory && memory.length < 300_000 ? memory : null };
+      await Works.add(env, userId, 'site', project.project_name, data).catch((e) => console.error('works', e));
+    }
     await tg.del(chatId, status.message_id);
   } catch (err) {
     console.error('project error', err);
     stop();
     await refund(env, cfg, userId, 'project', source);
-    await tg.edit(chatId, status.message_id, errorText(err));
+    await tg.edit(chatId, status.message_id, errorText(err, t));
   }
 }
 
 // ───────────────────────── Документы (навыки pptx / xlsx / docx / pdf) ─────────────────────────
 async function runDoc(c, task, format, source) {
   const { env, cfg, tg, claude, userId, chatId } = c;
-  const what = format ? DOC_FORMATS[format].label : 'документ';
-  const status = await tg.send(chatId, `📄 Создаю ${what}… Обычно это 1–3 минуты.`);
+  const t = c.t;
+  const what = t(DOC_FORMATS[format] ? `doc_${format}` : 'doc_any');
+  const status = await tg.send(chatId, t('doc_creating', what));
   const stopAction = keepAction(tg, chatId, 'upload_document');
   const started = Date.now();
   const ticker = setInterval(() => {
     const sec = Math.round((Date.now() - started) / 1000);
-    tg.edit(chatId, status.message_id, `📄 Создаю ${what}…\n⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
+    tg.edit(chatId, status.message_id, `${t('doc_creating_t', what)}\n⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
   }, 15000);
   const stop = () => {
     clearInterval(ticker);
@@ -552,9 +555,14 @@ async function runDoc(c, task, format, source) {
     const out = await claude.createDocument(task, format);
     await record(c, out.usages);
     stop();
+    const saved = [];
     for (const f of out.result.files.slice(0, 5)) {
       const ext = f.name.split('.').pop().toLowerCase();
-      await tg.document(chatId, f.bytes, f.name, { caption: `${DOC_FORMATS[ext]?.emoji ?? '📄'} ${f.name}` });
+      const m = await tg.document(chatId, f.bytes, f.name, { caption: `${DOC_FORMATS[ext]?.emoji ?? '📄'} ${f.name}` });
+      if (m?.document?.file_id) saved.push({ id: m.document.file_id, name: f.name });
+    }
+    if (saved.length && !c.example) {
+      await Works.add(env, userId, 'doc', saved.map((f) => f.name).join(', '), { files: saved }).catch((e) => console.error('works', e));
     }
     if (out.result.text) await sendLong(tg, chatId, `✅ ${out.result.text}`);
     await tg.del(chatId, status.message_id);
@@ -562,14 +570,14 @@ async function runDoc(c, task, format, source) {
     console.error('doc error', err);
     stop();
     await refund(env, cfg, userId, 'doc', source);
-    await tg.edit(chatId, status.message_id, errorText(err));
+    await tg.edit(chatId, status.message_id, errorText(err, t));
   }
 }
 
 /** Тест конвейера картинок без Telegram (для /shot?pipe=...). → { image, plan, note, usages } */
 export async function testImagePipeline(env, cfg, request) {
   const usages = [];
-  const c = { env, cfg, claude: makeClaude(cfg, (u) => usages.push(u)), userId: null, usages, log: [] };
+  const c = { env, cfg, claude: makeClaude(cfg, (u) => usages.push(u)), userId: null, usages, log: [], t: tr('ru') };
   const say = async (t) => c.log.push(t);
   const planned = await c.claude.planImage(request, false);
   const plan = planned.result;

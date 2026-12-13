@@ -5,13 +5,27 @@ import { renderArt } from './sites.js';
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 export const BANNER_VERSION = 'v1';
 
-export function bannerHtml(botName) {
-  const cards = [
-    ['💬', 'Чат', 'Ответы с поиском в интернете'],
-    ['🎨', 'Картинки', 'Фото, арт, логотипы'],
-    ['💻', 'Сайты', 'Готовый сайт + превью'],
-    ['📄', 'Документы', 'PPTX · Excel · Word · PDF'],
-  ];
+const BANNER = {
+  ru: {
+    badge: 'Онлайн 24/7 · нейросети нового поколения',
+    sub: 'Ваш персональный ИИ-помощник прямо в Telegram',
+    cards: [['💬', 'Чат', 'Ответы с поиском в интернете'], ['🎨', 'Картинки', 'Фото, арт, логотипы'], ['💻', 'Сайты', 'Готовый сайт + превью'], ['📄', 'Документы', 'PPTX · Excel · Word · PDF']],
+  },
+  uk: {
+    badge: 'Онлайн 24/7 · нейромережі нового покоління',
+    sub: 'Ваш персональний ШІ-помічник просто в Telegram',
+    cards: [['💬', 'Чат', 'Відповіді з пошуком в інтернеті'], ['🎨', 'Картинки', 'Фото, арт, логотипи'], ['💻', 'Сайти', 'Готовий сайт + превʼю'], ['📄', 'Документи', 'PPTX · Excel · Word · PDF']],
+  },
+  en: {
+    badge: 'Online 24/7 · next-gen neural networks',
+    sub: 'Your personal AI assistant right in Telegram',
+    cards: [['💬', 'Chat', 'Answers with web search'], ['🎨', 'Images', 'Photos, art, logos'], ['💻', 'Websites', 'Ready site + live preview'], ['📄', 'Documents', 'PPTX · Excel · Word · PDF']],
+  },
+};
+
+export function bannerHtml(botName, lang = 'ru') {
+  const b = BANNER[lang] ?? BANNER.uk;
+  const cards = b.cards;
   return `<!doctype html><html><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -35,9 +49,9 @@ h1{font-family:Unbounded,sans-serif;font-weight:800;font-size:92px;letter-spacin
  background:conic-gradient(from 200deg,#7c3aed,#06b6d4,#a855f7,#7c3aed);filter:blur(70px);opacity:.45}
 </style></head><body><div class="orb"></div><div class="grid"></div>
 <div class="wrap">
- <div class="badge"><span class="dot"></span>Онлайн 24/7 · нейросети нового поколения</div>
+ <div class="badge"><span class="dot"></span>${b.badge}</div>
  <h1>${esc(botName)}</h1>
- <div class="sub">Ваш персональный ИИ-помощник прямо в Telegram</div>
+ <div class="sub">${b.sub}</div>
  <div class="cards">${cards.map(([i, t, d]) => `<div class="card"><div class="ic">${i}</div><div class="t">${t}</div><div class="d">${d}</div></div>`).join('')}</div>
 </div></body></html>`;
 }
@@ -46,8 +60,9 @@ h1{font-family:Unbounded,sans-serif;font-weight:800;font-size:92px;letter-spacin
  * Отправить фото-баннер с подписью. Первый раз рендерит и кеширует file_id в настройках.
  * Возвращает false, если баннер недоступен (тогда шлём обычный текст).
  */
-export async function sendBanner(env, cfg, tg, chatId, caption, extra = {}) {
-  const key = `banner_${BANNER_VERSION}`;
+export async function sendBanner(env, cfg, tg, chatId, caption, extra = {}, lang = 'ru') {
+  const l = BANNER[lang] ? lang : 'uk';
+  const key = l === 'ru' ? `banner_${BANNER_VERSION}` : `banner_${BANNER_VERSION}_${l}`;
   const opts = { caption, parse_mode: 'HTML', ...extra };
   const cached = await Settings.get(env, key).catch(() => null);
   if (cached) {
@@ -55,7 +70,7 @@ export async function sendBanner(env, cfg, tg, chatId, caption, extra = {}) {
     if (ok) return true;
     await Settings.del(env, key).catch(() => {});
   }
-  const img = await renderArt(env, { html: bannerHtml(cfg.botName), width: 1280, height: 640 });
+  const img = await renderArt(env, { html: bannerHtml(cfg.botName, l), width: 1280, height: 640 });
   if (!img) return false;
   const sent = await tg.photo(chatId, img, 'nexus.jpg', opts).catch((e) => (console.error('banner send', e), null));
   if (!sent) return false;

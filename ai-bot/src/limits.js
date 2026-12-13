@@ -1,6 +1,5 @@
 import { Usage, Users } from './db.js';
-
-export const KIND_LABEL = { chat: 'сообщений', image: 'картинок', project: 'проектов', doc: 'документов' };
+import { LOCALE, tr } from './i18n.js';
 
 export const isAdmin = (cfg, id) => cfg.adminIds.includes(Number(id));
 export const isVip = (user) => user.plan === 'vip' || (user.vip_until ?? 0) > Date.now();
@@ -10,17 +9,18 @@ export function limitsFor(cfg, user) {
   return isVip(user) ? cfg.limits.vip : cfg.limits.free;
 }
 
-export function vipUntilText(cfg, user) {
-  if (user.plan === 'vip') return 'навсегда';
-  return new Intl.DateTimeFormat('ru-RU', { timeZone: cfg.timezone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(
+export function vipUntilText(cfg, user, lang = user.lang) {
+  if (user.plan === 'vip') return tr(lang)('forever');
+  return new Intl.DateTimeFormat(LOCALE[lang] ?? 'uk-UA', { timeZone: cfg.timezone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(
     new Date(user.vip_until),
   );
 }
 
-export function planName(cfg, user) {
-  if (isAdmin(cfg, user.id)) return '👑 Админ (безлимит)';
-  if (isVip(user)) return `💎 VIP (до ${vipUntilText(cfg, user)})`;
-  return '🆓 Free';
+export function planName(cfg, user, lang = user.lang) {
+  const t = tr(lang);
+  if (isAdmin(cfg, user.id)) return t('plan_admin');
+  if (isVip(user)) return t('plan_vip', vipUntilText(cfg, user, lang));
+  return t('plan_free');
 }
 
 /**
@@ -29,10 +29,11 @@ export function planName(cfg, user) {
  * Сначала тратится дневной лимит, когда он кончился — купленные пакеты.
  */
 export async function reserve(env, cfg, user, kind, { skipCooldown = false } = {}) {
-  if (user.banned) return { ok: false, reason: '⛔ Доступ к боту для вас закрыт.' };
+  const t = tr(user.lang);
+  if (user.banned) return { ok: false, reason: t('banned') };
   const admin = isAdmin(cfg, user.id);
   const wait = cfg.cooldownSeconds * 1000 - (Date.now() - user.last_request_at);
-  if (!admin && !skipCooldown && wait > 0) return { ok: false, reason: `🕐 Не так быстро! Подождите ${Math.ceil(wait / 1000)} сек.` };
+  if (!admin && !skipCooldown && wait > 0) return { ok: false, reason: t('cooldown', Math.ceil(wait / 1000)) };
 
   const [g, used] = await Promise.all([Usage.globalDay(env, cfg), Usage.get(env, cfg, user.id)]);
   const lim = limitsFor(cfg, user);
@@ -45,7 +46,7 @@ export async function reserve(env, cfg, user, kind, { skipCooldown = false } = {
   if (!admin && !paying && budgetOver) {
     return {
       ok: false,
-      reason: '🔋 Бесплатный лимит бота на сегодня закончился — возвращайтесь завтра.\nИли возьмите ⭐ VIP / пакет — для них ограничения нет.',
+      reason: t('budget_over'),
       offer: kind,
     };
   }
@@ -55,11 +56,8 @@ export async function reserve(env, cfg, user, kind, { skipCooldown = false } = {
   else if (hasCredit && (await Users.useCredit(env, user.id, kind))) source = 'credit';
 
   if (!source) {
-    const why =
-      used.tokens >= lim.tokens
-        ? '📉 Дневной лимит токенов исчерпан.'
-        : `📉 Лимит ${KIND_LABEL[kind]} на сегодня исчерпан (${lim[kind]}).`;
-    return { ok: false, reason: `${why} Обновится в полночь.\n\n⭐ Не хотите ждать? Возьмите VIP или пакет — это пара кликов.`, offer: kind };
+    const why = used.tokens >= lim.tokens ? t('limit_tokens') : t('limit_kind', t(`kind_${kind}`), lim[kind]);
+    return { ok: false, reason: why + t('limit_wait'), offer: kind };
   }
 
   await Promise.all([Usage.bump(env, cfg, user.id, kind, 1), Users.set(env, user.id, 'last_request_at', Date.now())]);
@@ -89,7 +87,7 @@ export async function canReserve(env, cfg, user, kind) {
   if ((used[kind] < lim[kind] && used.tokens < lim.tokens) || (user[`credits_${kind}`] ?? 0) > 0) return { ok: true };
   return {
     ok: false,
-    reason: `📉 Лимит ${KIND_LABEL[kind]} на сегодня исчерпан (${lim[kind]}). Обновится в полночь.\n\n⭐ Возьмите пакет или VIP — и сразу продолжим.`,
+    reason: tr(user.lang)('limit_kind', tr(user.lang)(`kind_${kind}`), lim[kind]) + tr(user.lang)('limit_go'),
     offer: kind,
   };
 }

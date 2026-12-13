@@ -131,7 +131,7 @@ async function viewUser(env, cfg, id) {
   const lastTxt = last.map((r) => `${KIND_ICON[r.kind] ?? '•'} <i>${esc(short(r.text, 110))}</i> — ${ago(r.created_at)}`).join('\n');
   const text = `👤 <b>${esc(u.first_name ?? '—')}</b>${u.username ? ` (@${esc(u.username)})` : ''}
 🆔 <code>${u.id}</code>
-🏷 Тариф: <b>${planName(cfg, u)}</b>${u.banned ? ' · ⛔ <b>ЗАБАНЕН</b>' : ''}
+🏷 Тариф: <b>${planName(cfg, u, 'ru')}</b>${u.banned ? ' · ⛔ <b>ЗАБАНЕН</b>' : ''}
 📅 С нами с ${dateStr(cfg, u.created_at)} · активен ${ago(u.last_request_at)}
 
 📊 Сегодня: 💬 ${fmt(d.chat)} · 🎨 ${fmt(d.image)} · 💻 ${fmt(d.project)} · 📄 ${fmt(d.doc)} · ${usd(d.cost)}

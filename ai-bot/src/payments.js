@@ -1,108 +1,127 @@
 // Оплата звёздами Telegram (валюта XTR).
-import { Payments, Users } from './db.js';
+import { Payments, Sites, Users } from './db.js';
 import { inline } from './telegram.js';
 import { vipUntilText } from './limits.js';
+import { tr } from './i18n.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
 // Цены подобраны так, чтобы покупка с запасом покрывала расходы на ИИ (≈ $0.013 выплаты за 1⭐).
+// host — размещение конкретного сайта навсегда (payload host:<userId>:<siteId>).
 export const PRODUCTS = {
-  vip30: { title: '💎 VIP на 30 дней', stars: 499, vipDays: 30, button: '💎 VIP 30 дней — 499⭐' },
-  vip7: { title: '💎 VIP на 7 дней', stars: 149, vipDays: 7, button: '💎 VIP 7 дней — 149⭐' },
-  img20: { title: '🎨 +20 картинок', stars: 149, credit: ['image', 20], button: '🎨 +20 картинок — 149⭐' },
-  chat100: { title: '💬 +100 сообщений', stars: 129, credit: ['chat', 100], button: '💬 +100 сообщений — 129⭐' },
-  proj3: { title: '💻 +3 сайта / проекта', stars: 249, credit: ['project', 3], button: '💻 +3 сайта — 249⭐' },
-  doc5: { title: '📄 +5 документов', stars: 149, credit: ['doc', 5], button: '📄 +5 документов — 149⭐' },
+  vip30: { stars: 499, vipDays: 30 },
+  vip7: { stars: 149, vipDays: 7 },
+  img20: { stars: 149, credit: ['image', 20] },
+  chat100: { stars: 129, credit: ['chat', 100] },
+  proj3: { stars: 249, credit: ['project', 3] },
+  doc5: { stars: 149, credit: ['doc', 5] },
+  host: { stars: 199, host: true },
 };
+export const HOST_STARS = PRODUCTS.host.stars;
 
+const title = (lang, id) => tr(lang)(`p_${id}`);
+const button = (lang, id) => `${title(lang, id)} — ${PRODUCTS[id].stars}⭐`;
 const KIND_PACK = { image: 'img20', chat: 'chat100', project: 'proj3', doc: 'doc5' };
 
-function describe(cfg, p) {
-  if (p.vipDays) {
-    const v = cfg.limits.vip;
-    return `Каждый день: ${v.chat} сообщений, ${v.image} картинок, ${v.project} сайтов, ${v.doc} документов. Без очереди при нагрузке. Срок ${p.vipDays} дн.`;
-  }
-  return 'Пакет не сгорает: тратится, когда закончится бесплатный дневной лимит.';
-}
-
-export function shopText(cfg, user) {
-  const f = cfg.limits.free;
-  const v = cfg.limits.vip;
-  const credits = [['💬', user.credits_chat], ['🎨', user.credits_image], ['💻', user.credits_project], ['📄', user.credits_doc]]
+const credits = (user) =>
+  [['💬', user.credits_chat], ['🎨', user.credits_image], ['💻', user.credits_project], ['📄', user.credits_doc]]
     .filter(([, n]) => n > 0)
     .map(([i, n]) => `${i} ${n}`)
     .join('  ');
-  const vip = (user.vip_until ?? 0) > Date.now() ? `\n✅ Ваш VIP действует до <b>${vipUntilText(cfg, user)}</b>\n` : '';
-  return `⭐ <b>Магазин ${cfg.botName}</b>
-${vip}
-<b>💎 VIP — в день:</b>
-<blockquote>💬 Сообщения — <b>${v.chat}</b>  <i>(бесплатно ${f.chat})</i>
-🎨 Картинки — <b>${v.image}</b>  <i>(бесплатно ${f.image})</i>
-💻 Сайты — <b>${v.project}</b>  <i>(бесплатно ${f.project})</i>
-📄 Документы — <b>${v.doc}</b>  <i>(бесплатно ${f.doc})</i></blockquote>
 
-<b>📦 Пакеты</b> — не сгорают, включаются, когда закончился дневной лимит.
-${credits ? `🎒 У вас: ${credits}\n` : ''}
-💳 Оплата звёздами Telegram — прямо в чате, без карт.`;
+export function shopText(cfg, user) {
+  const t = tr(user.lang);
+  const vip = (user.vip_until ?? 0) > Date.now() ? t('vip_active', vipUntilText(cfg, user)) : '';
+  return t('shop', cfg.botName, cfg.limits.vip, cfg.limits.free, vip, credits(user));
 }
 
-export const shopKb = () =>
-  inline([['vip30'], ['vip7'], ['img20', 'chat100'], ['proj3', 'doc5']].map((row) => row.map((id) => [PRODUCTS[id].button, `buy_${id}`])));
+export const shopKb = (lang) =>
+  inline([['vip30'], ['vip7'], ['img20', 'chat100'], ['proj3', 'doc5']].map((row) => row.map((id) => [button(lang, id), `buy_${id}`])));
 
 /** Кнопки под сообщением «лимит исчерпан». */
-export const offerKb = (kind) =>
-  inline([[[PRODUCTS.vip30.button, 'buy_vip30']], [[PRODUCTS[KIND_PACK[kind] ?? 'img20'].button, `buy_${KIND_PACK[kind] ?? 'img20'}`]], [['⭐ Все варианты', 'shop']]]);
+export const offerKb = (kind, lang) => {
+  const pack = KIND_PACK[kind] ?? 'img20';
+  return inline([[[button(lang, 'vip30'), 'buy_vip30']], [[button(lang, pack), `buy_${pack}`]], [[tr(lang)('btn_all_options'), 'shop']]]);
+};
 
-export async function sendInvoice(tg, cfg, chatId, userId, productId) {
+export async function sendInvoice(tg, cfg, chatId, user, productId) {
   const p = PRODUCTS[productId];
-  if (!p) return;
+  if (!p || p.host) return;
+  const t = tr(user.lang);
   await tg.call('sendInvoice', {
     chat_id: chatId,
-    title: p.title,
-    description: describe(cfg, p),
-    payload: `${productId}:${userId}`,
+    title: title(user.lang, productId),
+    description: p.vipDays ? t('desc_vip', cfg.limits.vip, p.vipDays) : t('desc_pack'),
+    payload: `${productId}:${user.id}`,
     currency: 'XTR',
-    prices: [{ label: p.title, amount: p.stars }],
+    prices: [{ label: title(user.lang, productId), amount: p.stars }],
   });
 }
 
-export async function handlePreCheckout(tg, q) {
-  const [productId] = String(q.invoice_payload).split(':');
+/** Счёт «Сайт навсегда» для конкретного сайта пользователя. */
+export async function sendHostInvoice(env, tg, chatId, user, siteId) {
+  const t = tr(user.lang);
+  const site = await Sites.meta(env, siteId);
+  if (!site || site.user_id !== user.id) return tg.send(chatId, t('host_not_found'));
+  if (site.permanent) return tg.send(chatId, t('host_already'));
+  const name = site.name || siteId;
+  await tg.call('sendInvoice', {
+    chat_id: chatId,
+    title: title(user.lang, 'host'),
+    description: t('desc_host', name).slice(0, 255),
+    payload: `host:${user.id}:${siteId}`,
+    currency: 'XTR',
+    prices: [{ label: title(user.lang, 'host'), amount: PRODUCTS.host.stars }],
+  });
+}
+
+export async function handlePreCheckout(env, tg, q) {
+  const [productId, , siteId] = String(q.invoice_payload).split(':');
   const p = PRODUCTS[productId];
-  const ok = Boolean(p) && q.currency === 'XTR' && q.total_amount === p.stars;
+  let ok = Boolean(p) && q.currency === 'XTR' && q.total_amount === p.stars;
+  if (ok && p.host) {
+    const site = await Sites.meta(env, siteId);
+    ok = Boolean(site) && site.user_id === q.from.id && !site.permanent;
+  }
   await tg.call('answerPreCheckoutQuery', {
     pre_checkout_query_id: q.id,
     ok,
-    ...(ok ? {} : { error_message: 'Товар не найден или цена изменилась. Откройте магазин заново: /shop' }),
+    ...(ok ? {} : { error_message: tr((await Users.get(env, q.from.id))?.lang)('pay_bad') }),
   });
 }
 
 /** Начислить покупку после успешной оплаты. */
 export async function handleSuccessfulPayment(env, cfg, tg, msg) {
   const sp = msg.successful_payment;
-  const [productId] = String(sp.invoice_payload).split(':');
+  const [productId, , siteId] = String(sp.invoice_payload).split(':');
   const p = PRODUCTS[productId];
   const userId = msg.from.id;
-  const fresh = await Payments.insert(env, { chargeId: sp.telegram_payment_charge_id, userId, product: productId, stars: sp.total_amount });
+  const product = p?.host ? `host:${siteId}` : productId;
+  const fresh = await Payments.insert(env, { chargeId: sp.telegram_payment_charge_id, userId, product, stars: sp.total_amount });
   if (!fresh) return; // повторная доставка того же платежа
 
+  const user = await Users.get(env, userId);
+  const t = tr(user?.lang);
   let text;
   if (p?.vipDays) {
     await Users.extendVip(env, userId, p.vipDays * DAY);
-    const user = await Users.get(env, userId);
-    text = `🎉 <b>Спасибо!</b> VIP активирован до <b>${vipUntilText(cfg, user)}</b>.\nЛимиты уже увеличены — пользуйтесь!`;
+    text = t('pay_vip', vipUntilText(cfg, await Users.get(env, userId)));
   } else if (p?.credit) {
     await Users.addCredits(env, userId, p.credit[0], p.credit[1]);
-    text = `🎉 <b>Спасибо!</b> Начислено: ${p.title}.\nПакет включится, когда закончится дневной лимит.`;
+    text = t('pay_pack', title(user?.lang, productId));
+  } else if (p?.host) {
+    await Sites.makePermanent(env, siteId);
+    text = t('pay_host', `${cfg.publicUrl}/s/${siteId}/`);
   } else {
-    text = '🎉 Оплата получена. Если что-то не начислилось — напишите /paysupport';
+    text = t('pay_other');
   }
   await tg.html(msg.chat.id, text);
 
   const who = msg.from.username ? '@' + msg.from.username : userId;
+  const what = p ? title('ru', productId) + (p.host ? ` (${cfg.publicUrl}/s/${siteId}/)` : '') : productId;
   await Promise.allSettled(
     cfg.adminIds.map((a) =>
-      tg.html(a, `💰 Покупка: ${p?.title ?? productId} — ${sp.total_amount}⭐ от ${who} (<code>${userId}</code>)\nID платежа: <code>${sp.telegram_payment_charge_id}</code>`),
+      tg.html(a, `💰 Покупка: ${what} — ${sp.total_amount}⭐ от ${who} (<code>${userId}</code>)\nID платежа: <code>${sp.telegram_payment_charge_id}</code>`),
     ),
   );
 }
@@ -114,13 +133,10 @@ export async function adminRefund(env, tg, chargeId) {
   if (pay.refunded) return 'Этот платёж уже возвращён.';
   await tg.call('refundStarPayment', { user_id: pay.user_id, telegram_payment_charge_id: chargeId });
   await Payments.markRefunded(env, chargeId);
-  const p = PRODUCTS[pay.product];
+  const [id, siteId] = String(pay.product).split(':');
+  const p = PRODUCTS[id];
   if (p?.vipDays) await Users.extendVip(env, pay.user_id, -p.vipDays * DAY);
   if (p?.credit) await Users.addCredits(env, pay.user_id, p.credit[0], -p.credit[1]);
+  if (p?.host && siteId) await env.DB.prepare('UPDATE sites SET permanent = 0 WHERE id = ?').bind(siteId).run();
   return `✅ Возвращено ${pay.stars}⭐ пользователю ${pay.user_id}, начисление отменено.`;
 }
-
-export const PAYSUPPORT = `🛟 <b>Поддержка по оплате</b>
-
-Покупки — это цифровые услуги бота: VIP-доступ и пакеты запросов. Они начисляются сразу после оплаты.
-Если что-то не начислилось или списалось по ошибке — напишите администратору бота, указав дату покупки. Мы проверим и вернём звёзды, если услуга не была оказана.`;

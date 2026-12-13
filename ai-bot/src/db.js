@@ -6,16 +6,33 @@ export function today(cfg) {
 const KINDS = new Set(['chat', 'image', 'project', 'doc']);
 const USER_FIELDS = new Set(['plan', 'banned', 'mode', 'last_project', 'last_request_at', 'vip_until', 'last_image', 'brief']);
 
+/** Язык интерфейса по языку Telegram: uk / ru / en. */
+export function langOf(code) {
+  const c = String(code ?? '').toLowerCase().slice(0, 2);
+  return c === 'uk' || c === 'ru' ? c : c ? 'en' : 'uk';
+}
+
 export const Users = {
-  async upsert(env, from) {
+  /** Создать/обновить пользователя. ref — кто пригласил (только для новых). */
+  async upsert(env, from, ref = null) {
+    const lang = langOf(from.language_code);
     return env.DB.prepare(
-      `INSERT INTO users (id, username, first_name, created_at) VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT(id) DO UPDATE SET username = excluded.username, first_name = excluded.first_name
+      `INSERT INTO users (id, username, first_name, created_at, lang, referred_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT(id) DO UPDATE SET username = excluded.username, first_name = excluded.first_name, lang = excluded.lang
        RETURNING *`,
     )
-      .bind(from.id, from.username ?? null, from.first_name ?? null, Date.now())
+      .bind(from.id, from.username ?? null, from.first_name ?? null, Date.now(), lang, ref && ref !== from.id ? ref : null)
       .first();
   },
+  /** Отметить, что за приглашённого уже выдана награда. true — если отметили сейчас (впервые). */
+  async markRefRewarded(env, id) {
+    const r = await env.DB.prepare('UPDATE users SET ref_rewarded = 1 WHERE id = ? AND ref_rewarded = 0 AND referred_by IS NOT NULL RETURNING referred_by')
+      .bind(id)
+      .first();
+    return r?.referred_by ?? null;
+  },
+  refCount: async (env, id) =>
+    (await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE referred_by = ? AND ref_rewarded = 1').bind(id).first()).n,
   get: (env, id) => env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first(),
   findByUsername: (env, name) =>
     env.DB.prepare('SELECT * FROM users WHERE lower(username) = lower(?)').bind(name.replace(/^@/, '')).first(),
@@ -178,5 +195,24 @@ export const Sites = {
     return id;
   },
   get: (env, id) => env.DB.prepare('SELECT * FROM sites WHERE id = ?').bind(id).first(),
-  latest: (env, userId) => env.DB.prepare('SELECT id, name, created_at FROM sites WHERE user_id = ? ORDER BY created_at DESC LIMIT 1').bind(userId).first(),
+  meta: (env, id) => env.DB.prepare('SELECT id, user_id, name, permanent, created_at FROM sites WHERE id = ?').bind(id).first(),
+  makePermanent: (env, id) => env.DB.prepare('UPDATE sites SET permanent = 1 WHERE id = ?').bind(id).run(),
+  latest: (env, userId) => env.DB.prepare('SELECT id, name, permanent, created_at FROM sites WHERE user_id = ? ORDER BY created_at DESC LIMIT 1').bind(userId).first(),
+};
+
+/** 📂 Мои работы. data — JSON: картинка { photo, prompt }, документ { files: [{ id, name }] }, сайт { site, zip, memory, name }. */
+export const Works = {
+  async add(env, userId, kind, title, data) {
+    await env.DB.prepare('INSERT INTO works (user_id, kind, title, data, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(userId, kind, String(title).slice(0, 120), JSON.stringify(data), Date.now())
+      .run();
+    // Храним последние 60 работ на человека
+    await env.DB.prepare('DELETE FROM works WHERE user_id = ?1 AND id NOT IN (SELECT id FROM works WHERE user_id = ?1 ORDER BY id DESC LIMIT 60)')
+      .bind(userId)
+      .run();
+  },
+  list: async (env, userId, limit, offset) =>
+    (await env.DB.prepare('SELECT id, kind, title, created_at FROM works WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?').bind(userId, limit, offset).all()).results,
+  count: async (env, userId) => (await env.DB.prepare('SELECT COUNT(*) AS n FROM works WHERE user_id = ?').bind(userId).first()).n,
+  get: (env, userId, id) => env.DB.prepare('SELECT * FROM works WHERE user_id = ? AND id = ?').bind(userId, id).first(),
 };

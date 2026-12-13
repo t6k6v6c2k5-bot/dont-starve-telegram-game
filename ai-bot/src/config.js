@@ -9,6 +9,9 @@ export function makeConfig(env) {
   const str = (name, def = '') => (env[name] ?? def) + '';
   return {
     botName: str('BOT_NAME', 'NEXUS AI'),
+    botUsername: str('BOT_USERNAME', '').replace(/^@/, ''),
+    // 🎁 Рефералы: другу-пригласившему и новичку (начисляются пакетами, не сгорают)
+    refBonus: { image: int('REF_BONUS_IMAGES', 10), project: int('REF_BONUS_SITES', 1), friendImage: int('REF_FRIEND_IMAGES', 3) },
     support: str('SUPPORT_USERNAME', '').replace(/^@/, ''),
     adminKey: str('ADMIN_KEY'),
     publicUrl: str('PUBLIC_URL', '').replace(/\/$/, ''),

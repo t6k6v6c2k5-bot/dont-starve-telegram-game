@@ -56,24 +56,9 @@ export function makeTg(token, root = 'https://api.telegram.org') {
   };
 }
 
-export const BTN = {
-  chat: '💬 Чат',
-  image: '🎨 Картинка',
-  project: '💻 Сайт / Код',
-  doc: '📄 Документ',
-  cabinet: '👤 Кабинет',
-  help: '❓ Помощь',
-};
+export { mainMenu } from './i18n.js';
 
-export const mainMenu = {
-  keyboard: [
-    [{ text: BTN.chat }, { text: BTN.image }],
-    [{ text: BTN.project }, { text: BTN.doc }],
-    [{ text: BTN.cabinet }],
-  ],
-  resize_keyboard: true,
-  is_persistent: true,
-  input_field_placeholder: 'Напишите, что нужно сделать…',
-};
-
-export const inline = (rows) => ({ inline_keyboard: rows.map((r) => r.map(([text, data]) => ({ text, callback_data: data }))) });
+/** Инлайн-кнопки: [текст, callback_data] или [текст, { url }]. */
+export const inline = (rows) => ({
+  inline_keyboard: rows.map((r) => r.map(([text, data]) => (typeof data === 'object' ? { text, ...data } : { text, callback_data: data }))),
+});
