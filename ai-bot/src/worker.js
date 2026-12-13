@@ -7,6 +7,7 @@ import { BTN, inline, mainMenu, makeTg } from './telegram.js';
 import { runJob, testImagePipeline } from './jobs.js';
 import { genRaster } from './images.js';
 import { bannerHtml, sendBanner } from './design.js';
+import { EXAMPLES, clearExamples, getExample, readyCount, replayExample } from './examples.js';
 import { hostingGuideHtml, renderArt, screenshots, serveSite } from './sites.js';
 import { PAYSUPPORT, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendInvoice, shopKb, shopText } from './payments.js';
 
@@ -65,16 +66,6 @@ const welcomeKb = inline([
   [['👤 Кабинет', 'cabinet_new'], ['⭐ VIP', 'shop']],
 ]);
 
-const EXAMPLES = [
-  ['🐱 Кот-самурай в стиле аниме', 'image', 'кот-самурай в стиле аниме на фоне цветущей сакуры'],
-  ['🌆 Неоновый город будущего', 'image', 'неоновый киберпанк-город ночью под дождём, вид сверху'],
-  ['☕ Лендинг для кофейни', 'project', 'Лендинг для кофейни «Зерно»: главный экран, меню с ценами, отзывы, карта и контакты. Тёплый уютный дизайн.'],
-  ['🎮 Игра «Змейка»', 'project', 'Игра «Змейка» в браузере: красивый неоновый дизайн, счёт, рекорд в localStorage, управление стрелками и свайпами.'],
-  ['📊 Презентация о стартапе', 'doc', 'Сделай презентацию PowerPoint для инвесторов о стартапе — сервисе доставки здоровой еды: проблема, решение, рынок, бизнес-модель, команда, финансы, запрос инвестиций.'],
-  ['📈 Таблица бюджета в Excel', 'doc', 'Сделай таблицу Excel для личного бюджета на месяц: доходы, категории расходов, формулы итогов и остатка, диаграмма расходов по категориям.'],
-  ['📰 Главные новости дня', 'chat', 'Найди в интернете и коротко перескажи 5 главных новостей сегодняшнего дня'],
-  ['🧠 Объясни квантовый компьютер просто', 'chat', 'Объясни простыми словами, как работает квантовый компьютер'],
-];
 
 const help = (cfg) => `<b>❓ Как пользоваться</b>
 
@@ -147,6 +138,19 @@ async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
   await Requests.log(env, user.id, jobKind === 'brief' ? 'project' : kind, label + (payload.text ?? '')).catch((e) => console.error('log', e));
 }
 
+/** Собрать недостающие примеры по очереди (результаты приходят в чат chatId). */
+async function startExampleBuild(env, chatId) {
+  const queue = [];
+  for (let i = 0; i < EXAMPLES.length; i++) if (!(await getExample(env, i))) queue.push(i);
+  if (!queue.length) return '✅ Все примеры уже готовы.';
+  const [first, ...rest] = queue;
+  const stub = env.AGENT.get(env.AGENT.idFromName(String(chatId)));
+  const ok = await stub.enqueue({ userId: chatId, chatId, kind: EXAMPLES[first][1], text: EXAMPLES[first][2], example: first, buildQueue: rest, source: null });
+  return ok
+    ? `🛠 Собираю готовые примеры для кнопки «💡 Примеры» (${queue.length} шт.) — по очереди, 15–25 минут. Результаты придут сюда, после этого пользователи будут видеть их мгновенно.`
+    : '⏳ Сначала дождитесь окончания текущей задачи.';
+}
+
 async function resolveTarget(env, arg) {
   if (!arg) return null;
   return /^\d+$/.test(arg) ? Users.get(env, Number(arg)) : Users.findByUsername(env, arg);
@@ -160,6 +164,15 @@ async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
     ban: ['banned', 1, '⛔ Забанен:'],
     unban: ['banned', 0, '✅ Разбанен:'],
   };
+  if (cmd === 'examples') {
+    if (arg === 'reset') {
+      await clearExamples(env);
+      return tg.send(chatId, '🗑 Готовые примеры удалены. /examples build — собрать заново.');
+    }
+    if (arg === 'build') return tg.send(chatId, await startExampleBuild(env, chatId));
+    const n = await readyCount(env);
+    return tg.html(chatId, `💡 <b>Примеры:</b> готово ${n} из ${EXAMPLES.length}\n\n/examples build — собрать недостающие\n/examples reset — удалить и собрать заново`);
+  }
   if (cmd === 'delsite') {
     if (!/^[a-z0-9]{6,16}$/.test(arg)) return tg.send(chatId, 'Использование: /delsite <id> (из ссылки /s/<id>/)');
     await env.DB.prepare('DELETE FROM sites WHERE id = ?').bind(arg).run();
@@ -219,11 +232,20 @@ async function handleCallback(env, cfg, tg, cq) {
     return handleAdminCallback(env, cfg, tg, cq);
   }
   if (cq.data?.startsWith('ex_')) {
-    const ex = EXAMPLES[Number(cq.data.slice(3))];
+    const i = Number(cq.data.slice(3));
+    const ex = EXAMPLES[i];
     await tg.answer(cq.id);
     if (!ex) return;
-    await tg.html(chatId, `▶️ <i>${escHtml(ex[2])}</i>`);
-    return enqueue(env, cfg, tg, user, chatId, ex[1], { text: ex[2] });
+    await tg.html(chatId, `💡 <b>Пример запроса:</b>\n<blockquote>${escHtml(ex[2])}</blockquote>`);
+    const saved = await getExample(env, i);
+    if (saved) {
+      await tg.action(chatId, 'typing');
+      await replayExample(tg, chatId, saved);
+      await Users.set(env, user.id, 'mode', KIND_BY_MODE[ex[1]] ?? 'chat');
+      return tg.html(chatId, `👆 Так выглядит результат. <b>Теперь напишите свой запрос</b> — сделаю под вас.`, { reply_markup: inline([[['💡 Другие примеры', 'examples']]]) });
+    }
+    // Ещё не готов — выполняем по-настоящему и запоминаем для всех
+    return enqueue(env, cfg, tg, user, chatId, ex[1], { text: ex[2], example: i });
   }
   if (cq.data?.startsWith('buy_')) {
     await tg.answer(cq.id);
@@ -255,7 +277,7 @@ async function handleCallback(env, cfg, tg, cq) {
     }
     case 'examples':
       await tg.answer(cq.id);
-      return tg.html(chatId, '💡 <b>Нажмите на пример</b> — и я сразу его выполню:', {
+      return tg.html(chatId, '💡 <b>Примеры работ</b>\nНажмите — покажу готовый результат:', {
         reply_markup: inline(EXAMPLES.map(([title], i) => [[title, `ex_${i}`]])),
       });
     case 'cabinet_new': {
@@ -522,6 +544,13 @@ export default {
     // Генерация аватарки через FLUX (только для владельца: ключ = секрет вебхука)
     // Проверка скриншотов (только с секретным ключом): /shot?key=...&id=<site id>
     if (url.pathname === '/shot' && (await keyOk(cfg, url))) {
+      if (url.searchParams.get('examples') === 'build') {
+        const chat = cfg.adminIds[0];
+        const text = await startExampleBuild(env, chat);
+        await makeTg(cfg.telegramToken, cfg.telegramRoot).send(chat, text).catch(() => {});
+        return new Response(text);
+      }
+      if (url.searchParams.get('examples') === 'status') return new Response(`${await readyCount(env)}/${EXAMPLES.length}`);
       if (url.searchParams.get('banner')) {
         const img = await renderArt(env, { html: bannerHtml(cfg.botName), width: 1280, height: 640 });
         return img ? new Response(img, { headers: { 'content-type': 'image/jpeg' } }) : new Response('render failed', { status: 500 });
@@ -626,6 +655,15 @@ export class UserAgent extends DurableObject {
       console.error('job error', err);
     } finally {
       await this.ctx.storage.delete(['job', 'busyUntil']);
+    }
+    // Сборка примеров админом: следующий по очереди
+    if (job.buildQueue?.length) {
+      const [next, ...rest] = job.buildQueue;
+      const ex = EXAMPLES[next];
+      await this.enqueue({ userId: job.userId, chatId: job.chatId, kind: ex[1], text: ex[2], example: next, buildQueue: rest, source: null });
+    } else if (job.buildQueue) {
+      const cfg = makeConfig(this.env);
+      await makeTg(cfg.telegramToken, cfg.telegramRoot).send(job.chatId, `✅ Сборка примеров завершена: готово ${await readyCount(this.env)} из ${EXAMPLES.length}.`).catch(() => {});
     }
   }
 

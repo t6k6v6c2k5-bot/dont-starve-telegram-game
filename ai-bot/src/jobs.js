@@ -9,6 +9,7 @@ import { makeZip, serializeForMemory } from './zip.js';
 import { mdToHtml, splitMarkdown } from './format.js';
 import { offerKb } from './payments.js';
 import { genRaster } from './images.js';
+import { makeRecorder, saveExample } from './examples.js';
 import { hostingGuideMd, isStaticSite, publishPreview, renderArt, screenshots } from './sites.js';
 
 const MIN = 60 * 1000;
@@ -54,7 +55,17 @@ const record = async () => {};
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export async function runJob(env, cfg, job) {
-  const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
+  const base = makeTg(cfg.telegramToken, cfg.telegramRoot);
+  if (job.example == null) return runJobWith(env, cfg, job, base);
+  // Пример: выполняем по-настоящему и запоминаем результат для всех следующих пользователей
+  const tg = makeRecorder(base);
+  await runJobWith(env, cfg, job, tg);
+  const saved = await saveExample(env, job.example, job.kind, tg.rec).catch((e) => (console.error('save example', e), false));
+  if (saved) console.log('example saved', job.example);
+  return saved;
+}
+
+async function runJobWith(env, cfg, job, tg) {
   const claude = makeClaude(cfg, (u) => recordUsage(env, cfg, job.userId, u));
   const c = { env, cfg, tg, claude, userId: job.userId, chatId: job.chatId };
   if (job.voiceFileId) {
@@ -78,7 +89,7 @@ export async function runJob(env, cfg, job) {
   }
   if (job.kind === 'chat') return runChat(c, job);
   if (job.kind === 'brief') return runBrief(c, job);
-  if (job.kind === 'image') return runImage(c, job.text, null, job.source, job.photoFileId, Boolean(job.redo));
+  if (job.kind === 'image') return runImage(c, job.text, null, job.source, job.photoFileId, Boolean(job.redo || job.example != null));
   if (job.kind === 'project') return runProject(c, job.text, true, job.source);
   if (job.kind === 'doc') return runDoc(c, job.text, null, job.source);
 }
@@ -123,7 +134,7 @@ async function runChat(c, job) {
   try {
     const att = await attachmentBlocks(tg, job);
     const content = att.blocks.length ? [...att.blocks, { type: 'text', text: job.text }] : job.text;
-    const history = await History.recent(env, userId, cfg.historyMessages);
+    const history = job.example != null ? [] : await History.recent(env, userId, cfg.historyMessages);
     const out = await claude.chat(history, content);
     await record(c, out.usages);
     res = out.result;
