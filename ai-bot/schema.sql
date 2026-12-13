@@ -7,7 +7,11 @@ CREATE TABLE IF NOT EXISTS users (
   mode TEXT NOT NULL DEFAULT 'chat',
   last_project TEXT,
   created_at INTEGER NOT NULL,
-  last_request_at INTEGER NOT NULL DEFAULT 0
+  last_request_at INTEGER NOT NULL DEFAULT 0,
+  vip_until INTEGER NOT NULL DEFAULT 0,
+  credits_chat INTEGER NOT NULL DEFAULT 0,
+  credits_image INTEGER NOT NULL DEFAULT 0,
+  credits_project INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS usage (
   user_id INTEGER NOT NULL,
@@ -28,3 +32,12 @@ CREATE TABLE IF NOT EXISTS history (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS history_user ON history(user_id, id);
+CREATE TABLE IF NOT EXISTS payments (
+  charge_id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  product TEXT NOT NULL,
+  stars INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  refunded INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS payments_user ON payments(user_id);

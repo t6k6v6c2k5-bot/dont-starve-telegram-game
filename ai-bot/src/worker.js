@@ -1,9 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
 import { makeConfig } from './config.js';
-import { History, Usage, Users } from './db.js';
+import { History, Payments, Usage, Users } from './db.js';
 import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
 import { BTN, inline, mainMenu, makeTg } from './telegram.js';
 import { runJob } from './jobs.js';
+import { PAYSUPPORT, PRODUCTS, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendInvoice, shopKb, shopText } from './payments.js';
 
 const MODE_HINT = {
   chat: '💬 Режим <b>чата</b>. Спрашивайте что угодно — можно с фото.',
@@ -46,6 +47,7 @@ const welcome = (cfg, name) => `⚡ <b>${escHtml(cfg.botName)}</b>
 const welcomeKb = inline([
   [['🎨 Нарисовать', 'mode_image'], ['💻 Сделать сайт', 'mode_project']],
   [['💡 Примеры', 'examples'], ['👤 Кабинет', 'cabinet_new']],
+  [['⭐ VIP и пакеты', 'shop']],
 ]);
 
 const EXAMPLES = [
@@ -85,10 +87,13 @@ async function cabinetText(env, cfg, user) {
 
 📊 <b>За всё время</b>:
 💬 ${fmt(t.chat)} · 🎨 ${fmt(t.image)} · 💻 ${fmt(t.project)} · 🔢 ${fmt(t.tokens)} токенов
+
+🎒 <b>Купленные пакеты</b>: 💬 ${fmt(user.credits_chat ?? 0)} · 🎨 ${fmt(user.credits_image ?? 0)} · 💻 ${fmt(user.credits_project ?? 0)}
 📦 Последний проект: ${escHtml(proj)}`;
 }
 const cabinetKb = (user) =>
   inline([
+    [['⭐ Магазин: VIP и пакеты', 'shop']],
     [['🧹 Очистить диалог', 'clear_history']],
     ...(user.last_project ? [[['🗑 Забыть последний проект', 'reset_project']]] : []),
     [['🔄 Обновить', 'cabinet']],
@@ -98,11 +103,11 @@ const cabinetKb = (user) =>
 async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
   if (!cfg.anthropicKey) return tg.send(chatId, '🔧 Бот ещё настраивается — ИИ подключат совсем скоро. Загляните чуть позже!');
   const r = await reserve(env, cfg, user, kind);
-  if (!r.ok) return tg.send(chatId, r.reason);
+  if (!r.ok) return tg.send(chatId, r.reason, r.offer ? { reply_markup: offerKb(r.offer) } : {});
   const stub = env.AGENT.get(env.AGENT.idFromName(String(user.id)));
-  const accepted = await stub.enqueue({ kind, userId: user.id, chatId, ...payload });
+  const accepted = await stub.enqueue({ kind, userId: user.id, chatId, source: r.source, ...payload });
   if (!accepted) {
-    await refund(env, cfg, user.id, kind);
+    await refund(env, cfg, user.id, kind, r.source);
     await tg.send(chatId, '⏳ Подождите, я ещё обрабатываю ваш прошлый запрос.');
   }
 }
@@ -114,7 +119,17 @@ async function resolveTarget(env, arg) {
 
 async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
   if (cmd === 'admin' || cmd === 'stats') {
-    const [g, users, top] = await Promise.all([Usage.globalDay(env, cfg), Users.count(env), Usage.topToday(env, cfg)]);
+    const dayStart = Date.now() - 24 * 60 * 60 * 1000;
+    const [g, users, top, pay, recent] = await Promise.all([
+      Usage.globalDay(env, cfg),
+      Users.count(env),
+      Usage.topToday(env, cfg),
+      Payments.stats(env, dayStart),
+      Payments.recent(env, 5),
+    ]);
+    const payList = recent
+      .map((p) => `• ${PRODUCTS[p.product]?.title ?? p.product} — ${p.stars}⭐, <code>${p.user_id}</code>${p.refunded ? ' (возврат)' : ''}\n  <code>${escHtml(p.charge_id)}</code>`)
+      .join('\n');
     const list = top
       .map((r, i) => `${i + 1}. ${escHtml(r.username ? '@' + r.username : r.first_name ?? r.user_id)} (<code>${r.user_id}</code>) — $${r.cost.toFixed(3)}, ${fmt(r.tokens)} ток.`)
       .join('\n');
@@ -129,10 +144,14 @@ async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
 💵 Расход: ~$${g.cost.toFixed(2)} / $${cfg.globalCostPerDayUsd}
 🤖 Модель: <code>${escHtml(cfg.model)}</code>
 
+⭐ <b>Продажи</b>: за 24 ч — ${fmt(pay.today)}⭐ · всего — ${fmt(pay.total)}⭐ (${fmt(pay.count)} покупок)
+${payList || ''}
+
 <b>Топ за сегодня:</b>
 ${list || '—'}
 
-Команды: /vip /unvip /ban /unban /user &lt;id или @username&gt;`,
+Команды: /vip /unvip /ban /unban /user &lt;id или @username&gt;
+/refund &lt;id платежа&gt; — вернуть звёзды · /reply &lt;id&gt; &lt;текст&gt; — ответить пользователю`,
     );
   }
   const actions = {
@@ -141,6 +160,20 @@ ${list || '—'}
     ban: ['banned', 1, '⛔ Забанен:'],
     unban: ['banned', 0, '✅ Разбанен:'],
   };
+  if (cmd === 'refund') {
+    if (!arg) return tg.send(chatId, 'Использование: /refund <id платежа> (есть в /admin)');
+    try {
+      return tg.send(chatId, await adminRefund(env, tg, arg));
+    } catch (e) {
+      return tg.send(chatId, `⚠️ ${e.message}`);
+    }
+  }
+  if (cmd === 'reply') {
+    const [to, ...words] = arg.split(/\s+/);
+    if (!/^\d+$/.test(to ?? '') || !words.length) return tg.send(chatId, 'Использование: /reply <id> <текст>');
+    await tg.html(Number(to), `💬 <b>Ответ поддержки:</b>\n${escHtml(words.join(' '))}`);
+    return tg.send(chatId, '✅ Отправлено.');
+  }
   const target = await resolveTarget(env, arg);
   if (cmd === 'user') {
     if (!target) return tg.send(chatId, 'Использование: /user <id или @username>');
@@ -168,7 +201,14 @@ async function handleCallback(env, cfg, tg, cq) {
     await tg.html(chatId, `▶️ <i>${escHtml(ex[2])}</i>`);
     return enqueue(env, cfg, tg, user, chatId, ex[1], { text: ex[2] });
   }
+  if (cq.data?.startsWith('buy_')) {
+    await tg.answer(cq.id);
+    return sendInvoice(tg, cfg, chatId, user.id, cq.data.slice(4));
+  }
   switch (cq.data) {
+    case 'shop':
+      await tg.answer(cq.id);
+      return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb() });
     case 'mode_image':
     case 'mode_project':
     case 'mode_chat': {
@@ -236,6 +276,16 @@ async function handleMessage(env, cfg, tg, msg) {
     }
     if (cmd === 'cabinet') return tg.html(chatId, await cabinetText(env, cfg, user), { reply_markup: cabinetKb(user) });
     if (cmd === 'id') return tg.html(chatId, `Ваш ID: <code>${user.id}</code>`);
+    if (cmd === 'shop' || cmd === 'vip_buy') return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb() });
+    if (cmd === 'paysupport' || cmd === 'support' || cmd === 'terms') {
+      if (!arg) return tg.html(chatId, `${PAYSUPPORT}\n\nНапишите одним сообщением: <code>/paysupport ваш вопрос</code>`);
+      for (const a of cfg.adminIds) {
+        await tg
+          .html(a, `🛟 Поддержка от ${user.username ? '@' + escHtml(user.username) : escHtml(user.first_name)} (<code>${user.id}</code>):\n${escHtml(arg)}`)
+          .catch(() => {});
+      }
+      return tg.send(chatId, '✅ Сообщение отправлено администратору. Ответ придёт сюда.');
+    }
     if (admin && (await handleAdmin(env, cfg, tg, chatId, cmd, arg)) !== false) return;
     return tg.send(chatId, 'Неизвестная команда. /help');
   }
@@ -278,8 +328,10 @@ async function handleMessage(env, cfg, tg, msg) {
 async function handleUpdate(env, cfg, update) {
   const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
   if (update.callback_query) return handleCallback(env, cfg, tg, update.callback_query);
+  if (update.pre_checkout_query) return handlePreCheckout(tg, update.pre_checkout_query);
   const msg = update.message;
   if (!msg?.from || msg.chat.type !== 'private') return; // работаем только в личке
+  if (msg.successful_payment) return handleSuccessfulPayment(env, cfg, tg, msg);
   return handleMessage(env, cfg, tg, msg);
 }
 
@@ -309,7 +361,7 @@ export default {
       await tg.call('setWebhook', {
         url: `${url.origin}/webhook`,
         secret_token: await webhookSecret(cfg.telegramToken),
-        allowed_updates: ['message', 'callback_query'],
+        allowed_updates: ['message', 'callback_query', 'pre_checkout_query'],
         drop_pending_updates: true,
         max_connections: 40,
       });
@@ -317,8 +369,10 @@ export default {
         commands: [
           { command: 'start', description: '🚀 Главное меню' },
           { command: 'cabinet', description: '👤 Личный кабинет' },
+          { command: 'shop', description: '⭐ VIP и пакеты' },
           { command: 'new', description: '🧹 Новый диалог' },
           { command: 'help', description: '❓ Помощь' },
+          { command: 'paysupport', description: '🛟 Поддержка по оплате' },
         ],
       });
       await tg.call('setChatMenuButton', { menu_button: { type: 'commands' } });
@@ -334,7 +388,8 @@ export default {
             '💬 Отвечает на любые вопросы и понимает фото\n' +
             '🎨 Рисует картинки по описанию\n' +
             '💻 Делает сайты, игры и код — и присылает готовым ZIP-архивом\n' +
-            '👤 Личный кабинет с лимитами и статистикой\n\n' +
+            '👤 Личный кабинет с лимитами и статистикой\n' +
+            '⭐ Бесплатно каждый день, VIP — за звёзды\n\n' +
             'Нажми «Старт» и просто напиши, что нужно 👇',
         }),
       ]);

@@ -4,7 +4,7 @@ export function today(cfg) {
 }
 
 const KINDS = new Set(['chat', 'image', 'project']);
-const USER_FIELDS = new Set(['plan', 'banned', 'mode', 'last_project', 'last_request_at']);
+const USER_FIELDS = new Set(['plan', 'banned', 'mode', 'last_project', 'last_request_at', 'vip_until']);
 
 export const Users = {
   async upsert(env, from) {
@@ -24,6 +24,49 @@ export const Users = {
     await env.DB.prepare(`UPDATE users SET ${field} = ? WHERE id = ?`).bind(value, id).run();
   },
   count: async (env) => (await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first()).n,
+  /** Списать 1 купленный кредит. true, если списан. */
+  async useCredit(env, id, kind) {
+    if (!KINDS.has(kind)) throw new Error('bad kind');
+    const r = await env.DB.prepare(`UPDATE users SET credits_${kind} = credits_${kind} - 1 WHERE id = ? AND credits_${kind} > 0 RETURNING id`)
+      .bind(id)
+      .first();
+    return Boolean(r);
+  },
+  async addCredits(env, id, kind, n) {
+    if (!KINDS.has(kind)) throw new Error('bad kind');
+    await env.DB.prepare(`UPDATE users SET credits_${kind} = MAX(credits_${kind} + ?, 0) WHERE id = ?`).bind(n, id).run();
+  },
+  /** Продлить VIP на ms (от текущего срока, если он ещё идёт). Возвращает новый vip_until. */
+  async extendVip(env, id, ms) {
+    const r = await env.DB.prepare('UPDATE users SET vip_until = MAX(vip_until, ?1) + ?2 WHERE id = ?3 RETURNING vip_until')
+      .bind(Date.now(), ms, id)
+      .first();
+    return r?.vip_until;
+  },
+};
+
+export const Payments = {
+  /** Записать платёж. false — если такой уже был (Telegram прислал повторно). */
+  async insert(env, p) {
+    const r = await env.DB.prepare(
+      'INSERT OR IGNORE INTO payments (charge_id, user_id, product, stars, created_at) VALUES (?, ?, ?, ?, ?)',
+    )
+      .bind(p.chargeId, p.userId, p.product, p.stars, Date.now())
+      .run();
+    return r.meta.changes > 0;
+  },
+  get: (env, chargeId) => env.DB.prepare('SELECT * FROM payments WHERE charge_id = ?').bind(chargeId).first(),
+  markRefunded: (env, chargeId) => env.DB.prepare('UPDATE payments SET refunded = 1 WHERE charge_id = ?').bind(chargeId).run(),
+  async stats(env, sinceMs) {
+    return env.DB.prepare(
+      `SELECT COALESCE(SUM(CASE WHEN created_at >= ?1 THEN stars END),0) today, COALESCE(SUM(stars),0) total,
+              COUNT(*) count FROM payments WHERE refunded = 0`,
+    )
+      .bind(sinceMs)
+      .first();
+  },
+  recent: async (env, n = 5) =>
+    (await env.DB.prepare('SELECT * FROM payments ORDER BY created_at DESC LIMIT ?').bind(n).all()).results,
 };
 
 const EMPTY = { chat: 0, image: 0, project: 0, tokens: 0, cost: 0 };

@@ -7,6 +7,7 @@ import { RefusalError, makeClaude } from './claude.js';
 import { makeTg, inline } from './telegram.js';
 import { makeZip, serializeForMemory } from './zip.js';
 import { mdToHtml, splitMarkdown } from './format.js';
+import { offerKb } from './payments.js';
 
 export function errorText(err) {
   if (err instanceof RefusalError) return '🙅 Я не могу помочь с этим запросом. Попробуйте что-нибудь другое.';
@@ -48,15 +49,15 @@ export async function runJob(env, cfg, job) {
   const claude = makeClaude(cfg);
   const c = { env, cfg, tg, claude, userId: job.userId, chatId: job.chatId };
   if (job.kind === 'chat') return runChat(c, job);
-  if (job.kind === 'image') return runImage(c, job.text, null);
-  if (job.kind === 'project') return runProject(c, job.text, true);
+  if (job.kind === 'image') return runImage(c, job.text, null, job.source);
+  if (job.kind === 'project') return runProject(c, job.text, true, job.source);
 }
 
 async function chained(c, kind) {
   const user = await Users.get(c.env, c.userId);
   const r = await reserve(c.env, c.cfg, user, kind, { skipCooldown: true });
-  if (!r.ok) await c.tg.send(c.chatId, r.reason);
-  return r.ok;
+  if (!r.ok) await c.tg.send(c.chatId, r.reason, r.offer ? { reply_markup: offerKb(r.offer) } : {});
+  return r.ok ? r.source : null;
 }
 
 async function runChat(c, job) {
@@ -82,7 +83,7 @@ async function runChat(c, job) {
   } catch (err) {
     console.error('chat error', err);
     stop();
-    await refund(env, cfg, userId, 'chat');
+    await refund(env, cfg, userId, 'chat', job.source);
     return tg.send(chatId, errorText(err));
   }
   stop();
@@ -94,14 +95,16 @@ async function runChat(c, job) {
   if (res.text) await sendLong(tg, chatId, res.text);
   if (res.type === 'image') {
     await History.add(env, userId, 'assistant', `${res.text}\n[Сгенерировал картинку: ${res.caption || res.prompt}]`.trim());
-    if (await chained(c, 'image')) await runImage(c, null, { prompt: res.prompt, caption: res.caption });
+    const src = await chained(c, 'image');
+    if (src) await runImage(c, null, { prompt: res.prompt, caption: res.caption }, src);
   } else if (res.type === 'project') {
     await History.add(env, userId, 'assistant', `${res.text}\n[Собрал проект по ТЗ: ${res.task.slice(0, 500)}]`.trim());
-    if (await chained(c, 'project')) await runProject(c, res.task, false);
+    const src = await chained(c, 'project');
+    if (src) await runProject(c, res.task, false, src);
   }
 }
 
-async function runImage(c, request, ready) {
+async function runImage(c, request, ready, source) {
   const { env, cfg, tg, claude, userId, chatId } = c;
   const status = await tg.send(chatId, '🎨 Рисую… это займёт несколько секунд.');
   const stop = keepAction(tg, chatId, 'upload_photo');
@@ -122,12 +125,12 @@ async function runImage(c, request, ready) {
   } catch (err) {
     console.error('image error', err);
     stop();
-    await refund(env, cfg, userId, 'image');
+    await refund(env, cfg, userId, 'image', source);
     await tg.edit(chatId, status.message_id, errorText(err));
   }
 }
 
-async function runProject(c, task, continuePrevious) {
+async function runProject(c, task, continuePrevious, source) {
   const { env, cfg, tg, claude, userId, chatId } = c;
   const user = await Users.get(env, userId);
   const previous = continuePrevious && user.last_project ? JSON.parse(user.last_project) : null;
@@ -168,7 +171,7 @@ async function runProject(c, task, continuePrevious) {
     console.error('project error', err);
     stop();
     if (err.usage) await recordUsage(env, cfg, userId, err.usage);
-    await refund(env, cfg, userId, 'project');
+    await refund(env, cfg, userId, 'project', source);
     await tg.edit(chatId, status.message_id, errorText(err));
   }
 }

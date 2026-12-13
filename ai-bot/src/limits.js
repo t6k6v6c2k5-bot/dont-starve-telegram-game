@@ -3,18 +3,31 @@ import { Usage, Users } from './db.js';
 export const KIND_LABEL = { chat: 'сообщений', image: 'картинок', project: 'проектов' };
 
 export const isAdmin = (cfg, id) => cfg.adminIds.includes(Number(id));
+export const isVip = (user) => user.plan === 'vip' || (user.vip_until ?? 0) > Date.now();
 
 export function limitsFor(cfg, user) {
   if (isAdmin(cfg, user.id)) return { chat: Infinity, image: Infinity, project: Infinity, tokens: Infinity };
-  return cfg.limits[user.plan] ?? cfg.limits.free;
+  return isVip(user) ? cfg.limits.vip : cfg.limits.free;
+}
+
+export function vipUntilText(cfg, user) {
+  if (user.plan === 'vip') return 'навсегда';
+  return new Intl.DateTimeFormat('ru-RU', { timeZone: cfg.timezone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(
+    new Date(user.vip_until),
+  );
 }
 
 export function planName(cfg, user) {
   if (isAdmin(cfg, user.id)) return '👑 Админ (безлимит)';
-  return user.plan === 'vip' ? '💎 VIP' : '🆓 Free';
+  if (isVip(user)) return `💎 VIP (до ${vipUntilText(cfg, user)})`;
+  return '🆓 Free';
 }
 
-/** Проверяет лимиты и списывает одно действие. { ok: true } | { ok: false, reason } */
+/**
+ * Проверяет лимиты и списывает одно действие.
+ * → { ok: true, source: 'daily' | 'credit' } | { ok: false, reason, offer?: kind }
+ * Сначала тратится дневной лимит, когда он кончился — купленные пакеты.
+ */
 export async function reserve(env, cfg, user, kind, { skipCooldown = false } = {}) {
   if (user.banned) return { ok: false, reason: '⛔ Доступ к боту для вас закрыт.' };
   const admin = isAdmin(cfg, user.id);
@@ -22,21 +35,42 @@ export async function reserve(env, cfg, user, kind, { skipCooldown = false } = {
   if (!admin && !skipCooldown && wait > 0) return { ok: false, reason: `🕐 Не так быстро! Подождите ${Math.ceil(wait / 1000)} сек.` };
 
   const [g, used] = await Promise.all([Usage.globalDay(env, cfg), Usage.get(env, cfg, user.id)]);
-  if (!admin && (g.tokens >= cfg.globalTokensPerDay || g.cost >= cfg.globalCostPerDayUsd)) {
-    return { ok: false, reason: '🔋 Бот исчерпал дневной бюджет. Возвращайтесь завтра!' };
-  }
   const lim = limitsFor(cfg, user);
-  if (used.tokens >= lim.tokens) {
-    return { ok: false, reason: '📉 Дневной лимит токенов исчерпан. Лимиты обновятся в полночь — загляните в 👤 Кабинет.' };
+  const dailyLeft = used[kind] < lim[kind] && used.tokens < lim.tokens;
+  const hasCredit = (user[`credits_${kind}`] ?? 0) > 0;
+  const paying = isVip(user) || hasCredit;
+
+  // Общий дневной бюджет защищает от бесплатных пользователей; платящих не останавливаем
+  const budgetOver = g.tokens >= cfg.globalTokensPerDay || g.cost >= cfg.globalCostPerDayUsd;
+  if (!admin && !paying && budgetOver) {
+    return {
+      ok: false,
+      reason: '🔋 Бесплатный лимит бота на сегодня закончился — возвращайтесь завтра.\nИли возьмите ⭐ VIP / пакет — для них ограничения нет.',
+      offer: kind,
+    };
   }
-  if (used[kind] >= lim[kind]) {
-    return { ok: false, reason: `📉 Лимит ${KIND_LABEL[kind]} на сегодня исчерпан (${lim[kind]}). Обновится в полночь.` };
+
+  let source = null;
+  if (dailyLeft) source = 'daily';
+  else if (hasCredit && (await Users.useCredit(env, user.id, kind))) source = 'credit';
+
+  if (!source) {
+    const why =
+      used.tokens >= lim.tokens
+        ? '📉 Дневной лимит токенов исчерпан.'
+        : `📉 Лимит ${KIND_LABEL[kind]} на сегодня исчерпан (${lim[kind]}).`;
+    return { ok: false, reason: `${why} Обновится в полночь.\n\n⭐ Не хотите ждать? Возьмите VIP или пакет — это пара кликов.`, offer: kind };
   }
+
   await Promise.all([Usage.bump(env, cfg, user.id, kind, 1), Users.set(env, user.id, 'last_request_at', Date.now())]);
-  return { ok: true };
+  return { ok: true, source };
 }
 
-export const refund = (env, cfg, userId, kind) => Usage.bump(env, cfg, userId, kind, -1);
+/** Вернуть попытку, если запрос упал. */
+export async function refund(env, cfg, userId, kind, source = 'daily') {
+  await Usage.bump(env, cfg, userId, kind, -1);
+  if (source === 'credit') await Users.addCredits(env, userId, kind, 1);
+}
 
 export async function recordUsage(env, cfg, userId, usage) {
   if (!usage) return;
