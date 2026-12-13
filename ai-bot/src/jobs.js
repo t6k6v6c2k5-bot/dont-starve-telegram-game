@@ -8,7 +8,7 @@ import { makeTg, inline } from './telegram.js';
 import { makeZip, serializeForMemory } from './zip.js';
 import { mdToHtml, splitMarkdown } from './format.js';
 import { offerKb } from './payments.js';
-import { hostingGuideMd, isStaticSite, publishPreview, screenshots } from './sites.js';
+import { hostingGuideMd, isStaticSite, publishPreview, renderArt, screenshots } from './sites.js';
 
 const MIN = 60 * 1000;
 
@@ -133,54 +133,67 @@ async function runChat(c, job) {
   }
 }
 
-// ───────────────────────── Картинки + критик ─────────────────────────
+// ───────────────────────── Картинки: рисует ИИ кодом (SVG/CSS) → браузер → фото ─────────────────────────
 async function runImage(c, request, ready, source) {
   const { env, cfg, tg, claude, userId, chatId } = c;
-  const status = await tg.send(chatId, '🎨 Рисую…');
+  const status = await tg.send(chatId, '🎨 Рисую… Обычно 1–2 минуты: художник рисует, арт-директор проверяет.');
   const stop = keepAction(tg, chatId, 'upload_photo');
+  const desc = ready?.prompt ? `${request}\n\nПодробности: ${ready.prompt}` : request;
   try {
-    let p = ready;
-    if (!p) {
-      const out = await claude.improveImagePrompt(request);
-      await record(c, out.usages);
-      p = out.result;
-    }
-    const draw = async (prompt) => {
-      const out = await env.AI.run(cfg.imageModel, { prompt: prompt.slice(0, 2000), steps: 8 });
-      if (!out?.image) throw new Error('генератор вернул пустой ответ');
-      return out.image;
-    };
-    let image = await draw(p.prompt);
+    let out = await claude.drawArt(desc);
+    await record(c, out.usages);
+    let art = out.result;
+    let image = await renderArt(env, art);
     let improved = false;
+    let caption = art.caption || ready?.caption;
 
-    // 🧐 Критик смотрит на картинку и при необходимости перерисовывает
-    if (cfg.criticEnabled) {
+    if (!image) {
+      // Браузер недоступен (например, кончился дневной лимит) — запасной генератор
+      image = await fluxImage(c, desc);
+    } else if (cfg.criticEnabled) {
+      // 🧐 Арт-директор смотрит на результат и при необходимости перерисовывает
       await tg.edit(chatId, status.message_id, '🧐 Арт-директор проверяет результат…');
       try {
-        const crit = await claude.critiqueImage(request || p.caption, p.prompt, image);
+        const crit = await claude.critiqueArt(desc, bytesToB64(image));
         await record(c, crit.usages);
-        if (crit.result.score < cfg.imageRedoThreshold && crit.result.improved_prompt) {
-          await tg.edit(chatId, status.message_id, `🎨 Перерисовываю лучше: ${crit.result.problems}`.slice(0, 300));
-          image = await draw(crit.result.improved_prompt);
-          improved = true;
+        if (crit.result.score < cfg.imageRedoThreshold && crit.result.problems) {
+          await tg.edit(chatId, status.message_id, `🎨 Дорабатываю: ${crit.result.problems}`.slice(0, 300));
+          out = await claude.drawArt(desc, { html: art.html, problems: crit.result.problems });
+          await record(c, out.usages);
+          const better = await renderArt(env, out.result);
+          if (better) {
+            art = out.result;
+            image = better;
+            caption = art.caption || caption;
+            improved = true;
+          }
         }
       } catch (e) {
         console.error('image critic error', e); // критик не обязателен — отдаём то, что есть
       }
     }
     stop();
-    await tg.photo(chatId, b64ToBytes(image), 'image.jpg', {
-      caption: `🖼 ${p.caption || 'Готово!'}${improved ? '\n✨ Улучшено арт-директором' : ''}\n\n⚡ ${cfg.botName}`.slice(0, 1000),
+    await tg.photo(chatId, image, 'image.jpg', {
+      caption: `🖼 ${caption || 'Готово!'}${improved ? '\n✨ Доработано арт-директором' : ''}\n\n⚡ ${cfg.botName}`.slice(0, 1000),
       reply_markup: inline([[['🔁 Ещё вариант', 'redo_image']]]),
     });
-    await Users.set(env, userId, 'last_image', (request || p.prompt).slice(0, 2000));
+    await Users.set(env, userId, 'last_image', String(request || desc).slice(0, 2000));
     await tg.del(chatId, status.message_id);
   } catch (err) {
     console.error('image error', err);
     stop();
+    if (err.usage) await recordUsage(env, cfg, userId, err.usage);
     await refund(env, cfg, userId, 'image', source);
     await tg.edit(chatId, status.message_id, errorText(err));
   }
+}
+
+async function fluxImage(c, request) {
+  const out = await c.claude.improveImagePrompt(request);
+  await record(c, out.usages);
+  const r = await c.env.AI.run(c.cfg.imageModel, { prompt: out.result.prompt.slice(0, 2000), steps: 8 });
+  if (!r?.image) throw new Error('генератор вернул пустой ответ');
+  return b64ToBytes(r.image);
 }
 
 // ───────────────────────── Бриф: уточняющие вопросы перед новым проектом ─────────────────────────

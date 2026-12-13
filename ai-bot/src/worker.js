@@ -5,7 +5,7 @@ import { broadcastStep, draftBroadcast, handleAdminCallback, openAdmin } from '.
 import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
 import { BTN, inline, mainMenu, makeTg } from './telegram.js';
 import { runJob } from './jobs.js';
-import { hostingGuideHtml, screenshots, serveSite } from './sites.js';
+import { hostingGuideHtml, renderArt, screenshots, serveSite } from './sites.js';
 import { PAYSUPPORT, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendInvoice, shopKb, shopText } from './payments.js';
 
 const MODE_HINT = {
@@ -443,6 +443,11 @@ export default {
     // Генерация аватарки через FLUX (только для владельца: ключ = секрет вебхука)
     // Проверка скриншотов (только с секретным ключом): /shot?key=...&id=<site id>
     if (url.pathname === '/shot' && cfg.telegramToken && url.searchParams.get('key') === (await webhookSecret(cfg.telegramToken))) {
+      if (url.searchParams.get('art')) {
+        const html = `<!doctype html><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet"><style>html,body{margin:0;width:800px;height:800px;background:radial-gradient(#1e3a8a,#020617);display:grid;place-items:center;font:64px 'Russo One';color:#f59e0b}</style><svg width="300" height="300"><circle cx="150" cy="150" r="120" fill="#f59e0b"/></svg><div>Тест NEXUS</div>`;
+        const img = await renderArt(env, { width: 800, height: 800, html });
+        return img ? new Response(img, { headers: { 'content-type': 'image/jpeg' } }) : new Response('render failed', { status: 500 });
+      }
       const shots = await screenshots(env, `${cfg.publicUrl}/s/${url.searchParams.get('id')}/`);
       const one = shots[url.searchParams.get('m') ? 1 : 0];
       return one ? new Response(one.bytes, { headers: { 'content-type': 'image/jpeg' } }) : new Response('no screenshot (see logs)', { status: 500 });

@@ -137,3 +137,26 @@ dash.cloudflare.com → Workers &amp; Pages → Create → Pages → Upload asse
 <b>🔎 Чтобы находили клиенты:</b> добавьте сайт в Яндекс.Вебмастер и Google Search Console, а для местного бизнеса — карточку в Яндекс Картах, 2ГИС и Google Maps со ссылкой на сайт.
 
 📄 Подробная инструкция лежит в архиве: <code>КАК_РАЗМЕСТИТЬ.md</code>`;
+
+/** Отрендерить HTML-картинку в JPEG. → Uint8Array или null, если браузер недоступен. */
+export async function renderArt(env, art) {
+  if (!env.BROWSER) return null;
+  const width = Math.min(Math.max(art.width | 0 || 1080, 320), 2048);
+  const height = Math.min(Math.max(art.height | 0 || 1080, 320), 2048);
+  let browser;
+  try {
+    browser = await puppeteer.launch(env.BROWSER);
+    const page = await browser.newPage();
+    await page.setViewport({ width, height, deviceScaleFactor: 1.5 });
+    await page.setContent(art.html, { waitUntil: 'networkidle0', timeout: 15000 }).catch(() => null);
+    await page.evaluate(() => document.fonts?.ready).catch(() => null);
+    await new Promise((r) => setTimeout(r, 300));
+    const bytes = await page.screenshot({ type: 'jpeg', quality: 92, clip: { x: 0, y: 0, width, height } });
+    return new Uint8Array(bytes);
+  } catch (e) {
+    console.error('render error', e);
+    return null;
+  } finally {
+    await browser?.close().catch(() => {});
+  }
+}

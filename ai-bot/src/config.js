@@ -23,20 +23,21 @@ export function makeConfig(env) {
     priceInputPerM: int('PRICE_INPUT_PER_M', 4),
     priceOutputPerM: int('PRICE_OUTPUT_PER_M', 20),
 
+    artEffort: str('ART_EFFORT', 'medium'),
     imageModel: str('IMAGE_MODEL', '@cf/black-forest-labs/flux-1-schnell'),
     timezone: str('BOT_TIMEZONE', 'Europe/Moscow'),
 
     limits: {
       free: {
         chat: int('FREE_CHAT_PER_DAY', 30),
-        image: int('FREE_IMAGES_PER_DAY', 5),
+        image: int('FREE_IMAGES_PER_DAY', 3),
         project: int('FREE_PROJECTS_PER_DAY', 2),
         doc: int('FREE_DOCS_PER_DAY', 2),
         tokens: int('FREE_TOKENS_PER_DAY', 80000),
       },
       vip: {
         chat: int('VIP_CHAT_PER_DAY', 200),
-        image: int('VIP_IMAGES_PER_DAY', 30),
+        image: int('VIP_IMAGES_PER_DAY', 10),
         project: int('VIP_PROJECTS_PER_DAY', 10),
         doc: int('VIP_DOCS_PER_DAY', 5),
         tokens: int('VIP_TOKENS_PER_DAY', 600000),
