@@ -90,7 +90,7 @@ async function runJobWith(env, cfg, job, tg) {
   if (job.kind === 'chat') return runChat(c, job);
   if (job.kind === 'brief') return runBrief(c, job);
   if (job.kind === 'image') return runImage(c, job.text, null, job.source, job.photoFileId, Boolean(job.redo || job.example != null));
-  if (job.kind === 'project') return runProject(c, job.text, true, job.source);
+  if (job.kind === 'project') return runProject(c, job.text, job.example == null, job.source);
   if (job.kind === 'doc') return runDoc(c, job.text, null, job.source);
 }
 
@@ -398,7 +398,8 @@ async function runProject(c, task, continuePrevious, source) {
             `\n\nИсходное ТЗ:\n${task}`;
           out = await claude.buildProject(fixTask, project);
           await record(c, out.usages);
-          project = out.result;
+          // Описание оставляем от исходной сборки — пользователю важно, что сделано, а не что исправил критик
+          project = { ...out.result, summary: project.summary };
           fixed = toFix;
           await snap(); // новые скриншоты исправленной версии
         }
