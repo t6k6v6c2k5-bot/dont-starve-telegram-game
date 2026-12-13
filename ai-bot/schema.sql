@@ -1,0 +1,30 @@
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  username TEXT,
+  first_name TEXT,
+  plan TEXT NOT NULL DEFAULT 'free',
+  banned INTEGER NOT NULL DEFAULT 0,
+  mode TEXT NOT NULL DEFAULT 'chat',
+  last_project TEXT,
+  created_at INTEGER NOT NULL,
+  last_request_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS usage (
+  user_id INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  chat INTEGER NOT NULL DEFAULT 0,
+  image INTEGER NOT NULL DEFAULT 0,
+  project INTEGER NOT NULL DEFAULT 0,
+  tokens INTEGER NOT NULL DEFAULT 0,
+  cost REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS usage_day ON usage(day);
+CREATE TABLE IF NOT EXISTS history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS history_user ON history(user_id, id);

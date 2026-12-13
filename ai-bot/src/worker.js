@@ -1,0 +1,316 @@
+import { DurableObject } from 'cloudflare:workers';
+import { makeConfig } from './config.js';
+import { History, Usage, Users } from './db.js';
+import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
+import { BTN, inline, mainMenu, makeTg } from './telegram.js';
+import { runJob } from './jobs.js';
+
+const MODE_LABEL = { chat: '💬 Чат', image: '🎨 Генерация картинок', project: '💻 Сайты и код (ZIP)' };
+const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const fmt = (n) => (Number.isFinite(n) ? Number(n).toLocaleString('ru-RU') : '∞');
+function bar(used, max, len = 10) {
+  if (!Number.isFinite(max)) return '∞';
+  const f = Math.min(len, Math.round((used / Math.max(max, 1)) * len));
+  return '▰'.repeat(f) + '▱'.repeat(len - f);
+}
+function untilReset(cfg) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: cfg.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
+  );
+  const left = 24 * 60 - (Number(p.hour) * 60 + Number(p.minute));
+  return `${Math.floor(left / 60)} ч ${left % 60} мин`;
+}
+async function webhookSecret(token) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('nexus:' + token));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 48);
+}
+
+// ───────────────────────── Тексты ─────────────────────────
+const welcome = (cfg, name) => `⚡ <b>${escHtml(cfg.botName)}</b> на связи${name ? `, ${escHtml(name)}` : ''}!
+
+Я — ИИ-ассистент на базе Claude. Умею:
+💬 <b>Общаться</b> и отвечать на любые вопросы, разбирать фото
+🎨 <b>Создавать картинки</b> по описанию
+💻 <b>Писать сайты и код</b> — и сразу отдавать <b>ZIP-архив</b> с готовым проектом
+👤 В <b>Кабинете</b> — ваши лимиты и статистика
+
+Просто напишите, что нужно. Например:
+• <i>нарисуй кота-самурая в стиле аниме</i>
+• <i>сделай лендинг для кофейни с меню и контактами</i>`;
+
+const help = (cfg) => `<b>❓ Как пользоваться ${escHtml(cfg.botName)}</b>
+
+<b>💬 Чат</b> — обычный режим. Я сам пойму, когда нужно нарисовать картинку или собрать проект архивом. Можно прислать фото с вопросом.
+<b>🎨 Картинка</b> — каждое сообщение превращается в изображение.
+<b>💻 Сайт / Код</b> — опишите проект, получите ZIP. Следующие сообщения в этом режиме <b>дорабатывают</b> последний проект («добавь тёмную тему»). Кнопка «🆕 Новый проект» начинает с нуля.
+<b>👤 Кабинет</b> — тариф, лимиты на сегодня, статистика.
+
+Команды: /start /cabinet /new — очистить диалог /help
+Лимиты обновляются каждый день в полночь (${escHtml(cfg.timezone)}).`;
+
+async function cabinetText(env, cfg, user) {
+  const lim = limitsFor(cfg, user);
+  const [u, t] = await Promise.all([Usage.get(env, cfg, user.id), Usage.totals(env, user.id)]);
+  const proj = user.last_project ? JSON.parse(user.last_project).project_name : 'нет';
+  return `👤 <b>Личный кабинет</b>
+
+🆔 ID: <code>${user.id}</code>
+🙂 Имя: ${escHtml(user.first_name ?? '—')}${user.username ? ` (@${escHtml(user.username)})` : ''}
+🏷 Тариф: <b>${planName(cfg, user)}</b>
+🎛 Режим: ${MODE_LABEL[user.mode] ?? user.mode}
+
+📅 <b>Сегодня</b> (сброс через ${untilReset(cfg)}):
+💬 Сообщения: ${fmt(u.chat)} / ${fmt(lim.chat)}  ${bar(u.chat, lim.chat)}
+🎨 Картинки: ${fmt(u.image)} / ${fmt(lim.image)}  ${bar(u.image, lim.image)}
+💻 Проекты: ${fmt(u.project)} / ${fmt(lim.project)}  ${bar(u.project, lim.project)}
+🔢 Токены: ${fmt(u.tokens)} / ${fmt(lim.tokens)}  ${bar(u.tokens, lim.tokens)}
+
+📊 <b>За всё время</b>:
+💬 ${fmt(t.chat)} · 🎨 ${fmt(t.image)} · 💻 ${fmt(t.project)} · 🔢 ${fmt(t.tokens)} токенов
+📦 Последний проект: ${escHtml(proj)}`;
+}
+const cabinetKb = (user) =>
+  inline([
+    [['🧹 Очистить диалог', 'clear_history']],
+    ...(user.last_project ? [[['🗑 Забыть последний проект', 'reset_project']]] : []),
+    [['🔄 Обновить', 'cabinet']],
+  ]);
+
+// ───────────────────────── Обработка апдейтов ─────────────────────────
+async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
+  const r = await reserve(env, cfg, user, kind);
+  if (!r.ok) return tg.send(chatId, r.reason);
+  const stub = env.AGENT.get(env.AGENT.idFromName(String(user.id)));
+  const accepted = await stub.enqueue({ kind, userId: user.id, chatId, ...payload });
+  if (!accepted) {
+    await refund(env, cfg, user.id, kind);
+    await tg.send(chatId, '⏳ Подождите, я ещё обрабатываю ваш прошлый запрос.');
+  }
+}
+
+async function resolveTarget(env, arg) {
+  if (!arg) return null;
+  return /^\d+$/.test(arg) ? Users.get(env, Number(arg)) : Users.findByUsername(env, arg);
+}
+
+async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
+  if (cmd === 'admin' || cmd === 'stats') {
+    const [g, users, top] = await Promise.all([Usage.globalDay(env, cfg), Users.count(env), Usage.topToday(env, cfg)]);
+    const list = top
+      .map((r, i) => `${i + 1}. ${escHtml(r.username ? '@' + r.username : r.first_name ?? r.user_id)} (<code>${r.user_id}</code>) — $${r.cost.toFixed(3)}, ${fmt(r.tokens)} ток.`)
+      .join('\n');
+    return tg.html(
+      chatId,
+      `👑 <b>Админ-панель ${escHtml(cfg.botName)}</b>
+
+👥 Всего пользователей: ${fmt(users)}
+📅 Сегодня активных: ${fmt(g.users)}
+💬 ${fmt(g.chat)} · 🎨 ${fmt(g.image)} · 💻 ${fmt(g.project)}
+🔢 Токены: ${fmt(g.tokens)} / ${fmt(cfg.globalTokensPerDay)}
+💵 Расход: ~$${g.cost.toFixed(2)} / $${cfg.globalCostPerDayUsd}
+🤖 Модель: <code>${escHtml(cfg.model)}</code>
+
+<b>Топ за сегодня:</b>
+${list || '—'}
+
+Команды: /vip /unvip /ban /unban /user &lt;id или @username&gt;`,
+    );
+  }
+  const actions = {
+    vip: ['plan', 'vip', '💎 VIP выдан:'],
+    unvip: ['plan', 'free', '🆓 Тариф Free:'],
+    ban: ['banned', 1, '⛔ Забанен:'],
+    unban: ['banned', 0, '✅ Разбанен:'],
+  };
+  const target = await resolveTarget(env, arg);
+  if (cmd === 'user') {
+    if (!target) return tg.send(chatId, 'Использование: /user <id или @username>');
+    return tg.html(chatId, (await cabinetText(env, cfg, target)) + `\n⛔ Бан: ${target.banned ? 'да' : 'нет'}`);
+  }
+  const a = actions[cmd];
+  if (!a) return false;
+  if (!target) return tg.send(chatId, `Использование: /${cmd} <id или @username> (пользователь должен хоть раз написать боту)`);
+  await Users.set(env, target.id, a[0], a[1]);
+  return tg.send(chatId, `${a[2]} ${target.username ? '@' + target.username : target.id}`);
+}
+
+async function handleCallback(env, cfg, tg, cq) {
+  const user = await Users.upsert(env, cq.from);
+  const chatId = cq.message?.chat.id;
+  const msgId = cq.message?.message_id;
+  const refreshCabinet = async () => {
+    const u = await Users.get(env, user.id);
+    await tg.edit(chatId, msgId, await cabinetText(env, cfg, u), { parse_mode: 'HTML', reply_markup: cabinetKb(u) });
+  };
+  switch (cq.data) {
+    case 'cabinet':
+      await refreshCabinet();
+      return tg.answer(cq.id, 'Обновлено');
+    case 'clear_history':
+      await History.clear(env, user.id);
+      return tg.answer(cq.id, '🧹 Диалог очищен');
+    case 'reset_project':
+      await Users.set(env, user.id, 'last_project', null);
+      await refreshCabinet();
+      return tg.answer(cq.id, 'Готово');
+    case 'new_project':
+      await Users.set(env, user.id, 'last_project', null);
+      await Users.set(env, user.id, 'mode', 'project');
+      await tg.answer(cq.id, 'Готово');
+      return tg.send(chatId, '🆕 Опишите новый проект — что нужно сделать?');
+    default:
+      return tg.answer(cq.id);
+  }
+}
+
+async function handleMessage(env, cfg, tg, msg) {
+  const chatId = msg.chat.id;
+  const user = await Users.upsert(env, msg.from);
+  const admin = isAdmin(cfg, user.id);
+  if (user.banned && !admin) return tg.send(chatId, '⛔ Доступ к боту для вас закрыт.');
+
+  if (msg.photo) {
+    const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || 'Что на этом изображении?';
+    return enqueue(env, cfg, tg, user, chatId, 'chat', { text: caption, photoFileId: msg.photo.at(-1).file_id });
+  }
+  if (typeof msg.text !== 'string') return tg.send(chatId, 'Я понимаю текст и фото 🙂 Напишите, что нужно.');
+  const text = msg.text.trim();
+
+  if (text.startsWith('/')) {
+    const [rawCmd, ...rest] = text.slice(1).split(/\s+/);
+    const cmd = rawCmd.split('@')[0].toLowerCase();
+    const arg = rest.join(' ').trim();
+    if (cmd === 'start') {
+      await Users.set(env, user.id, 'mode', 'chat');
+      return tg.html(chatId, welcome(cfg, msg.from.first_name), { reply_markup: mainMenu });
+    }
+    if (cmd === 'help') return tg.html(chatId, help(cfg), { reply_markup: mainMenu });
+    if (cmd === 'new') {
+      await History.clear(env, user.id);
+      return tg.send(chatId, '🧹 Диалог очищен — начинаем с чистого листа.');
+    }
+    if (cmd === 'cabinet') return tg.html(chatId, await cabinetText(env, cfg, user), { reply_markup: cabinetKb(user) });
+    if (cmd === 'id') return tg.html(chatId, `Ваш ID: <code>${user.id}</code>`);
+    if (admin && (await handleAdmin(env, cfg, tg, chatId, cmd, arg)) !== false) return;
+    return tg.send(chatId, 'Неизвестная команда. /help');
+  }
+
+  const lim = limitsFor(cfg, user);
+  switch (text) {
+    case BTN.help:
+      return tg.html(chatId, help(cfg), { reply_markup: mainMenu });
+    case BTN.cabinet:
+      return tg.html(chatId, await cabinetText(env, cfg, user), { reply_markup: cabinetKb(user) });
+    case BTN.chat:
+      await Users.set(env, user.id, 'mode', 'chat');
+      return tg.html(chatId, '💬 Режим <b>чата</b>. Спрашивайте что угодно — можно с фото.');
+    case BTN.image: {
+      await Users.set(env, user.id, 'mode', 'image');
+      const u = await Usage.get(env, cfg, user.id);
+      return tg.html(chatId, `🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке.\nОсталось сегодня: <b>${fmt(lim.image - u.image)}</b>`);
+    }
+    case BTN.project: {
+      await Users.set(env, user.id, 'mode', 'project');
+      const u = await Usage.get(env, cfg, user.id);
+      const proj = user.last_project ? JSON.parse(user.last_project).project_name : null;
+      return tg.html(
+        chatId,
+        `💻 Режим <b>сайтов и кода</b>. Опишите проект — получите готовый ZIP-архив.\n` +
+          (proj ? `Сейчас открыт проект <b>${escHtml(proj)}</b> — следующие сообщения будут его дорабатывать.\n` : '') +
+          `Осталось сегодня: <b>${fmt(lim.project - u.project)}</b>`,
+        proj ? { reply_markup: inline([[['🆕 Новый проект', 'new_project']]]) } : {},
+      );
+    }
+  }
+
+  if (text.length > cfg.maxInputChars) {
+    return tg.send(chatId, `✂️ Слишком длинное сообщение (${text.length} симв.). Максимум — ${cfg.maxInputChars}.`);
+  }
+  const kind = user.mode === 'image' ? 'image' : user.mode === 'project' ? 'project' : 'chat';
+  return enqueue(env, cfg, tg, user, chatId, kind, { text });
+}
+
+async function handleUpdate(env, cfg, update) {
+  const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
+  if (update.callback_query) return handleCallback(env, cfg, tg, update.callback_query);
+  const msg = update.message;
+  if (!msg?.from || msg.chat.type !== 'private') return; // работаем только в личке
+  return handleMessage(env, cfg, tg, msg);
+}
+
+// ───────────────────────── Точки входа ─────────────────────────
+export default {
+  async fetch(request, env) {
+    const cfg = makeConfig(env);
+    const url = new URL(request.url);
+
+    if (url.pathname === '/webhook' && request.method === 'POST') {
+      if (!cfg.telegramToken) return new Response('no token', { status: 503 });
+      if (request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== (await webhookSecret(cfg.telegramToken))) {
+        return new Response('forbidden', { status: 403 });
+      }
+      try {
+        await handleUpdate(env, cfg, await request.json());
+      } catch (err) {
+        console.error('update error', err);
+      }
+      return new Response('ok');
+    }
+
+    if (url.pathname === '/setup') {
+      const missing = ['TELEGRAM_BOT_TOKEN', 'ANTHROPIC_API_KEY'].filter((k) => !env[k]);
+      if (missing.length) return Response.json({ ok: false, error: `Добавьте секреты: ${missing.join(', ')}` }, { status: 400 });
+      const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
+      const me = await tg.call('getMe');
+      await tg.call('setWebhook', {
+        url: `${url.origin}/webhook`,
+        secret_token: await webhookSecret(cfg.telegramToken),
+        allowed_updates: ['message', 'callback_query'],
+        drop_pending_updates: true,
+        max_connections: 40,
+      });
+      await tg.call('setMyCommands', {
+        commands: [
+          { command: 'start', description: '🚀 Главное меню' },
+          { command: 'cabinet', description: '👤 Личный кабинет' },
+          { command: 'new', description: '🧹 Очистить диалог' },
+          { command: 'help', description: '❓ Помощь' },
+        ],
+      });
+      return Response.json({ ok: true, bot: `@${me.username}`, webhook: `${url.origin}/webhook`, admins: cfg.adminIds });
+    }
+
+    return new Response(`⚡ ${cfg.botName} работает. Настройка: откройте /setup`, {
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    });
+  },
+};
+
+/**
+ * Durable Object на каждого пользователя: очередь из одной задачи.
+ * Задача запускается в alarm() — там можно работать до 15 минут (сборка проекта не обрывается),
+ * а второй запрос, пока идёт первый, вежливо отклоняется.
+ */
+export class UserAgent extends DurableObject {
+  async enqueue(job) {
+    const busyUntil = (await this.ctx.storage.get('busyUntil')) ?? 0;
+    if (busyUntil > Date.now()) return false;
+    await this.ctx.storage.put({ job, busyUntil: Date.now() + 16 * 60 * 1000 });
+    await this.ctx.storage.setAlarm(Date.now());
+    return true;
+  }
+
+  async alarm() {
+    const job = await this.ctx.storage.get('job');
+    await this.ctx.storage.delete('job'); // без повторов, даже если задачу оборвут
+    try {
+      if (job) await runJob(this.env, makeConfig(this.env), job);
+    } catch (err) {
+      console.error('job error', err);
+    } finally {
+      await this.ctx.storage.delete('busyUntil');
+    }
+  }
+}

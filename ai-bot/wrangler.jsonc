@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nexus-ai-bot",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "keep_vars": true, // не затирать переменные, добавленные в dashboard (например ADMIN_IDS)
+  "observability": { "enabled": true },
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "nexus-ai-bot", "database_id": "2f1ca882-9db7-4830-8cbc-a5cd5f9d9209" }
+  ],
+  "durable_objects": { "bindings": [{ "name": "AGENT", "class_name": "UserAgent" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserAgent"] }],
+  "vars": {
+    "BOT_NAME": "NEXUS AI",
+    "CLAUDE_MODEL": "claude-opus-5-5",
+    "CHAT_EFFORT": "low",
+    "CODE_EFFORT": "high",
+    "PRICE_INPUT_PER_M": "4",
+    "PRICE_OUTPUT_PER_M": "20",
+    "IMAGE_MODEL": "@cf/black-forest-labs/flux-1-schnell",
+    "BOT_TIMEZONE": "Europe/Moscow",
+    "FREE_CHAT_PER_DAY": "30",
+    "FREE_IMAGES_PER_DAY": "5",
+    "FREE_PROJECTS_PER_DAY": "2",
+    "FREE_TOKENS_PER_DAY": "80000",
+    "VIP_CHAT_PER_DAY": "200",
+    "VIP_IMAGES_PER_DAY": "30",
+    "VIP_PROJECTS_PER_DAY": "10",
+    "VIP_TOKENS_PER_DAY": "600000",
+    "GLOBAL_TOKENS_PER_DAY": "3000000",
+    "GLOBAL_COST_PER_DAY_USD": "20",
+    "COOLDOWN_SECONDS": "4",
+    "MAX_INPUT_CHARS": "4000",
+    "HISTORY_MESSAGES": "12"
+  }
+  // Секреты (не в этом файле!): TELEGRAM_BOT_TOKEN, ANTHROPIC_API_KEY — через dashboard или `wrangler secret put`.
+  // Переменная ADMIN_IDS — ваш Telegram ID, задаётся в dashboard.
+}
