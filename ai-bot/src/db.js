@@ -137,3 +137,33 @@ export const History = {
     await env.DB.prepare('DELETE FROM history WHERE user_id = ?').bind(userId).run();
   },
 };
+
+/** Журнал всех запросов пользователей — для ленты в админке. */
+export const Requests = {
+  async log(env, userId, kind, text) {
+    await env.DB.prepare('INSERT INTO requests (user_id, kind, text, created_at) VALUES (?, ?, ?, ?)')
+      .bind(userId, kind, String(text ?? '').slice(0, 1000), Date.now())
+      .run();
+  },
+  async feed(env, { userId = null, limit = 10, offset = 0 } = {}) {
+    const where = userId ? 'WHERE r.user_id = ?1' : 'WHERE ?1 IS NULL';
+    const { results } = await env.DB.prepare(
+      `SELECT r.*, u.username, u.first_name FROM requests r LEFT JOIN users u ON u.id = r.user_id
+       ${where} ORDER BY r.id DESC LIMIT ?2 OFFSET ?3`,
+    )
+      .bind(userId, limit, offset)
+      .all();
+    return results;
+  },
+  count: async (env, userId = null) =>
+    (await env.DB.prepare(`SELECT COUNT(*) n FROM requests ${userId ? 'WHERE user_id = ?1' : 'WHERE ?1 IS NULL'}`).bind(userId).first()).n,
+};
+
+export const Settings = {
+  get: async (env, key) => (await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first())?.value ?? null,
+  set: (env, key, value) =>
+    env.DB.prepare('INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .bind(key, value)
+      .run(),
+  del: (env, key) => env.DB.prepare('DELETE FROM settings WHERE key = ?').bind(key).run(),
+};

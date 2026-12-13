@@ -44,3 +44,16 @@ CREATE TABLE IF NOT EXISTS payments (
   refunded INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS payments_user ON payments(user_id);
+
+-- Журнал запросов (лента в админке)
+CREATE TABLE IF NOT EXISTS requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS requests_user ON requests(user_id, id);
+
+-- Служебные настройки (черновик рассылки и т.п.)
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);

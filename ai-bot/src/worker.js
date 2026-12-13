@@ -1,10 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { makeConfig } from './config.js';
-import { History, Payments, Usage, Users } from './db.js';
+import { History, Requests, Usage, Users } from './db.js';
+import { broadcastStep, draftBroadcast, handleAdminCallback, openAdmin } from './admin.js';
 import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
 import { BTN, inline, mainMenu, makeTg } from './telegram.js';
 import { runJob } from './jobs.js';
-import { PAYSUPPORT, PRODUCTS, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendInvoice, shopKb, shopText } from './payments.js';
+import { PAYSUPPORT, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendInvoice, shopKb, shopText } from './payments.js';
 
 const MODE_HINT = {
   chat: '💬 Режим <b>чата</b>. Спрашивайте что угодно — можно с фото.',
@@ -78,7 +79,9 @@ const help = (cfg) => `<b>❓ Как пользоваться</b>
 <b>👤 Кабинет</b> — тариф, лимиты, статистика. <b>⭐ /shop</b> — VIP и пакеты.
 
 Команды: /start /cabinet /shop /new — очистить диалог /help
-Лимиты обновляются каждый день в полночь (${escHtml(cfg.timezone)}).`;
+Лимиты обновляются каждый день в полночь (${escHtml(cfg.timezone)}).
+
+🔒 Запросы и диалоги хранятся для работы бота и могут просматриваться администратором.`;
 
 async function cabinetText(env, cfg, user) {
   const lim = limitsFor(cfg, user);
@@ -121,8 +124,10 @@ async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
   const accepted = await stub.enqueue({ kind, userId: user.id, chatId, source: r.source, ...payload });
   if (!accepted) {
     await refund(env, cfg, user.id, kind, r.source);
-    await tg.send(chatId, '⏳ Подождите, я ещё обрабатываю ваш прошлый запрос.');
+    return tg.send(chatId, '⏳ Подождите, я ещё обрабатываю ваш прошлый запрос.');
   }
+  const label = payload.photoFileId ? '[фото] ' : payload.file ? `[файл ${payload.file.name}] ` : '';
+  await Requests.log(env, user.id, kind, label + (payload.text ?? '')).catch((e) => console.error('log', e));
 }
 
 async function resolveTarget(env, arg) {
@@ -131,42 +136,7 @@ async function resolveTarget(env, arg) {
 }
 
 async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
-  if (cmd === 'admin' || cmd === 'stats') {
-    const dayStart = Date.now() - 24 * 60 * 60 * 1000;
-    const [g, users, top, pay, recent] = await Promise.all([
-      Usage.globalDay(env, cfg),
-      Users.count(env),
-      Usage.topToday(env, cfg),
-      Payments.stats(env, dayStart),
-      Payments.recent(env, 5),
-    ]);
-    const payList = recent
-      .map((p) => `• ${PRODUCTS[p.product]?.title ?? p.product} — ${p.stars}⭐, <code>${p.user_id}</code>${p.refunded ? ' (возврат)' : ''}\n  <code>${escHtml(p.charge_id)}</code>`)
-      .join('\n');
-    const list = top
-      .map((r, i) => `${i + 1}. ${escHtml(r.username ? '@' + r.username : r.first_name ?? r.user_id)} (<code>${r.user_id}</code>) — $${r.cost.toFixed(3)}, ${fmt(r.tokens)} ток.`)
-      .join('\n');
-    return tg.html(
-      chatId,
-      `👑 <b>Админ-панель ${escHtml(cfg.botName)}</b>
-
-👥 Всего пользователей: ${fmt(users)}
-📅 Сегодня активных: ${fmt(g.users)}
-💬 ${fmt(g.chat)} · 🎨 ${fmt(g.image)} · 💻 ${fmt(g.project)} · 📄 ${fmt(g.doc)}
-🔢 Токены: ${fmt(g.tokens)} / ${fmt(cfg.globalTokensPerDay)}
-💵 Расход: ~$${g.cost.toFixed(2)} / $${cfg.globalCostPerDayUsd}
-🤖 Модель: <code>${escHtml(cfg.model)}</code>
-
-⭐ <b>Продажи</b>: за 24 ч — ${fmt(pay.today)}⭐ · всего — ${fmt(pay.total)}⭐ (${fmt(pay.count)} покупок)
-${payList || ''}
-
-<b>Топ за сегодня:</b>
-${list || '—'}
-
-Команды: /vip /unvip /ban /unban /user &lt;id или @username&gt;
-/refund &lt;id платежа&gt; — вернуть звёзды · /reply &lt;id&gt; &lt;текст&gt; — ответить пользователю`,
-    );
-  }
+  if (cmd === 'admin' || cmd === 'stats') return openAdmin(env, cfg, tg, chatId);
   const actions = {
     vip: ['plan', 'vip', '💎 VIP выдан:'],
     unvip: ['plan', 'free', '🆓 Тариф Free:'],
@@ -207,6 +177,10 @@ async function handleCallback(env, cfg, tg, cq) {
     const u = await Users.get(env, user.id);
     await tg.edit(chatId, msgId, await cabinetText(env, cfg, u), { parse_mode: 'HTML', reply_markup: cabinetKb(u) });
   };
+  if (cq.data?.startsWith('adm:')) {
+    if (!isAdmin(cfg, user.id)) return tg.answer(cq.id, 'Нет доступа');
+    return handleAdminCallback(env, cfg, tg, cq);
+  }
   if (cq.data?.startsWith('ex_')) {
     const ex = EXAMPLES[Number(cq.data.slice(3))];
     await tg.answer(cq.id);
@@ -319,6 +293,7 @@ async function handleMessage(env, cfg, tg, msg) {
       }
       return tg.send(chatId, '✅ Сообщение отправлено администратору. Ответ придёт сюда.');
     }
+    if (admin && cmd === 'broadcast') return draftBroadcast(env, cfg, tg, chatId, text.replace(/^\/\S+\s*/, '').trim());
     if (admin && (await handleAdmin(env, cfg, tg, chatId, cmd, arg)) !== false) return;
     return tg.send(chatId, 'Неизвестная команда. /help');
   }
@@ -484,7 +459,30 @@ export class UserAgent extends DurableObject {
     return true;
   }
 
+  async startBroadcast({ text, adminChat }) {
+    if (await this.ctx.storage.get('bc')) return false;
+    await this.ctx.storage.put('bc', { text, adminChat, cursor: 0, ok: 0, fail: 0 });
+    await this.ctx.storage.setAlarm(Date.now());
+    return true;
+  }
+
   async alarm() {
+    const bc = await this.ctx.storage.get('bc');
+    if (bc) {
+      const cfg = makeConfig(this.env);
+      let next = null;
+      try {
+        next = await broadcastStep(this.env, makeTg(cfg.telegramToken, cfg.telegramRoot), bc);
+      } catch (err) {
+        console.error('broadcast error', err);
+        next = bc; // повторим этот шаг
+      }
+      if (next) {
+        await this.ctx.storage.put('bc', next);
+        await this.ctx.storage.setAlarm(Date.now() + 1000);
+      } else await this.ctx.storage.delete('bc');
+      return;
+    }
     const job = await this.ctx.storage.get('job');
     await this.ctx.storage.delete('job'); // без повторов, даже если задачу оборвут
     try {
