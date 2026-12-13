@@ -19,7 +19,7 @@ export function makeConfig(env) {
 
     model: str('CLAUDE_MODEL', 'claude-opus-5-5'),
     chatEffort: str('CHAT_EFFORT', 'low'),
-    codeEffort: str('CODE_EFFORT', 'high'),
+    codeEffort: str('CODE_EFFORT', 'medium'),
     priceInputPerM: int('PRICE_INPUT_PER_M', 4),
     priceOutputPerM: int('PRICE_OUTPUT_PER_M', 20),
 

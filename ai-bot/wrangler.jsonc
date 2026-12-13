@@ -18,7 +18,7 @@
     "PUBLIC_URL": "https://nexus-ai-bot.vladgol2284.workers.dev",
     "CLAUDE_MODEL": "claude-opus-5-5",
     "CHAT_EFFORT": "low",
-    "CODE_EFFORT": "high",
+    "CODE_EFFORT": "medium",
     "PRICE_INPUT_PER_M": "4",
     "PRICE_OUTPUT_PER_M": "20",
     "IMAGE_MODEL": "@cf/black-forest-labs/flux-1-schnell",
