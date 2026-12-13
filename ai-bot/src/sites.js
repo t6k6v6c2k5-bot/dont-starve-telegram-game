@@ -92,7 +92,7 @@ export async function screenshots(env, url) {
   }
 }
 
-export const hostingGuideMd = (previewUrl, days) => `# Как разместить сайт в интернете
+export const hostingGuideMd = (previewUrl, days, support = '') => `# Как разместить сайт в интернете
 
 ${previewUrl ? `## 0. Превью уже готово\nСсылка: ${previewUrl}\nМожно сразу показать заказчику или друзьям. Работает ${days} дней — для постоянного сайта выберите вариант ниже.\n` : ''}
 ## 1. Netlify Drop — самый простой (бесплатно, 1 минута)
@@ -119,9 +119,9 @@ ${previewUrl ? `## 0. Превью уже готово\nСсылка: ${previewU
 ## Чтобы сайт находили
 - Добавьте сайт в Google Search Console (https://search.google.com/search-console) и Bing Webmaster Tools (https://www.bing.com/webmasters).
 - Для местного бизнеса (СТО, автомойка, салон, кафе) обязательно создайте профиль компании в Google (Google Business Profile → Google Maps) со ссылкой на сайт — это даёт больше всего клиентов. Добавьте ссылку в Instagram, Facebook и Telegram-канал.
-`;
+${support ? `\n## Нужна помощь?\nНе получается разместить, подключить домен или что-то настроить — напишите в Telegram: https://t.me/${support} — поможем установить.\n` : ''}`;
 
-export const hostingGuideHtml = (previewUrl, days) => `🌐 <b>Как разместить сайт, чтобы его увидели</b>
+export const hostingGuideHtml = (previewUrl, days, support = '') => `🌐 <b>Как разместить сайт, чтобы его увидели</b>
 ${previewUrl ? `\n🔗 <b>Превью уже готово:</b> ${previewUrl}\nМожно сразу показать. Работает ${days} дней.\n` : ''}
 <b>1. Netlify Drop</b> — проще всего, бесплатно, 1 минута:
 распакуйте архив → откройте app.netlify.com/drop → перетащите папку с сайтом → получите ссылку.
@@ -136,7 +136,7 @@ dash.cloudflare.com → Workers &amp; Pages → Create → Pages → Upload asse
 
 <b>🔎 Чтобы находили клиенты:</b> добавьте сайт в Google Search Console, а для местного бизнеса — профиль в Google Maps (Google Business Profile) со ссылкой на сайт. Ссылку — в Instagram, Facebook и Telegram.
 
-📄 Подробная инструкция лежит в архиве: <code>КАК_РАЗМЕСТИТЬ.md</code>`;
+📄 Подробная инструкция лежит в архиве: <code>КАК_РАЗМЕСТИТЬ.md</code>${support ? `\n\n🙋 <b>Нужна помощь с установкой, доменом или настройкой?</b> Пишите @${support} — поможем.` : ''}`;
 
 /** Отрендерить HTML-картинку в JPEG. → Uint8Array или null, если браузер недоступен. */
 export async function renderArt(env, art) {

@@ -79,7 +79,7 @@ const help = (cfg) => `<b>❓ Как пользоваться</b>
 <b>📄 Документ</b> — презентации, Excel, Word, PDF.
 <b>👤 Кабинет</b> — тариф, лимиты, статистика. <b>⭐ /shop</b> — VIP и пакеты.
 
-Команды: /start /cabinet /shop /new — очистить диалог /help
+Команды: /start /cabinet /shop /new — очистить диалог /help${cfg.support ? `\n🙋 Помощь с установкой сайта, ботом или оплатой — @${cfg.support}` : ''}
 Лимиты обновляются каждый день в полночь (${escHtml(cfg.timezone)}).
 
 🔒 Запросы и диалоги хранятся для работы бота и могут просматриваться администратором.`;
@@ -239,7 +239,7 @@ async function handleCallback(env, cfg, tg, cq) {
       await tg.answer(cq.id);
       const site = await Sites.latest(env, user.id);
       const url = site && Date.now() - site.created_at < cfg.siteDays * 86400000 ? `${cfg.publicUrl}/s/${site.id}/` : null;
-      return tg.html(chatId, hostingGuideHtml(url, cfg.siteDays), { link_preview_options: { is_disabled: true } });
+      return tg.html(chatId, hostingGuideHtml(url, cfg.siteDays, cfg.support), { link_preview_options: { is_disabled: true } });
     }
     case 'new_project':
       await Users.set(env, user.id, 'brief', null);
@@ -298,7 +298,7 @@ async function handleMessage(env, cfg, tg, msg) {
     if (cmd === 'id') return tg.html(chatId, `Ваш ID: <code>${user.id}</code>`);
     if (cmd === 'shop' || cmd === 'vip_buy') return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb() });
     if (cmd === 'paysupport' || cmd === 'support' || cmd === 'terms') {
-      if (!arg) return tg.html(chatId, `${PAYSUPPORT}\n\nНапишите одним сообщением: <code>/paysupport ваш вопрос</code>`);
+      if (!arg) return tg.html(chatId, `${PAYSUPPORT}\n\nНапишите одним сообщением: <code>/paysupport ваш вопрос</code>${cfg.support ? `\nИли напрямую администратору: @${cfg.support}` : ''}`);
       for (const a of cfg.adminIds) {
         await tg
           .html(a, `🛟 Поддержка от ${user.username ? '@' + escHtml(user.username) : escHtml(user.first_name)} (<code>${user.id}</code>):\n${escHtml(arg)}`)

@@ -297,7 +297,7 @@ async function runProject(c, task, continuePrevious, source) {
 
     const site = isStaticSite(project);
     const zip = makeZip(
-      site ? { ...project, files: [...project.files, { path: 'КАК_РАЗМЕСТИТЬ.md', content: hostingGuideMd(previewUrl, cfg.siteDays) }] } : project,
+      site ? { ...project, files: [...project.files, { path: 'КАК_РАЗМЕСТИТЬ.md', content: hostingGuideMd(previewUrl, cfg.siteDays, cfg.support) }] } : project,
     );
     stop();
     if (shots.length) {
@@ -326,7 +326,8 @@ async function runProject(c, task, continuePrevious, source) {
       chatId,
       `✅ **Готово!** ${project.summary}\n\n**Файлы:**\n${zip.files.slice(0, 20).map((f) => `• \`${f}\``).join('\n')}${more}\n\n**Как запустить:** ${project.run_instructions}${criticPart}` +
         (previewUrl ? `\n\n🔗 **Превью онлайн:** ${previewUrl} (работает ${cfg.siteDays} дней)` : '') +
-        `\n\n_Напишите, что поправить — я доработаю этот проект._`,
+        `\n\n_Напишите, что поправить — я доработаю этот проект._` +
+        (cfg.support ? `\n\n🙋 Нужна помощь с установкой или размещением — пишите @${cfg.support}` : ''),
       {
         reply_markup: {
           inline_keyboard: [
