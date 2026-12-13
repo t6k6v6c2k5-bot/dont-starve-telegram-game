@@ -4,7 +4,7 @@ export function today(cfg) {
 }
 
 const KINDS = new Set(['chat', 'image', 'project', 'doc']);
-const USER_FIELDS = new Set(['plan', 'banned', 'mode', 'last_project', 'last_request_at', 'vip_until', 'last_image']);
+const USER_FIELDS = new Set(['plan', 'banned', 'mode', 'last_project', 'last_request_at', 'vip_until', 'last_image', 'brief']);
 
 export const Users = {
   async upsert(env, from) {
@@ -166,4 +166,17 @@ export const Settings = {
       .bind(key, value)
       .run(),
   del: (env, key) => env.DB.prepare('DELETE FROM settings WHERE key = ?').bind(key).run(),
+};
+
+/** Превью-хостинг сайтов. */
+export const Sites = {
+  async save(env, userId, name, files) {
+    const id = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 12);
+    await env.DB.prepare('INSERT INTO sites (id, user_id, name, files, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(id, userId, name, JSON.stringify(files), Date.now())
+      .run();
+    return id;
+  },
+  get: (env, id) => env.DB.prepare('SELECT * FROM sites WHERE id = ?').bind(id).first(),
+  latest: (env, userId) => env.DB.prepare('SELECT id, name, created_at FROM sites WHERE user_id = ? ORDER BY created_at DESC LIMIT 1').bind(userId).first(),
 };

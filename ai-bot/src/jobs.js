@@ -8,6 +8,7 @@ import { makeTg, inline } from './telegram.js';
 import { makeZip, serializeForMemory } from './zip.js';
 import { mdToHtml, splitMarkdown } from './format.js';
 import { offerKb } from './payments.js';
+import { hostingGuideMd, isStaticSite, publishPreview, screenshots } from './sites.js';
 
 const MIN = 60 * 1000;
 
@@ -53,6 +54,7 @@ export async function runJob(env, cfg, job) {
   const claude = makeClaude(cfg);
   const c = { env, cfg, tg, claude, userId: job.userId, chatId: job.chatId };
   if (job.kind === 'chat') return runChat(c, job);
+  if (job.kind === 'brief') return runBrief(c, job);
   if (job.kind === 'image') return runImage(c, job.text, null, job.source);
   if (job.kind === 'project') return runProject(c, job.text, true, job.source);
   if (job.kind === 'doc') return runDoc(c, job.text, null, job.source);
@@ -181,6 +183,39 @@ async function runImage(c, request, ready, source) {
   }
 }
 
+// ───────────────────────── Бриф: уточняющие вопросы перед новым проектом ─────────────────────────
+async function runBrief(c, job) {
+  const { env, cfg, tg, claude, userId, chatId } = c;
+  const user = await Users.get(env, userId);
+  const brief = user.brief ? JSON.parse(user.brief) : { parts: [] };
+  if (job.text) brief.parts.push(job.text);
+  if (!brief.parts.length) {
+    await refund(env, cfg, userId, 'chat', job.source);
+    return tg.send(chatId, '💻 Опишите, какой сайт или проект нужен — например: «сайт для СТО».');
+  }
+  const stop = keepAction(tg, chatId, 'typing');
+  let r;
+  try {
+    const out = await claude.briefProject(brief.parts, job.force || brief.parts.length >= 3);
+    await record(c, out.usages);
+    r = out.result;
+  } catch (err) {
+    console.error('brief error', err);
+    stop();
+    await refund(env, cfg, userId, 'chat', job.source);
+    return tg.send(chatId, errorText(err));
+  }
+  stop();
+  if (!r.ready || !r.task) {
+    await Users.set(env, userId, 'brief', JSON.stringify(brief));
+    return sendLong(tg, chatId, `📝 ${r.message}`, { reply_markup: inline([[['⚡ Делай как есть — придумай сам', 'brief_go']]]) });
+  }
+  await Users.set(env, userId, 'brief', null);
+  if (r.message) await sendLong(tg, chatId, `👌 ${r.message}`);
+  const src = await chained(c, 'project');
+  if (src) await runProject(c, r.task, false, src);
+}
+
 // ───────────────────────── Проекты + критик ─────────────────────────
 async function runProject(c, task, continuePrevious, source) {
   const { env, cfg, tg, claude, userId, chatId } = c;
@@ -210,12 +245,21 @@ async function runProject(c, task, continuePrevious, source) {
     let project = out.result;
     let review = null;
     let fixed = [];
+    let previewUrl = null;
+    let shots = [];
+    const snap = async () => {
+      if (!isStaticSite(project)) return;
+      await show('📸 Открываю сайт в браузере и делаю скриншоты…');
+      previewUrl = await publishPreview(env, cfg, userId, project).catch((e) => (console.error('preview', e), null));
+      shots = await screenshots(env, previewUrl);
+    };
+    await snap();
 
-    // 🧐 Критик: код-ревью по ТЗ, при серьёзных замечаниях — исправление
+    // 🧐 Критик: код-ревью по ТЗ + смотрит на скриншоты, при серьёзных замечаниях — исправление
     if (cfg.criticEnabled) {
-      await show('🧐 Критик проверяет код и дизайн…');
+      await show(shots.length ? '🧐 Критик проверяет код и смотрит на скриншоты…' : '🧐 Критик проверяет код и дизайн…');
       try {
-        const crit = await claude.critiqueProject(task, project);
+        const crit = await claude.critiqueProject(task, project, shots);
         await record(c, crit.usages);
         review = crit.result;
         const serious = review.issues.filter((i) => i.severity !== 'minor');
@@ -231,14 +275,23 @@ async function runProject(c, task, continuePrevious, source) {
           await record(c, out.usages);
           project = out.result;
           fixed = toFix;
+          await snap(); // новые скриншоты исправленной версии
         }
       } catch (e) {
         console.error('project critic error', e); // не критично — отдаём проект как есть
       }
     }
 
-    const zip = makeZip(project);
+    const site = isStaticSite(project);
+    const zip = makeZip(
+      site ? { ...project, files: [...project.files, { path: 'КАК_РАЗМЕСТИТЬ.md', content: hostingGuideMd(previewUrl, cfg.siteDays) }] } : project,
+    );
     stop();
+    if (shots.length) {
+      await tg
+        .album(chatId, shots, `📸 <b>Так выглядит сайт</b> — на компьютере и на телефоне${previewUrl ? `\n🔗 Живое превью: ${previewUrl}` : ''}`)
+        .catch((e) => console.error('album', e));
+    }
     await tg.document(chatId, zip.bytes, zip.filename, {
       caption: `📦 <b>${escHtml(zip.filename)}</b> — ${zip.files.length} файл(ов)`,
       parse_mode: 'HTML',
@@ -258,8 +311,18 @@ async function runProject(c, task, continuePrevious, source) {
     await sendLong(
       tg,
       chatId,
-      `✅ **Готово!** ${project.summary}\n\n**Файлы:**\n${zip.files.slice(0, 20).map((f) => `• \`${f}\``).join('\n')}${more}\n\n**Как запустить:** ${project.run_instructions}${criticPart}\n\n_Напишите, что поправить — я доработаю этот проект._`,
-      { reply_markup: inline([[['🆕 Новый проект', 'new_project']]]) },
+      `✅ **Готово!** ${project.summary}\n\n**Файлы:**\n${zip.files.slice(0, 20).map((f) => `• \`${f}\``).join('\n')}${more}\n\n**Как запустить:** ${project.run_instructions}${criticPart}` +
+        (previewUrl ? `\n\n🔗 **Превью онлайн:** ${previewUrl} (работает ${cfg.siteDays} дней)` : '') +
+        `\n\n_Напишите, что поправить — я доработаю этот проект._`,
+      {
+        reply_markup: {
+          inline_keyboard: [
+            ...(previewUrl ? [[{ text: '🌐 Открыть сайт', url: previewUrl }]] : []),
+            ...(site ? [[{ text: '🚀 Как разместить в интернете', callback_data: 'host_help' }]] : []),
+            [{ text: '🆕 Новый проект', callback_data: 'new_project' }],
+          ],
+        },
+      },
     );
     await Users.set(env, userId, 'last_project', serializeForMemory(project));
     if (user.mode !== 'project') await Users.set(env, userId, 'mode', 'project');

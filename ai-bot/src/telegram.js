@@ -33,6 +33,21 @@ export function makeTg(token, root = 'https://api.telegram.org') {
     answer: (id, text) => call('answerCallbackQuery', { callback_query_id: id, text }).catch(() => null),
     photo: (chatId, bytes, filename, extra) => sendFile('sendPhoto', 'photo', chatId, bytes, filename, extra),
     document: (chatId, bytes, filename, extra) => sendFile('sendDocument', 'document', chatId, bytes, filename, extra),
+    /** Альбом фото: photos = [{ bytes, name }] */
+    async album(chatId, photos, caption = '', extra = {}) {
+      const form = new FormData();
+      form.append('chat_id', String(chatId));
+      form.append(
+        'media',
+        JSON.stringify(photos.map((p, i) => ({ type: 'photo', media: `attach://p${i}`, ...(i === 0 && caption ? { caption, parse_mode: 'HTML' } : {}) }))),
+      );
+      for (const [k, v] of Object.entries(extra)) form.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+      photos.forEach((p, i) => form.append(`p${i}`, new Blob([p.bytes], { type: 'image/jpeg' }), `${p.name}.jpg`));
+      const res = await fetch(`${base}/sendMediaGroup`, { method: 'POST', body: form });
+      const data = await res.json();
+      if (!data.ok) throw new Error(`Telegram sendMediaGroup: ${data.description}`);
+      return data.result;
+    },
     async download(fileId) {
       const f = await call('getFile', { file_id: fileId });
       const res = await fetch(`${root}/file/bot${token}/${f.file_path}`);

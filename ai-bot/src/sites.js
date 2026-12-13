@@ -1,0 +1,139 @@
+// Превью-хостинг готовых сайтов (/s/<id>/...), скриншоты через Browser Rendering и подсказки по размещению.
+import puppeteer from '@cloudflare/puppeteer';
+import { Sites } from './db.js';
+
+const MIME = {
+  html: 'text/html; charset=utf-8',
+  htm: 'text/html; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+  mjs: 'text/javascript; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  svg: 'image/svg+xml',
+  txt: 'text/plain; charset=utf-8',
+  md: 'text/plain; charset=utf-8',
+  xml: 'application/xml',
+  webmanifest: 'application/manifest+json',
+};
+
+/** Это статический сайт, который можно показать в браузере? */
+export const isStaticSite = (project) => (project.files ?? []).some((f) => /(^|\/)index\.html?$/i.test(f.path));
+
+/** Корневая папка сайта (где лежит index.html ближе всего к корню). */
+function siteRoot(files) {
+  const idx = files.map((f) => f.path.replace(/^\/+/, '')).filter((p) => /(^|\/)index\.html?$/i.test(p));
+  idx.sort((a, b) => a.split('/').length - b.split('/').length);
+  return idx[0] ? idx[0].replace(/index\.html?$/i, '') : '';
+}
+
+export async function publishPreview(env, cfg, userId, project) {
+  if (!cfg.publicUrl || !isStaticSite(project)) return null;
+  const root = siteRoot(project.files);
+  const files = project.files
+    .map((f) => ({ path: f.path.replace(/^\/+/, ''), content: f.content }))
+    .filter((f) => f.path.startsWith(root))
+    .map((f) => ({ path: f.path.slice(root.length), content: f.content }));
+  const id = await Sites.save(env, userId, project.project_name, files);
+  return `${cfg.publicUrl}/s/${id}/`;
+}
+
+/** GET /s/<id>/<path> */
+export async function serveSite(env, cfg, pathname) {
+  const m = pathname.match(/^\/s\/([a-z0-9]{6,16})(\/.*)?$/);
+  if (!m) return null;
+  if (!m[2]) return Response.redirect(new URL(`/s/${m[1]}/`, cfg.publicUrl || 'https://x').toString(), 301);
+  const site = await Sites.get(env, m[1]);
+  if (!site || Date.now() - site.created_at > cfg.siteDays * 86400000) {
+    return new Response('Превью сайта не найдено или срок его хранения истёк.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  }
+  let path = decodeURIComponent(m[2].slice(1));
+  if (!path || path.endsWith('/')) path += 'index.html';
+  const files = JSON.parse(site.files);
+  const f = files.find((x) => x.path === path) ?? files.find((x) => x.path === path + '/index.html') ?? files.find((x) => x.path === path + '.html');
+  if (!f) return new Response('404', { status: 404 });
+  const ext = f.path.split('.').pop().toLowerCase();
+  return new Response(f.content, {
+    headers: {
+      'content-type': MIME[ext] ?? 'text/plain; charset=utf-8',
+      'x-robots-tag': 'noindex',
+      'cache-control': 'public, max-age=300',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
+/**
+ * Скриншоты сайта: ПК (1280×800) и телефон (390×844). → [{ name, bytes }] или [] при ошибке.
+ * На бесплатном тарифе Cloudflare — до 10 минут браузера в сутки, поэтому ошибки не критичны.
+ */
+export async function screenshots(env, url) {
+  if (!env.BROWSER || !url) return [];
+  let browser;
+  try {
+    browser = await puppeteer.launch(env.BROWSER);
+    const page = await browser.newPage();
+    const shots = [];
+    for (const [name, vp] of [
+      ['desktop', { width: 1280, height: 800, deviceScaleFactor: 1 }],
+      ['mobile', { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }],
+    ]) {
+      await page.setViewport(vp);
+      await page.goto(url, { waitUntil: 'networkidle0', timeout: 20000 }).catch(() => null);
+      await new Promise((r) => setTimeout(r, 800)); // анимации появления
+      const bytes = await page.screenshot({ type: 'jpeg', quality: 80 });
+      shots.push({ name, bytes: new Uint8Array(bytes) });
+    }
+    return shots;
+  } catch (e) {
+    console.error('screenshot error', e);
+    return [];
+  } finally {
+    await browser?.close().catch(() => {});
+  }
+}
+
+export const hostingGuideMd = (previewUrl, days) => `# Как разместить сайт в интернете
+
+${previewUrl ? `## 0. Превью уже готово\nСсылка: ${previewUrl}\nМожно сразу показать заказчику или друзьям. Работает ${days} дней — для постоянного сайта выберите вариант ниже.\n` : ''}
+## 1. Netlify Drop — самый простой (бесплатно, 1 минута)
+1. Распакуйте архив.
+2. Откройте https://app.netlify.com/drop
+3. Перетащите папку с index.html в окно браузера.
+4. Готово — получите ссылку вида https://имя.netlify.app (зарегистрируйтесь, чтобы сайт не удалился и можно было сменить имя).
+
+## 2. Cloudflare Pages — быстро и надёжно (бесплатно)
+1. Зарегистрируйтесь на https://dash.cloudflare.com
+2. Workers & Pages → Create → Pages → Upload assets.
+3. Загрузите папку сайта → получите адрес https://имя.pages.dev
+
+## 3. GitHub Pages (бесплатно)
+1. Создайте репозиторий на https://github.com и загрузите файлы (Add file → Upload files).
+2. Settings → Pages → Branch: main → Save.
+3. Через минуту сайт будет на https://логин.github.io/репозиторий
+
+## Свой домен (например, sto-moskva.ru)
+- Купить домен: для .ru / .рф — reg.ru, nic.ru, timeweb; для .com и других — Namecheap, Cloudflare, Porkbun. Обычно 200–1500 ₽ в год.
+- В настройках Netlify / Cloudflare Pages / GitHub Pages добавьте домен (Custom domain) и пропишите DNS-записи, которые они покажут.
+- HTTPS-сертификат подключится автоматически и бесплатно.
+
+## Чтобы сайт находили
+- Добавьте сайт в Яндекс.Вебмастер (https://webmaster.yandex.ru) и Google Search Console (https://search.google.com/search-console).
+- Для местного бизнеса (СТО, салон, кафе) обязательно создайте карточку в Яндекс Картах / 2ГИС / Google Maps со ссылкой на сайт — это даёт больше всего клиентов.
+`;
+
+export const hostingGuideHtml = (previewUrl, days) => `🌐 <b>Как разместить сайт, чтобы его увидели</b>
+${previewUrl ? `\n🔗 <b>Превью уже готово:</b> ${previewUrl}\nМожно сразу показать. Работает ${days} дней.\n` : ''}
+<b>1. Netlify Drop</b> — проще всего, бесплатно, 1 минута:
+распакуйте архив → откройте app.netlify.com/drop → перетащите папку с сайтом → получите ссылку.
+
+<b>2. Cloudflare Pages</b> — бесплатно и быстро:
+dash.cloudflare.com → Workers &amp; Pages → Create → Pages → Upload assets.
+
+<b>3. GitHub Pages</b> — бесплатно:
+загрузите файлы в репозиторий → Settings → Pages → Save.
+
+<b>🏷 Свой домен</b> (sto-moskva.ru и т.п.): .ru — reg.ru / nic.ru / timeweb, .com — Namecheap / Cloudflare. ~200–1500 ₽ в год. Подключается в настройках хостинга (Custom domain), HTTPS — бесплатно.
+
+<b>🔎 Чтобы находили клиенты:</b> добавьте сайт в Яндекс.Вебмастер и Google Search Console, а для местного бизнеса — карточку в Яндекс Картах, 2ГИС и Google Maps со ссылкой на сайт.
+
+📄 Подробная инструкция лежит в архиве: <code>КАК_РАЗМЕСТИТЬ.md</code>`;

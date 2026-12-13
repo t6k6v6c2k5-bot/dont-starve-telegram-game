@@ -7,6 +7,7 @@
   "keep_vars": true, // не затирать переменные, добавленные в dashboard (например ADMIN_IDS)
   "observability": { "enabled": true },
   "ai": { "binding": "AI" },
+  "browser": { "binding": "BROWSER" }, // скриншоты готовых сайтов
   "d1_databases": [
     { "binding": "DB", "database_name": "nexus-ai-bot", "database_id": "2f1ca882-9db7-4830-8cbc-a5cd5f9d9209" }
   ],
@@ -14,6 +15,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserAgent"] }],
   "vars": {
     "BOT_NAME": "NEXUS AI",
+    "PUBLIC_URL": "https://nexus-ai-bot.vladgol2284.workers.dev",
     "CLAUDE_MODEL": "claude-opus-5-5",
     "CHAT_EFFORT": "low",
     "CODE_EFFORT": "high",

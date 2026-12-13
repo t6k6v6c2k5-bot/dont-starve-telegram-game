@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS users (
   credits_image INTEGER NOT NULL DEFAULT 0,
   credits_project INTEGER NOT NULL DEFAULT 0,
   credits_doc INTEGER NOT NULL DEFAULT 0,
-  last_image TEXT
+  last_image TEXT,
+  brief TEXT
 );
 CREATE TABLE IF NOT EXISTS usage (
   user_id INTEGER NOT NULL,
@@ -57,3 +58,16 @@ CREATE INDEX IF NOT EXISTS requests_user ON requests(user_id, id);
 
 -- Служебные настройки (черновик рассылки и т.п.)
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+
+-- Бриф проекта: уточняющие вопросы перед сборкой сайта (users.brief, JSON)
+-- ALTER TABLE users ADD COLUMN brief TEXT;  -- для существующей базы
+
+-- Превью-хостинг готовых сайтов: /s/<id>/
+CREATE TABLE IF NOT EXISTS sites (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  name TEXT,
+  files TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sites_user ON sites(user_id, created_at);

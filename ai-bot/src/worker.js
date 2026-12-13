@@ -1,16 +1,17 @@
 import { DurableObject } from 'cloudflare:workers';
 import { makeConfig } from './config.js';
-import { History, Requests, Usage, Users } from './db.js';
+import { History, Requests, Sites, Usage, Users } from './db.js';
 import { broadcastStep, draftBroadcast, handleAdminCallback, openAdmin } from './admin.js';
 import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
 import { BTN, inline, mainMenu, makeTg } from './telegram.js';
 import { runJob } from './jobs.js';
+import { hostingGuideHtml, screenshots, serveSite } from './sites.js';
 import { PAYSUPPORT, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendInvoice, shopKb, shopText } from './payments.js';
 
 const MODE_HINT = {
   chat: '💬 Режим <b>чата</b>. Спрашивайте что угодно — можно с фото.',
   image: '🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке.',
-  project: '💻 Режим <b>сайтов и кода</b>. Опишите проект — пришлю готовый ZIP-архив. Перед отправкой код проверит 🧐 критик.',
+  project: '💻 Режим <b>сайтов и кода</b>. Опишите проект — я задам пару уточняющих вопросов, соберу сайт, пришлю скриншоты, ZIP-архив, ссылку-превью и подскажу, как разместить. Код проверит 🧐 критик.',
   doc: '📄 Режим <b>документов</b>. Презентация, таблица Excel, Word или PDF — опишите, что нужно, и я пришлю готовый файл.',
 };
 const MODE_LABEL = { chat: '💬 Чат', image: '🎨 Картинки', project: '💻 Сайты и код (ZIP)', doc: '📄 Документы' };
@@ -121,13 +122,14 @@ async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
   const r = await reserve(env, cfg, user, kind);
   if (!r.ok) return tg.send(chatId, r.reason, r.offer ? { reply_markup: offerKb(r.offer) } : {});
   const stub = env.AGENT.get(env.AGENT.idFromName(String(user.id)));
-  const accepted = await stub.enqueue({ kind, userId: user.id, chatId, source: r.source, ...payload });
+  const { jobKind, ...rest } = payload;
+  const accepted = await stub.enqueue({ ...rest, kind: jobKind ?? kind, userId: user.id, chatId, source: r.source });
   if (!accepted) {
     await refund(env, cfg, user.id, kind, r.source);
     return tg.send(chatId, '⏳ Подождите, я ещё обрабатываю ваш прошлый запрос.');
   }
   const label = payload.photoFileId ? '[фото] ' : payload.file ? `[файл ${payload.file.name}] ` : '';
-  await Requests.log(env, user.id, kind, label + (payload.text ?? '')).catch((e) => console.error('log', e));
+  await Requests.log(env, user.id, jobKind === 'brief' ? 'project' : kind, label + (payload.text ?? '')).catch((e) => console.error('log', e));
 }
 
 async function resolveTarget(env, arg) {
@@ -230,7 +232,17 @@ async function handleCallback(env, cfg, tg, cq) {
       await Users.set(env, user.id, 'last_project', null);
       await refreshCabinet();
       return tg.answer(cq.id, 'Готово');
+    case 'brief_go':
+      await tg.answer(cq.id, '⚡ Начинаю');
+      return enqueue(env, cfg, tg, user, chatId, 'chat', { text: '', jobKind: 'brief', force: true });
+    case 'host_help': {
+      await tg.answer(cq.id);
+      const site = await Sites.latest(env, user.id);
+      const url = site && Date.now() - site.created_at < cfg.siteDays * 86400000 ? `${cfg.publicUrl}/s/${site.id}/` : null;
+      return tg.html(chatId, hostingGuideHtml(url, cfg.siteDays), { link_preview_options: { is_disabled: true } });
+    }
     case 'new_project':
+      await Users.set(env, user.id, 'brief', null);
       await Users.set(env, user.id, 'last_project', null);
       await Users.set(env, user.id, 'mode', 'project');
       await tg.answer(cq.id, 'Готово');
@@ -279,6 +291,7 @@ async function handleMessage(env, cfg, tg, msg) {
     if (cmd === 'help') return tg.html(chatId, help(cfg), { reply_markup: mainMenu });
     if (cmd === 'new') {
       await History.clear(env, user.id);
+      await Users.set(env, user.id, 'brief', null);
       return tg.send(chatId, '🧹 Диалог очищен — начинаем с чистого листа.');
     }
     if (cmd === 'cabinet') return tg.html(chatId, await cabinetText(env, cfg, user), { reply_markup: cabinetKb(user) });
@@ -337,6 +350,8 @@ async function handleMessage(env, cfg, tg, msg) {
     return tg.send(chatId, `✂️ Слишком длинное сообщение (${text.length} симв.). Максимум — ${cfg.maxInputChars}.`);
   }
   const kind = KIND_BY_MODE[user.mode] ?? 'chat';
+  // Новый проект: сначала бриф с уточняющими вопросами (стоит как одно сообщение чата)
+  if (kind === 'project' && !user.last_project) return enqueue(env, cfg, tg, user, chatId, 'chat', { text, jobKind: 'brief' });
   return enqueue(env, cfg, tg, user, chatId, kind, { text });
 }
 
@@ -367,6 +382,10 @@ export default {
         console.error('update error', err);
       }
       return new Response('ok');
+    }
+
+    if (url.pathname.startsWith('/s/') && request.method === 'GET') {
+      return (await serveSite(env, cfg, url.pathname)) ?? new Response('not found', { status: 404 });
     }
 
     if (url.pathname === '/setup') {
@@ -422,6 +441,13 @@ export default {
     }
 
     // Генерация аватарки через FLUX (только для владельца: ключ = секрет вебхука)
+    // Проверка скриншотов (только с секретным ключом): /shot?key=...&id=<site id>
+    if (url.pathname === '/shot' && cfg.telegramToken && url.searchParams.get('key') === (await webhookSecret(cfg.telegramToken))) {
+      const shots = await screenshots(env, `${cfg.publicUrl}/s/${url.searchParams.get('id')}/`);
+      const one = shots[url.searchParams.get('m') ? 1 : 0];
+      return one ? new Response(one.bytes, { headers: { 'content-type': 'image/jpeg' } }) : new Response('no screenshot (see logs)', { status: 500 });
+    }
+
     if (url.pathname === '/avatar' && cfg.telegramToken && url.searchParams.get('key') === (await webhookSecret(cfg.telegramToken))) {
       const prompt =
         url.searchParams.get('prompt') ||

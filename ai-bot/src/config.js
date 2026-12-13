@@ -9,6 +9,8 @@ export function makeConfig(env) {
   const str = (name, def = '') => (env[name] ?? def) + '';
   return {
     botName: str('BOT_NAME', 'NEXUS AI'),
+    publicUrl: str('PUBLIC_URL', '').replace(/\/$/, ''),
+    siteDays: int('SITE_PREVIEW_DAYS', 30),
     telegramToken: str('TELEGRAM_BOT_TOKEN'),
     anthropicKey: str('ANTHROPIC_API_KEY'),
     anthropicBaseUrl: str('ANTHROPIC_API_BASE') || undefined, // для тестов
