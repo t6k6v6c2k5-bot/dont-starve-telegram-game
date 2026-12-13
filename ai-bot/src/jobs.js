@@ -1,18 +1,20 @@
-// Тяжёлые задачи (запросы к Claude, картинки, проекты). Выполняются внутри Durable Object пользователя,
-// у которого есть до 15 минут — сборка сайта не обрывается.
+// Тяжёлые задачи (ИИ, картинки, проекты, документы). Выполняются внутри Durable Object пользователя,
+// у которого есть до 15 минут — сборка сайта с проверкой критиком не обрывается.
 import Anthropic from '@anthropic-ai/sdk';
 import { History, Users } from './db.js';
 import { recordUsage, refund, reserve } from './limits.js';
-import { RefusalError, makeClaude } from './claude.js';
+import { DOC_FORMATS, RefusalError, makeClaude } from './claude.js';
 import { makeTg, inline } from './telegram.js';
 import { makeZip, serializeForMemory } from './zip.js';
 import { mdToHtml, splitMarkdown } from './format.js';
 import { offerKb } from './payments.js';
 
+const MIN = 60 * 1000;
+
 export function errorText(err) {
   if (err instanceof RefusalError) return '🙅 Я не могу помочь с этим запросом. Попробуйте что-нибудь другое.';
   if (err instanceof Anthropic.RateLimitError) return '🚦 Сейчас слишком много запросов. Попробуйте через минуту.';
-  if (err instanceof Anthropic.AuthenticationError) return '🔑 Ошибка ключа API. Сообщите администратору.';
+  if (err instanceof Anthropic.AuthenticationError) return '🔑 Ошибка ключа ИИ. Сообщите администратору.';
   if (err instanceof Anthropic.APIError && err.status === 529) return '🔥 Сервис перегружен, попробуйте чуть позже.';
   if (err instanceof Anthropic.APIConnectionError) return '📡 Не удалось связаться с ИИ. Попробуйте ещё раз.';
   if (err instanceof SyntaxError) return '⚠️ ИИ вернул повреждённый ответ. Попробуйте ещё раз — попытка не списана.';
@@ -43,6 +45,8 @@ function bytesToB64(bytes) {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+const record = (c, usages) => Promise.all((usages ?? []).map((u) => recordUsage(c.env, c.cfg, c.userId, u)));
+const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export async function runJob(env, cfg, job) {
   const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
@@ -51,6 +55,7 @@ export async function runJob(env, cfg, job) {
   if (job.kind === 'chat') return runChat(c, job);
   if (job.kind === 'image') return runImage(c, job.text, null, job.source);
   if (job.kind === 'project') return runProject(c, job.text, true, job.source);
+  if (job.kind === 'doc') return runDoc(c, job.text, null, job.source);
 }
 
 async function chained(c, kind) {
@@ -60,26 +65,44 @@ async function chained(c, kind) {
   return r.ok ? r.source : null;
 }
 
+// ───────────────────────── Чат ─────────────────────────
+const TEXT_EXT = /\.(txt|md|csv|json|js|mjs|ts|tsx|jsx|py|html|css|scss|java|kt|go|rs|c|cpp|h|cs|php|rb|sql|xml|yaml|yml|ini|log|sh|bat|env\.example)$/i;
+
+/** Превращает вложение (фото / PDF / текстовый файл) в блоки для ИИ. */
+async function attachmentBlocks(tg, job) {
+  if (job.photoFileId) {
+    const bytes = await tg.download(job.photoFileId);
+    return { blocks: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: bytesToB64(bytes) } }], label: 'фото' };
+  }
+  if (job.file) {
+    const bytes = await tg.download(job.file.id);
+    if (job.file.kind === 'pdf') {
+      return {
+        blocks: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: bytesToB64(bytes) }, title: job.file.name }],
+        label: `файл ${job.file.name}`,
+      };
+    }
+    const text = new TextDecoder().decode(bytes).slice(0, 150_000);
+    return {
+      blocks: [{ type: 'document', source: { type: 'text', media_type: 'text/plain', data: text }, title: job.file.name }],
+      label: `файл ${job.file.name}`,
+    };
+  }
+  return { blocks: [], label: null };
+}
+
 async function runChat(c, job) {
   const { env, cfg, tg, claude, userId, chatId } = c;
   const stop = keepAction(tg, chatId, 'typing');
   let res;
   try {
-    let content = job.text;
-    let historyText = job.text;
-    if (job.photoFileId) {
-      const bytes = await tg.download(job.photoFileId);
-      content = [
-        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: bytesToB64(bytes) } },
-        { type: 'text', text: job.text },
-      ];
-      historyText = `[Прислал фото] ${job.text}`;
-    }
+    const att = await attachmentBlocks(tg, job);
+    const content = att.blocks.length ? [...att.blocks, { type: 'text', text: job.text }] : job.text;
     const history = await History.recent(env, userId, cfg.historyMessages);
     const out = await claude.chat(history, content);
-    await recordUsage(env, cfg, userId, out.usage);
+    await record(c, out.usages);
     res = out.result;
-    await History.add(env, userId, 'user', historyText);
+    await History.add(env, userId, 'user', att.label ? `[Прислал ${att.label}] ${job.text}` : job.text);
   } catch (err) {
     console.error('chat error', err);
     stop();
@@ -96,31 +119,59 @@ async function runChat(c, job) {
   if (res.type === 'image') {
     await History.add(env, userId, 'assistant', `${res.text}\n[Сгенерировал картинку: ${res.caption || res.prompt}]`.trim());
     const src = await chained(c, 'image');
-    if (src) await runImage(c, null, { prompt: res.prompt, caption: res.caption }, src);
+    if (src) await runImage(c, job.text, { prompt: res.prompt, caption: res.caption }, src);
   } else if (res.type === 'project') {
     await History.add(env, userId, 'assistant', `${res.text}\n[Собрал проект по ТЗ: ${res.task.slice(0, 500)}]`.trim());
     const src = await chained(c, 'project');
     if (src) await runProject(c, res.task, false, src);
+  } else if (res.type === 'doc') {
+    await History.add(env, userId, 'assistant', `${res.text}\n[Создал документ: ${res.task.slice(0, 300)}]`.trim());
+    const src = await chained(c, 'doc');
+    if (src) await runDoc(c, res.task, res.format, src);
   }
 }
 
+// ───────────────────────── Картинки + критик ─────────────────────────
 async function runImage(c, request, ready, source) {
   const { env, cfg, tg, claude, userId, chatId } = c;
-  const status = await tg.send(chatId, '🎨 Рисую… это займёт несколько секунд.');
+  const status = await tg.send(chatId, '🎨 Рисую…');
   const stop = keepAction(tg, chatId, 'upload_photo');
   try {
     let p = ready;
     if (!p) {
       const out = await claude.improveImagePrompt(request);
-      await recordUsage(env, cfg, userId, out.usage);
+      await record(c, out.usages);
       p = out.result;
     }
-    const out = await env.AI.run(cfg.imageModel, { prompt: p.prompt.slice(0, 2000), steps: 6 });
-    if (!out?.image) throw new Error('генератор вернул пустой ответ');
+    const draw = async (prompt) => {
+      const out = await env.AI.run(cfg.imageModel, { prompt: prompt.slice(0, 2000), steps: 8 });
+      if (!out?.image) throw new Error('генератор вернул пустой ответ');
+      return out.image;
+    };
+    let image = await draw(p.prompt);
+    let improved = false;
+
+    // 🧐 Критик смотрит на картинку и при необходимости перерисовывает
+    if (cfg.criticEnabled) {
+      await tg.edit(chatId, status.message_id, '🧐 Арт-директор проверяет результат…');
+      try {
+        const crit = await claude.critiqueImage(request || p.caption, p.prompt, image);
+        await record(c, crit.usages);
+        if (crit.result.score < cfg.imageRedoThreshold && crit.result.improved_prompt) {
+          await tg.edit(chatId, status.message_id, `🎨 Перерисовываю лучше: ${crit.result.problems}`.slice(0, 300));
+          image = await draw(crit.result.improved_prompt);
+          improved = true;
+        }
+      } catch (e) {
+        console.error('image critic error', e); // критик не обязателен — отдаём то, что есть
+      }
+    }
     stop();
-    await tg.photo(chatId, b64ToBytes(out.image), 'image.jpg', {
-      caption: `🖼 ${p.caption || 'Готово!'}\n\n⚡ ${cfg.botName}`.slice(0, 1000),
+    await tg.photo(chatId, b64ToBytes(image), 'image.jpg', {
+      caption: `🖼 ${p.caption || 'Готово!'}${improved ? '\n✨ Улучшено арт-директором' : ''}\n\n⚡ ${cfg.botName}`.slice(0, 1000),
+      reply_markup: inline([[['🔁 Ещё вариант', 'redo_image']]]),
     });
+    await Users.set(env, userId, 'last_image', (request || p.prompt).slice(0, 2000));
     await tg.del(chatId, status.message_id);
   } catch (err) {
     console.error('image error', err);
@@ -130,38 +181,84 @@ async function runImage(c, request, ready, source) {
   }
 }
 
+// ───────────────────────── Проекты + критик ─────────────────────────
 async function runProject(c, task, continuePrevious, source) {
   const { env, cfg, tg, claude, userId, chatId } = c;
   const user = await Users.get(env, userId);
   const previous = continuePrevious && user.last_project ? JSON.parse(user.last_project) : null;
-  const intro = previous ? `🛠 Дорабатываю проект «${previous.project_name}»…` : '🛠 Проектирую и пишу код… Обычно это 1–5 минут.';
-  const status = await tg.send(chatId, intro);
+  let stage = previous ? `🛠 Дорабатываю проект «${previous.project_name}»…` : '🛠 Проектирую и пишу код…';
+  const status = await tg.send(chatId, `${stage}\nЭто 2–6 минут: код пишет разработчик, потом проверяет критик.`);
   const stopAction = keepAction(tg, chatId, 'upload_document');
   const started = Date.now();
-  const ticker = setInterval(() => {
+  const elapsed = () => {
     const sec = Math.round((Date.now() - started) / 1000);
-    tg.edit(chatId, status.message_id, `${intro}\n⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
-  }, 15000);
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  };
+  const show = (text) => {
+    stage = text;
+    return tg.edit(chatId, status.message_id, `${stage}\n⏱ ${elapsed()}`);
+  };
+  const ticker = setInterval(() => show(stage), 15000);
   const stop = () => {
     clearInterval(ticker);
     stopAction();
   };
 
   try {
-    const out = await claude.buildProject(task, previous);
-    await recordUsage(env, cfg, userId, out.usage);
-    const project = out.result;
+    let out = await claude.buildProject(task, previous);
+    await record(c, out.usages);
+    let project = out.result;
+    let review = null;
+    let fixed = [];
+
+    // 🧐 Критик: код-ревью по ТЗ, при серьёзных замечаниях — исправление
+    if (cfg.criticEnabled) {
+      await show('🧐 Критик проверяет код и дизайн…');
+      try {
+        const crit = await claude.critiqueProject(task, project);
+        await record(c, crit.usages);
+        review = crit.result;
+        const serious = review.issues.filter((i) => i.severity !== 'minor');
+        const timeLeft = Date.now() - started < 7 * MIN; // не рискуем лимитом в 15 минут
+        if (timeLeft && (review.score < cfg.projectFixThreshold || serious.length)) {
+          const toFix = (serious.length ? serious : review.issues).slice(0, 12);
+          await show(`🔧 Исправляю замечания критика (${toFix.length})…`);
+          const fixTask =
+            'Исправь замечания код-ревью, ничего не ломая:\n' +
+            toFix.map((i, n) => `${n + 1}. [${i.severity}] ${i.file}: ${i.problem} → ${i.fix}`).join('\n') +
+            `\n\nИсходное ТЗ:\n${task}`;
+          out = await claude.buildProject(fixTask, project);
+          await record(c, out.usages);
+          project = out.result;
+          fixed = toFix;
+        }
+      } catch (e) {
+        console.error('project critic error', e); // не критично — отдаём проект как есть
+      }
+    }
+
     const zip = makeZip(project);
     stop();
     await tg.document(chatId, zip.bytes, zip.filename, {
-      caption: `📦 <b>${zip.filename}</b> — ${zip.files.length} файл(ов)`,
+      caption: `📦 <b>${escHtml(zip.filename)}</b> — ${zip.files.length} файл(ов)`,
       parse_mode: 'HTML',
     });
-    const more = zip.files.length > 25 ? `\n…и ещё ${zip.files.length - 25}` : '';
+    const more = zip.files.length > 20 ? `\n…и ещё ${zip.files.length - 20}` : '';
+    let criticPart = '';
+    if (review) {
+      criticPart = fixed.length
+        ? `\n\n🧐 **Критик проверил черновик** (${review.score}/10) и нашёл замечания — они исправлены перед отправкой:\n`
+        : `\n\n🧐 **Оценка критика: ${review.score}/10.** ${review.strengths}`;
+      if (fixed.length) {
+        criticPart +=
+          fixed.slice(0, 6).map((i) => `• ${i.problem}`).join('\n') +
+          (fixed.length > 6 ? `\n…и ещё ${fixed.length - 6}` : '');
+      }
+    }
     await sendLong(
       tg,
       chatId,
-      `✅ **Готово!** ${project.summary}\n\n**Файлы:**\n${zip.files.slice(0, 25).map((f) => `• \`${f}\``).join('\n')}${more}\n\n**Как запустить:** ${project.run_instructions}\n\n_Напишите, что поправить — я доработаю этот проект._`,
+      `✅ **Готово!** ${project.summary}\n\n**Файлы:**\n${zip.files.slice(0, 20).map((f) => `• \`${f}\``).join('\n')}${more}\n\n**Как запустить:** ${project.run_instructions}${criticPart}\n\n_Напишите, что поправить — я доработаю этот проект._`,
       { reply_markup: inline([[['🆕 Новый проект', 'new_project']]]) },
     );
     await Users.set(env, userId, 'last_project', serializeForMemory(project));
@@ -172,6 +269,39 @@ async function runProject(c, task, continuePrevious, source) {
     stop();
     if (err.usage) await recordUsage(env, cfg, userId, err.usage);
     await refund(env, cfg, userId, 'project', source);
+    await tg.edit(chatId, status.message_id, errorText(err));
+  }
+}
+
+// ───────────────────────── Документы (навыки pptx / xlsx / docx / pdf) ─────────────────────────
+async function runDoc(c, task, format, source) {
+  const { env, cfg, tg, claude, userId, chatId } = c;
+  const what = format ? DOC_FORMATS[format].label : 'документ';
+  const status = await tg.send(chatId, `📄 Создаю ${what}… Обычно это 1–3 минуты.`);
+  const stopAction = keepAction(tg, chatId, 'upload_document');
+  const started = Date.now();
+  const ticker = setInterval(() => {
+    const sec = Math.round((Date.now() - started) / 1000);
+    tg.edit(chatId, status.message_id, `📄 Создаю ${what}…\n⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`);
+  }, 15000);
+  const stop = () => {
+    clearInterval(ticker);
+    stopAction();
+  };
+  try {
+    const out = await claude.createDocument(task, format);
+    await record(c, out.usages);
+    stop();
+    for (const f of out.result.files.slice(0, 5)) {
+      const ext = f.name.split('.').pop().toLowerCase();
+      await tg.document(chatId, f.bytes, f.name, { caption: `${DOC_FORMATS[ext]?.emoji ?? '📄'} ${f.name}` });
+    }
+    if (out.result.text) await sendLong(tg, chatId, `✅ ${out.result.text}`);
+    await tg.del(chatId, status.message_id);
+  } catch (err) {
+    console.error('doc error', err);
+    stop();
+    await refund(env, cfg, userId, 'doc', source);
     await tg.edit(chatId, status.message_id, errorText(err));
   }
 }

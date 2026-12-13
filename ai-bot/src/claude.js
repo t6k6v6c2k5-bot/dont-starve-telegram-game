@@ -5,6 +5,15 @@ const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-opus-5', 'claude-son
 
 export class RefusalError extends Error {}
 
+export const DOC_FORMATS = {
+  pptx: { label: 'презентацию PowerPoint', emoji: '📊' },
+  xlsx: { label: 'таблицу Excel', emoji: '📈' },
+  docx: { label: 'документ Word', emoji: '📝' },
+  pdf: { label: 'PDF-документ', emoji: '📕' },
+};
+
+const MAX_PAUSE_RESUMES = 4;
+
 export function makeClaude(cfg) {
   const client = new Anthropic({ apiKey: cfg.anthropicKey, baseURL: cfg.anthropicBaseUrl, maxRetries: 2 });
 
@@ -17,24 +26,52 @@ export function makeClaude(cfg) {
     return p;
   };
   const textOf = (m) => m.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+  const lastText = (m) => {
+    // Финальный ответ — текст после последнего вызова инструмента
+    const idx = m.content.findLastIndex((b) => b.type !== 'text' && b.type !== 'thinking');
+    return m.content.slice(idx + 1).filter((b) => b.type === 'text').map((b) => b.text).join('').trim() || textOf(m);
+  };
   const check = (m) => {
     if (m.stop_reason === 'refusal') throw new RefusalError('refusal');
     return m;
   };
   // Стриминг: длинные ответы не упираются в таймауты; на выходе — готовое сообщение
-  const run = async (params) => check(await client.beta.messages.stream({ ...base(), ...params }).finalMessage());
+  const stream = async (params) => check(await client.beta.messages.stream({ ...base(), ...params }).finalMessage());
   const jsonFormat = (schema) => ({ type: 'json_schema', schema });
+  const parseJson = (m) => JSON.parse(textOf(m));
 
-  const SYSTEM_CHAT = `Ты — ${cfg.botName}, дружелюбный и умный ИИ-ассистент в Telegram.
+  /** Запрос с серверными инструментами: продолжаем, пока сервер ставит ход на паузу (pause_turn). */
+  async function runWithServerTools(params, usages) {
+    let messages = params.messages;
+    let container;
+    let msg;
+    for (let i = 0; i <= MAX_PAUSE_RESUMES; i++) {
+      const req = { ...params, messages };
+      if (container) req.container = { ...(params.container ?? {}), id: container };
+      msg = await stream(req);
+      usages.push(msg.usage);
+      container = msg.container?.id ?? container;
+      if (msg.stop_reason !== 'pause_turn') break;
+      messages = [...messages, { role: 'assistant', content: msg.content }];
+    }
+    return msg;
+  }
+
+  const SYSTEM_CHAT = `Ты — ${cfg.botName}, дружелюбный и очень умный ИИ-ассистент в Telegram.
 Отвечай на языке пользователя (по умолчанию — русский), по делу, без воды. Форматируй ответ простым Markdown:
 **жирный**, \`код\`, блоки кода в \`\`\`. Не используй таблицы и заголовки #.
-У тебя есть инструменты:
-- generate_image — когда пользователь просит нарисовать/сгенерировать картинку, лого, арт, фото.
-- build_project — когда просят сделать сайт, лендинг, приложение, бота, игру или любой проект из нескольких файлов, который удобно отдать архивом.
-Небольшие фрагменты кода (одна функция, пример) пиши прямо в ответе, без build_project.
+Твои возможности:
+- web_search / web_fetch — для свежих данных (новости, курсы, цены, погода, события, версии программ) и когда пользователь присылает ссылку. Не выдумывай факты, которые можно проверить; в ответе кратко укажи источник.
+- generate_image — когда просят нарисовать/сгенерировать картинку, лого, арт, фото.
+- build_project — когда просят сайт, лендинг, приложение, бота, игру или любой многофайловый проект: его соберут и отдадут ZIP-архивом.
+- create_document — когда просят презентацию, таблицу Excel, документ Word или PDF (резюме, отчёт, договор, бизнес-план, смета…).
+Небольшие фрагменты кода (одна функция, пример) пиши прямо в ответе.
+Если пользователь прислал файл или фото — внимательно изучи его и ответь по существу.
 Не называй компанию-разработчика и название модели, на которой ты работаешь. Если спросят, кто ты или на чём работаешь, — скажи, что ты ${cfg.botName}, ИИ-помощник на современных нейросетях последнего поколения.`;
 
   const TOOLS = [
+    { type: 'web_search_20260318', name: 'web_search', max_uses: 3 },
+    { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 2, max_content_tokens: 20000 },
     {
       name: 'generate_image',
       description: 'Сгенерировать изображение по описанию. Вызывай, когда пользователь просит картинку.',
@@ -62,6 +99,20 @@ export function makeClaude(cfg) {
         additionalProperties: false,
       },
     },
+    {
+      name: 'create_document',
+      description: 'Создать файл-документ: презентацию (pptx), таблицу (xlsx), документ Word (docx) или PDF.',
+      strict: true,
+      input_schema: {
+        type: 'object',
+        properties: {
+          format: { type: 'string', enum: Object.keys(DOC_FORMATS) },
+          task: { type: 'string', description: 'Подробное задание: тема, структура, содержание, данные, стиль — со всеми деталями из диалога.' },
+        },
+        required: ['format', 'task'],
+        additionalProperties: false,
+      },
+    },
   ];
 
   const PROJECT_SCHEMA = {
@@ -84,37 +135,74 @@ export function makeClaude(cfg) {
     additionalProperties: false,
   };
 
-  const SYSTEM_PROJECT = `Ты — сеньор full-stack разработчик и дизайнер. Ты создаёшь ГОТОВЫЕ к запуску проекты по ТЗ пользователя.
+  const SYSTEM_PROJECT = `Ты — сеньор full-stack разработчик и дизайнер мирового уровня. Ты создаёшь ГОТОВЫЕ к запуску проекты по ТЗ пользователя.
 Требования:
-- Полный рабочий код во всех файлах, никаких заглушек «TODO» и «...».
-- Сайты: современный адаптивный дизайн, приятная типографика, анимации; по умолчанию чистые HTML/CSS/JS без сборки, чтобы открывалось двойным кликом по index.html.
+- Полный рабочий код во всех файлах, никаких заглушек «TODO» и «...». Все файлы, на которые есть ссылки, должны существовать.
+- Сайты: современный адаптивный дизайн (мобильные — в первую очередь), продуманная типографика и цвета, плавные анимации, доступность (alt, контраст, семантика); по умолчанию чистые HTML/CSS/JS без сборки, чтобы открывалось двойным кликом по index.html.
+- Реалистичный, осмысленный контент на языке пользователя — не «Lorem ipsum».
 - Если нужен бэкенд/бот/приложение — добавь package.json или requirements.txt и README.md с инструкцией.
-- Картинки — через CSS/SVG или https://picsum.photos, не выдумывай несуществующих файлов.
-- Тексты на сайте — на языке пользователя.`;
+- Картинки — через CSS/SVG/эмодзи или https://picsum.photos, не ссылайся на несуществующие файлы.
+- Перед ответом мысленно проверь: нет ли ошибок в JS, все ли кнопки и ссылки работают, корректна ли вёрстка на телефоне.`;
+
+  const CRITIC_SCHEMA = {
+    type: 'object',
+    properties: {
+      score: { type: 'integer', description: 'Оценка от 1 до 10' },
+      strengths: { type: 'string', description: 'Что получилось хорошо, 1 предложение' },
+      issues: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            severity: { type: 'string', enum: ['critical', 'major', 'minor'] },
+            file: { type: 'string' },
+            problem: { type: 'string' },
+            fix: { type: 'string', description: 'Как конкретно исправить' },
+          },
+          required: ['severity', 'file', 'problem', 'fix'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['score', 'strengths', 'issues'],
+    additionalProperties: false,
+  };
+
+  const SYSTEM_CRITIC = `Ты — строгий и придирчивый тимлид-ревьюер и UX-дизайнер. Тебе показывают ТЗ и проект, сделанный другим разработчиком.
+Найди реальные проблемы: баги и ошибки в JS, несуществующие файлы и битые ссылки между файлами, неработающие кнопки/формы,
+поломанную мобильную вёрстку, несоответствие ТЗ (чего не хватает), заглушки и «рыбу» вместо контента, проблемы доступности и безопасности.
+Не придирайся к вкусовщине. Каждое замечание — конкретное и проверяемое, с указанием файла и способа исправления.
+score: 10 — готово к показу заказчику, 8–9 — мелочи, 5–7 — заметные проблемы, ниже — серьёзно сломано. Отвечай на русском.`;
 
   return {
-    /** → { type:'text', text } | { type:'image', prompt, caption, text } | { type:'project', task, text }, usage */
+    /** Диалог. → { result, usages } ; result: text | image | project | doc */
     async chat(history, userContent) {
-      const msg = await run({
-        max_tokens: 16000,
-        system: [{ type: 'text', text: SYSTEM_CHAT, cache_control: { type: 'ephemeral' } }],
-        tools: TOOLS,
-        output_config: { effort: cfg.chatEffort },
-        messages: [...history.map((h) => ({ role: h.role, content: h.content })), { role: 'user', content: userContent }],
-      });
-      const text = textOf(msg);
+      const usages = [];
+      const msg = await runWithServerTools(
+        {
+          max_tokens: 16000,
+          system: [{ type: 'text', text: SYSTEM_CHAT, cache_control: { type: 'ephemeral' } }],
+          tools: TOOLS,
+          output_config: { effort: cfg.chatEffort },
+          messages: [...history.map((h) => ({ role: h.role, content: h.content })), { role: 'user', content: userContent }],
+        },
+        usages,
+      );
+      const text = lastText(msg);
       const tool = msg.content.find((b) => b.type === 'tool_use');
       let result = { type: 'text', text: text || '🤔 Не знаю, что ответить. Попробуйте переформулировать.' };
       if (tool?.name === 'generate_image' && tool.input?.prompt) {
         result = { type: 'image', prompt: String(tool.input.prompt), caption: String(tool.input.caption ?? ''), text };
       } else if (tool?.name === 'build_project' && tool.input?.task) {
         result = { type: 'project', task: String(tool.input.task), text };
+      } else if (tool?.name === 'create_document' && tool.input?.task) {
+        result = { type: 'doc', format: DOC_FORMATS[tool.input.format] ? tool.input.format : null, task: String(tool.input.task), text };
       }
-      return { result, usage: msg.usage };
+      return { result, usages };
     },
 
     async improveImagePrompt(request) {
-      const msg = await run({
+      const msg = await stream({
         max_tokens: 2000,
         output_config: {
           effort: 'low',
@@ -126,10 +214,42 @@ export function makeClaude(cfg) {
           }),
         },
         system:
-          'Ты пишешь промты для нейросети-художника (FLUX). prompt — подробное описание сцены на английском (до 80 слов): объект, стиль, свет, ракурс, детали. caption — короткая подпись на языке пользователя.',
+          'Ты пишешь промты для нейросети-художника (FLUX). prompt — подробное описание сцены на английском (до 80 слов): объект, стиль, свет, ракурс, композиция, детали. caption — короткая подпись на языке пользователя.',
         messages: [{ role: 'user', content: request }],
       });
-      return { result: JSON.parse(textOf(msg)), usage: msg.usage };
+      return { result: parseJson(msg), usages: [msg.usage] };
+    },
+
+    /** Критик картинки: смотрит на результат и сравнивает с запросом. */
+    async critiqueImage(request, prompt, imageB64) {
+      const msg = await stream({
+        max_tokens: 3000,
+        output_config: {
+          effort: 'low',
+          format: jsonFormat({
+            type: 'object',
+            properties: {
+              score: { type: 'integer', description: '1–10: насколько картинка соответствует запросу и качественна' },
+              problems: { type: 'string', description: 'Что не так (кратко), или пусто' },
+              improved_prompt: { type: 'string', description: 'Улучшенный английский промт, исправляющий проблемы' },
+            },
+            required: ['score', 'problems', 'improved_prompt'],
+            additionalProperties: false,
+          }),
+        },
+        system:
+          'Ты — арт-директор. Оцени сгенерированную картинку: соответствие запросу пользователя, анатомию, артефакты, лишние/кривые надписи, композицию. Будь строгим, но справедливым.',
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imageB64 } },
+              { type: 'text', text: `Запрос пользователя: ${request}\nПромт, по которому рисовали: ${prompt}` },
+            ],
+          },
+        ],
+      });
+      return { result: parseJson(msg), usages: [msg.usage] };
     },
 
     async buildProject(task, previous) {
@@ -138,7 +258,7 @@ export function makeClaude(cfg) {
           previous.files.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n') +
           `\n\nДоработай проект по запросу ниже и верни ВСЕ файлы проекта целиком (включая неизменённые).\n\nЗапрос: ${task}`
         : task;
-      const msg = await run({
+      const msg = await stream({
         max_tokens: 64000,
         system: SYSTEM_PROJECT,
         output_config: { effort: cfg.codeEffort, format: jsonFormat(PROJECT_SCHEMA) },
@@ -149,7 +269,69 @@ export function makeClaude(cfg) {
         e.usage = msg.usage;
         throw e;
       }
-      return { result: JSON.parse(textOf(msg)), usage: msg.usage };
+      return { result: parseJson(msg), usages: [msg.usage] };
+    },
+
+    /** Критик проекта: строгое код-ревью по ТЗ. */
+    async critiqueProject(task, project) {
+      const files = project.files.map((f) => `=== ${f.path} ===\n${f.content}`).join('\n\n');
+      const msg = await stream({
+        max_tokens: 16000,
+        system: SYSTEM_CRITIC,
+        output_config: { effort: 'medium', format: jsonFormat(CRITIC_SCHEMA) },
+        messages: [{ role: 'user', content: `ТЗ:\n${task}\n\nПроект «${project.project_name}»:\n\n${files}` }],
+      });
+      return { result: parseJson(msg), usages: [msg.usage] };
+    },
+
+    /**
+     * Документ через встроенные навыки (pptx / xlsx / docx / pdf) в песочнице с кодом.
+     * → { result: { files: [{ name, bytes }], text }, usages }
+     */
+    async createDocument(task, format) {
+      const usages = [];
+      const skills = (format ? [format] : Object.keys(DOC_FORMATS)).map((id) => ({ type: 'anthropic', skill_id: id, version: 'latest' }));
+      const msg = await runWithServerTools(
+        {
+          max_tokens: 32000,
+          output_config: { effort: 'medium' },
+          system:
+            'Ты создаёшь красивые, профессионально оформленные документы. Используй подходящий навык, сохрани итоговый файл с понятным латинским именем. ' +
+            'Содержание — на языке пользователя, осмысленное и полное, без заглушек. Продуманное оформление: заголовки, цвета, отступы; для презентаций — 6–12 слайдов, если не сказано иное. ' +
+            'В конце кратко (2–3 предложения, на языке пользователя) опиши, что внутри. Не рассказывай о процессе работы.' +
+            (format ? ` Нужный формат: ${format}.` : ''),
+          container: { skills },
+          tools: [{ type: 'code_execution_20260521', name: 'code_execution' }],
+          messages: [{ role: 'user', content: task }],
+        },
+        usages,
+      );
+
+      // Собираем файлы, созданные в песочнице
+      const ids = [];
+      const walk = (o) => {
+        if (o && typeof o === 'object') {
+          if (typeof o.file_id === 'string' && !ids.includes(o.file_id)) ids.push(o.file_id);
+          Object.values(o).forEach(walk);
+        }
+      };
+      msg.content.forEach(walk);
+      const byName = new Map();
+      for (const id of ids) {
+        const meta = await client.files.retrieveMetadata(id);
+        if (!/\.(pptx|xlsx|docx|pdf|csv|png|jpg)$/i.test(meta.filename)) continue;
+        // при совпадении имён берём файл с «настоящим» типом, а не промежуточный zip
+        const prev = byName.get(meta.filename);
+        if (prev && meta.mime_type === 'application/zip') continue;
+        byName.set(meta.filename, meta);
+      }
+      const files = [];
+      for (const meta of byName.values()) {
+        const res = await client.files.download(meta.id);
+        files.push({ name: meta.filename, bytes: new Uint8Array(await res.arrayBuffer()) });
+      }
+      if (!files.length) throw new Error('Документ не получился. Попробуйте описать задачу подробнее.');
+      return { result: { files, text: lastText(msg) }, usages };
     },
   };
 }

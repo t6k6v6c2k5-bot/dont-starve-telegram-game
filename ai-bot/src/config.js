@@ -29,12 +29,14 @@ export function makeConfig(env) {
         chat: int('FREE_CHAT_PER_DAY', 30),
         image: int('FREE_IMAGES_PER_DAY', 5),
         project: int('FREE_PROJECTS_PER_DAY', 2),
+        doc: int('FREE_DOCS_PER_DAY', 2),
         tokens: int('FREE_TOKENS_PER_DAY', 80000),
       },
       vip: {
         chat: int('VIP_CHAT_PER_DAY', 200),
         image: int('VIP_IMAGES_PER_DAY', 30),
         project: int('VIP_PROJECTS_PER_DAY', 10),
+        doc: int('VIP_DOCS_PER_DAY', 5),
         tokens: int('VIP_TOKENS_PER_DAY', 600000),
       },
     },
@@ -43,5 +45,9 @@ export function makeConfig(env) {
     cooldownSeconds: int('COOLDOWN_SECONDS', 4),
     maxInputChars: int('MAX_INPUT_CHARS', 4000),
     historyMessages: int('HISTORY_MESSAGES', 12),
+    webSearchUsd: 0.01, // цена одного веб-поиска
+    criticEnabled: str('CRITIC', 'on') !== 'off',
+    projectFixThreshold: int('CRITIC_FIX_BELOW', 8), // исправлять проект, если оценка критика ниже
+    imageRedoThreshold: int('CRITIC_IMAGE_REDO_BELOW', 7),
   };
 }

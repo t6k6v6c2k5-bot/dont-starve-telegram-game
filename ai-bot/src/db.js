@@ -3,8 +3,8 @@ export function today(cfg) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: cfg.timezone }).format(new Date());
 }
 
-const KINDS = new Set(['chat', 'image', 'project']);
-const USER_FIELDS = new Set(['plan', 'banned', 'mode', 'last_project', 'last_request_at', 'vip_until']);
+const KINDS = new Set(['chat', 'image', 'project', 'doc']);
+const USER_FIELDS = new Set(['plan', 'banned', 'mode', 'last_project', 'last_request_at', 'vip_until', 'last_image']);
 
 export const Users = {
   async upsert(env, from) {
@@ -69,7 +69,7 @@ export const Payments = {
     (await env.DB.prepare('SELECT * FROM payments ORDER BY created_at DESC LIMIT ?').bind(n).all()).results,
 };
 
-const EMPTY = { chat: 0, image: 0, project: 0, tokens: 0, cost: 0 };
+const EMPTY = { chat: 0, image: 0, project: 0, doc: 0, tokens: 0, cost: 0 };
 
 export const Usage = {
   async get(env, cfg, userId) {
@@ -95,14 +95,14 @@ export const Usage = {
   totals: (env, userId) =>
     env.DB.prepare(
       `SELECT COALESCE(SUM(chat),0) chat, COALESCE(SUM(image),0) image, COALESCE(SUM(project),0) project,
-              COALESCE(SUM(tokens),0) tokens, COALESCE(SUM(cost),0) cost FROM usage WHERE user_id = ?`,
+              COALESCE(SUM(doc),0) doc, COALESCE(SUM(tokens),0) tokens, COALESCE(SUM(cost),0) cost FROM usage WHERE user_id = ?`,
     )
       .bind(userId)
       .first(),
   globalDay: (env, cfg) =>
     env.DB.prepare(
       `SELECT COALESCE(SUM(chat),0) chat, COALESCE(SUM(image),0) image, COALESCE(SUM(project),0) project,
-              COALESCE(SUM(tokens),0) tokens, COALESCE(SUM(cost),0) cost, COUNT(*) users
+              COALESCE(SUM(doc),0) doc, COALESCE(SUM(tokens),0) tokens, COALESCE(SUM(cost),0) cost, COUNT(*) users
        FROM usage WHERE day = ?`,
     )
       .bind(today(cfg))

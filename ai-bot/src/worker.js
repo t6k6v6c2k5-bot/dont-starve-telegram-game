@@ -9,9 +9,12 @@ import { PAYSUPPORT, PRODUCTS, adminRefund, handlePreCheckout, handleSuccessfulP
 const MODE_HINT = {
   chat: '💬 Режим <b>чата</b>. Спрашивайте что угодно — можно с фото.',
   image: '🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке.',
-  project: '💻 Режим <b>сайтов и кода</b>. Опишите проект — пришлю готовый ZIP-архив.',
+  project: '💻 Режим <b>сайтов и кода</b>. Опишите проект — пришлю готовый ZIP-архив. Перед отправкой код проверит 🧐 критик.',
+  doc: '📄 Режим <b>документов</b>. Презентация, таблица Excel, Word или PDF — опишите, что нужно, и я пришлю готовый файл.',
 };
-const MODE_LABEL = { chat: '💬 Чат', image: '🎨 Генерация картинок', project: '💻 Сайты и код (ZIP)' };
+const MODE_LABEL = { chat: '💬 Чат', image: '🎨 Картинки', project: '💻 Сайты и код (ZIP)', doc: '📄 Документы' };
+const TEXT_EXT = /\.(txt|md|csv|json|js|mjs|ts|tsx|jsx|py|html|css|scss|java|kt|go|rs|c|cpp|h|cs|php|rb|sql|xml|yaml|yml|ini|log|sh|bat)$/i;
+const KIND_BY_MODE = { chat: 'chat', image: 'image', project: 'project', doc: 'doc' };
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fmt = (n) => (Number.isFinite(n) ? Number(n).toLocaleString('ru-RU') : '∞');
 function bar(used, max, len = 10) {
@@ -38,15 +41,20 @@ const welcome = (cfg, name) => `⚡ <b>${escHtml(cfg.botName)}</b>
 
 Привет${name ? `, ${escHtml(name)}` : ''}! Я твой персональный ИИ-помощник нового поколения — работаю на самых современных нейросетях.
 
-💬 Отвечу на любой вопрос и разберу фото
+💬 Отвечу на любой вопрос — с поиском в интернете
 🎨 Нарисую картинку по описанию
-💻 Сделаю сайт или код — пришлю готовым <b>ZIP-архивом</b>
+💻 Сделаю сайт или игру — пришлю <b>ZIP-архивом</b>
+📄 Соберу презентацию, Excel, Word или PDF
+📎 Разберу фото, PDF или файл с кодом
+
+🧐 Важные работы перед отправкой проверяет ИИ-критик.
 
 Просто напиши, что нужно 👇`;
 
 const welcomeKb = inline([
   [['🎨 Нарисовать', 'mode_image'], ['💻 Сделать сайт', 'mode_project']],
-  [['💡 Примеры', 'examples'], ['👤 Кабинет', 'cabinet_new']],
+  [['📄 Документ', 'mode_doc'], ['💡 Примеры', 'examples']],
+  [['👤 Кабинет', 'cabinet_new']],
   [['⭐ VIP и пакеты', 'shop']],
 ]);
 
@@ -55,17 +63,21 @@ const EXAMPLES = [
   ['🌆 Неоновый город будущего', 'image', 'неоновый киберпанк-город ночью под дождём, вид сверху'],
   ['☕ Лендинг для кофейни', 'project', 'Лендинг для кофейни «Зерно»: главный экран, меню с ценами, отзывы, карта и контакты. Тёплый уютный дизайн.'],
   ['🎮 Игра «Змейка»', 'project', 'Игра «Змейка» в браузере: красивый неоновый дизайн, счёт, рекорд в localStorage, управление стрелками и свайпами.'],
+  ['📊 Презентация о стартапе', 'doc', 'Сделай презентацию PowerPoint для инвесторов о стартапе — сервисе доставки здоровой еды: проблема, решение, рынок, бизнес-модель, команда, финансы, запрос инвестиций.'],
+  ['📈 Таблица бюджета в Excel', 'doc', 'Сделай таблицу Excel для личного бюджета на месяц: доходы, категории расходов, формулы итогов и остатка, диаграмма расходов по категориям.'],
+  ['📰 Главные новости дня', 'chat', 'Найди в интернете и коротко перескажи 5 главных новостей сегодняшнего дня'],
   ['🧠 Объясни квантовый компьютер просто', 'chat', 'Объясни простыми словами, как работает квантовый компьютер'],
 ];
 
 const help = (cfg) => `<b>❓ Как пользоваться</b>
 
-<b>💬 Чат</b> — обычный режим. Я сам пойму, когда нужно нарисовать картинку или собрать проект архивом. Можно прислать фото с вопросом.
-<b>🎨 Картинка</b> — каждое сообщение превращается в изображение.
-<b>💻 Сайт / Код</b> — опишите проект, получите ZIP. Следующие сообщения в этом режиме <b>дорабатывают</b> последний проект («добавь тёмную тему»). Кнопка «🆕 Новый проект» начинает с нуля.
-<b>👤 Кабинет</b> — тариф, лимиты на сегодня, статистика.
+<b>💬 Чат</b> — спрашивайте что угодно. Я ищу свежую информацию в интернете, читаю ссылки, разбираю фото, PDF и файлы с кодом. Сам пойму, когда нужно нарисовать картинку, сделать сайт или документ.
+<b>🎨 Картинка</b> — каждое сообщение превращается в изображение. Арт-директор проверяет результат и при необходимости перерисовывает.
+<b>💻 Сайт / Код</b> — опишите проект, получите ZIP. Код проверяет 🧐 критик и исправляет ошибки до отправки. Следующие сообщения <b>дорабатывают</b> последний проект.
+<b>📄 Документ</b> — презентации, Excel, Word, PDF.
+<b>👤 Кабинет</b> — тариф, лимиты, статистика. <b>⭐ /shop</b> — VIP и пакеты.
 
-Команды: /start /cabinet /new — очистить диалог /help
+Команды: /start /cabinet /shop /new — очистить диалог /help
 Лимиты обновляются каждый день в полночь (${escHtml(cfg.timezone)}).`;
 
 async function cabinetText(env, cfg, user) {
@@ -83,12 +95,13 @@ async function cabinetText(env, cfg, user) {
 💬 Сообщения: ${fmt(u.chat)} / ${fmt(lim.chat)}  ${bar(u.chat, lim.chat)}
 🎨 Картинки: ${fmt(u.image)} / ${fmt(lim.image)}  ${bar(u.image, lim.image)}
 💻 Проекты: ${fmt(u.project)} / ${fmt(lim.project)}  ${bar(u.project, lim.project)}
+📄 Документы: ${fmt(u.doc)} / ${fmt(lim.doc)}  ${bar(u.doc, lim.doc)}
 🔢 Токены: ${fmt(u.tokens)} / ${fmt(lim.tokens)}  ${bar(u.tokens, lim.tokens)}
 
 📊 <b>За всё время</b>:
-💬 ${fmt(t.chat)} · 🎨 ${fmt(t.image)} · 💻 ${fmt(t.project)} · 🔢 ${fmt(t.tokens)} токенов
+💬 ${fmt(t.chat)} · 🎨 ${fmt(t.image)} · 💻 ${fmt(t.project)} · 📄 ${fmt(t.doc)} · 🔢 ${fmt(t.tokens)} токенов
 
-🎒 <b>Купленные пакеты</b>: 💬 ${fmt(user.credits_chat ?? 0)} · 🎨 ${fmt(user.credits_image ?? 0)} · 💻 ${fmt(user.credits_project ?? 0)}
+🎒 <b>Купленные пакеты</b>: 💬 ${fmt(user.credits_chat ?? 0)} · 🎨 ${fmt(user.credits_image ?? 0)} · 💻 ${fmt(user.credits_project ?? 0)} · 📄 ${fmt(user.credits_doc ?? 0)}
 📦 Последний проект: ${escHtml(proj)}`;
 }
 const cabinetKb = (user) =>
@@ -139,7 +152,7 @@ async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
 
 👥 Всего пользователей: ${fmt(users)}
 📅 Сегодня активных: ${fmt(g.users)}
-💬 ${fmt(g.chat)} · 🎨 ${fmt(g.image)} · 💻 ${fmt(g.project)}
+💬 ${fmt(g.chat)} · 🎨 ${fmt(g.image)} · 💻 ${fmt(g.project)} · 📄 ${fmt(g.doc)}
 🔢 Токены: ${fmt(g.tokens)} / ${fmt(cfg.globalTokensPerDay)}
 💵 Расход: ~$${g.cost.toFixed(2)} / $${cfg.globalCostPerDayUsd}
 🤖 Модель: <code>${escHtml(cfg.model)}</code>
@@ -209,8 +222,14 @@ async function handleCallback(env, cfg, tg, cq) {
     case 'shop':
       await tg.answer(cq.id);
       return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb() });
+    case 'redo_image': {
+      await tg.answer(cq.id, '🔁 Рисую ещё вариант');
+      if (!user.last_image) return tg.send(chatId, 'Опишите, что нарисовать 🙂');
+      return enqueue(env, cfg, tg, user, chatId, 'image', { text: user.last_image });
+    }
     case 'mode_image':
     case 'mode_project':
+    case 'mode_doc':
     case 'mode_chat': {
       const mode = cq.data.slice(5);
       await Users.set(env, user.id, 'mode', mode);
@@ -253,11 +272,25 @@ async function handleMessage(env, cfg, tg, msg) {
   const admin = isAdmin(cfg, user.id);
   if (user.banned && !admin) return tg.send(chatId, '⛔ Доступ к боту для вас закрыт.');
 
+  if (msg.document) {
+    const d = msg.document;
+    const name = d.file_name ?? 'file';
+    const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || 'Изучи этот файл и кратко расскажи, что в нём главное.';
+    const isPdf = d.mime_type === 'application/pdf' || /\.pdf$/i.test(name);
+    const isText = (d.mime_type ?? '').startsWith('text/') || TEXT_EXT.test(name);
+    if (!isPdf && !isText) {
+      return tg.send(chatId, '📎 Я читаю PDF, текстовые файлы и файлы с кодом (.txt, .md, .csv, .json, .js, .py, .html…). Этот формат пока не поддерживаю.');
+    }
+    if ((d.file_size ?? 0) > (isPdf ? 15 : 1) * 1024 * 1024) {
+      return tg.send(chatId, `📎 Файл слишком большой. Максимум — ${isPdf ? '15 МБ для PDF' : '1 МБ для текста'}.`);
+    }
+    return enqueue(env, cfg, tg, user, chatId, 'chat', { text: caption, file: { id: d.file_id, name, kind: isPdf ? 'pdf' : 'text' } });
+  }
   if (msg.photo) {
     const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || 'Что на этом изображении?';
     return enqueue(env, cfg, tg, user, chatId, 'chat', { text: caption, photoFileId: msg.photo.at(-1).file_id });
   }
-  if (typeof msg.text !== 'string') return tg.send(chatId, 'Я понимаю текст и фото 🙂 Напишите, что нужно.');
+  if (typeof msg.text !== 'string') return tg.send(chatId, 'Я понимаю текст, фото, PDF и файлы с кодом 🙂 Напишите, что нужно.');
   const text = msg.text.trim();
 
   if (text.startsWith('/')) {
@@ -299,6 +332,13 @@ async function handleMessage(env, cfg, tg, msg) {
     case BTN.chat:
       await Users.set(env, user.id, 'mode', 'chat');
       return tg.html(chatId, MODE_HINT.chat);
+    case BTN.doc: {
+      await Users.set(env, user.id, 'mode', 'doc');
+      const u = await Usage.get(env, cfg, user.id);
+      return tg.html(chatId, `${MODE_HINT.doc}\nОсталось сегодня: <b>${fmt(lim.doc - u.doc)}</b>`, {
+        reply_markup: inline([[['📊 Пример: презентация', `ex_${EXAMPLES.findIndex((e) => e[0].startsWith('📊'))}`], ['📈 Пример: Excel', `ex_${EXAMPLES.findIndex((e) => e[0].startsWith('📈'))}`]]]),
+      });
+    }
     case BTN.image: {
       await Users.set(env, user.id, 'mode', 'image');
       const u = await Usage.get(env, cfg, user.id);
@@ -321,7 +361,7 @@ async function handleMessage(env, cfg, tg, msg) {
   if (text.length > cfg.maxInputChars) {
     return tg.send(chatId, `✂️ Слишком длинное сообщение (${text.length} симв.). Максимум — ${cfg.maxInputChars}.`);
   }
-  const kind = user.mode === 'image' ? 'image' : user.mode === 'project' ? 'project' : 'chat';
+  const kind = KIND_BY_MODE[user.mode] ?? 'chat';
   return enqueue(env, cfg, tg, user, chatId, kind, { text });
 }
 
@@ -380,14 +420,17 @@ export default {
       const branding = await Promise.allSettled([
         me.first_name === `⚡ ${cfg.botName}` ? null : tg.call('setMyName', { name: `⚡ ${cfg.botName}` }),
         tg.call('setMyShortDescription', {
-          short_description: '⚡ ИИ нового поколения: ответы, картинки, сайты и код готовым ZIP-архивом',
+          short_description: '⚡ ИИ нового поколения: ответы с интернетом, картинки, сайты, презентации и документы',
         }),
         tg.call('setMyDescription', {
           description:
             `⚡ ${cfg.botName} — персональный ИИ-помощник на передовых нейросетях последнего поколения.\n\n` +
             '💬 Отвечает на любые вопросы и понимает фото\n' +
             '🎨 Рисует картинки по описанию\n' +
+            '🌐 Ищет свежую информацию в интернете\n' +
             '💻 Делает сайты, игры и код — и присылает готовым ZIP-архивом\n' +
+            '📄 Собирает презентации, Excel, Word и PDF\n' +
+            '🧐 Работы проверяет ИИ-критик перед отправкой\n' +
             '👤 Личный кабинет с лимитами и статистикой\n' +
             '⭐ Бесплатно каждый день, VIP — за звёзды\n\n' +
             'Нажми «Старт» и просто напиши, что нужно 👇',

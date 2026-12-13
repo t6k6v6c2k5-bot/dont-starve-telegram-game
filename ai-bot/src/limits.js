@@ -1,12 +1,12 @@
 import { Usage, Users } from './db.js';
 
-export const KIND_LABEL = { chat: 'сообщений', image: 'картинок', project: 'проектов' };
+export const KIND_LABEL = { chat: 'сообщений', image: 'картинок', project: 'проектов', doc: 'документов' };
 
 export const isAdmin = (cfg, id) => cfg.adminIds.includes(Number(id));
 export const isVip = (user) => user.plan === 'vip' || (user.vip_until ?? 0) > Date.now();
 
 export function limitsFor(cfg, user) {
-  if (isAdmin(cfg, user.id)) return { chat: Infinity, image: Infinity, project: Infinity, tokens: Infinity };
+  if (isAdmin(cfg, user.id)) return { chat: Infinity, image: Infinity, project: Infinity, doc: Infinity, tokens: Infinity };
   return isVip(user) ? cfg.limits.vip : cfg.limits.free;
 }
 
@@ -76,6 +76,7 @@ export async function recordUsage(env, cfg, userId, usage) {
   if (!usage) return;
   const input = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
   const output = usage.output_tokens ?? 0;
-  const cost = (input * cfg.priceInputPerM + output * cfg.priceOutputPerM) / 1_000_000;
+  const searches = (usage.server_tool_use?.web_search_requests ?? 0);
+  const cost = (input * cfg.priceInputPerM + output * cfg.priceOutputPerM) / 1_000_000 + searches * cfg.webSearchUsd;
   await Usage.addTokens(env, cfg, userId, input + output, cost);
 }

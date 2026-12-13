@@ -45,12 +45,17 @@ export const BTN = {
   chat: '💬 Чат',
   image: '🎨 Картинка',
   project: '💻 Сайт / Код',
+  doc: '📄 Документ',
   cabinet: '👤 Кабинет',
   help: '❓ Помощь',
 };
 
 export const mainMenu = {
-  keyboard: [[{ text: BTN.chat }, { text: BTN.image }], [{ text: BTN.project }, { text: BTN.cabinet }]],
+  keyboard: [
+    [{ text: BTN.chat }, { text: BTN.image }],
+    [{ text: BTN.project }, { text: BTN.doc }],
+    [{ text: BTN.cabinet }],
+  ],
   resize_keyboard: true,
   is_persistent: true,
   input_field_placeholder: 'Напишите, что нужно сделать…',

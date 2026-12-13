@@ -11,15 +11,16 @@ export const PRODUCTS = {
   vip7: { title: '💎 VIP на 7 дней', stars: 149, vipDays: 7, button: '💎 VIP 7 дней — 149⭐' },
   img20: { title: '🎨 +20 картинок', stars: 59, credit: ['image', 20], button: '🎨 +20 картинок — 59⭐' },
   chat100: { title: '💬 +100 сообщений', stars: 129, credit: ['chat', 100], button: '💬 +100 сообщений — 129⭐' },
-  proj3: { title: '💻 +3 сайта / проекта', stars: 199, credit: ['project', 3], button: '💻 +3 сайта — 199⭐' },
+  proj3: { title: '💻 +3 сайта / проекта', stars: 249, credit: ['project', 3], button: '💻 +3 сайта — 249⭐' },
+  doc5: { title: '📄 +5 документов', stars: 149, credit: ['doc', 5], button: '📄 +5 документов — 149⭐' },
 };
 
-const KIND_PACK = { image: 'img20', chat: 'chat100', project: 'proj3' };
+const KIND_PACK = { image: 'img20', chat: 'chat100', project: 'proj3', doc: 'doc5' };
 
 function describe(cfg, p) {
   if (p.vipDays) {
     const v = cfg.limits.vip;
-    return `Каждый день: ${v.chat} сообщений, ${v.image} картинок, ${v.project} сайтов. Без очереди при нагрузке. Срок ${p.vipDays} дн., продлевается при повторной покупке.`;
+    return `Каждый день: ${v.chat} сообщений, ${v.image} картинок, ${v.project} сайтов, ${v.doc} документов. Без очереди при нагрузке. Срок ${p.vipDays} дн.`;
   }
   return 'Пакет не сгорает: тратится, когда закончится бесплатный дневной лимит.';
 }
@@ -27,13 +28,13 @@ function describe(cfg, p) {
 export function shopText(cfg, user) {
   const f = cfg.limits.free;
   const v = cfg.limits.vip;
-  const credits = `💬 ${user.credits_chat ?? 0} · 🎨 ${user.credits_image ?? 0} · 💻 ${user.credits_project ?? 0}`;
+  const credits = `💬 ${user.credits_chat ?? 0} · 🎨 ${user.credits_image ?? 0} · 💻 ${user.credits_project ?? 0} · 📄 ${user.credits_doc ?? 0}`;
   const vip = (user.vip_until ?? 0) > Date.now() ? `\n💎 Ваш VIP действует до <b>${vipUntilText(cfg, user)}</b>` : '';
   return `⭐ <b>Магазин ${cfg.botName}</b>
 
 <b>💎 VIP</b> — больше всего и каждый день
-в день: ${v.chat} сообщений · ${v.image} картинок · ${v.project} сайтов
-(бесплатно: ${f.chat} · ${f.image} · ${f.project})
+в день: ${v.chat} сообщений · ${v.image} картинок · ${v.project} сайтов · ${v.doc} документов
+(бесплатно: ${f.chat} · ${f.image} · ${f.project} · ${f.doc})
 
 <b>📦 Пакеты</b> — не сгорают, включаются, когда кончился дневной лимит
 ${vip}
@@ -43,7 +44,7 @@ ${vip}
 }
 
 export const shopKb = () =>
-  inline([['vip30'], ['vip7'], ['img20', 'chat100'], ['proj3']].map((row) => row.map((id) => [PRODUCTS[id].button, `buy_${id}`])));
+  inline([['vip30'], ['vip7'], ['img20', 'chat100'], ['proj3', 'doc5']].map((row) => row.map((id) => [PRODUCTS[id].button, `buy_${id}`])));
 
 /** Кнопки под сообщением «лимит исчерпан». */
 export const offerKb = (kind) =>
