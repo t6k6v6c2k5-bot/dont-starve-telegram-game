@@ -116,7 +116,7 @@ async function runImage(c, request, ready) {
     if (!out?.image) throw new Error('генератор вернул пустой ответ');
     stop();
     await tg.photo(chatId, b64ToBytes(out.image), 'image.jpg', {
-      caption: `🖼 ${p.caption || 'Готово!'}\n\n⚙️ FLUX · ${cfg.botName}`.slice(0, 1000),
+      caption: `🖼 ${p.caption || 'Готово!'}\n\n⚡ ${cfg.botName}`.slice(0, 1000),
     });
     await tg.del(chatId, status.message_id);
   } catch (err) {

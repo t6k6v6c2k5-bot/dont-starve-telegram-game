@@ -35,7 +35,7 @@ async function webhookSecret(token) {
 // ───────────────────────── Тексты ─────────────────────────
 const welcome = (cfg, name) => `⚡ <b>${escHtml(cfg.botName)}</b>
 
-Привет${name ? `, ${escHtml(name)}` : ''}! Я твой ИИ-помощник на базе Claude.
+Привет${name ? `, ${escHtml(name)}` : ''}! Я твой персональный ИИ-помощник нового поколения — работаю на самых современных нейросетях.
 
 💬 Отвечу на любой вопрос и разберу фото
 🎨 Нарисую картинку по описанию
@@ -326,11 +326,11 @@ export default {
       const branding = await Promise.allSettled([
         me.first_name === `⚡ ${cfg.botName}` ? null : tg.call('setMyName', { name: `⚡ ${cfg.botName}` }),
         tg.call('setMyShortDescription', {
-          short_description: '⚡ ИИ-помощник на Claude: ответы, картинки, сайты и код готовым ZIP-архивом',
+          short_description: '⚡ ИИ нового поколения: ответы, картинки, сайты и код готовым ZIP-архивом',
         }),
         tg.call('setMyDescription', {
           description:
-            `⚡ ${cfg.botName} — твой ИИ-помощник на базе Claude.\n\n` +
+            `⚡ ${cfg.botName} — персональный ИИ-помощник на передовых нейросетях последнего поколения.\n\n` +
             '💬 Отвечает на любые вопросы и понимает фото\n' +
             '🎨 Рисует картинки по описанию\n' +
             '💻 Делает сайты, игры и код — и присылает готовым ZIP-архивом\n' +
