@@ -50,9 +50,10 @@ export const BTN = {
 };
 
 export const mainMenu = {
-  keyboard: [[{ text: BTN.chat }, { text: BTN.image }], [{ text: BTN.project }, { text: BTN.cabinet }], [{ text: BTN.help }]],
+  keyboard: [[{ text: BTN.chat }, { text: BTN.image }], [{ text: BTN.project }, { text: BTN.cabinet }]],
   resize_keyboard: true,
   is_persistent: true,
+  input_field_placeholder: 'Напишите, что нужно сделать…',
 };
 
 export const inline = (rows) => ({ inline_keyboard: rows.map((r) => r.map(([text, data]) => ({ text, callback_data: data }))) });

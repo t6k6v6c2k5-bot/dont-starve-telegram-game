@@ -5,6 +5,11 @@ import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
 import { BTN, inline, mainMenu, makeTg } from './telegram.js';
 import { runJob } from './jobs.js';
 
+const MODE_HINT = {
+  chat: '💬 Режим <b>чата</b>. Спрашивайте что угодно — можно с фото.',
+  image: '🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке.',
+  project: '💻 Режим <b>сайтов и кода</b>. Опишите проект — пришлю готовый ZIP-архив.',
+};
 const MODE_LABEL = { chat: '💬 Чат', image: '🎨 Генерация картинок', project: '💻 Сайты и код (ZIP)' };
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fmt = (n) => (Number.isFinite(n) ? Number(n).toLocaleString('ru-RU') : '∞');
@@ -28,19 +33,30 @@ async function webhookSecret(token) {
 }
 
 // ───────────────────────── Тексты ─────────────────────────
-const welcome = (cfg, name) => `⚡ <b>${escHtml(cfg.botName)}</b> на связи${name ? `, ${escHtml(name)}` : ''}!
+const welcome = (cfg, name) => `⚡ <b>${escHtml(cfg.botName)}</b>
 
-Я — ИИ-ассистент на базе Claude. Умею:
-💬 <b>Общаться</b> и отвечать на любые вопросы, разбирать фото
-🎨 <b>Создавать картинки</b> по описанию
-💻 <b>Писать сайты и код</b> — и сразу отдавать <b>ZIP-архив</b> с готовым проектом
-👤 В <b>Кабинете</b> — ваши лимиты и статистика
+Привет${name ? `, ${escHtml(name)}` : ''}! Я твой ИИ-помощник на базе Claude.
 
-Просто напишите, что нужно. Например:
-• <i>нарисуй кота-самурая в стиле аниме</i>
-• <i>сделай лендинг для кофейни с меню и контактами</i>`;
+💬 Отвечу на любой вопрос и разберу фото
+🎨 Нарисую картинку по описанию
+💻 Сделаю сайт или код — пришлю готовым <b>ZIP-архивом</b>
 
-const help = (cfg) => `<b>❓ Как пользоваться ${escHtml(cfg.botName)}</b>
+Просто напиши, что нужно 👇`;
+
+const welcomeKb = inline([
+  [['🎨 Нарисовать', 'mode_image'], ['💻 Сделать сайт', 'mode_project']],
+  [['💡 Примеры', 'examples'], ['👤 Кабинет', 'cabinet_new']],
+]);
+
+const EXAMPLES = [
+  ['🐱 Кот-самурай в стиле аниме', 'image', 'кот-самурай в стиле аниме на фоне цветущей сакуры'],
+  ['🌆 Неоновый город будущего', 'image', 'неоновый киберпанк-город ночью под дождём, вид сверху'],
+  ['☕ Лендинг для кофейни', 'project', 'Лендинг для кофейни «Зерно»: главный экран, меню с ценами, отзывы, карта и контакты. Тёплый уютный дизайн.'],
+  ['🎮 Игра «Змейка»', 'project', 'Игра «Змейка» в браузере: красивый неоновый дизайн, счёт, рекорд в localStorage, управление стрелками и свайпами.'],
+  ['🧠 Объясни квантовый компьютер просто', 'chat', 'Объясни простыми словами, как работает квантовый компьютер'],
+];
+
+const help = (cfg) => `<b>❓ Как пользоваться</b>
 
 <b>💬 Чат</b> — обычный режим. Я сам пойму, когда нужно нарисовать картинку или собрать проект архивом. Можно прислать фото с вопросом.
 <b>🎨 Картинка</b> — каждое сообщение превращается в изображение.
@@ -80,6 +96,7 @@ const cabinetKb = (user) =>
 
 // ───────────────────────── Обработка апдейтов ─────────────────────────
 async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
+  if (!cfg.anthropicKey) return tg.send(chatId, '🔧 Бот ещё настраивается — ИИ подключат совсем скоро. Загляните чуть позже!');
   const r = await reserve(env, cfg, user, kind);
   if (!r.ok) return tg.send(chatId, r.reason);
   const stub = env.AGENT.get(env.AGENT.idFromName(String(user.id)));
@@ -144,7 +161,32 @@ async function handleCallback(env, cfg, tg, cq) {
     const u = await Users.get(env, user.id);
     await tg.edit(chatId, msgId, await cabinetText(env, cfg, u), { parse_mode: 'HTML', reply_markup: cabinetKb(u) });
   };
+  if (cq.data?.startsWith('ex_')) {
+    const ex = EXAMPLES[Number(cq.data.slice(3))];
+    await tg.answer(cq.id);
+    if (!ex) return;
+    await tg.html(chatId, `▶️ <i>${escHtml(ex[2])}</i>`);
+    return enqueue(env, cfg, tg, user, chatId, ex[1], { text: ex[2] });
+  }
   switch (cq.data) {
+    case 'mode_image':
+    case 'mode_project':
+    case 'mode_chat': {
+      const mode = cq.data.slice(5);
+      await Users.set(env, user.id, 'mode', mode);
+      await tg.answer(cq.id, MODE_LABEL[mode]);
+      return tg.html(chatId, MODE_HINT[mode], { reply_markup: mainMenu });
+    }
+    case 'examples':
+      await tg.answer(cq.id);
+      return tg.html(chatId, '💡 <b>Нажмите на пример</b> — и я сразу его выполню:', {
+        reply_markup: inline(EXAMPLES.map(([title], i) => [[title, `ex_${i}`]])),
+      });
+    case 'cabinet_new': {
+      await tg.answer(cq.id);
+      const u = await Users.get(env, user.id);
+      return tg.html(chatId, await cabinetText(env, cfg, u), { reply_markup: cabinetKb(u) });
+    }
     case 'cabinet':
       await refreshCabinet();
       return tg.answer(cq.id, 'Обновлено');
@@ -184,7 +226,8 @@ async function handleMessage(env, cfg, tg, msg) {
     const arg = rest.join(' ').trim();
     if (cmd === 'start') {
       await Users.set(env, user.id, 'mode', 'chat');
-      return tg.html(chatId, welcome(cfg, msg.from.first_name), { reply_markup: mainMenu });
+      await tg.html(chatId, welcome(cfg, msg.from.first_name), { reply_markup: welcomeKb });
+      return tg.html(chatId, '⌨️ Меню всегда под рукой — внизу экрана.', { reply_markup: mainMenu });
     }
     if (cmd === 'help') return tg.html(chatId, help(cfg), { reply_markup: mainMenu });
     if (cmd === 'new') {
@@ -205,7 +248,7 @@ async function handleMessage(env, cfg, tg, msg) {
       return tg.html(chatId, await cabinetText(env, cfg, user), { reply_markup: cabinetKb(user) });
     case BTN.chat:
       await Users.set(env, user.id, 'mode', 'chat');
-      return tg.html(chatId, '💬 Режим <b>чата</b>. Спрашивайте что угодно — можно с фото.');
+      return tg.html(chatId, MODE_HINT.chat);
     case BTN.image: {
       await Users.set(env, user.id, 'mode', 'image');
       const u = await Usage.get(env, cfg, user.id);
@@ -260,8 +303,7 @@ export default {
     }
 
     if (url.pathname === '/setup') {
-      const missing = ['TELEGRAM_BOT_TOKEN', 'ANTHROPIC_API_KEY'].filter((k) => !env[k]);
-      if (missing.length) return Response.json({ ok: false, error: `Добавьте секреты: ${missing.join(', ')}` }, { status: 400 });
+      if (!cfg.telegramToken) return Response.json({ ok: false, error: 'Добавьте секрет TELEGRAM_BOT_TOKEN' }, { status: 400 });
       const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
       const me = await tg.call('getMe');
       await tg.call('setWebhook', {
@@ -275,11 +317,53 @@ export default {
         commands: [
           { command: 'start', description: '🚀 Главное меню' },
           { command: 'cabinet', description: '👤 Личный кабинет' },
-          { command: 'new', description: '🧹 Очистить диалог' },
+          { command: 'new', description: '🧹 Новый диалог' },
           { command: 'help', description: '❓ Помощь' },
         ],
       });
-      return Response.json({ ok: true, bot: `@${me.username}`, webhook: `${url.origin}/webhook`, admins: cfg.adminIds });
+      await tg.call('setChatMenuButton', { menu_button: { type: 'commands' } });
+      // Оформление профиля бота (ошибки не критичны: Telegram ограничивает частоту смены имени)
+      const branding = await Promise.allSettled([
+        me.first_name === `⚡ ${cfg.botName}` ? null : tg.call('setMyName', { name: `⚡ ${cfg.botName}` }),
+        tg.call('setMyShortDescription', {
+          short_description: '⚡ ИИ-помощник на Claude: ответы, картинки, сайты и код готовым ZIP-архивом',
+        }),
+        tg.call('setMyDescription', {
+          description:
+            `⚡ ${cfg.botName} — твой ИИ-помощник на базе Claude.\n\n` +
+            '💬 Отвечает на любые вопросы и понимает фото\n' +
+            '🎨 Рисует картинки по описанию\n' +
+            '💻 Делает сайты, игры и код — и присылает готовым ZIP-архивом\n' +
+            '👤 Личный кабинет с лимитами и статистикой\n\n' +
+            'Нажми «Старт» и просто напиши, что нужно 👇',
+        }),
+      ]);
+      return Response.json({
+        ok: true,
+        bot: `@${me.username}`,
+        webhook: `${url.origin}/webhook`,
+        admins: cfg.adminIds,
+        ai_connected: Boolean(cfg.anthropicKey),
+        branding: branding.map((b) => (b.status === 'fulfilled' ? 'ok' : String(b.reason?.message))),
+      });
+    }
+
+    // Генерация аватарки через FLUX (только для владельца: ключ = секрет вебхука)
+    if (url.pathname === '/avatar' && cfg.telegramToken && url.searchParams.get('key') === (await webhookSecret(cfg.telegramToken))) {
+      const prompt =
+        url.searchParams.get('prompt') ||
+        'app icon logo, glowing electric blue and violet neon lightning bolt inside a futuristic AI core sphere, dark deep space background, sleek, minimal, centered, high detail, 3d render';
+      const out = await env.AI.run(cfg.imageModel, { prompt, steps: 8 });
+      const bytes = Uint8Array.from(atob(out.image), (c) => c.charCodeAt(0));
+      if (url.searchParams.get('apply') === '1') {
+        const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
+        const form = new FormData();
+        form.append('photo', JSON.stringify({ type: 'static', photo: 'attach://avatar' }));
+        form.append('avatar', new Blob([bytes], { type: 'image/jpeg' }), 'avatar.jpg');
+        const r = await fetch(`${cfg.telegramRoot}/bot${cfg.telegramToken}/setMyProfilePhoto`, { method: 'POST', body: form });
+        return Response.json(await r.json());
+      }
+      return new Response(bytes, { headers: { 'content-type': 'image/jpeg' } });
     }
 
     return new Response(`⚡ ${cfg.botName} работает. Настройка: откройте /setup`, {
