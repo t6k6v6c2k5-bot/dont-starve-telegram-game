@@ -6,14 +6,15 @@ import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
 import { BTN, inline, mainMenu, makeTg } from './telegram.js';
 import { runJob, testImagePipeline } from './jobs.js';
 import { genRaster } from './images.js';
+import { bannerHtml, sendBanner } from './design.js';
 import { hostingGuideHtml, renderArt, screenshots, serveSite } from './sites.js';
 import { PAYSUPPORT, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendInvoice, shopKb, shopText } from './payments.js';
 
 const MODE_HINT = {
-  chat: '💬 Режим <b>чата</b>. Спрашивайте что угодно — можно с фото.',
-  image: '🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке. Можно прислать своё фото с подписью, что изменить (например: «сделай в стиле аниме»).',
-  project: '💻 Режим <b>сайтов и кода</b>. Опишите проект — я задам пару уточняющих вопросов, соберу сайт, пришлю скриншоты, ZIP-архив, ссылку-превью и подскажу, как разместить. Код проверит 🧐 критик.',
-  doc: '📄 Режим <b>документов</b>. Презентация, таблица Excel, Word или PDF — опишите, что нужно, и я пришлю готовый файл.',
+  chat: '💬 <b>Режим чата</b>\n<blockquote>Спрашивайте что угодно — текстом, голосом или с фото.</blockquote>',
+  image: '🎨 <b>Режим картинок</b>\n<blockquote>Опишите, что нарисовать — на любом языке.\n📷 Или пришлите своё фото с подписью, что изменить.</blockquote>',
+  project: '💻 <b>Режим сайтов и кода</b>\n<blockquote>Опишите проект — задам пару вопросов, соберу сайт, пришлю скриншоты, ZIP и ссылку-превью. Код проверит 🧐 критик.</blockquote>',
+  doc: '📄 <b>Режим документов</b>\n<blockquote>Презентация, Excel, Word или PDF — опишите, что нужно, и я пришлю готовый файл.</blockquote>',
 };
 const MODE_LABEL = { chat: '💬 Чат', image: '🎨 Картинки', project: '💻 Сайты и код (ZIP)', doc: '📄 Документы' };
 const TEXT_EXT = /\.(txt|md|csv|json|js|mjs|ts|tsx|jsx|py|html|css|scss|java|kt|go|rs|c|cpp|h|cs|php|rb|sql|xml|yaml|yml|ini|log|sh|bat)$/i;
@@ -46,25 +47,22 @@ async function keyOk(cfg, url) {
 }
 
 // ───────────────────────── Тексты ─────────────────────────
-const welcome = (cfg, name) => `⚡ <b>${escHtml(cfg.botName)}</b>
+const welcome = (cfg, name) => `👋 Привет${name ? `, <b>${escHtml(name)}</b>` : ''}! Я — <b>${escHtml(cfg.botName)}</b>, твой ИИ-помощник.
 
-Привет${name ? `, ${escHtml(name)}` : ''}! Я твой персональный ИИ-помощник нового поколения — работаю на самых современных нейросетях.
+<blockquote>💬 <b>Отвечу</b> на любой вопрос — с поиском в интернете
+🎨 <b>Нарисую</b> фото, арт, логотип или открытку
+💻 <b>Сделаю сайт</b> — со скриншотами и ссылкой-превью
+📄 <b>Соберу</b> презентацию, Excel, Word или PDF
+🎤 <b>Пойму</b> голосовое, фото, PDF и файлы с кодом</blockquote>
 
-💬 Отвечу на любой вопрос — с поиском в интернете
-🎨 Нарисую картинку по описанию
-💻 Сделаю сайт или игру — пришлю <b>ZIP-архивом</b>
-📄 Соберу презентацию, Excel, Word или PDF
-📎 Разберу фото, PDF или файл с кодом
+🧐 Перед отправкой работу проверяет ИИ-критик.
 
-🧐 Важные работы перед отправкой проверяет ИИ-критик.
-
-Просто напиши, что нужно 👇`;
+<b>Просто напиши или надиктуй, что нужно</b> 👇`;
 
 const welcomeKb = inline([
   [['🎨 Нарисовать', 'mode_image'], ['💻 Сделать сайт', 'mode_project']],
   [['📄 Документ', 'mode_doc'], ['💡 Примеры', 'examples']],
-  [['👤 Кабинет', 'cabinet_new']],
-  [['⭐ VIP и пакеты', 'shop']],
+  [['👤 Кабинет', 'cabinet_new'], ['⭐ VIP', 'shop']],
 ]);
 
 const EXAMPLES = [
@@ -80,40 +78,43 @@ const EXAMPLES = [
 
 const help = (cfg) => `<b>❓ Как пользоваться</b>
 
-<b>💬 Чат</b> — спрашивайте что угодно. Я ищу свежую информацию в интернете, читаю ссылки, разбираю фото, PDF и файлы с кодом. Сам пойму, когда нужно нарисовать картинку, сделать сайт или документ.
-<b>🎨 Картинка</b> — фото, арт, логотипы, постеры. Можно прислать своё фото и написать, что изменить. Арт-директор рисует несколько вариантов и выбирает лучший.
-<b>💻 Сайт / Код</b> — опишите проект, получите ZIP. Код проверяет 🧐 критик и исправляет ошибки до отправки. Следующие сообщения <b>дорабатывают</b> последний проект.
-<b>📄 Документ</b> — презентации, Excel, Word, PDF.
-<b>👤 Кабинет</b> — тариф, лимиты, статистика. <b>⭐ /shop</b> — VIP и пакеты.
-
-Команды: /start /cabinet /shop /new — очистить диалог /help${cfg.support ? `\n🙋 Помощь с установкой сайта, ботом или оплатой — @${cfg.support}` : ''}
-Лимиты обновляются каждый день в полночь (${escHtml(cfg.timezone)}).
-
-🔒 Запросы и диалоги хранятся для работы бота и могут просматриваться администратором.`;
+<b>💬 Чат</b>
+<blockquote>Спрашивайте что угодно — текстом или голосом. Ищу свежую информацию в интернете, читаю ссылки, разбираю фото, PDF и код. Сам пойму, когда нужна картинка, сайт или документ.</blockquote>
+<b>🎨 Картинка</b>
+<blockquote>Фото, арт, логотипы, постеры. Пришлите своё фото с подписью, что изменить, или напишите правку к прошлой картинке («сделай фон синим»).</blockquote>
+<b>💻 Сайт / Код</b>
+<blockquote>Опишите проект — задам пару вопросов, соберу сайт и пришлю скриншоты, ZIP и ссылку-превью. Следующие сообщения <b>дорабатывают</b> проект.</blockquote>
+<b>📄 Документ</b>
+<blockquote>Презентации PowerPoint, таблицы Excel, Word и PDF.</blockquote>
+<b>⌨️ Команды</b>
+/cabinet — кабинет и лимиты
+/shop — VIP и пакеты
+/new — начать диалог заново
+${cfg.support ? `\n🙋 Помощь с сайтом, ботом или оплатой — @${cfg.support}\n` : ''}
+<i>Лимиты обновляются в полночь по Киеву. Диалоги хранятся для работы бота.</i>`;
 
 async function cabinetText(env, cfg, user) {
   const lim = limitsFor(cfg, user);
   const [u, t] = await Promise.all([Usage.get(env, cfg, user.id), Usage.totals(env, user.id)]);
-  const proj = user.last_project ? JSON.parse(user.last_project).project_name : 'нет';
-  return `👤 <b>Личный кабинет</b>
+  const proj = user.last_project ? JSON.parse(user.last_project).project_name : null;
+  const row = (icon, name, used, max) => `${icon} ${name} <b>${fmt(Math.max(0, max - used))}</b> из ${fmt(max)}\n<code>${bar(used, max, 12)}</code>`;
+  const credits = [['💬', user.credits_chat], ['🎨', user.credits_image], ['💻', user.credits_project], ['📄', user.credits_doc]]
+    .filter(([, n]) => n > 0)
+    .map(([i, n]) => `${i} ${fmt(n)}`)
+    .join('  ');
+  return `👤 <b>${escHtml(user.first_name ?? 'Кабинет')}</b>${user.username ? ` · @${escHtml(user.username)}` : ''}
+<code>ID ${user.id}</code>
 
-🆔 ID: <code>${user.id}</code>
-🙂 Имя: ${escHtml(user.first_name ?? '—')}${user.username ? ` (@${escHtml(user.username)})` : ''}
 🏷 Тариф: <b>${planName(cfg, user)}</b>
-🎛 Режим: ${MODE_LABEL[user.mode] ?? user.mode}
+🎛 Режим: ${MODE_LABEL[user.mode] ?? user.mode}${proj ? `\n📦 Проект: <b>${escHtml(proj)}</b>` : ''}
 
-📅 <b>Сегодня</b> (сброс через ${untilReset(cfg)}):
-💬 Сообщения: ${fmt(u.chat)} / ${fmt(lim.chat)}  ${bar(u.chat, lim.chat)}
-🎨 Картинки: ${fmt(u.image)} / ${fmt(lim.image)}  ${bar(u.image, lim.image)}
-💻 Проекты: ${fmt(u.project)} / ${fmt(lim.project)}  ${bar(u.project, lim.project)}
-📄 Документы: ${fmt(u.doc)} / ${fmt(lim.doc)}  ${bar(u.doc, lim.doc)}
-🔢 Токены: ${fmt(u.tokens)} / ${fmt(lim.tokens)}  ${bar(u.tokens, lim.tokens)}
-
-📊 <b>За всё время</b>:
-💬 ${fmt(t.chat)} · 🎨 ${fmt(t.image)} · 💻 ${fmt(t.project)} · 📄 ${fmt(t.doc)} · 🔢 ${fmt(t.tokens)} токенов
-
-🎒 <b>Купленные пакеты</b>: 💬 ${fmt(user.credits_chat ?? 0)} · 🎨 ${fmt(user.credits_image ?? 0)} · 💻 ${fmt(user.credits_project ?? 0)} · 📄 ${fmt(user.credits_doc ?? 0)}
-📦 Последний проект: ${escHtml(proj)}`;
+<b>Осталось сегодня</b> · сброс через ${untilReset(cfg)}
+<blockquote>${row('💬', 'Сообщения', u.chat, lim.chat)}
+${row('🎨', 'Картинки', u.image, lim.image)}
+${row('💻', 'Сайты', u.project, lim.project)}
+${row('📄', 'Документы', u.doc, lim.doc)}</blockquote>
+${credits ? `🎒 <b>Пакеты:</b> ${credits}\n` : ''}
+📊 За всё время: 💬 ${fmt(t.chat)} · 🎨 ${fmt(t.image)} · 💻 ${fmt(t.project)} · 📄 ${fmt(t.doc)}`;
 }
 const cabinetKb = (user) =>
   inline([
@@ -354,7 +355,9 @@ async function handleMessage(env, cfg, tg, msg) {
     const arg = rest.join(' ').trim();
     if (cmd === 'start') {
       await Users.set(env, user.id, 'mode', 'chat');
-      await tg.html(chatId, welcome(cfg, msg.from.first_name), { reply_markup: welcomeKb });
+      const caption = welcome(cfg, msg.from.first_name);
+      const ok = await sendBanner(env, cfg, tg, chatId, caption, { reply_markup: welcomeKb }).catch(() => false);
+      if (!ok) await tg.html(chatId, caption, { reply_markup: welcomeKb });
       return tg.html(chatId, '⌨️ Меню всегда под рукой — внизу экрана.', { reply_markup: mainMenu });
     }
     if (cmd === 'help') return tg.html(chatId, help(cfg), { reply_markup: mainMenu });
@@ -400,7 +403,7 @@ async function handleMessage(env, cfg, tg, msg) {
     case BTN.image: {
       await Users.set(env, user.id, 'mode', 'image');
       const u = await Usage.get(env, cfg, user.id);
-      return tg.html(chatId, `🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке.\n📷 Или пришлите своё фото с подписью, что изменить.\nОсталось сегодня: <b>${fmt(Math.max(0, lim.image - u.image))}</b>`);
+      return tg.html(chatId, `${MODE_HINT.image}\nОсталось сегодня: <b>${fmt(Math.max(0, lim.image - u.image))}</b>`);
     }
     case BTN.project: {
       await Users.set(env, user.id, 'mode', 'project');
@@ -408,8 +411,8 @@ async function handleMessage(env, cfg, tg, msg) {
       const proj = user.last_project ? JSON.parse(user.last_project).project_name : null;
       return tg.html(
         chatId,
-        `💻 Режим <b>сайтов и кода</b>. Опишите проект — получите готовый ZIP-архив.\n` +
-          (proj ? `Сейчас открыт проект <b>${escHtml(proj)}</b> — следующие сообщения будут его дорабатывать.\n` : '') +
+        `${MODE_HINT.project}\n` +
+          (proj ? `📦 Открыт проект <b>${escHtml(proj)}</b> — следующие сообщения будут его дорабатывать.\n` : '') +
           `Осталось сегодня: <b>${fmt(Math.max(0, lim.project - u.project))}</b>`,
         proj ? { reply_markup: inline([[['🆕 Новый проект', 'new_project']]]) } : {},
       );
@@ -519,6 +522,10 @@ export default {
     // Генерация аватарки через FLUX (только для владельца: ключ = секрет вебхука)
     // Проверка скриншотов (только с секретным ключом): /shot?key=...&id=<site id>
     if (url.pathname === '/shot' && (await keyOk(cfg, url))) {
+      if (url.searchParams.get('banner')) {
+        const img = await renderArt(env, { html: bannerHtml(cfg.botName), width: 1280, height: 640 });
+        return img ? new Response(img, { headers: { 'content-type': 'image/jpeg' } }) : new Response('render failed', { status: 500 });
+      }
       if (url.searchParams.get('pipe')) {
         const t0 = Date.now();
         const r = await testImagePipeline(env, cfg, url.searchParams.get('pipe'));

@@ -12,6 +12,7 @@ import { genRaster } from './images.js';
 import { hostingGuideMd, isStaticSite, publishPreview, renderArt, screenshots } from './sites.js';
 
 const MIN = 60 * 1000;
+const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many);
 
 export function errorText(err) {
   if (err instanceof RefusalError) return '🙅 Я не могу помочь с этим запросом. Попробуйте что-нибудь другое.';
@@ -202,7 +203,8 @@ async function runImage(c, request, ready, source, photoFileId = null, redo = fa
     stop();
     const caption = res.caption || plan.caption || ready?.caption;
     const sent = await tg.photo(chatId, res.image, 'image.jpg', {
-      caption: `🖼 ${caption || 'Готово!'}${res.note ? `\n${res.note}` : ''}\n\n⚡ ${cfg.botName}`.slice(0, 1000),
+      caption: `🖼 <b>${escHtml((caption || 'Готово!').slice(0, 700))}</b>${res.note ? `\n<i>${res.note}</i>` : ''}\n\n✏️ Напишите правку — или нажмите «Ещё вариант»\n⚡ <i>${escHtml(cfg.botName)}</i>`,
+      parse_mode: 'HTML',
       reply_markup: inline([[['🔁 Ещё вариант', 'redo_image']]]),
     });
     await Users.set(
@@ -406,32 +408,34 @@ async function runProject(c, task, continuePrevious, source) {
         .catch((e) => console.error('album', e));
     }
     await tg.document(chatId, zip.bytes, zip.filename, {
-      caption: `📦 <b>${escHtml(zip.filename)}</b> — ${zip.files.length} файл(ов)`,
+      caption: `📦 <b>${escHtml(zip.filename)}</b>\n${zip.files.length} ${plural(zip.files.length, 'файл', 'файла', 'файлов')}${site ? ' · распакуйте и откройте <code>index.html</code>' : ''}`,
       parse_mode: 'HTML',
     });
-    const more = zip.files.length > 20 ? `\n…и ещё ${zip.files.length - 20}` : '';
+    const shown = zip.files.slice(0, 8).map((f) => `\`${f}\``).join(' · ');
+    const more = zip.files.length > 8 ? ` · …ещё ${zip.files.length - 8}` : '';
     let criticPart = '';
     if (review) {
       criticPart = fixed.length
-        ? `\n\n🧐 **Критик проверил черновик** (${review.score}/10) и нашёл замечания — они исправлены перед отправкой:\n`
-        : `\n\n🧐 **Оценка критика: ${review.score}/10.** ${review.strengths}`;
-      if (fixed.length) {
-        criticPart +=
-          fixed.slice(0, 6).map((i) => `• ${i.problem}`).join('\n') +
-          (fixed.length > 6 ? `\n…и ещё ${fixed.length - 6}` : '');
-      }
+        ? `\n\n## 🧐 Проверка критика\nЧерновик получил **${review.score}/10** — замечания исправлены перед отправкой:\n` +
+          fixed.slice(0, 5).map((i) => `- ${i.problem}`).join('\n') +
+          (fixed.length > 5 ? `\n- …и ещё ${fixed.length - 5}` : '')
+        : `\n\n## 🧐 Проверка критика\nОценка **${review.score}/10** — ${review.strengths}`;
     }
+    const next = memory
+      ? user.mode === 'project' || continuePrevious
+        ? '✏️ Напишите, что поправить, — я доработаю этот проект.'
+        : '✏️ Чтобы внести правки, нажмите «Доработать проект».'
+      : '⚠️ Проект слишком большой для доработки по сообщениям — опишите правки как новый проект.';
     await sendLong(
       tg,
       chatId,
-      `✅ **Готово!** ${project.summary}\n\n**Файлы:**\n${zip.files.slice(0, 20).map((f) => `• \`${f}\``).join('\n')}${more}\n\n**Как запустить:** ${project.run_instructions}${criticPart}` +
-        (previewUrl ? `\n\n🔗 **Превью онлайн:** ${previewUrl} (работает ${cfg.siteDays} дней)` : '') +
-        (memory
-          ? user.mode === 'project' || continuePrevious
-            ? `\n\n_Напишите, что поправить — я доработаю этот проект._`
-            : `\n\n_Чтобы внести правки, нажмите «✏️ Доработать проект»._`
-          : `\n\n_Проект слишком большой, чтобы дорабатывать его по сообщениям — опишите правки как новый проект._`) +
-        (cfg.support ? `\n\n🙋 Нужна помощь с установкой или размещением — пишите @${cfg.support}` : ''),
+      `✅ **Готово!**\n> ${project.summary.replace(/\n+/g, ' ')}` +
+        (previewUrl ? `\n\n🔗 **Превью:** ${previewUrl}\n_Работает ${cfg.siteDays} дней_` : '') +
+        `\n\n## 📁 Файлы\n${shown}${more}` +
+        `\n\n## ▶️ Как запустить\n${project.run_instructions}` +
+        criticPart +
+        `\n\n${next}` +
+        (cfg.support ? `\n🙋 Помощь с размещением — @${cfg.support}` : ''),
       {
         reply_markup: {
           inline_keyboard: [

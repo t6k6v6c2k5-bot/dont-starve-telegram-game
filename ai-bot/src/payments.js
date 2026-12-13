@@ -28,19 +28,22 @@ function describe(cfg, p) {
 export function shopText(cfg, user) {
   const f = cfg.limits.free;
   const v = cfg.limits.vip;
-  const credits = `💬 ${user.credits_chat ?? 0} · 🎨 ${user.credits_image ?? 0} · 💻 ${user.credits_project ?? 0} · 📄 ${user.credits_doc ?? 0}`;
-  const vip = (user.vip_until ?? 0) > Date.now() ? `\n💎 Ваш VIP действует до <b>${vipUntilText(cfg, user)}</b>` : '';
+  const credits = [['💬', user.credits_chat], ['🎨', user.credits_image], ['💻', user.credits_project], ['📄', user.credits_doc]]
+    .filter(([, n]) => n > 0)
+    .map(([i, n]) => `${i} ${n}`)
+    .join('  ');
+  const vip = (user.vip_until ?? 0) > Date.now() ? `\n✅ Ваш VIP действует до <b>${vipUntilText(cfg, user)}</b>\n` : '';
   return `⭐ <b>Магазин ${cfg.botName}</b>
-
-<b>💎 VIP</b> — больше всего и каждый день
-в день: ${v.chat} сообщений · ${v.image} картинок · ${v.project} сайтов · ${v.doc} документов
-(бесплатно: ${f.chat} · ${f.image} · ${f.project} · ${f.doc})
-
-<b>📦 Пакеты</b> — не сгорают, включаются, когда кончился дневной лимит
 ${vip}
-🎒 Ваши пакеты: ${credits}
+<b>💎 VIP — в день:</b>
+<blockquote>💬 Сообщения — <b>${v.chat}</b>  <i>(бесплатно ${f.chat})</i>
+🎨 Картинки — <b>${v.image}</b>  <i>(бесплатно ${f.image})</i>
+💻 Сайты — <b>${v.project}</b>  <i>(бесплатно ${f.project})</i>
+📄 Документы — <b>${v.doc}</b>  <i>(бесплатно ${f.doc})</i></blockquote>
 
-Оплата звёздами Telegram — прямо в чате, без карт.`;
+<b>📦 Пакеты</b> — не сгорают, включаются, когда закончился дневной лимит.
+${credits ? `🎒 У вас: ${credits}\n` : ''}
+💳 Оплата звёздами Telegram — прямо в чате, без карт.`;
 }
 
 export const shopKb = () =>
