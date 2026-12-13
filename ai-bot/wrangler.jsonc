@@ -22,7 +22,7 @@
     "PRICE_INPUT_PER_M": "4",
     "PRICE_OUTPUT_PER_M": "20",
     "IMAGE_MODEL": "@cf/black-forest-labs/flux-1-schnell",
-    "BOT_TIMEZONE": "Europe/Moscow",
+    "BOT_TIMEZONE": "Europe/Kyiv",
     "FREE_CHAT_PER_DAY": "30",
     "FREE_IMAGES_PER_DAY": "3",
     "FREE_PROJECTS_PER_DAY": "2",

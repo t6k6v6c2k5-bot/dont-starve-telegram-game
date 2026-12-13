@@ -25,7 +25,7 @@ export function makeConfig(env) {
 
     artEffort: str('ART_EFFORT', 'medium'),
     imageModel: str('IMAGE_MODEL', '@cf/black-forest-labs/flux-1-schnell'),
-    timezone: str('BOT_TIMEZONE', 'Europe/Moscow'),
+    timezone: str('BOT_TIMEZONE', 'Europe/Kyiv'),
 
     limits: {
       free: {

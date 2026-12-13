@@ -111,14 +111,14 @@ ${previewUrl ? `## 0. Превью уже готово\nСсылка: ${previewU
 2. Settings → Pages → Branch: main → Save.
 3. Через минуту сайт будет на https://логин.github.io/репозиторий
 
-## Свой домен (например, sto-moskva.ru)
-- Купить домен: для .ru / .рф — reg.ru, nic.ru, timeweb; для .com и других — Namecheap, Cloudflare, Porkbun. Обычно 200–1500 ₽ в год.
+## Свой домен (например, sto-kyiv.com.ua)
+- Купить домен: .ua / .com.ua / .kiev.ua — imena.ua, hostiq.ua, ukraine.com.ua; .com и другие — Namecheap, Cloudflare, Porkbun. Обычно 150–800 грн в год.
 - В настройках Netlify / Cloudflare Pages / GitHub Pages добавьте домен (Custom domain) и пропишите DNS-записи, которые они покажут.
 - HTTPS-сертификат подключится автоматически и бесплатно.
 
 ## Чтобы сайт находили
-- Добавьте сайт в Яндекс.Вебмастер (https://webmaster.yandex.ru) и Google Search Console (https://search.google.com/search-console).
-- Для местного бизнеса (СТО, салон, кафе) обязательно создайте карточку в Яндекс Картах / 2ГИС / Google Maps со ссылкой на сайт — это даёт больше всего клиентов.
+- Добавьте сайт в Google Search Console (https://search.google.com/search-console) и Bing Webmaster Tools (https://www.bing.com/webmasters).
+- Для местного бизнеса (СТО, автомойка, салон, кафе) обязательно создайте профиль компании в Google (Google Business Profile → Google Maps) со ссылкой на сайт — это даёт больше всего клиентов. Добавьте ссылку в Instagram, Facebook и Telegram-канал.
 `;
 
 export const hostingGuideHtml = (previewUrl, days) => `🌐 <b>Как разместить сайт, чтобы его увидели</b>
@@ -132,9 +132,9 @@ dash.cloudflare.com → Workers &amp; Pages → Create → Pages → Upload asse
 <b>3. GitHub Pages</b> — бесплатно:
 загрузите файлы в репозиторий → Settings → Pages → Save.
 
-<b>🏷 Свой домен</b> (sto-moskva.ru и т.п.): .ru — reg.ru / nic.ru / timeweb, .com — Namecheap / Cloudflare. ~200–1500 ₽ в год. Подключается в настройках хостинга (Custom domain), HTTPS — бесплатно.
+<b>🏷 Свой домен</b> (sto-kyiv.com.ua и т.п.): .ua / .com.ua — imena.ua, hostiq.ua, ukraine.com.ua; .com — Namecheap / Cloudflare. ~150–800 грн в год. Подключается в настройках хостинга (Custom domain), HTTPS — бесплатно.
 
-<b>🔎 Чтобы находили клиенты:</b> добавьте сайт в Яндекс.Вебмастер и Google Search Console, а для местного бизнеса — карточку в Яндекс Картах, 2ГИС и Google Maps со ссылкой на сайт.
+<b>🔎 Чтобы находили клиенты:</b> добавьте сайт в Google Search Console, а для местного бизнеса — профиль в Google Maps (Google Business Profile) со ссылкой на сайт. Ссылку — в Instagram, Facebook и Telegram.
 
 📄 Подробная инструкция лежит в архиве: <code>КАК_РАЗМЕСТИТЬ.md</code>`;
 
