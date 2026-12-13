@@ -80,3 +80,16 @@ export async function recordUsage(env, cfg, userId, usage) {
   const cost = (input * cfg.priceInputPerM + output * cfg.priceOutputPerM) / 1_000_000 + searches * cfg.webSearchUsd;
   await Usage.addTokens(env, cfg, userId, input + output, cost);
 }
+
+/** Проверка без списания: будет ли доступно действие (для брифа перед проектом). */
+export async function canReserve(env, cfg, user, kind) {
+  if (isAdmin(cfg, user.id)) return { ok: true };
+  const used = await Usage.get(env, cfg, user.id);
+  const lim = limitsFor(cfg, user);
+  if ((used[kind] < lim[kind] && used.tokens < lim.tokens) || (user[`credits_${kind}`] ?? 0) > 0) return { ok: true };
+  return {
+    ok: false,
+    reason: `📉 Лимит ${KIND_LABEL[kind]} на сегодня исчерпан (${lim[kind]}). Обновится в полночь.\n\n⭐ Возьмите пакет или VIP — и сразу продолжим.`,
+    offer: kind,
+  };
+}

@@ -9,13 +9,13 @@ const DAY = 24 * 60 * 60 * 1000;
 export const PRODUCTS = {
   vip30: { title: '💎 VIP на 30 дней', stars: 499, vipDays: 30, button: '💎 VIP 30 дней — 499⭐' },
   vip7: { title: '💎 VIP на 7 дней', stars: 149, vipDays: 7, button: '💎 VIP 7 дней — 149⭐' },
-  img10: { title: '🎨 +10 картинок', stars: 249, credit: ['image', 10], button: '🎨 +10 картинок — 249⭐' },
+  img20: { title: '🎨 +20 картинок', stars: 149, credit: ['image', 20], button: '🎨 +20 картинок — 149⭐' },
   chat100: { title: '💬 +100 сообщений', stars: 129, credit: ['chat', 100], button: '💬 +100 сообщений — 129⭐' },
   proj3: { title: '💻 +3 сайта / проекта', stars: 249, credit: ['project', 3], button: '💻 +3 сайта — 249⭐' },
   doc5: { title: '📄 +5 документов', stars: 149, credit: ['doc', 5], button: '📄 +5 документов — 149⭐' },
 };
 
-const KIND_PACK = { image: 'img10', chat: 'chat100', project: 'proj3', doc: 'doc5' };
+const KIND_PACK = { image: 'img20', chat: 'chat100', project: 'proj3', doc: 'doc5' };
 
 function describe(cfg, p) {
   if (p.vipDays) {
@@ -44,11 +44,11 @@ ${vip}
 }
 
 export const shopKb = () =>
-  inline([['vip30'], ['vip7'], ['img10', 'chat100'], ['proj3', 'doc5']].map((row) => row.map((id) => [PRODUCTS[id].button, `buy_${id}`])));
+  inline([['vip30'], ['vip7'], ['img20', 'chat100'], ['proj3', 'doc5']].map((row) => row.map((id) => [PRODUCTS[id].button, `buy_${id}`])));
 
 /** Кнопки под сообщением «лимит исчерпан». */
 export const offerKb = (kind) =>
-  inline([[[PRODUCTS.vip30.button, 'buy_vip30']], [[PRODUCTS[KIND_PACK[kind] ?? 'img10'].button, `buy_${KIND_PACK[kind] ?? 'img10'}`]], [['⭐ Все варианты', 'shop']]]);
+  inline([[[PRODUCTS.vip30.button, 'buy_vip30']], [[PRODUCTS[KIND_PACK[kind] ?? 'img20'].button, `buy_${KIND_PACK[kind] ?? 'img20'}`]], [['⭐ Все варианты', 'shop']]]);
 
 export async function sendInvoice(tg, cfg, chatId, userId, productId) {
   const p = PRODUCTS[productId];

@@ -13,13 +13,16 @@ export const DOC_FORMATS = {
 };
 
 const MAX_PAUSE_RESUMES = 4;
+const mediaType = (b) =>
+  b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0x52 && b[1] === 0x49 ? 'image/webp' : 'image/jpeg';
 function toB64(bytes) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
 
-export function makeClaude(cfg) {
+/** onUsage(usage) вызывается после КАЖДОГО ответа модели — расход учитывается даже если дальше что-то упадёт. */
+export function makeClaude(cfg, onUsage = null) {
   const client = new Anthropic({ apiKey: cfg.anthropicKey, baseURL: cfg.anthropicBaseUrl, maxRetries: 2 });
 
   const base = () => {
@@ -41,7 +44,11 @@ export function makeClaude(cfg) {
     return m;
   };
   // Стриминг: длинные ответы не упираются в таймауты; на выходе — готовое сообщение
-  const stream = async (params) => check(await client.beta.messages.stream({ ...base(), ...params }).finalMessage());
+  const stream = async (params) => {
+    const m = await client.beta.messages.stream({ ...base(), ...params }).finalMessage();
+    if (onUsage) await Promise.resolve(onUsage(m.usage)).catch((e) => console.error('usage record', e));
+    return check(m);
+  };
   const jsonFormat = (schema) => ({ type: 'json_schema', schema });
   const parseJson = (m) => JSON.parse(textOf(m));
 
@@ -50,15 +57,18 @@ export function makeClaude(cfg) {
     let messages = params.messages;
     let container;
     let msg;
+    const all = []; // контент всех ходов: файлы могли появиться до паузы
     for (let i = 0; i <= MAX_PAUSE_RESUMES; i++) {
       const req = { ...params, messages };
       if (container) req.container = { ...(params.container ?? {}), id: container };
       msg = await stream(req);
+      all.push(...msg.content);
       usages.push(msg.usage);
       container = msg.container?.id ?? container;
       if (msg.stop_reason !== 'pause_turn') break;
       messages = [...messages, { role: 'assistant', content: msg.content }];
     }
+    msg.allContent = all;
     return msg;
   }
 
@@ -151,6 +161,7 @@ ${cfg.support ? `Если пользователю нужна помощь че�
 - Если нужен бэкенд/бот/приложение — добавь package.json или requirements.txt и README.md с инструкцией.
 - Картинки — через CSS/SVG/эмодзи или https://picsum.photos, не ссылайся на несуществующие файлы.
 - Объём: делай компактно и аккуратно. Лендинг/сайт-визитка — обычно 3 файла (index.html, style.css, script.js), суммарно до ~1200 строк. Не дублируй код, не пиши огромные SVG вручную, не раздувай CSS. Большие проекты — только самое нужное.
+- Никогда не делай страницы, имитирующие вход/оплату реальных банков, платёжных систем, соцсетей, госуслуг и т.п. (фишинг) — вместо этого сделай безопасный демо-вариант без сбора паролей и данных карт.
 - Перед ответом мысленно проверь: нет ли ошибок в JS, все ли кнопки и ссылки работают, корректна ли вёрстка на телефоне.`;
 
   const CRITIC_SCHEMA = {
@@ -201,6 +212,32 @@ ${cfg.support ? `Если пользователю нужна помощь че�
 - Если пользователь ответил хотя бы на часть вопросов или просит «делай / придумай сам» — ready=true: недостающее придумай правдоподобно под его страну (по умолчанию Украина, язык сайта — украинский, если пользователь не попросил иначе).
 - task пиши на русском: тип проекта, страна/язык сайта, все данные и контакты дословно, разделы, стиль, пожелания.
 - Не называй компанию-разработчика ИИ и модель.`;
+
+  const PLAN_SCHEMA = {
+    type: 'object',
+    properties: {
+      technique: {
+        type: 'string',
+        enum: ['photo', 'vector'],
+        description: 'photo — нейросеть-генератор (фото, реализм, живопись, аниме, 3D, люди, животные, пейзажи, еда, интерьеры, арт). vector — рисование кодом (логотипы, иконки, инфографика, постеры/открытки/баннеры с ТОЧНЫМ текстом, схемы, флэт-графика).',
+      },
+      prompt: { type: 'string', description: 'Для photo: подробный промт на английском (60–120 слов): объект и действие, детали, стиль/медиум, свет, ракурс и объектив, фон, настроение, качество. Для vector: подробное ТЗ для иллюстратора на русском.' },
+      aspect: { type: 'string', enum: ['square', 'landscape', 'portrait'] },
+      caption: { type: 'string', description: 'Короткая подпись к картинке на языке пользователя' },
+      edit_previous: { type: 'boolean', description: 'true — пользователь просит ИЗМЕНИТЬ предыдущую картинку («сделай фон синим», «добавь шляпу», «убери текст», «сделай ярче»); false — новая картинка' },
+    },
+    required: ['technique', 'prompt', 'aspect', 'caption', 'edit_previous'],
+    additionalProperties: false,
+  };
+
+  const SYSTEM_PLAN = `Ты — арт-директор. По запросу пользователя выбери технику и подготовь задание.
+- technique=photo почти всегда: всё, что должно выглядеть как фото, картина, аниме, 3D-рендер, концепт-арт; люди, животные, природа, еда, машины, интерьеры, фэнтези. Генератор отлично рисует, но плохо пишет длинный текст.
+- technique=vector — только когда главное в картинке точный текст или графический дизайн: логотип, иконка, визитка, инфографика, схема, открытка/постер/баннер с надписью, флэт-иллюстрация «как в приложении».
+- Если пользователь прислал своё фото для изменения — всегда photo; prompt описывает, ЧТО сделать с фото (например: "Turn this photo into a Pixar-style 3D render, keep the person's face and pose...").
+- Промт для photo пиши на английском, конкретно и визуально, без отрицаний («no X» не пиши). Если нужен короткий текст на картинке — укажи его в кавычках.
+- Не меняй смысл запроса, но додумывай детали, чтобы было красиво. Если запрос неприличный или опасный — сделай безопасную версию.
+- aspect: портрет/постер/сторис — portrait, пейзаж/обложка/баннер — landscape, иначе square.
+- Если указана предыдущая картинка и пользователь просит её поправить — edit_previous=true, technique=photo, prompt описывает правку («Change the background to deep blue, keep everything else the same»). Если это новая тема — edit_previous=false.`;
 
   const ART_SCHEMA = {
     type: 'object',
@@ -310,6 +347,63 @@ score: 10 — готово к показу заказчику, 8–9 — мел�
         ],
       });
       return { result: parseJson(msg), usages: [msg.usage] };
+    },
+
+    /** Арт-директор: выбирает технику (фото-генератор или рисование кодом) и пишет промт. */
+    async planImage(request, hasReference = false, previous = null) {
+      const msg = await stream({
+        max_tokens: 4000,
+        output_config: { effort: 'low', format: jsonFormat(PLAN_SCHEMA) },
+        system: SYSTEM_PLAN,
+        messages: [
+          {
+            role: 'user',
+            content:
+              (hasReference ? '[Пользователь прислал своё фото как основу — его нужно изменить]\n' : '') +
+              (previous && !hasReference ? `[Предыдущая картинка, которую ты нарисовал: «${previous.slice(0, 500)}»]\n` : '') +
+              request,
+          },
+        ],
+      });
+      return { result: parseJson(msg), usages: [msg.usage] };
+    },
+
+    /** Критик: сравнивает несколько вариантов, выбирает лучший, при необходимости улучшает промт. */
+    async pickImage(request, prompt, images) {
+      const msg = await stream({
+        max_tokens: 4000,
+        output_config: {
+          effort: 'low',
+          format: jsonFormat({
+            type: 'object',
+            properties: {
+              best: { type: 'integer', description: 'Номер лучшего варианта, с 1' },
+              score: { type: 'integer', description: '1–10: оценка лучшего варианта' },
+              problems: { type: 'string', description: 'Что не так в лучшем варианте (кратко, по-русски), или пусто' },
+              improved_prompt: { type: 'string', description: 'Улучшенный английский промт, который исправит проблемы' },
+            },
+            required: ['best', 'score', 'problems', 'improved_prompt'],
+            additionalProperties: false,
+          }),
+        },
+        system:
+          'Ты — строгий арт-директор. Тебе показывают несколько вариантов картинки по одному запросу. Выбери лучший и оцени его. Проверяй: соответствие запросу (все ли объекты, действие, стиль, настроение), анатомию (руки, пальцы, глаза, лапы, лица), артефакты и мусор, лишние или кривые надписи, композицию и свет. 9–10 — идеально, 7–8 — хорошо, ниже — нужно переделать. improved_prompt — полный английский промт для генератора, усиливающий то, что не получилось.',
+        messages: [
+          {
+            role: 'user',
+            content: [
+              ...images.flatMap((img, i) => [
+                { type: 'text', text: `Вариант ${i + 1}:` },
+                { type: 'image', source: { type: 'base64', media_type: mediaType(img), data: toB64(img) } },
+              ]),
+              { type: 'text', text: `Запрос пользователя: ${request}\nПромт генератора: ${prompt}` },
+            ],
+          },
+        ],
+      });
+      const r = parseJson(msg);
+      r.best = Math.min(Math.max((r.best | 0) - 1, 0), images.length - 1);
+      return { result: r, usages: [msg.usage] };
     },
 
     async improveImagePrompt(request) {
@@ -442,7 +536,7 @@ score: 10 — готово к показу заказчику, 8–9 — мел�
           Object.values(o).forEach(walk);
         }
       };
-      msg.content.forEach(walk);
+      (msg.allContent ?? msg.content).forEach(walk);
       const byName = new Map();
       for (const id of ids) {
         const meta = await client.files.retrieveMetadata(id);

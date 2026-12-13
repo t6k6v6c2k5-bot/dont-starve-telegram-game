@@ -25,11 +25,11 @@
     "IMAGE_MODEL": "@cf/black-forest-labs/flux-1-schnell",
     "BOT_TIMEZONE": "Europe/Kyiv",
     "FREE_CHAT_PER_DAY": "30",
-    "FREE_IMAGES_PER_DAY": "3",
+    "FREE_IMAGES_PER_DAY": "5",
     "FREE_PROJECTS_PER_DAY": "2",
     "FREE_TOKENS_PER_DAY": "80000",
     "VIP_CHAT_PER_DAY": "150",
-    "VIP_IMAGES_PER_DAY": "10",
+    "VIP_IMAGES_PER_DAY": "20",
     "VIP_PROJECTS_PER_DAY": "4",
     "VIP_TOKENS_PER_DAY": "300000",
     "FREE_DOCS_PER_DAY": "2",
@@ -37,7 +37,7 @@
     "GLOBAL_TOKENS_PER_DAY": "3000000",
     "GLOBAL_COST_PER_DAY_USD": "20",
     "COOLDOWN_SECONDS": "4",
-    "MAX_INPUT_CHARS": "4000",
+    "MAX_INPUT_CHARS": "4096",
     "HISTORY_MESSAGES": "12"
   }
   // Секреты (не в этом файле!): TELEGRAM_BOT_TOKEN, ANTHROPIC_API_KEY — через dashboard или `wrangler secret put`.

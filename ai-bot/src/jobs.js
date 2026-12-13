@@ -1,13 +1,14 @@
 // Тяжёлые задачи (ИИ, картинки, проекты, документы). Выполняются внутри Durable Object пользователя,
 // у которого есть до 15 минут — сборка сайта с проверкой критиком не обрывается.
 import Anthropic from '@anthropic-ai/sdk';
-import { History, Users } from './db.js';
-import { recordUsage, refund, reserve } from './limits.js';
+import { History, Requests, Users } from './db.js';
+import { canReserve, recordUsage, refund, reserve } from './limits.js';
 import { DOC_FORMATS, RefusalError, makeClaude } from './claude.js';
 import { makeTg, inline } from './telegram.js';
 import { makeZip, serializeForMemory } from './zip.js';
 import { mdToHtml, splitMarkdown } from './format.js';
 import { offerKb } from './payments.js';
+import { genRaster } from './images.js';
 import { hostingGuideMd, isStaticSite, publishPreview, renderArt, screenshots } from './sites.js';
 
 const MIN = 60 * 1000;
@@ -19,7 +20,9 @@ export function errorText(err) {
   if (err instanceof Anthropic.APIError && err.status === 529) return '🔥 Сервис перегружен, попробуйте чуть позже.';
   if (err instanceof Anthropic.APIConnectionError) return '📡 Не удалось связаться с ИИ. Попробуйте ещё раз.';
   if (err instanceof SyntaxError) return '⚠️ ИИ вернул повреждённый ответ. Попробуйте ещё раз — попытка не списана.';
-  return `⚠️ Что-то пошло не так: ${String(err?.message ?? err).slice(0, 200)}\nПопытка не списана.`;
+  const m = String(err?.message ?? err);
+  if (/neuron|daily free allocation|4006|capacity|AiError/i.test(m)) return '🎨 Генератор картинок сейчас перегружен. Попробуйте через несколько минут — попытка не списана.';
+  return '⚠️ Не получилось выполнить запрос. Попробуйте ещё раз или переформулируйте — попытка не списана.';
 }
 
 export async function sendLong(tg, chatId, md, extra = {}) {
@@ -40,22 +43,41 @@ function keepAction(tg, chatId, action) {
   return () => clearInterval(t);
 }
 
-const b64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 function bytesToB64(bytes) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
-const record = (c, usages) => Promise.all((usages ?? []).map((u) => recordUsage(c.env, c.cfg, c.userId, u)));
+// Расход записывается автоматически в makeClaude(onUsage) после каждого ответа модели
+const record = async () => {};
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export async function runJob(env, cfg, job) {
   const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
-  const claude = makeClaude(cfg);
+  const claude = makeClaude(cfg, (u) => recordUsage(env, cfg, job.userId, u));
   const c = { env, cfg, tg, claude, userId: job.userId, chatId: job.chatId };
+  if (job.voiceFileId) {
+    // 🎤 Голосовое → текст (Whisper), дальше как обычное сообщение
+    const kindForRefund = job.kind === 'brief' ? 'chat' : job.kind;
+    try {
+      tg.action(job.chatId, 'typing');
+      const audio = await tg.download(job.voiceFileId);
+      const r = await env.AI.run(cfg.sttModel, { audio: bytesToB64(audio) });
+      job.text = String(r?.text ?? '').trim().slice(0, cfg.maxInputChars);
+    } catch (e) {
+      console.error('stt error', e);
+      job.text = '';
+    }
+    if (!job.text) {
+      await refund(env, cfg, job.userId, kindForRefund, job.source);
+      return tg.send(job.chatId, '🎤 Не удалось разобрать голосовое. Попробуйте ещё раз или напишите текстом.');
+    }
+    await tg.html(job.chatId, `🎤 <i>${escHtml(job.text.slice(0, 500))}</i>`).catch(() => {});
+    await Requests.log(env, job.userId, kindForRefund, `[голосовое] ${job.text}`).catch(() => {});
+  }
   if (job.kind === 'chat') return runChat(c, job);
   if (job.kind === 'brief') return runBrief(c, job);
-  if (job.kind === 'image') return runImage(c, job.text, null, job.source);
+  if (job.kind === 'image') return runImage(c, job.text, null, job.source, job.photoFileId, Boolean(job.redo));
   if (job.kind === 'project') return runProject(c, job.text, true, job.source);
   if (job.kind === 'doc') return runDoc(c, job.text, null, job.source);
 }
@@ -133,75 +155,151 @@ async function runChat(c, job) {
   }
 }
 
-// ───────────────────────── Картинки: рисует ИИ кодом (SVG/CSS) → браузер → фото ─────────────────────────
-async function runImage(c, request, ready, source) {
+// ───────────────────────── Картинки: арт-директор → генерация вариантов → критик ─────────────────────────
+async function runImage(c, request, ready, source, photoFileId = null, redo = false) {
   const { env, cfg, tg, claude, userId, chatId } = c;
-  const status = await tg.send(chatId, '🎨 Рисую… Обычно 1–2 минуты: художник рисует, арт-директор проверяет.');
+  const status = await tg.send(chatId, photoFileId ? '🎨 Беру ваше фото в работу…' : '🎨 Арт-директор продумывает картинку…');
+  const say = (t) => tg.edit(chatId, status.message_id, t);
   const stop = keepAction(tg, chatId, 'upload_photo');
   const desc = ready?.prompt ? `${request}\n\nПодробности: ${ready.prompt}` : request;
   try {
-    let out = await claude.drawArt(desc);
-    await record(c, out.usages);
-    let art = out.result;
-    let image = await renderArt(env, art);
-    let improved = false;
-    let caption = art.caption || ready?.caption;
-
-    if (!image) {
-      // Браузер недоступен (например, кончился дневной лимит) — запасной генератор
-      image = await fluxImage(c, desc);
-    } else if (cfg.criticEnabled) {
-      // 🧐 Арт-директор смотрит на результат и при необходимости перерисовывает
-      await tg.edit(chatId, status.message_id, '🧐 Арт-директор проверяет результат…');
+    let ref = photoFileId ? await tg.download(photoFileId) : null;
+    let last = null;
+    try {
+      last = JSON.parse((await Users.get(env, userId)).last_image ?? 'null');
+    } catch {}
+    const recent = !redo && last?.result && Date.now() - (last.at ?? 0) < 6 * 60 * 60 * 1000 ? last : null;
+    const planned = await claude.planImage(desc, Boolean(ref), recent?.text ?? null);
+    const plan = planned.result;
+    let baseText = String(request || desc);
+    if (!ref && plan.edit_previous && recent) {
+      // ✏️ Правка предыдущей картинки: берём её как основу
+      ref = await tg.download(recent.result).catch(() => null);
+      if (ref) {
+        plan.technique = 'photo';
+        baseText = `${recent.text}; правка: ${baseText}`;
+        await say('✏️ Вношу правки в прошлую картинку…');
+      }
+    }
+    let res = null;
+    if (plan.technique === 'vector' && !ref) res = await vectorArt(c, desc, say);
+    if (!res) {
+      if (plan.technique === 'vector') {
+        const p = await claude.improveImagePrompt(desc); // нужен английский промт для генератора
+        await record(c, p.usages);
+        plan.prompt = p.result.prompt;
+      }
       try {
-        const crit = await claude.critiqueArt(desc, bytesToB64(image));
-        await record(c, crit.usages);
-        if (crit.result.score < cfg.imageRedoThreshold && crit.result.problems) {
-          await tg.edit(chatId, status.message_id, `🎨 Дорабатываю: ${crit.result.problems}`.slice(0, 300));
-          out = await claude.drawArt(desc, { html: art.html, problems: crit.result.problems });
-          await record(c, out.usages);
-          const better = await renderArt(env, out.result);
-          if (better) {
-            art = out.result;
-            image = better;
-            caption = art.caption || caption;
-            improved = true;
-          }
-        }
+        res = await rasterArt(c, desc, plan, ref, say);
       } catch (e) {
-        console.error('image critic error', e); // критик не обязателен — отдаём то, что есть
+        // Генератор недоступен (лимит/сбой) — рисуем кодом, если это не правка фото
+        console.error('raster failed, fallback to vector', e);
+        if (ref || plan.technique === 'vector') throw e;
+        res = await vectorArt(c, desc, say);
+        if (!res) throw e;
       }
     }
     stop();
-    await tg.photo(chatId, image, 'image.jpg', {
-      caption: `🖼 ${caption || 'Готово!'}${improved ? '\n✨ Доработано арт-директором' : ''}\n\n⚡ ${cfg.botName}`.slice(0, 1000),
+    const caption = res.caption || plan.caption || ready?.caption;
+    const sent = await tg.photo(chatId, res.image, 'image.jpg', {
+      caption: `🖼 ${caption || 'Готово!'}${res.note ? `\n${res.note}` : ''}\n\n⚡ ${cfg.botName}`.slice(0, 1000),
       reply_markup: inline([[['🔁 Ещё вариант', 'redo_image']]]),
     });
-    await Users.set(env, userId, 'last_image', String(request || desc).slice(0, 2000));
+    await Users.set(
+      env,
+      userId,
+      'last_image',
+      JSON.stringify({ text: baseText.slice(0, 2000), photo: photoFileId, result: sent?.photo?.at(-1)?.file_id ?? null, at: Date.now() }),
+    );
     await tg.del(chatId, status.message_id);
   } catch (err) {
     console.error('image error', err);
     stop();
-    if (err.usage) await recordUsage(env, cfg, userId, err.usage);
     await refund(env, cfg, userId, 'image', source);
-    await tg.edit(chatId, status.message_id, errorText(err));
+    await say(errorText(err));
   }
 }
 
-async function fluxImage(c, request) {
-  const out = await c.claude.improveImagePrompt(request);
+/** Нейросеть-генератор: 2 варианта параллельно → критик выбирает лучший → при необходимости ещё раунд. */
+async function rasterArt(c, desc, plan, ref, say) {
+  const { env, cfg, claude } = c;
+  let prompt = plan.prompt;
+  let best = null;
+  for (let round = 0; round < 2; round++) {
+    await say(round ? '🎨 Рисую улучшенные варианты…' : '🎨 Рисую несколько вариантов…');
+    const settled = await Promise.allSettled([0, 1].map(() => genRaster(env, cfg, prompt, plan.aspect, ref)));
+    const imgs = settled.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+    if (!imgs.length) {
+      if (best) break;
+      throw settled[0].reason ?? new Error('генератор не ответил');
+    }
+    if (!cfg.criticEnabled) return { image: imgs[0] };
+    await say('🧐 Арт-директор сравнивает варианты…');
+    let crit;
+    try {
+      const out = await claude.pickImage(desc, prompt, imgs);
+      await record(c, out.usages);
+      crit = out.result;
+    } catch (e) {
+      console.error('image critic error', e);
+      best ??= { image: imgs[0], score: 0, round };
+      break;
+    }
+    if (!best || crit.score > best.score) best = { image: imgs[crit.best], score: crit.score, round };
+    if (crit.score >= cfg.imageRedoThreshold || !crit.improved_prompt) break;
+    await say(`🔧 Не идеально (${crit.score}/10): ${crit.problems}`.slice(0, 300));
+    prompt = crit.improved_prompt;
+  }
+  return { image: best.image, note: best.round > 0 ? '✨ Доработано арт-директором' : '' };
+}
+
+/** Рисование кодом (SVG/CSS → браузер): логотипы, постеры с текстом, инфографика. null — если браузер недоступен. */
+async function vectorArt(c, desc, say) {
+  const { env, cfg, claude } = c;
+  await say('✍️ Рисую векторную графику… (1–2 минуты)');
+  let out = await claude.drawArt(desc);
   await record(c, out.usages);
-  const r = await c.env.AI.run(c.cfg.imageModel, { prompt: out.result.prompt.slice(0, 2000), steps: 8 });
-  if (!r?.image) throw new Error('генератор вернул пустой ответ');
-  return b64ToBytes(r.image);
+  let art = out.result;
+  let image = await renderArt(env, art);
+  if (!image) return null;
+  let improved = false;
+  if (cfg.criticEnabled) {
+    try {
+      await say('🧐 Арт-директор проверяет результат…');
+      const crit = await claude.critiqueArt(desc, bytesToB64(image));
+      await record(c, crit.usages);
+      if (crit.result.score < cfg.imageRedoThreshold && crit.result.problems) {
+        await say(`🔧 Дорабатываю: ${crit.result.problems}`.slice(0, 300));
+        out = await claude.drawArt(desc, { html: art.html, problems: crit.result.problems });
+        await record(c, out.usages);
+        const better = await renderArt(env, out.result);
+        if (better) {
+          art = out.result;
+          image = better;
+          improved = true;
+        }
+      }
+    } catch (e) {
+      console.error('vector critic error', e);
+    }
+  }
+  return { image, caption: art.caption, note: improved ? '✨ Доработано арт-директором' : '' };
 }
 
 // ───────────────────────── Бриф: уточняющие вопросы перед новым проектом ─────────────────────────
 async function runBrief(c, job) {
   const { env, cfg, tg, claude, userId, chatId } = c;
   const user = await Users.get(env, userId);
-  const brief = user.brief ? JSON.parse(user.brief) : { parts: [] };
+  let brief = user.brief ? JSON.parse(user.brief) : null;
+  if (!brief || Date.now() - (brief.updatedAt ?? 0) > 2 * 60 * 60 * 1000) brief = { parts: [] }; // старый бриф не смешиваем с новым
   if (job.text) brief.parts.push(job.text);
+  brief.updatedAt = Date.now();
+  // Сразу проверяем, есть ли вообще проект на сегодня — чтобы не задавать вопросы впустую
+  const avail = await canReserve(env, cfg, user, 'project');
+  if (!avail.ok) {
+    await refund(env, cfg, userId, 'chat', job.source);
+    return tg.send(chatId, avail.reason, avail.offer ? { reply_markup: offerKb(avail.offer) } : {});
+  }
   if (!brief.parts.length) {
     await refund(env, cfg, userId, 'chat', job.source);
     return tg.send(chatId, '💻 Опишите, какой сайт или проект нужен — например: «сайт для СТО».');
@@ -223,10 +321,11 @@ async function runBrief(c, job) {
     await Users.set(env, userId, 'brief', JSON.stringify(brief));
     return sendLong(tg, chatId, `📝 ${r.message}`, { reply_markup: inline([[['⚡ Делай как есть — придумай сам', 'brief_go']]]) });
   }
+  const src = await chained(c, 'project');
+  if (!src) return Users.set(env, userId, 'brief', JSON.stringify(brief)); // ответы сохранены — купит пакет и продолжит
   await Users.set(env, userId, 'brief', null);
   if (r.message) await sendLong(tg, chatId, `👌 ${r.message}`);
-  const src = await chained(c, 'project');
-  if (src) await runProject(c, r.task, false, src);
+  await runProject(c, r.task, false, src);
 }
 
 // ───────────────────────── Проекты + критик ─────────────────────────
@@ -276,7 +375,7 @@ async function runProject(c, task, continuePrevious, source) {
         await record(c, crit.usages);
         review = crit.result;
         const serious = review.issues.filter((i) => i.severity !== 'minor');
-        const timeLeft = Date.now() - started < 7 * MIN; // не рискуем лимитом в 15 минут
+        const timeLeft = Date.now() - started < 5 * MIN; // исправление ≈ ещё одна сборка — не рискуем лимитом в 15 минут
         if (timeLeft && (review.score < cfg.projectFixThreshold || serious.length)) {
           const toFix = (serious.length ? serious : review.issues).slice(0, 12);
           await show(`🔧 Исправляю замечания критика (${toFix.length})…`);
@@ -296,6 +395,7 @@ async function runProject(c, task, continuePrevious, source) {
     }
 
     const site = isStaticSite(project);
+    const memory = serializeForMemory(project);
     const zip = makeZip(
       site ? { ...project, files: [...project.files, { path: 'КАК_РАЗМЕСТИТЬ.md', content: hostingGuideMd(previewUrl, cfg.siteDays, cfg.support) }] } : project,
     );
@@ -326,25 +426,28 @@ async function runProject(c, task, continuePrevious, source) {
       chatId,
       `✅ **Готово!** ${project.summary}\n\n**Файлы:**\n${zip.files.slice(0, 20).map((f) => `• \`${f}\``).join('\n')}${more}\n\n**Как запустить:** ${project.run_instructions}${criticPart}` +
         (previewUrl ? `\n\n🔗 **Превью онлайн:** ${previewUrl} (работает ${cfg.siteDays} дней)` : '') +
-        `\n\n_Напишите, что поправить — я доработаю этот проект._` +
+        (memory
+          ? user.mode === 'project' || continuePrevious
+            ? `\n\n_Напишите, что поправить — я доработаю этот проект._`
+            : `\n\n_Чтобы внести правки, нажмите «✏️ Доработать проект»._`
+          : `\n\n_Проект слишком большой, чтобы дорабатывать его по сообщениям — опишите правки как новый проект._`) +
         (cfg.support ? `\n\n🙋 Нужна помощь с установкой или размещением — пишите @${cfg.support}` : ''),
       {
         reply_markup: {
           inline_keyboard: [
             ...(previewUrl ? [[{ text: '🌐 Открыть сайт', url: previewUrl }]] : []),
             ...(site ? [[{ text: '🚀 Как разместить в интернете', callback_data: 'host_help' }]] : []),
+            ...(memory && user.mode !== 'project' ? [[{ text: '✏️ Доработать проект', callback_data: 'edit_project' }]] : []),
             [{ text: '🆕 Новый проект', callback_data: 'new_project' }],
           ],
         },
       },
     );
-    await Users.set(env, userId, 'last_project', serializeForMemory(project));
-    if (user.mode !== 'project') await Users.set(env, userId, 'mode', 'project');
+    if (memory) await Users.set(env, userId, 'last_project', memory);
     await tg.del(chatId, status.message_id);
   } catch (err) {
     console.error('project error', err);
     stop();
-    if (err.usage) await recordUsage(env, cfg, userId, err.usage);
     await refund(env, cfg, userId, 'project', source);
     await tg.edit(chatId, status.message_id, errorText(err));
   }
@@ -381,4 +484,16 @@ async function runDoc(c, task, format, source) {
     await refund(env, cfg, userId, 'doc', source);
     await tg.edit(chatId, status.message_id, errorText(err));
   }
+}
+
+/** Тест конвейера картинок без Telegram (для /shot?pipe=...). → { image, plan, note, usages } */
+export async function testImagePipeline(env, cfg, request) {
+  const usages = [];
+  const c = { env, cfg, claude: makeClaude(cfg, (u) => usages.push(u)), userId: null, usages, log: [] };
+  const say = async (t) => c.log.push(t);
+  const planned = await c.claude.planImage(request, false);
+  const plan = planned.result;
+  let res = plan.technique === 'vector' ? await vectorArt(c, request, say) : null;
+  if (!res) res = await rasterArt(c, request, plan, null, say);
+  return { image: res.image, plan, note: res.note, log: c.log, usages: c.usages };
 }

@@ -46,7 +46,12 @@ export async function serveSite(env, cfg, pathname) {
   if (!site || Date.now() - site.created_at > cfg.siteDays * 86400000) {
     return new Response('Превью сайта не найдено или срок его хранения истёк.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   }
-  let path = decodeURIComponent(m[2].slice(1));
+  let path;
+  try {
+    path = decodeURIComponent(m[2].slice(1));
+  } catch {
+    return new Response('bad path', { status: 400 });
+  }
   if (!path || path.endsWith('/')) path += 'index.html';
   const files = JSON.parse(site.files);
   const f = files.find((x) => x.path === path) ?? files.find((x) => x.path === path + '/index.html') ?? files.find((x) => x.path === path + '.html');
@@ -58,6 +63,9 @@ export async function serveSite(env, cfg, pathname) {
       'x-robots-tag': 'noindex',
       'cache-control': 'public, max-age=300',
       'x-content-type-options': 'nosniff',
+      // Превью — витрина: формы никуда не отправляются, сторонние запросы запрещены (защита от фишинга)
+      'content-security-policy': "form-action 'none'; connect-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      'referrer-policy': 'no-referrer',
     },
   });
 }

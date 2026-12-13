@@ -318,8 +318,18 @@ export async function broadcastStep(env, tg, state, batch = 150) {
     try {
       await tg.send(id, state.text);
       state.ok++;
-    } catch {
-      state.fail++;
+    } catch (e) {
+      const wait = Number(String(e.message).match(/retry after (\d+)/i)?.[1] ?? 0);
+      if (wait) {
+        // лимит Telegram — ждём и пробуем ещё раз, это не блокировка
+        await new Promise((r) => setTimeout(r, Math.min(wait, 30) * 1000));
+        try {
+          await tg.send(id, state.text);
+          state.ok++;
+        } catch {
+          state.fail++;
+        }
+      } else state.fail++;
     }
     state.cursor = id;
     await new Promise((r) => setTimeout(r, 40)); // ~25 сообщений/с — в рамках лимитов Telegram

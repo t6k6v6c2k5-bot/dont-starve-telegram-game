@@ -4,13 +4,14 @@ import { History, Requests, Sites, Usage, Users } from './db.js';
 import { broadcastStep, draftBroadcast, handleAdminCallback, openAdmin } from './admin.js';
 import { isAdmin, limitsFor, planName, refund, reserve } from './limits.js';
 import { BTN, inline, mainMenu, makeTg } from './telegram.js';
-import { runJob } from './jobs.js';
+import { runJob, testImagePipeline } from './jobs.js';
+import { genRaster } from './images.js';
 import { hostingGuideHtml, renderArt, screenshots, serveSite } from './sites.js';
 import { PAYSUPPORT, adminRefund, handlePreCheckout, handleSuccessfulPayment, offerKb, sendInvoice, shopKb, shopText } from './payments.js';
 
 const MODE_HINT = {
   chat: '💬 Режим <b>чата</b>. Спрашивайте что угодно — можно с фото.',
-  image: '🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке.',
+  image: '🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке. Можно прислать своё фото с подписью, что изменить (например: «сделай в стиле аниме»).',
   project: '💻 Режим <b>сайтов и кода</b>. Опишите проект — я задам пару уточняющих вопросов, соберу сайт, пришлю скриншоты, ZIP-архив, ссылку-превью и подскажу, как разместить. Код проверит 🧐 критик.',
   doc: '📄 Режим <b>документов</b>. Презентация, таблица Excel, Word или PDF — опишите, что нужно, и я пришлю готовый файл.',
 };
@@ -33,9 +34,15 @@ function untilReset(cfg) {
   const left = 24 * 60 - (Number(p.hour) * 60 + Number(p.minute));
   return `${Math.floor(left / 60)} ч ${left % 60} мин`;
 }
-async function webhookSecret(token) {
-  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('nexus:' + token));
+async function hashKey(prefix, token) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prefix + token));
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 48);
+}
+const webhookSecret = (token) => hashKey('nexus:', token);
+// Отдельный ключ для служебных адресов (/setup, /shot, /avatar) — не совпадает с секретом вебхука
+const adminKey = (cfg) => (cfg.adminKey ? Promise.resolve(cfg.adminKey) : hashKey('nexus-admin:', cfg.telegramToken));
+async function keyOk(cfg, url) {
+  return Boolean(cfg.telegramToken) && url.searchParams.get('key') === (await adminKey(cfg));
 }
 
 // ───────────────────────── Тексты ─────────────────────────
@@ -74,7 +81,7 @@ const EXAMPLES = [
 const help = (cfg) => `<b>❓ Как пользоваться</b>
 
 <b>💬 Чат</b> — спрашивайте что угодно. Я ищу свежую информацию в интернете, читаю ссылки, разбираю фото, PDF и файлы с кодом. Сам пойму, когда нужно нарисовать картинку, сделать сайт или документ.
-<b>🎨 Картинка</b> — каждое сообщение превращается в изображение. Арт-директор проверяет результат и при необходимости перерисовывает.
+<b>🎨 Картинка</b> — фото, арт, логотипы, постеры. Можно прислать своё фото и написать, что изменить. Арт-директор рисует несколько вариантов и выбирает лучший.
 <b>💻 Сайт / Код</b> — опишите проект, получите ZIP. Код проверяет 🧐 критик и исправляет ошибки до отправки. Следующие сообщения <b>дорабатывают</b> последний проект.
 <b>📄 Документ</b> — презентации, Excel, Word, PDF.
 <b>👤 Кабинет</b> — тариф, лимиты, статистика. <b>⭐ /shop</b> — VIP и пакеты.
@@ -123,7 +130,14 @@ async function enqueue(env, cfg, tg, user, chatId, kind, payload) {
   if (!r.ok) return tg.send(chatId, r.reason, r.offer ? { reply_markup: offerKb(r.offer) } : {});
   const stub = env.AGENT.get(env.AGENT.idFromName(String(user.id)));
   const { jobKind, ...rest } = payload;
-  const accepted = await stub.enqueue({ ...rest, kind: jobKind ?? kind, userId: user.id, chatId, source: r.source });
+  let accepted;
+  try {
+    accepted = await stub.enqueue({ ...rest, kind: jobKind ?? kind, userId: user.id, chatId, source: r.source });
+  } catch (e) {
+    console.error('enqueue error', e);
+    await refund(env, cfg, user.id, kind, r.source);
+    return tg.send(chatId, '⚠️ Сбой сервера, попытка не списана. Попробуйте ещё раз через минуту.');
+  }
   if (!accepted) {
     await refund(env, cfg, user.id, kind, r.source);
     return tg.send(chatId, '⏳ Подождите, я ещё обрабатываю ваш прошлый запрос.');
@@ -141,10 +155,15 @@ async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
   if (cmd === 'admin' || cmd === 'stats') return openAdmin(env, cfg, tg, chatId);
   const actions = {
     vip: ['plan', 'vip', '💎 VIP выдан:'],
-    unvip: ['plan', 'free', '🆓 Тариф Free:'],
+    unvip: ['plan', 'free', '🆓 Тариф Free (VIP снят):'],
     ban: ['banned', 1, '⛔ Забанен:'],
     unban: ['banned', 0, '✅ Разбанен:'],
   };
+  if (cmd === 'delsite') {
+    if (!/^[a-z0-9]{6,16}$/.test(arg)) return tg.send(chatId, 'Использование: /delsite <id> (из ссылки /s/<id>/)');
+    await env.DB.prepare('DELETE FROM sites WHERE id = ?').bind(arg).run();
+    return tg.send(chatId, '🗑 Превью удалено.');
+  }
   if (cmd === 'refund') {
     if (!arg) return tg.send(chatId, 'Использование: /refund <id платежа> (есть в /admin)');
     try {
@@ -156,23 +175,38 @@ async function handleAdmin(env, cfg, tg, chatId, cmd, arg) {
   if (cmd === 'reply') {
     const [to, ...words] = arg.split(/\s+/);
     if (!/^\d+$/.test(to ?? '') || !words.length) return tg.send(chatId, 'Использование: /reply <id> <текст>');
-    await tg.html(Number(to), `💬 <b>Ответ поддержки:</b>\n${escHtml(words.join(' '))}`);
+    try {
+      await tg.html(Number(to), `💬 <b>Ответ поддержки:</b>\n${escHtml(words.join(' '))}`);
+    } catch (e) {
+      return tg.send(chatId, `⚠️ Не доставлено: ${String(e.message).slice(0, 200)}`);
+    }
     return tg.send(chatId, '✅ Отправлено.');
   }
-  const target = await resolveTarget(env, arg);
+  let target = await resolveTarget(env, arg);
   if (cmd === 'user') {
     if (!target) return tg.send(chatId, 'Использование: /user <id или @username>');
     return tg.html(chatId, (await cabinetText(env, cfg, target)) + `\n⛔ Бан: ${target.banned ? 'да' : 'нет'}`);
   }
   const a = actions[cmd];
   if (!a) return false;
+  // /vip <id> <дней> — VIP на срок
+  const [who, days] = arg.split(/\s+/);
+  if (cmd === 'vip' && /^\d+$/.test(days ?? '')) {
+    const t = await resolveTarget(env, who);
+    if (!t) return tg.send(chatId, 'Пользователь не найден (он должен хоть раз написать боту).');
+    const until = await Users.extendVip(env, t.id, Number(days) * 86400000);
+    return tg.send(chatId, `💎 VIP на ${days} дн. выдан: ${t.username ? '@' + t.username : t.id} (до ${new Date(until).toLocaleDateString('uk-UA', { timeZone: cfg.timezone })})`);
+  }
+  if (who !== arg) target = await resolveTarget(env, who);
   if (!target) return tg.send(chatId, `Использование: /${cmd} <id или @username> (пользователь должен хоть раз написать боту)`);
   await Users.set(env, target.id, a[0], a[1]);
+  if (cmd === 'unvip') await Users.set(env, target.id, 'vip_until', 0); // и купленный VIP тоже
   return tg.send(chatId, `${a[2]} ${target.username ? '@' + target.username : target.id}`);
 }
 
 async function handleCallback(env, cfg, tg, cq) {
   const user = await Users.upsert(env, cq.from);
+  if (user.banned && !isAdmin(cfg, user.id)) return tg.answer(cq.id, '⛔ Доступ закрыт');
   const chatId = cq.message?.chat.id;
   const msgId = cq.message?.message_id;
   const refreshCabinet = async () => {
@@ -201,7 +235,13 @@ async function handleCallback(env, cfg, tg, cq) {
     case 'redo_image': {
       await tg.answer(cq.id, '🔁 Рисую ещё вариант');
       if (!user.last_image) return tg.send(chatId, 'Опишите, что нарисовать 🙂');
-      return enqueue(env, cfg, tg, user, chatId, 'image', { text: user.last_image });
+      let last;
+      try {
+        last = JSON.parse(user.last_image);
+      } catch {
+        last = { text: user.last_image }; // старый формат
+      }
+      return enqueue(env, cfg, tg, user, chatId, 'image', { text: last.text, redo: true, ...(last.photo ? { photoFileId: last.photo } : {}) });
     }
     case 'mode_image':
     case 'mode_project':
@@ -235,6 +275,10 @@ async function handleCallback(env, cfg, tg, cq) {
     case 'brief_go':
       await tg.answer(cq.id, '⚡ Начинаю');
       return enqueue(env, cfg, tg, user, chatId, 'chat', { text: '', jobKind: 'brief', force: true });
+    case 'edit_project':
+      await Users.set(env, user.id, 'mode', 'project');
+      await tg.answer(cq.id, '✏️ Режим доработки');
+      return tg.send(chatId, '✏️ Напишите, что поправить в проекте — я доработаю и пришлю новую версию.', { reply_markup: mainMenu });
     case 'host_help': {
       await tg.answer(cq.id);
       const site = await Sites.latest(env, user.id);
@@ -264,6 +308,18 @@ async function handleMessage(env, cfg, tg, msg) {
     const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || 'Изучи этот файл и кратко расскажи, что в нём главное.';
     const isPdf = d.mime_type === 'application/pdf' || /\.pdf$/i.test(name);
     const isText = (d.mime_type ?? '').startsWith('text/') || TEXT_EXT.test(name);
+    const isImage = (d.mime_type ?? '').startsWith('image/') && /^image\/(jpeg|png|webp)$/.test(d.mime_type);
+    if (isImage && (d.file_size ?? 0) <= 10 * 1024 * 1024) {
+      // Картинка, отправленная «файлом», — обрабатываем как фото
+      const photoCaption = msg.caption ?? '';
+      if (user.mode === 'image') {
+        return enqueue(env, cfg, tg, user, chatId, 'image', {
+          text: photoCaption.slice(0, cfg.maxInputChars) || 'Сделай из этого фото красивую художественную картинку, сохранив узнаваемость',
+          photoFileId: d.file_id,
+        });
+      }
+      return enqueue(env, cfg, tg, user, chatId, 'chat', { text: photoCaption.slice(0, cfg.maxInputChars) || 'Что на этом изображении?', photoFileId: d.file_id });
+    }
     if (!isPdf && !isText) {
       return tg.send(chatId, '📎 Я читаю PDF, текстовые файлы и файлы с кодом (.txt, .md, .csv, .json, .js, .py, .html…). Этот формат пока не поддерживаю.');
     }
@@ -272,11 +328,24 @@ async function handleMessage(env, cfg, tg, msg) {
     }
     return enqueue(env, cfg, tg, user, chatId, 'chat', { text: caption, file: { id: d.file_id, name, kind: isPdf ? 'pdf' : 'text' } });
   }
+  if (msg.photo && user.mode === 'image') {
+    // Режим картинок: фото — основа для изменения («сделай в стиле аниме», «добавь шляпу»)
+    const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || 'Сделай из этого фото красивую художественную картинку, сохранив узнаваемость';
+    return enqueue(env, cfg, tg, user, chatId, 'image', { text: caption, photoFileId: msg.photo.at(-1).file_id });
+  }
   if (msg.photo) {
     const caption = (msg.caption ?? '').slice(0, cfg.maxInputChars) || 'Что на этом изображении?';
     return enqueue(env, cfg, tg, user, chatId, 'chat', { text: caption, photoFileId: msg.photo.at(-1).file_id });
   }
-  if (typeof msg.text !== 'string') return tg.send(chatId, 'Я понимаю текст, фото, PDF и файлы с кодом 🙂 Напишите, что нужно.');
+  const voice = msg.voice ?? msg.audio ?? msg.video_note;
+  if (voice) {
+    if ((voice.duration ?? 0) > 180) return tg.send(chatId, '🎤 Голосовое слишком длинное — максимум 3 минуты. Разбейте на части или напишите текстом.');
+    if ((voice.file_size ?? 0) > 20 * 1024 * 1024) return tg.send(chatId, '🎤 Файл слишком большой (максимум 20 МБ).');
+    return routeByMode(env, cfg, tg, user, chatId, { text: '', voiceFileId: voice.file_id });
+  }
+  if (msg.sticker) return tg.send(chatId, `${msg.sticker.emoji ?? '🙂'} Классный стикер! Напишите или надиктуйте, что нужно сделать.`);
+  if (msg.video || msg.animation) return tg.send(chatId, '🎬 Видео я пока не понимаю. Пришлите фото, файл, голосовое или напишите текстом.');
+  if (typeof msg.text !== 'string') return tg.send(chatId, 'Я понимаю текст, голосовые, фото, PDF и файлы с кодом 🙂 Напишите, что нужно.');
   const text = msg.text.trim();
 
   if (text.startsWith('/')) {
@@ -294,9 +363,10 @@ async function handleMessage(env, cfg, tg, msg) {
       await Users.set(env, user.id, 'brief', null);
       return tg.send(chatId, '🧹 Диалог очищен — начинаем с чистого листа.');
     }
-    if (cmd === 'cabinet') return tg.html(chatId, await cabinetText(env, cfg, user), { reply_markup: cabinetKb(user) });
+    if (cmd === 'menu') return tg.html(chatId, '⌨️ Меню — внизу экрана.', { reply_markup: mainMenu });
+    if (cmd === 'cabinet' || cmd === 'profile' || cmd === 'me' || cmd === 'balance') return tg.html(chatId, await cabinetText(env, cfg, user), { reply_markup: cabinetKb(user) });
     if (cmd === 'id') return tg.html(chatId, `Ваш ID: <code>${user.id}</code>`);
-    if (cmd === 'shop' || cmd === 'vip_buy') return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb() });
+    if (cmd === 'shop' || cmd === 'vip_buy' || cmd === 'buy' || cmd === 'vip' && !admin) return tg.html(chatId, shopText(cfg, user), { reply_markup: shopKb() });
     if (cmd === 'paysupport' || cmd === 'support' || cmd === 'terms') {
       if (!arg) return tg.html(chatId, `${PAYSUPPORT}\n\nНапишите одним сообщением: <code>/paysupport ваш вопрос</code>${cfg.support ? `\nИли напрямую администратору: @${cfg.support}` : ''}`);
       for (const a of cfg.adminIds) {
@@ -323,14 +393,14 @@ async function handleMessage(env, cfg, tg, msg) {
     case BTN.doc: {
       await Users.set(env, user.id, 'mode', 'doc');
       const u = await Usage.get(env, cfg, user.id);
-      return tg.html(chatId, `${MODE_HINT.doc}\nОсталось сегодня: <b>${fmt(lim.doc - u.doc)}</b>`, {
+      return tg.html(chatId, `${MODE_HINT.doc}\nОсталось сегодня: <b>${fmt(Math.max(0, lim.doc - u.doc))}</b>`, {
         reply_markup: inline([[['📊 Пример: презентация', `ex_${EXAMPLES.findIndex((e) => e[0].startsWith('📊'))}`], ['📈 Пример: Excel', `ex_${EXAMPLES.findIndex((e) => e[0].startsWith('📈'))}`]]]),
       });
     }
     case BTN.image: {
       await Users.set(env, user.id, 'mode', 'image');
       const u = await Usage.get(env, cfg, user.id);
-      return tg.html(chatId, `🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке.\nОсталось сегодня: <b>${fmt(lim.image - u.image)}</b>`);
+      return tg.html(chatId, `🎨 Режим <b>картинок</b>. Опишите, что нарисовать — на любом языке.\n📷 Или пришлите своё фото с подписью, что изменить.\nОсталось сегодня: <b>${fmt(Math.max(0, lim.image - u.image))}</b>`);
     }
     case BTN.project: {
       await Users.set(env, user.id, 'mode', 'project');
@@ -340,7 +410,7 @@ async function handleMessage(env, cfg, tg, msg) {
         chatId,
         `💻 Режим <b>сайтов и кода</b>. Опишите проект — получите готовый ZIP-архив.\n` +
           (proj ? `Сейчас открыт проект <b>${escHtml(proj)}</b> — следующие сообщения будут его дорабатывать.\n` : '') +
-          `Осталось сегодня: <b>${fmt(lim.project - u.project)}</b>`,
+          `Осталось сегодня: <b>${fmt(Math.max(0, lim.project - u.project))}</b>`,
         proj ? { reply_markup: inline([[['🆕 Новый проект', 'new_project']]]) } : {},
       );
     }
@@ -349,10 +419,15 @@ async function handleMessage(env, cfg, tg, msg) {
   if (text.length > cfg.maxInputChars) {
     return tg.send(chatId, `✂️ Слишком длинное сообщение (${text.length} симв.). Максимум — ${cfg.maxInputChars}.`);
   }
+  return routeByMode(env, cfg, tg, user, chatId, { text });
+}
+
+/** Отправить запрос в работу согласно текущему режиму пользователя. */
+function routeByMode(env, cfg, tg, user, chatId, payload) {
   const kind = KIND_BY_MODE[user.mode] ?? 'chat';
   // Новый проект: сначала бриф с уточняющими вопросами (стоит как одно сообщение чата)
-  if (kind === 'project' && !user.last_project) return enqueue(env, cfg, tg, user, chatId, 'chat', { text, jobKind: 'brief' });
-  return enqueue(env, cfg, tg, user, chatId, kind, { text });
+  if (kind === 'project' && !user.last_project) return enqueue(env, cfg, tg, user, chatId, 'chat', { ...payload, jobKind: 'brief' });
+  return enqueue(env, cfg, tg, user, chatId, kind, payload);
 }
 
 async function handleUpdate(env, cfg, update) {
@@ -389,6 +464,7 @@ export default {
     }
 
     if (url.pathname === '/setup') {
+      if (cfg.telegramToken && !(await keyOk(cfg, url))) return new Response('forbidden', { status: 403 });
       if (!cfg.telegramToken) return Response.json({ ok: false, error: 'Добавьте секрет TELEGRAM_BOT_TOKEN' }, { status: 400 });
       const tg = makeTg(cfg.telegramToken, cfg.telegramRoot);
       const me = await tg.call('getMe');
@@ -396,7 +472,7 @@ export default {
         url: `${url.origin}/webhook`,
         secret_token: await webhookSecret(cfg.telegramToken),
         allowed_updates: ['message', 'callback_query', 'pre_checkout_query'],
-        drop_pending_updates: true,
+        drop_pending_updates: false, // не теряем платежи, пришедшие во время настройки
         max_connections: 40,
       });
       await tg.call('setMyCommands', {
@@ -434,7 +510,7 @@ export default {
         ok: true,
         bot: `@${me.username}`,
         webhook: `${url.origin}/webhook`,
-        admins: cfg.adminIds,
+        admins: cfg.adminIds.length,
         ai_connected: Boolean(cfg.anthropicKey),
         branding: branding.map((b) => (b.status === 'fulfilled' ? 'ok' : String(b.reason?.message))),
       });
@@ -442,7 +518,19 @@ export default {
 
     // Генерация аватарки через FLUX (только для владельца: ключ = секрет вебхука)
     // Проверка скриншотов (только с секретным ключом): /shot?key=...&id=<site id>
-    if (url.pathname === '/shot' && cfg.telegramToken && url.searchParams.get('key') === (await webhookSecret(cfg.telegramToken))) {
+    if (url.pathname === '/shot' && (await keyOk(cfg, url))) {
+      if (url.searchParams.get('pipe')) {
+        const t0 = Date.now();
+        const r = await testImagePipeline(env, cfg, url.searchParams.get('pipe'));
+        const meta = { ms: Date.now() - t0, technique: r.plan.technique, prompt: r.plan.prompt.slice(0, 300), note: r.note, log: r.log, out: r.usages.reduce((a, u) => a + (u?.output_tokens ?? 0), 0), in: r.usages.reduce((a, u) => a + (u?.input_tokens ?? 0), 0) };
+        return new Response(r.image, { headers: { 'content-type': 'image/jpeg', 'x-meta': encodeURIComponent(JSON.stringify(meta)) } });
+      }
+      if (url.searchParams.get('gen')) {
+        const t0 = Date.now();
+        const cfg2 = url.searchParams.get('model') ? { ...cfg, rasterModel: url.searchParams.get('model') } : cfg;
+        const img = await genRaster(env, cfg2, url.searchParams.get('gen'), url.searchParams.get('aspect') || 'square');
+        return new Response(img, { headers: { 'content-type': 'image/jpeg', 'x-ms': String(Date.now() - t0) } });
+      }
       if (url.searchParams.get('art')) {
         const html = `<!doctype html><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet"><style>html,body{margin:0;width:800px;height:800px;background:radial-gradient(#1e3a8a,#020617);display:grid;place-items:center;font:64px 'Russo One';color:#f59e0b}</style><svg width="300" height="300"><circle cx="150" cy="150" r="120" fill="#f59e0b"/></svg><div>Тест NEXUS</div>`;
         const img = await renderArt(env, { width: 800, height: 800, html });
@@ -453,7 +541,7 @@ export default {
       return one ? new Response(one.bytes, { headers: { 'content-type': 'image/jpeg' } }) : new Response('no screenshot (see logs)', { status: 500 });
     }
 
-    if (url.pathname === '/avatar' && cfg.telegramToken && url.searchParams.get('key') === (await webhookSecret(cfg.telegramToken))) {
+    if (url.pathname === '/avatar' && (await keyOk(cfg, url))) {
       const prompt =
         url.searchParams.get('prompt') ||
         'app icon logo, glowing electric blue and violet neon lightning bolt inside a futuristic AI core sphere, dark deep space background, sleek, minimal, centered, high detail, 3d render';
@@ -470,7 +558,7 @@ export default {
       return new Response(bytes, { headers: { 'content-type': 'image/jpeg' } });
     }
 
-    return new Response(`⚡ ${cfg.botName} работает. Настройка: откройте /setup`, {
+    return new Response(`⚡ ${cfg.botName} работает.`, {
       headers: { 'content-type': 'text/plain; charset=utf-8' },
     });
   },
@@ -485,6 +573,8 @@ export class UserAgent extends DurableObject {
   async enqueue(job) {
     const busyUntil = (await this.ctx.storage.get('busyUntil')) ?? 0;
     if (busyUntil > Date.now()) return false;
+    const stale = await this.ctx.storage.get('job');
+    if (stale?.startedAt) await this.interrupted(stale); // прошлую задачу оборвали — вернём попытку
     await this.ctx.storage.put({ job, busyUntil: Date.now() + 16 * 60 * 1000 });
     await this.ctx.storage.setAlarm(Date.now());
     return true;
@@ -515,13 +605,30 @@ export class UserAgent extends DurableObject {
       return;
     }
     const job = await this.ctx.storage.get('job');
-    await this.ctx.storage.delete('job'); // без повторов, даже если задачу оборвут
+    if (!job) return this.ctx.storage.delete('busyUntil');
+    if (job.startedAt) {
+      // Задачу уже запускали и её оборвали (деплой, перезапуск) — не повторяем, а возвращаем попытку
+      await this.interrupted(job);
+      await this.ctx.storage.delete(['job', 'busyUntil']);
+      return;
+    }
+    await this.ctx.storage.put('job', { ...job, startedAt: Date.now() });
     try {
-      if (job) await runJob(this.env, makeConfig(this.env), job);
+      await runJob(this.env, makeConfig(this.env), job);
     } catch (err) {
       console.error('job error', err);
     } finally {
-      await this.ctx.storage.delete('busyUntil');
+      await this.ctx.storage.delete(['job', 'busyUntil']);
+    }
+  }
+
+  async interrupted(job) {
+    const cfg = makeConfig(this.env);
+    try {
+      await refund(this.env, cfg, job.userId, job.kind === 'brief' ? 'chat' : job.kind, job.source);
+      await makeTg(cfg.telegramToken, cfg.telegramRoot).send(job.chatId, '⚠️ Задача прервалась из-за обновления сервера. Попытка возвращена — отправьте запрос ещё раз.');
+    } catch (e) {
+      console.error('interrupted notify', e);
     }
   }
 }
