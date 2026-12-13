@@ -1,0 +1,20 @@
+{
+  "name": "nexus-ai-bot",
+  "version": "1.0.0",
+  "description": "NEXUS AI — Telegram-бот на Claude: чат, картинки, сайты и код архивом, личный кабинет и лимиты",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --no-warnings=ExperimentalWarning src/index.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@grammyjs/runner": "^2.0.3",
+    "@resvg/resvg-js": "^2.6.2",
+    "grammy": "^1.48.0",
+    "jszip": "^3.10.2"
+  }
+}
