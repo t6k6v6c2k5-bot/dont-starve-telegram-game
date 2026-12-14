@@ -334,6 +334,7 @@ def main(src, out):
         if cls in ("pri", "sec", "ter", "res", "svc", "ped"):
             all_road_geoms.append(LineString([proj(*p) for p in r["pts"]]).buffer(wid / 2 + 1.5, cap_style=2))
     axis_tree = STRtree([a[0] for a in axis_lines])
+    road_buf_tree_early = STRtree(all_road_geoms)
     # driveways and paths that run through a building = arches (building passages)
     pass_lines, pass_meta = [], []
     for r in raw["roads"]:
@@ -354,6 +355,8 @@ def main(src, out):
             continue
         ln = LineString([proj(*p) for p in r["pts"]]).simplify(0.4)
         flags = (1 if t.get("bridge") else 0) | (2 if t.get("tunnel") else 0)
+        if t.get("service") in ("spur", "siding", "yard") or t.get("usage") == "industrial":
+            flags |= 4  # plant / works track: shunters with hoppers, not passenger trains
         for i, j in tiles_for_bounds(ln.bounds, 10):
             for part in lines_of(ln.intersection(tile_box(i, j, 3))):
                 tiles[(i, j)]["l"].append([["rail", "lrt", "tram"].index(cls), flags] + enc(part.coords, i * TS, j * TS))
@@ -584,7 +587,7 @@ def main(src, out):
           "tree", "yard_tree", "snowman", "swing", "slide", "rack", "kids", "car", "lamp", "grannies", "dog", "skater", "xmas", "garage_row",
           "gate", "doghouse", "woodpile", "ore_pile", "pipes", "container", "crane", "scrap",
           "crossing", "signal", "memorial", "billboard", "pylon", "pole", "fountain", "urn", "kiosk", "shed", "laundry", "well", "dovecote",
-          "headframe", "tvtower", "crossing_sig", "sign_give", "sign_stop"]
+          "headframe", "tvtower", "crossing_sig", "sign_give", "sign_stop", "lift_gate", "aircraft", "florist", "shawarma", "cooling"]
     SIGN_KINDS = ["shop", "food", "cafe", "pharmacy", "bank", "post", "beauty", "other"]
     real_trees = []
 
@@ -647,7 +650,7 @@ def main(src, out):
         elif hw == "traffic_signals":
             kind = "signal"
         elif t.get("barrier") in ("gate", "lift_gate"):
-            kind, hgt0 = "gate", (road_angle(x, y) or (h32("g", x, y) % 256,))[0]
+            kind, hgt0 = ("lift_gate" if t.get("barrier") == "lift_gate" else "gate"), (road_angle(x, y) or (h32("g", x, y) % 256,))[0]
         elif t.get("historic") in ("memorial", "monument") or t.get("tourism") == "artwork":
             kind = "memorial"
             # the sprite comes from the tags, never at random: index into PROP_SPR.memorial is n>>>3 (bit 0 = mirror)
@@ -657,6 +660,11 @@ def main(src, out):
             elif re.search(r"обеліск|обелиск|obelisk", txt): hgt0 = 0
             elif re.search(r"statue|bust|sculpture|пам'ятник|памятник|погруддя|бюст", txt) or t.get("tourism") == "artwork": hgt0 = 2 << 3
             else: hgt0 = 1 << 3  # stele / plaque, the most common memorial
+        elif t.get("historic") == "aircraft":
+            # museum exhibits: the model comes from the type tag, the heading from the hash (not mapped)
+            ty = (t.get("aircraft:type") or t.get("name") or "").lower()
+            idx = 0 if t.get("aircraft") == "helicopter" or "mi-8" in ty or "мі-8" in ty else 5 if "114" in ty else 1 if "154" in ty else 2 if "134" in ty or "як-42" in ty else 3 if "ан-12" in ty else 6 if "як-40" in ty else 4
+            kind, hgt0 = "aircraft", (idx << 5) | (h32("ac", x, y) % 32)
         elif t.get("advertising") == "billboard":
             kind = "billboard"
         elif t.get("power") == "tower":
@@ -676,6 +684,24 @@ def main(src, out):
             if 0 <= i < NX and 0 <= j < NY:
                 tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), hgt0 if hgt0 is not None else h32("pp", x, y) % 256])
             continue
+        # a staffed street stand where the map has a florist or a shawarma / fast-food place: pushed out of the building onto the pavement
+        stand = "florist" if t.get("shop") == "florist" else "shawarma" if am == "fast_food" and not re.search(r"mcdonald|kfc|макдональд", (nm or "").lower()) else None
+        if stand:
+            pt = Point(x, y); sx, sy, ok = x, y, True
+            face = h32("st", x, y) % 256  # the way the counter window looks (towards the street, away from the wall)
+            for k in bld_tree.query(pt.buffer(1)):
+                g = bld_geoms[k]
+                if g.contains(pt):
+                    if g.area < 45: ok = False; break  # already a kiosk building of its own
+                    e = g.exterior; q0 = e.interpolate(e.project(pt)); dd = math.hypot(q0.x - x, q0.y - y) or 1
+                    sx, sy = q0.x + (q0.x - x) / dd * 2.6, q0.y + (q0.y - y) / dd * 2.6
+                    face = int((math.atan2(q0.y - y, q0.x - x) % (2 * math.pi)) / (2 * math.pi) * 256) % 256
+                    if any(bld_geoms[m].distance(Point(sx, sy)) < 1.2 for m in bld_tree.query(Point(sx, sy).buffer(2))): ok = False
+                    break
+            if ok and not any(all_road_geoms[m].contains(Point(sx, sy)) for m in road_buf_tree_early.query(Point(sx, sy))):
+                i, j = tile_of(sx, sy)
+                if 0 <= i < NX and 0 <= j < NY:
+                    tiles[(i, j)]["p"].append([PT.index(stand), round((sx - i * TS) * Q), round((sy - j * TS) * Q), face])
         if am == "bench":
             kind = "bench"
         elif t.get("leisure") == "playground":

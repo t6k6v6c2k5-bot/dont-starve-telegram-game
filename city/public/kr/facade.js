@@ -111,10 +111,11 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
   for (const w0 of walls) {
     const w = Object.assign({}, w0);
     w.ux = (w.x2 - w.x1) / w.L; w.uy = (w.y2 - w.y1) / w.L;
-    const light = 0.74 + 0.26 * (w.ny * 0.9 - w.nx * 0.45); // low winter sun from the south-west (shadows fall north-east)
+    const sunDot = -0.57 * w.nx + 0.82 * w.ny, light = 0.66 + 0.36 * Math.max(0, sunDot); // low winter sun from the south-west: lit faces warm, the others in cool shade
     const wc = shade(base, light * (w.inner ? 0.9 : 1));
     if (!emi) {
       fq(ctx, wc, w, 0, w.L, 0, top);
+      if (sunDot < 0.25) fq(ctx, 'rgba(70,92,135,.13)', w, 0, w.L, 0, top); else fq(ctx, 'rgba(255,236,205,.07)', w, 0, w.L, 0, top); // sky-blue shade / warm sun
       // plinth (darker, a little proud of the wall) and the cornice / parapet
       if (A.pl > 0.2) fq(ctx, shade(A.stucco ? base : '#8f8a82', light * (A.stucco ? 0.78 : 1)), w, 0, w.L, 0, A.pl);
       if (A.par > 0.3) fq(ctx, shade(base, light * (A.stucco ? 1.08 : 0.93)), w, 0, w.L, top - A.par, top);
@@ -216,17 +217,30 @@ function archway(ctx, w, a, ah, A, s, emi, light, base) {
   // the frame: rusticated stone round the stalinka arch, a concrete lintel on panel blocks
   if (round) { ctx.fillStyle = shade(base, light * 1.12); shape(0.02, -0.35); ctx.fill(); }
   else fq(ctx, shade('#a9a59d', light), w, t0 - 0.3, t1 + 0.3, ah - 0.05, ah + 0.4, 0.03);
-  // the tunnel: dark, with the bright courtyard at the far end
-  ctx.fillStyle = '#23272d'; shape(0.01); ctx.fill();
-  if (s >= 2) {
-    ctx.fillStyle = 'rgba(205,216,228,.85)'; shape(0.0, a.w * 0.22); ctx.fill(); // daylight through the passage
-    fq(ctx, 'rgba(35,39,45,.55)', w, t0 + a.w * 0.22, t1 - a.w * 0.22, 0, Math.min(1.6, zs)); // darker floor of the far end
-    if (s >= 4) { // the walls of the tunnel in perspective and the trodden snow in it
-      fq(ctx, 'rgba(70,74,80,.8)', w, t0, t0 + a.w * 0.22, 0, zs); fq(ctx, 'rgba(50,54,60,.8)', w, t1 - a.w * 0.22, t1, 0, zs);
-      fq(ctx, '#cfd7df', w, t0 + 0.1, t1 - 0.1, 0, 0.18, 0.02);
-      fq(ctx, '#8d96a0', w, t0 + a.w * 0.3, t1 - a.w * 0.3, 0, 0.14, 0.03);
-    }
+  // the passage as real geometry: it runs D metres into the block. Looking down from the south one sees the floor going
+  // in, both side walls (one lit, one in shadow) and the darkness under the vault; the far end is hidden by the
+  // vault itself at this camera angle, exactly as in a photo taken from a window opposite.
+  const D = 13;
+  ctx.save(); shape(0.01); ctx.clip();
+  ctx.fillStyle = '#1b1f25'; shape(0.01); ctx.fill();
+  const Q = pts => { ctx.beginPath(); ctx.moveTo(...P(w, ...pts[0])); for (let k = 1; k < pts.length; k++) ctx.lineTo(...P(w, ...pts[k])); ctx.closePath(); };
+  // floor: trodden snow at the mouth turning into wet asphalt inside, a darker strip of wheel ruts
+  for (let k = 0; k < 6; k++) { const d0 = -k * D / 6, d1 = -(k + 1) * D / 6; Q([[t0, 0, d0], [t1, 0, d0], [t1, 0, d1], [t0, 0, d1]]); ctx.fillStyle = shade(k === 0 ? '#aab4bd' : '#59616a', Math.max(0.3, 1 - k * 0.2)); ctx.fill(); }
+  if (s >= 4) { ctx.fillStyle = 'rgba(30,34,40,.35)'; for (const o of [-0.75, 0.75]) { Q([[a.t + o - 0.2, 0.01, 0], [a.t + o + 0.2, 0.01, 0], [a.t + o + 0.2, 0.01, -D], [a.t + o - 0.2, 0.01, -D]]); ctx.fill(); } }
+  // side walls with a plinth, fading into the dark; the lit one is the one the low south-west sun reaches
+  for (const [tt, lit] of [[t0, w.nx < 0], [t1, w.nx >= 0]]) {
+    for (let k = 0; k < 6; k++) { const d0 = -k * D / 6, d1 = -(k + 1) * D / 6; Q([[tt, 0, d0], [tt, ah, d0], [tt, ah, d1], [tt, 0, d1]]); ctx.fillStyle = shade(lit ? '#7d7a74' : '#4f4d4a', Math.max(0.2, 1 - k * 0.22) * light); ctx.fill(); }
+    Q([[tt, 0, 0], [tt, 0.5, 0], [tt, 0.5, -D], [tt, 0, -D]]); ctx.fillStyle = 'rgba(30,30,32,.35)'; ctx.fill();
+    if (s >= 4) { Q([[tt, 1.6, -1.5], [tt, 1.9, -1.5], [tt, 1.9, -2.3], [tt, 1.6, -2.3]]); ctx.fillStyle = '#e0e4e6'; ctx.fill(); } // a notice board / mailbox
   }
+  { // the vault swallows the light: darker toward the top of the opening
+    const [gx0, gy0] = P(w, a.t, 0, 0), [gx1, gy1] = P(w, a.t, ah, 0), g = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+    g.addColorStop(0, 'rgba(12,14,18,0)'); g.addColorStop(0.45, 'rgba(12,14,18,.25)'); g.addColorStop(1, 'rgba(12,14,18,.7)'); ctx.fillStyle = g; shape(0.01); ctx.fill();
+  }
+  // the reveal: the cut through the wall's own thickness, lighter than the tunnel
+  ctx.lineWidth = 0.3; ctx.strokeStyle = shade(base, light * 0.8); shape(0.01); ctx.stroke();
+  ctx.restore();
+  if (s >= 4) { const [x, y] = P(w, a.t, ah - 0.35, -1.5); ctx.fillStyle = '#4b4f55'; ctx.fillRect(x - 0.18, y - 0.1, 0.36, 0.14); } // the lamp in the vault
 }
 
 // entrances of a block: on the courtyard side (b.entr from the map build), one per section
@@ -276,6 +290,12 @@ function flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, ba
   fq(ctx, shade(frame, light), w, t - ww / 2, t + ww / 2, zz0, zz1);
   const fw = s >= 8 ? 0.08 : 0.12;
   fq(ctx, '#33414f', w, t - ww / 2 + fw, t + ww / 2 - fw, zz0 + fw, zz1 - fw);
+  if (s >= 4) { // the reveal: the glass sits 12 cm deep; the lintel and the jamb on the sun side throw shadow into it
+    const g0 = t - ww / 2 + fw, g1 = t + ww / 2 - fw, west = w.ux > 0 ? g0 : g1, sw = w.ux > 0 ? 1 : -1;
+    fq(ctx, 'rgba(18,24,38,.42)', w, g0, g1, zz1 - fw - 0.2, zz1 - fw);
+    fq(ctx, 'rgba(18,24,38,.32)', w, Math.min(west, west + sw * 0.13), Math.max(west, west + sw * 0.13), zz0 + fw, zz1 - fw);
+    fq(ctx, shade(base, Math.min(1.25, light * 1.15)), w, t - ww / 2 - 0.06, t + ww / 2 + 0.06, zz0 - 0.16, zz0 - 0.02, 0.05); // the sill catches the light
+  }
   if (s >= 4) {
     fq(ctx, '#5f7b93', w, t - ww / 2 + fw, t - ww / 2 + fw + ww * 0.28, zz1 - fw - wh * 0.45, zz1 - fw); // sky in the glass
     if (h % 3) fq(ctx, shade(cur, 0.8), w, t + ww / 2 - fw - ww * 0.22, t + ww / 2 - fw, zz0 + fw, zz1 - fw); // curtain

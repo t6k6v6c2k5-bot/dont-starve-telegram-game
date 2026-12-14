@@ -1,7 +1,8 @@
 // Drawing of the Kryvyi Rih map in a winter pixel style: ground chunks, buildings, trees, props.
 // World units are metres; heights are projected obliquely: screen_y = y - z * K.
-import { META, hash, rand2, tilesIn, getTile, pointAt } from './data.js';
+import { META, hash, rand2, tilesIn, getTile, pointAt, liftAt, quarryBands } from './data.js';
 import { drawLandmark, drawLandmarkOverlay, LM_HEIGHT } from './landmarks.js';
+import { bakeCemeteries } from './scenery.js';
 import { drawFacade, archHeight, archOf, wallColorOf, ARCH } from './facade.js';
 
 export const K = 0.8;
@@ -223,9 +224,12 @@ export function drawTree(ctx, x, y, type, size, s, n = 0, r = 0) {
   const t = treeSprite(type, size, s);
   ctx.drawImage(t.c, x - t.ox, y - t.oy, t.w, t.h);
 }
+// one sun for everything: shadow offset per metre of height (ground plane), azimuth about 215°
+export const SUN = { sx: 1.1, sy: -0.9 };
 export function treeShadow(ctx, x, y, size, r = 0) {
-  const R = r ? Math.min(7, r * 1.05) : 2 + size * 0.7;
-  ctx.beginPath(); ctx.ellipse(x + R * 0.9, y - R * 0.25, R * 1.1, R * 0.45, -0.25, 0, 7); ctx.fill();
+  const R = r ? Math.min(7, r * 1.05) : 2 + size * 0.7, H = R * 1.8; // the crown sits about 1.8 R above the ground
+  ctx.beginPath(); ctx.ellipse(x + H * SUN.sx * 0.9, y + H * SUN.sy * 0.9, R * 1.05, R * 0.6, -0.68, 0, 7); ctx.fill();
+  ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + H * SUN.sx * 0.5, y + H * SUN.sy * 0.5); ctx.stroke(); // the trunk
 }
 export function treeType(seed, kind) {
   const r = seed % 100;
@@ -720,7 +724,7 @@ function pitchedRoof(ctx, b, outer, wallH, s) {
       const p = ctx.createPattern(TEX.mods[rtex], 'repeat'); p.setTransform(new DOMMatrix([1 / TEX.ppm, 0, 0, 1 / TEX.ppm, 0, 0])); ctx.fillStyle = p;
       ctx.fill();
       if (rtex !== 'roof_slate') { ctx.fillStyle = rtex === 'roof_metal_red' ? 'rgba(80,30,25,.5)' : 'rgba(20,50,35,.45)'; ctx.fill(); } // deep burgundy / dark green metal tile, not candy colours
-      ctx.fillStyle = k === 1 ? 'rgba(236,241,246,.58)' : 'rgba(228,235,243,.8)'; // the sunny slope has thawed patchy, the shaded one keeps its snow
+      ctx.fillStyle = k === 1 ? '#f2f5f8' : '#c9d4e2'; // opaque snow: the sunny slope bright, the north one in cool shade // the sunny slope has thawed patchy, the shaded one keeps its snow
     }
     poly(sl.pts); ctx.fill();
     if (sl.pts.length === 3) { ctx.fillStyle = 'rgba(90,100,120,.12)'; ctx.fill(); } // the hip end turned away from the sun
@@ -754,14 +758,15 @@ export function chimneyOf(b) {
 
 // shadow footprint toward the north-east
 export function buildingShadow(ctx, b) {
+  // low December sun (about 18° high, from the south-west): long shadows to the north-east, the projected prism =
+  // footprint + the footprint moved by the sun vector + the quads joining every edge to its moved copy
   const h = wallHeight(b) + ((b.flags & 1) ? 1.5 : 0);
-  const dx = h * 0.55, dy = -h * 0.2; // low south-west winter sun: shadows fall north-east, like trees and poles
-  const r = b.rings[0];
-  for (let k = 0; k <= 4; k++) {
-    const f = k / 4;
-    ctx.beginPath(); ringPath(ctx, r, 0);
-    ctx.save(); ctx.translate(dx * f, dy * f); ctx.fill(); ctx.restore();
-  }
+  const dx = h * SUN.sx, dy = h * SUN.sy, r = b.rings[0], n = r.length / 2;
+  ctx.beginPath(); ringPath(ctx, r, 0); ctx.fill();
+  ctx.save(); ctx.translate(dx, dy); ctx.beginPath(); ringPath(ctx, r, 0); ctx.fill(); ctx.restore();
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = r[2 * i], ay = r[2 * i + 1], bx = r[2 * j], by = r[2 * j + 1]; ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(bx + dx, by + dy); ctx.lineTo(ax + dx, ay + dy); ctx.closePath(); }
+  ctx.fill('nonzero');
 }
 
 function offsetPts(p, o) { // a polyline shifted sideways by o metres (positive = to the right of the way direction)
@@ -826,7 +831,8 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   }
   // roads
   const roads = [];
-  for (const t of ts) for (const r of t.roads) if (!(r.flags & 2)) roads.push(r);
+  const bridges = [];
+  for (const t of ts) for (const r of t.roads) if (!(r.flags & 2)) ((r.flags & 1) && r.H ? bridges : roads).push(r);
   const ORDER = ['path', 'foot', 'trk', 'svc', 'res', 'ped', 'ter', 'sec', 'pri'];
   roads.sort((a, b) => ORDER.indexOf(a.cls) - ORDER.indexOf(b.cls));
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -871,8 +877,6 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
       ctx.lineCap = 'round';
     }
   }
-  // bridges: railings
-  if (s >= 2) for (const r of roads) if (r.flags & 1) { ctx.strokeStyle = '#59616b'; ctx.lineWidth = r.w + 2.2; ctx.globalCompositeOperation = 'destination-over'; ctx.stroke(r.path); ctx.globalCompositeOperation = 'source-over'; }
   // rails
   for (const t of ts) for (const r of t.rails) {
     if (r.flags & 2) continue;
@@ -883,6 +887,11 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
       ctx.strokeStyle = r.cls === 'tram' ? '#80868d' : '#a39a90'; ctx.lineWidth = 1.35; ctx.stroke(r.path);
     } else { ctx.strokeStyle = r.cls === 'tram' ? '#6d5a5a' : '#6b625a'; ctx.lineWidth = 1.6; ctx.stroke(r.path); }
   }
+  // bridges, raised over what they cross (drawn after the rails and the roads below them)
+  const rb = [];
+  for (const t of ts) for (const r of t.rails) if ((r.flags & 1) && r.H && !(r.flags & 2)) rb.push(r);
+  drawBridges(ctx, bridges, rb, s, pat);
+  if (s >= 4) bakeCemeteries(ctx, areas, x0, y0, cm, s, inPath);
   // forest trees (baked) at close range
   if (s >= 4) bakeTrees(ctx, areas, x0, y0, cm, s);
   // fences, walls, hedges, pipelines (real OSM lines)
@@ -899,16 +908,16 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   if (s >= 2) for (const p of pts) groundProp(ctx, p, s);
   // building shadows
   const blds = [];
-  for (const t of ts) for (const b of t.blds) if (!(b.bb[0] > x0 + cm + 60 || b.bb[2] < x0 - 40 || b.bb[1] > y0 + cm + 60 || b.bb[3] < y0)) blds.push(b);
+  for (const t of ts) for (const b of t.blds) if (!(b.bb[0] > x0 + cm + 60 || b.bb[2] < x0 - 75 || b.bb[1] > y0 + cm + 75 || b.bb[3] < y0 - 10)) blds.push(b); // long winter shadows reach in from the west and the south
   const sh = opts.shadowCanvas;
   if (sh) {
     const g = sh.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, sh.width, sh.height);
     g.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
-    g.fillStyle = '#41577a';
+    g.fillStyle = '#5d7396'; g.strokeStyle = '#5d7396';
     for (const b of blds) buildingShadow(g, b);
     if (s >= 2) for (const p of pts) if (p.kind === 'tree' || p.kind === 'yard_tree') treeShadow(g, p.x, p.y, (p.n & 3), p.r);
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.26; ctx.drawImage(sh, 0, 0); ctx.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.42; ctx.drawImage(sh, 0, 0); ctx.restore();
   }
   // buildings and trees baked in at far range
   if (opts.bakeBuildings) {
@@ -925,6 +934,65 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   return { blds, pts };
 }
 
+// ---------------------------------------------------------------- bridges
+// a deck lifted by liftAt() along the piece: shadow on the ground, piers every ~24 m, the deck's side, asphalt, parapets
+function liftedPts(r, side) { // side offset (m) -> [x, y-z*K, z] samples every ~3 m
+  const out = [], n = Math.max(2, Math.ceil(r.len / 3));
+  for (let k = 0; k <= n; k++) {
+    const d = r.len * k / n, p = pointAt(r.pts, Math.min(d, r.len - 0.01)), z = liftAt(r, d);
+    out.push([p.x - p.dy * side, p.y + p.dx * side - z * K, z, p.x - p.dy * side, p.y + p.dx * side]);
+  }
+  return out;
+}
+function strokePts(ctx, P) { ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i++) ctx.lineTo(P[i][0], P[i][1]); ctx.stroke(); }
+function drawBridges(ctx, roads, rails, s, pat) {
+  const all = roads.map(r => ({ r, w: r.cls === 'foot' || r.cls === 'path' ? Math.max(3, r.w + 1) : r.w + 3.2, rail: false }))
+    .concat(rails.map(r => ({ r, w: 5.4, rail: true })));
+  if (!all.length) return;
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+  // shadows on the ground: the deck offset along the sun direction by its height
+  ctx.strokeStyle = 'rgba(60,78,110,.28)';
+  for (const b of all) {
+    const P = liftedPts(b.r, 0).map(q => [q[3] + SUN.sx * q[2], q[4] + SUN.sy * q[2]]);
+    ctx.lineWidth = b.w; strokePts(ctx, P);
+  }
+  for (const b of all) {
+    const r = b.r, C = liftedPts(r, 0);
+    // piers: concrete columns from the ground to the deck underside
+    if (s >= 1) for (let d = 12; d < r.len - 6; d += 24) {
+      const z = liftAt(r, d); if (z < 2.2) continue;
+      const p = pointAt(r.pts, d);
+      for (const o of [-b.w * 0.3, b.w * 0.3]) {
+        const x = p.x - p.dy * o, y = p.y + p.dx * o;
+        ctx.fillStyle = '#7f8790'; ctx.fillRect(x - 0.45, y - (z - 0.9) * K, 0.9, (z - 0.9) * K);
+        ctx.fillStyle = '#9aa2aa'; ctx.fillRect(x - 0.45, y - (z - 0.9) * K, 0.3, (z - 0.9) * K);
+      }
+    }
+    // the deck's side (1 m thick girder) then the top
+    const side = C.map(q => [q[0], q[1] + 1.0 * K]);
+    ctx.strokeStyle = '#5f666e'; ctx.lineWidth = b.w; strokePts(ctx, side);
+    ctx.strokeStyle = '#6c737b'; ctx.lineWidth = b.w; strokePts(ctx, C.map(q => [q[0], q[1] + 0.5 * K]));
+    if (b.rail) {
+      ctx.strokeStyle = '#8b8076'; ctx.lineWidth = b.w - 1.2; strokePts(ctx, C);
+      if (s >= 2) { ctx.setLineDash([0.25, 0.45]); ctx.strokeStyle = '#5a4a3e'; ctx.lineWidth = 2.5; strokePts(ctx, C); ctx.setLineDash([]); }
+      ctx.strokeStyle = '#3e4247'; ctx.lineWidth = 0.14;
+      for (const o of [-0.76, 0.76]) strokePts(ctx, liftedPts(r, o));
+    } else {
+      ctx.strokeStyle = '#f2f5f8'; ctx.lineWidth = b.w - 0.4; strokePts(ctx, C); // snow on the sidewalks
+      ctx.strokeStyle = r.cls === 'foot' || r.cls === 'path' || r.cls === 'ped' ? pat('paving') : pat('slush'); ctx.lineWidth = Math.max(1.5, b.w - 3.2); strokePts(ctx, C);
+      if (s >= 2 && (r.cls === 'pri' || r.cls === 'sec')) { ctx.setLineDash([3, 4]); ctx.strokeStyle = '#d3d7db'; ctx.lineWidth = 0.16; strokePts(ctx, C); ctx.setLineDash([]); }
+    }
+    // parapets: a concrete kerb and a railing with posts on both edges
+    if (s >= 2) for (const sg of [-1, 1]) {
+      const E = liftedPts(r, sg * (b.w / 2 - 0.15));
+      ctx.strokeStyle = '#a7aeb5'; ctx.lineWidth = 0.3; strokePts(ctx, E);
+      ctx.strokeStyle = '#4a5058'; ctx.lineWidth = 0.09; strokePts(ctx, E.map(q => [q[0], q[1] - 1.0 * K]));
+      if (s >= 4) { ctx.beginPath(); for (const q of E) { ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0], q[1] - 1.0 * K); } ctx.lineWidth = 0.06; ctx.stroke(); }
+    }
+  }
+  ctx.lineCap = 'round';
+}
+
 function drawWater(ctx, a, s, pat) {
   const big = a.area > 150000;
   ctx.fillStyle = pat(big ? 'water' : 'ice'); ctx.fill(a.path, 'evenodd');
@@ -937,24 +1005,33 @@ function drawWater(ctx, a, s, pat) {
   ctx.strokeStyle = '#9fb6c4'; ctx.lineWidth = Math.max(0.3, 1.5 / s); ctx.stroke(a.path);
 }
 function drawQuarry(ctx, a, s, pat) {
-  // stepped benches of red iron ore following the pit outline, snow on every ledge
-  ctx.fillStyle = pat('quarry'); ctx.fill(a.path, 'evenodd');
+  // stepped benches following the pit outline down to the bottom: loess and grey overburden near the rim, red iron
+  // quartzite and grey-green schist deeper; each bench top carries snow, each face is in shade on the sunny side
+  ctx.fillStyle = '#5e3a2e'; ctx.fill(a.path, 'evenodd');
   ctx.save(); ctx.clip(a.path, 'evenodd');
   ctx.lineJoin = 'round';
-  const bands = Math.min(14, Math.max(3, Math.round(Math.sqrt(a.area) / 60)));
-  const bw = Math.min(28, Math.sqrt(a.area) / (bands * 2.4)), edge = Math.max(0.8, 2 / s);
+  const { bands, bw } = quarryBands(a), edge = Math.max(0.8, 2 / s);
+  const rock = k => { const t = k / bands; return t < 0.12 ? ['#a48a6c', '#8f7559'] : t < 0.3 ? ['#9a7c66', '#7e6553'] : (k % 3 === 0 ? ['#6f7463', '#5c6153'] : ['#9a5540', '#7d4232']); };
   for (let k = bands; k >= 1; k--) {
-    ctx.strokeStyle = 'rgba(240,244,248,.92)'; ctx.lineWidth = k * bw * 2 + edge; ctx.stroke(a.path);
-    ctx.strokeStyle = k % 2 ? '#8c5038' : '#a3654a'; ctx.lineWidth = k * bw * 2; ctx.stroke(a.path);
-    ctx.strokeStyle = k % 2 ? 'rgba(120,64,44,.6)' : 'rgba(140,80,58,.6)'; ctx.lineWidth = k * bw * 2 - bw * 0.7; ctx.stroke(a.path);
+    const [top, face] = rock(k);
+    ctx.strokeStyle = 'rgba(242,246,249,.95)'; ctx.lineWidth = k * bw * 2 + edge * 2; ctx.stroke(a.path);  // snow on the crest
+    ctx.strokeStyle = top; ctx.lineWidth = k * bw * 2; ctx.stroke(a.path);                                  // the bench top
+    if ((k & 3) === 2) { // the haul road along this bench: packed dark ore with snow ruts (the BelAZ routes run here)
+      ctx.strokeStyle = '#4e352c'; ctx.lineWidth = (k - 0.12) * bw * 2; ctx.stroke(a.path);
+      ctx.strokeStyle = 'rgba(225,230,235,.35)'; ctx.lineWidth = (k - 0.27) * bw * 2 + 0.6; ctx.stroke(a.path);
+      ctx.strokeStyle = '#4e352c'; ctx.lineWidth = (k - 0.27) * bw * 2 - 0.6; ctx.stroke(a.path);
+      ctx.strokeStyle = top; ctx.lineWidth = (k - 0.42) * bw * 2; ctx.stroke(a.path);
+    }
+    ctx.strokeStyle = face; ctx.lineWidth = k * bw * 2 - bw * 1.1; ctx.stroke(a.path);                      // the face below it
   }
+  ctx.globalAlpha = 0.35; ctx.fillStyle = pat('quarry'); ctx.fill(a.path, 'evenodd'); ctx.globalAlpha = 1;  // rock grain
   ctx.restore();
 }
 
 function bakeTrees(ctx, areas, x0, y0, cm, s) {
   const trees = [];
   for (const a of areas) {
-    const dens = a.cls === 'wood' ? 4.2 : a.cls === 'park' ? 7.5 : a.cls === 'scrub' ? 9 : a.cls === 'cem' ? 8 : 0;
+    const dens = a.cls === 'wood' ? 4.2 : a.cls === 'park' ? 7.5 : a.cls === 'scrub' ? 9 : a.cls === 'cem' ? 5.5 : 0;
     if (!dens) continue;
     const gx0 = Math.floor((x0 - 6) / dens), gy0 = Math.floor((y0 - 4) / dens), gx1 = Math.ceil((x0 + cm + 6) / dens), gy1 = Math.ceil((y0 + cm + 16) / dens);
     for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
@@ -967,7 +1044,7 @@ function bakeTrees(ctx, areas, x0, y0, cm, s) {
     }
   }
   trees.sort((a, b) => a.y - b.y);
-  ctx.fillStyle = 'rgba(65,87,122,.16)';
+  ctx.fillStyle = 'rgba(65,87,122,.16)'; ctx.strokeStyle = 'rgba(65,87,122,.16)';
   for (const t of trees) treeShadow(ctx, t.x, t.y, t.sz);
   for (const t of trees) drawTree(ctx, t.x, t.y, t.t, t.sz, s, t.h >>> 6);
 }

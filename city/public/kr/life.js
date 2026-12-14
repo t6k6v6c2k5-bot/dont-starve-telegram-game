@@ -2,7 +2,8 @@
 // fireworks, falling snow, and the cut-away flats where residents watch TV on the sofa.
 import { stepCars, stepCrossers, stepPolice, onCarriageway } from './traffic.js';
 import { drawVehicle, drawTramModel } from './vehicles.js';
-import { hash, pointAt, getTile, tilesIn } from './data.js';
+import { stepIndustry, railNext } from './industry.js';
+import { hash, pointAt, getTile, tilesIn, liftAt } from './data.js';
 import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
 
 const rng = seed => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
@@ -117,17 +118,19 @@ export class Life {
     stepPolice(this, dt, v, z, inV);
     stepCars(this, dt, inV); this.age = (this.age || 0) + dt; this.started = this.age > 1.5;
     stepCrossers(this, dt, v, z);
+    stepIndustry(this, dt, v, z);
     // trams
     const wantT = z >= 0.8 ? Math.min(8, Math.round(area / 60000) + 1) : 0;
-    this.trams = this.trams.filter(t => inV(t.x, t.y, 200) && t.d >= -20 && t.d <= t.r.len + 20);
+    this.trams = this.trams.filter(t => inV(t.x, t.y, 200));
     if (this.trams.length < wantT) {
       const routes = this.routesNear(v, 'rail');
       if (routes.length) { const r = routes[R() * routes.length | 0]; this.trams.push({ r, d: R() * r.len, dirn: R() < 0.5 ? 1 : -1, sp: 7 + R() * 3, x: 0, y: 0, dx: 1, dy: 0, col: R() < 0.6 ? 0 : 1 }); }
     }
-    for (const t of this.trams) {
+    for (const t of this.trams) { // along the line from piece to piece; at a terminus loop it turns back
       t.d += t.dirn * t.sp * dt;
+      if (t.d < 0 || t.d > t.r.len) { const over = t.d < 0 ? -t.d : t.d - t.r.len; t.d = Math.max(0, Math.min(t.r.len, t.d)); if (railNext(t, ['tram', 'lrt'])) t.d += t.dirn * over; else t.dirn *= -1; }
       const p = pointAt(t.r.pts, Math.max(0, Math.min(t.r.len, t.d)));
-      t.x = p.x; t.y = p.y; t.dx = p.dx * t.dirn; t.dy = p.dy * t.dirn;
+      t.x = p.x; t.y = p.y; t.dx = p.dx * t.dirn; t.dy = p.dy * t.dirn; t.z = liftAt(t.r, t.d);
     }
     // snowball fights
     for (const g of this.groups.values()) {
@@ -191,7 +194,7 @@ function burst(f) {
 }
 
 // ---------------------------------------------------------------- drawable pieces
-export function drawCar(ctx, c, night) { drawVehicle(ctx, c, night); }
+export function drawCar(ctx, c, night) { if (c.z) { ctx.save(); ctx.translate(0, -c.z * 0.8); } drawVehicle(ctx, c, night); if (c.z) ctx.restore(); }
 // lateral offset (to the right of the driving direction): two-way roads use the right half; a one-way carriageway
 // spreads cars over all its lanes
 export function laneFor(r, dirn) {
@@ -216,7 +219,7 @@ export function drawCarLights(ctx, c) {
     ctx.fillStyle = c.v !== undefined && c.v < 0.5 ? 'rgba(255,45,40,1)' : 'rgba(255,60,50,.8)'; ctx.fillRect(bx - 0.13, by - 0.1, 0.26, 0.2); // brighter when braking / stopped
   }
 }
-export function drawTram(ctx, t) { drawTramModel(ctx, t); }
+export function drawTram(ctx, t) { if (t.z) { ctx.save(); ctx.translate(0, -t.z * 0.8); } drawTramModel(ctx, t); if (t.z) ctx.restore(); }
 export function drawParkedCar(ctx, p) {
   const a = (p.n / 256) * Math.PI, dx = p.dx !== undefined ? p.dx : Math.cos(a), dy = p.dy !== undefined ? p.dy : Math.sin(a), L = Math.hypot(dx, dy);
   const c = { x: p.x, y: p.y, dx: dx / L, dy: dy / L, type: 'car', col: pick(CAR_COLS, p.n), snowy: true };

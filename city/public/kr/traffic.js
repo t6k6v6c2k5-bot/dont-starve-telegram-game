@@ -1,7 +1,7 @@
 // Traffic: real signalised junctions and crossings from the map (OSM highway=traffic_signals,
 // crossing=traffic_signals, zebras), working lights, cars that queue at the stop line on red,
 // give way to people on a zebra, and pedestrians who cross on green.
-import { getTile, tilesIn, pointAt } from './data.js';
+import { getTile, tilesIn, pointAt, liftAt } from './data.js';
 
 const K = 0.8;
 export const CYCLE = 36; // seconds
@@ -204,6 +204,7 @@ export function stepCars(life, dt, inV) {
     const off = c.lane * c.dirn;
     c.dx = p.dx * c.dirn; c.dy = p.dy * c.dirn;
     c.x = p.x - p.dy * off; c.y = p.y + p.dx * off;
+    c.z = liftAt(c.r, c.d);
   }
   life.cars = cars.filter(c => !c.gone && inV(c.x, c.y, 150));
 }

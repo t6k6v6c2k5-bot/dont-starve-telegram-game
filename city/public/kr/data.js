@@ -121,6 +121,22 @@ function decodeTile(i, j, raw) {
     const pts = decodeRing(r, 2, ox, oy, q);
     t.rails.push({ cls: META.rails[r[0]], flags: r[1], pts, path: pathOf([pts], false), len: polyLen(pts) });
   }
+  // bridges: the deck rises over a ramp only at an end that is not joined to another bridge piece (or cut by the tile edge)
+  const bridgeEnds = list => {
+    const ends = [];
+    for (const r of list) if (r.flags & 1) { const n = r.pts.length; ends.push([r.pts[0], r.pts[1]], [r.pts[n - 2], r.pts[n - 1]]); }
+    for (const r of list) if (r.flags & 1) {
+      const n = r.pts.length;
+      const open = (x, y) => {
+        if (x - ox < 0.6 || ox + ts - x < 0.6 || y - oy < 0.6 || oy + ts - y < 0.6) return false;
+        let c = 0; for (const e of ends) if (Math.abs(e[0] - x) < 0.6 && Math.abs(e[1] - y) < 0.6) c++;
+        return c < 2;
+      };
+      r.ra = open(r.pts[0], r.pts[1]); r.rb = open(r.pts[n - 2], r.pts[n - 1]);
+      r.H = r.cls === 'foot' || r.cls === 'path' || r.cls === 'ped' ? 4.2 : 6;
+    }
+  };
+  bridgeEnds(t.roads); bridgeEnds(t.rails);
   raw.b.forEach((b, idx) => {
     let rings = b.slice(5).map(r => ringOf(r, ox, oy, q));
     // outer ring clockwise in screen space (y down): positive shoelace in y-down coords
@@ -191,6 +207,23 @@ function yardify(t) {
   }
 }
 function reverseRing(r) { const o = new Float32Array(r.length); for (let i = 0, n = r.length / 2; i < n; i++) { o[2 * i] = r[2 * (n - 1 - i)]; o[2 * i + 1] = r[2 * (n - 1 - i) + 1]; } return o; }
+// quarry benches: band count and bench width from the pit's inradius (~2A/P), benches all the way to the bottom
+export function quarryBands(a) {
+  if (a._qb) return a._qb;
+  const r = a.rings[0]; let P = 0; for (let i = 2; i < r.length; i += 2) P += Math.hypot(r[i] - r[i - 2], r[i + 1] - r[i - 1]);
+  const rin = 2 * a.area / Math.max(1, P), bw = Math.max(9, rin * 0.85 / 44), bands = Math.max(3, Math.min(44, Math.floor(rin * 0.85 / bw)));
+  return (a._qb = { bands, bw });
+}
+// height of a bridge deck at distance d along the piece (0 on the ground and off bridges)
+export function liftAt(r, d) {
+  if (!r || !(r.flags & 1) || r.H === undefined) return 0;
+  const R = Math.min(28, r.len * 0.4);
+  let k = 1;
+  if (r.ra) k = Math.min(k, d / R);
+  if (r.rb) k = Math.min(k, (r.len - d) / R);
+  k = Math.max(0, Math.min(1, k));
+  return r.H * k * k * (3 - 2 * k);
+}
 export function polyLen(p) { let L = 0; for (let i = 2; i < p.length; i += 2) L += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return L; }
 export function pointAt(p, d) { // position + direction along a polyline at distance d
   for (let i = 2; i < p.length; i += 2) {

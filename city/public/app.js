@@ -1,11 +1,13 @@
 // Pixel Kryvyi Rih: the real city from OpenStreetMap in a winter pixel style.
 // Followers of the Instagram account live in its flats; zoom in to see them at home.
 import { LM_PAD, drawClockDial } from './kr/landmarks.js';
-import { drawOfficer } from './kr/vehicles.js';
+import { drawOfficer, drawBelaz, drawRailCar } from './kr/vehicles.js';
+import { drawLiftGate } from './kr/industry.js';
 import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
-import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL } from './kr/draw.js';
+import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath } from './kr/draw.js';
+import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
   drawKid, drawGrannies, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
@@ -356,9 +358,35 @@ function frame(now) {
       }
       for (const p of t.pts) {
         if (!inV(p.x, p.y, 12)) continue;
+        if (p.kind === 'lift_gate') { items.push({ y: p.y + 4, gate: p }); continue; }
+        if (p.kind === 'aircraft') { items.push({ y: p.y + 6, plane: p }); continue; }
+        if (p.kind === 'florist' || p.kind === 'shawarma') {
+          if (p._sy === undefined) {
+            // face away from the nearest wall (the shop it belongs to), keep 2.6 m of pavement between; drawn after that building
+            let best = 14, qx = 0, qy = 0, bb = null;
+            for (const b of t.blds) {
+              if (p.x < b.bb[0] - 14 || p.x > b.bb[2] + 14 || p.y < b.bb[1] - 14 || p.y > b.bb[3] + 14) continue;
+              const r = b.rings[0];
+              for (let k = 0; k < r.length; k += 2) {
+                const ax = r[k], ay = r[k + 1], bx = r[(k + 2) % r.length], by = r[(k + 3) % r.length], ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey || 1;
+                const u = Math.max(0, Math.min(1, ((p.x - ax) * ex + (p.y - ay) * ey) / L2)), cx = ax + ex * u, cy = ay + ey * u, d = Math.hypot(p.x - cx, p.y - cy);
+                if (d < best) { best = d; qx = cx; qy = cy; bb = b; }
+              }
+            }
+            if (bb) {
+              let dx = p.x - qx, dy = p.y - qy; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+              if (pointInRing(bb.rings[0], p.x, p.y)) { dx = -dx; dy = -dy; }
+              p.x = qx + dx * 2.6; p.y = qy + dy * 2.6; p.n = Math.round(((Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) & 255;
+            }
+            p._sy = p.y + 1;
+            if (bb && Math.sin(p.n / 256 * Math.PI * 2) > 0.1) p._sy = Math.max(p._sy, bb.bb[3] + 0.01);
+          }
+          items.push({ y: p._sy, stand: p }); continue;
+        }
         if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
         else if (p.kind === 'kids' && z >= 3) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
       }
+      if (z >= 4) for (const a of t.areas) if (a.cls === 'market' && !(a.bb[0] > v.x1 || a.bb[2] < v.x0 || a.bb[1] > v.y1 + 5 || a.bb[3] < v.y0)) for (const st of marketStalls(a, (x, y) => inPath(a.path, x, y) && !t.blds.some(b => x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && y > b.bb[1] - 1.5 && y < b.bb[3] + 1.5 && (pointInRing(b.rings[0], x, y) || pointInRing(b.rings[0], x + 1.5, y) || pointInRing(b.rings[0], x - 1.5, y) || pointInRing(b.rings[0], x, y + 1.5) || pointInRing(b.rings[0], x, y - 1.5))))) if (inV(st.x, st.y, 4)) items.push({ y: st.y, stall: st });
       for (const l of lampsOf(t)) if (inV(l.x, l.y, 4)) { items.push({ y: l.y, lamp: l }); lampsVis.push(l); }
       for (const c of controllersOf(t)) { if (ctrlSeen.has(c)) continue; ctrlSeen.add(c); for (const p of c.poles) if (inV(p.x, p.y, 4)) items.push({ y: p.y, pole: p }); }
       for (const sg of signsOf(t)) if (inV(sg.x, sg.y, 4)) items.push({ y: sg.y, sign: sg });
@@ -371,6 +399,8 @@ function frame(now) {
   for (const o of life.officers || []) items.push({ y: o.y, cop: o });
   for (const c of life.cars) if (inV(c.x, c.y, 10)) items.push({ y: c.y, car: c });
   for (const t of life.trams) if (inV(t.x, t.y, 20)) items.push({ y: t.y, tram: t });
+  for (const m of life.trains || []) for (const c of m.cars) if (inV(c.x, c.y, 25)) items.push({ y: c.y, rcar: c });
+  for (const b of life.belaz || []) if (inV(b.x, b.y, 15)) items.push({ y: b.y, belaz: b });
   for (const b of life.balls) items.push({ y: Math.max(b.y0, b.y1), ball: b });
   items.sort((a, b) => a.y - b.y);
   ctx.imageSmoothingEnabled = false;
@@ -399,6 +429,12 @@ function frame(now) {
     else if (it.w) drawWalker(ctx, it.w, time);
     else if (it.car) drawCar(ctx, it.car, night);
     else if (it.tram) drawTram(ctx, it.tram);
+    else if (it.rcar) drawRailCar(ctx, it.rcar, night > 0.4);
+    else if (it.belaz) drawBelaz(ctx, it.belaz);
+    else if (it.gate) drawLiftGate(ctx, it.gate, life, time, night > 0.4);
+    else if (it.plane) drawAircraft(ctx, it.plane);
+    else if (it.stand) drawStand(ctx, it.stand, time, night > 0.4);
+    else if (it.stall) drawStall(ctx, it.stall, time, night > 0.4);
     else if (it.ball) drawBall(ctx, it.ball);
   }
   if (s >= 2 && z >= VEC_MIN) for (const t of tilesV) drawCatWires(ctx, catenaryOf(t), s);
