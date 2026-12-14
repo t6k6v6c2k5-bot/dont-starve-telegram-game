@@ -1,0 +1,8 @@
+fac_tower16	1024x1536	a tall Soviet residential panel tower block with many identical floors of grey and white panels and loggias, a vertical strip of stairwell windows in the middle
+fac_kindergarten	1536x512	a plain Soviet two-story brick kindergarten building with light green painted walls and white window frames, exactly 2 floors, simple flat facade, cropped tightly to the wall, no roof, no sky
+fac_shops	1536x384	a ground floor row of small shops in a Soviet apartment block, big lit shop windows with goods, plain blank colored signboards above the windows, glass doors, exactly 1 floor, absolutely no letters and no writing anywhere
+gr_asphalt	1024x1024	TOP|uniform surface texture of grey winter asphalt covered with dirty brown slush, no road markings, no edges, the same everywhere
+gr_ice	1024x1024	TOP|uniform surface texture of a frozen pond, pale blue ice with white cracks and thin snow dust, no edges, no frame, the same everywhere
+gr_ore	1024x1024	TOP|uniform surface texture of dirty snow mixed with rusty red iron ore dust, no edges, no frame, the same everywhere
+roof_flat	1024x1024	TOP|uniform surface texture of grey bitumen roofing partly covered with patches of white snow, no edges, no frame, no objects, the same everywhere
+gr_snow	1024x1024	TOP|uniform surface texture of white fresh snow with very soft pale grey shading and tiny sparkles, no edges, no frame, the same everywhere

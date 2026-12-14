@@ -1,7 +1,7 @@
 // Pixel Kryvyi Rih: the real city from OpenStreetMap in a winter pixel style.
 // Followers of the Instagram account live in its flats; zoom in to see them at home.
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
-import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing } from './kr/draw.js';
+import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL } from './kr/draw.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
   drawKid, drawGrannies, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
@@ -24,6 +24,7 @@ if (tg && tg.initData) { tg.ready(); tg.expand(); }
 
 // ---------------------------------------------------------------- boot
 const meta = await loadMeta();
+await Promise.all([loadTextures(MAP_BASE), loadSprites(MAP_BASE)]);
 const MW = meta.w, MH = meta.h, [CX, CY] = meta.center;
 const manifest = await fetch('assets/manifest.json').then(r => r.json());
 const peopleImg = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = manifest.resident.image; });
@@ -211,6 +212,7 @@ function lampsOf(t) {
     const step = r.cls === 'res' ? 38 : 30, off = r.w / 2 + (r.cls === 'res' ? 1 : 1.8);
     for (let d = 8 + (hash(t.key + r.len) % 10); d < r.len; d += step) { const p = pointAt(r.pts, d); out.push({ x: p.x - p.dy * off, y: p.y + p.dx * off }); }
   }
+  for (const p of t.pts) if (p.kind === 'lamp') out.push({ x: p.x, y: p.y });
   return (t._lamps = out);
 }
 
@@ -349,7 +351,7 @@ function frame(now) {
       }
       for (const p of t.pts) {
         if (!inV(p.x, p.y, 12)) continue;
-        if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies') items.push({ y: p.y, p });
+        if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
         else if (p.kind === 'kids' && z >= 3) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
       }
       for (const l of lampsOf(t)) if (inV(l.x, l.y, 4)) { items.push({ y: l.y, lamp: l }); lampsVis.push(l); }
@@ -371,10 +373,11 @@ function frame(now) {
       if (night > 0) winLights.push(b);
     } else if (it.p) {
       const p = it.p;
-      if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s);
+      if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n);
       else if (p.kind === 'snowman') drawSnowman(ctx, p.x, p.y, p.n);
       else if (p.kind === 'car') drawParkedCar(ctx, p);
       else if (p.kind === 'grannies') drawGrannies(ctx, p, time);
+      else if (TALL.has(p.kind)) groundProp(ctx, p, s, true);
       else if (p.kind === 'chimney') { drawStack(ctx, p.x, p.y, p.n); smokeSrc.push([p.x, p.y, p.n, true]); }
     } else if (it.kid) drawKid(ctx, it.kid, time);
     else if (it.lamp) drawLamp(ctx, it.lamp.x, it.lamp.y);
@@ -382,6 +385,23 @@ function frame(now) {
     else if (it.car) drawCar(ctx, it.car, night);
     else if (it.tram) drawTram(ctx, it.tram);
     else if (it.ball) drawBall(ctx, it.ball);
+  }
+  // high-voltage wires between pylons (above everything at street level)
+  if (s >= 2) {
+    ctx.lineWidth = Math.max(0.06, 0.8 / s); ctx.strokeStyle = 'rgba(40,44,52,.7)';
+    ctx.beginPath();
+    for (const t of tilesV) for (const l of t.lines || []) {
+      if (l.kind !== 'power' || l.bb[0] > v.x1 + 5 || l.bb[2] < v.x0 - 5 || l.bb[3] < v.y0 || l.bb[1] > v.y1 + 20) continue;
+      const r = l.pts;
+      for (let i = 0; i + 3 < r.length; i += 2) {
+        const x1 = r[i], y1 = r[i + 1], x2 = r[i + 2], y2 = r[i + 3], L = Math.hypot(x2 - x1, y2 - y1), sag = Math.min(3, L * 0.04);
+        for (const [o, zz] of [[-2.6, 12.4], [2.6, 12.4], [0, 14.6]]) {
+          const ax = x1 + o, ay = y1 - zz, bx = x2 + o, by = y2 - zz;
+          ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + sag * 2, bx, by);
+        }
+      }
+    }
+    ctx.stroke();
   }
   for (const p of life.fx) drawFx(ctx, p);
   for (const [x, y, zz, big] of smokeSrc) life.emitSmoke(x, y, zz, big, dt);

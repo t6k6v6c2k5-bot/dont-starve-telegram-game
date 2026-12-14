@@ -217,6 +217,16 @@ export default {
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
         return putMap(request, url, env);
       }
+      if (url.pathname === '/api/admin/gen' && request.method === 'POST') { // art generation via Workers AI (admin only)
+        if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
+        if (!env.AI) return json({ error: 'no AI binding' }, 500);
+        const { model, input } = await request.json();
+        try {
+          const out = await env.AI.run(model, input);
+          if (out instanceof ReadableStream) return new Response(out, { headers: { 'content-type': 'image/png' } });
+          return json(out);
+        } catch (e) { return json({ error: String(e && e.message || e) }, 500); }
+      }
       if (url.pathname.startsWith('/map/') && request.method === 'GET') return serveMap(request, url, env, ctx);
       if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
       return serveStatic(request, url);

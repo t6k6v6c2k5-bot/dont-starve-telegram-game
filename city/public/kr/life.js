@@ -1,7 +1,7 @@
 // Life on the streets: walkers who slip on ice, kids' snowball fights, cars, trams, smoke,
 // fireworks, falling snow, and the cut-away flats where residents watch TV on the sofa.
 import { hash, pointAt, getTile, tilesIn } from './data.js';
-import { K, mkCanvas, prism, rectPts, pick } from './draw.js';
+import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
 
 const rng = seed => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const R = Math.random;
@@ -99,7 +99,7 @@ export class Life {
       for (let k = 0; k < 4 && routes.length && this.cars.length < wantC; k++) {
         const pool = major.length && R() < 0.8 ? major : routes, r = pool[R() * pool.length | 0], dirn = R() < 0.5 ? 1 : -1;
         const type = R() < 0.12 && r.cls !== 'res' ? 'bus' : R() < 0.06 ? 'truck' : 'car';
-        this.cars.push({ r, d: R() * r.len, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, col: pick(CAR_COLS, (R() * 1e6) | 0), lane: Math.max(1.2, r.w / 4), x: 0, y: 0, dx: 1, dy: 0 });
+        this.cars.push({ r, d: R() * r.len, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, seed: (R() * 1e6) | 0, col: pick(CAR_COLS, (R() * 1e6) | 0), lane: Math.max(1.2, r.w / 4), x: 0, y: 0, dx: 1, dy: 0 });
       }
     }
     for (const c of this.cars) {
@@ -184,7 +184,19 @@ function burst(f) {
 }
 
 // ---------------------------------------------------------------- drawable pieces
+const SIDE = ['car_s0', 'car_s1', 'car_s2', 'car_s3', 'car_s5', 'car_s6', 'car_s0', 'car_s6', 'police'], REAR = ['car_r0', 'car_r1', 'car_r2', 'car_r3', 'car_r4', 'car_r5', 'car_r6', 'car_r7', 'car_r8', 'car_r9'];
+function carSprite(ctx, c, seed) {
+  if (!SPR.ready) return false;
+  const horiz = Math.abs(c.dx) > Math.abs(c.dy) * 1.2;
+  let name;
+  if (c.type === 'bus') name = horiz ? 'van_y' : 'car_r1';
+  else if (c.type === 'truck') name = horiz ? 'van_w' : 'car_r6';
+  else name = horiz ? SIDE[seed % SIDE.length] : REAR[seed % REAR.length];
+  // side sprites face right; rear sprites are seen from behind (fine for both directions at this size)
+  return drawSpr(ctx, name, c.x, c.y + (horiz ? 0.9 : 1.6), { flip: horiz && c.dx < 0 });
+}
 export function drawCar(ctx, c, night) {
+  if (carSprite(ctx, c, c.seed !== undefined ? c.seed : Math.abs(Math.round(c.x * 7 + c.y * 3)) >>> 0)) return;
   const big = c.type === 'bus' || c.type === 'truck';
   const len = c.type === 'bus' ? 7 : c.type === 'truck' ? 7.5 : 4.3, wid = big ? 2.3 : 1.8;
   ctx.fillStyle = 'rgba(40,55,80,.25)';
@@ -211,6 +223,7 @@ export function drawCarLights(ctx, c) {
   ctx.fillStyle = 'rgba(255,60,50,.9)'; ctx.fillRect(bx - 0.18, by - 0.18, 0.36, 0.36);
 }
 export function drawTram(ctx, t) {
+  if (Math.abs(t.dx) > Math.abs(t.dy) * 1.5 && drawSpr(ctx, t.col ? 'tram_tatra' : 'tram_a', t.x, t.y + 1.2, { flip: t.dx < 0 })) return;
   const L = 15, W = 2.5;
   ctx.fillStyle = 'rgba(40,55,80,.25)';
   const sp = rectPts(t.x + 0.6, t.y - 0.2, t.dx, t.dy, L, W); ctx.beginPath(); ctx.moveTo(sp[0], sp[1]); for (let i = 2; i < 8; i += 2) ctx.lineTo(sp[i], sp[i + 1]); ctx.fill();
@@ -223,8 +236,9 @@ export function drawTram(ctx, t) {
   ctx.beginPath(); ctx.moveTo(t.x, t.y - 3.2 * K); ctx.lineTo(t.x + t.dx * 1.2, t.y + t.dy * 1.2 - 4.6 * K); ctx.lineTo(t.x - t.dx * 0.8, t.y - t.dy * 0.8 - 4.6 * K); ctx.stroke();
 }
 export function drawParkedCar(ctx, p) {
-  const a = (p.n / 256) * Math.PI, dx = Math.cos(a), dy = Math.sin(a) * 0.4, L = Math.hypot(dx, dy);
+  const a = (p.n / 256) * Math.PI, dx = p.dx !== undefined ? p.dx : Math.cos(a), dy = p.dy !== undefined ? p.dy : Math.sin(a) * 0.4, L = Math.hypot(dx, dy);
   const c = { x: p.x, y: p.y, dx: dx / L, dy: dy / L, type: 'car', col: pick(CAR_COLS, p.n), snowy: true };
+  if (carSprite(ctx, c, p.n >>> 1)) return;
   drawCar(ctx, c, 0);
   // a fat snow cap on the hood and roof
   ctx.fillStyle = '#f7fafc';
@@ -241,6 +255,7 @@ export function drawSnowman(ctx, x, y, n) {
   ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.06; ctx.beginPath(); ctx.moveTo(x - 0.3, y - 1.1); ctx.lineTo(x - 0.8, y - 1.4); ctx.moveTo(x + 0.3, y - 1.1); ctx.lineTo(x + 0.8, y - 1.35); ctx.stroke();
 }
 export function drawLamp(ctx, x, y) {
+  if (drawSpr(ctx, 'lamp', x, y)) return;
   ctx.fillStyle = '#3a3f46'; ctx.fillRect(x - 0.08, y - 8 * K, 0.16, 8 * K);
   ctx.fillRect(x - 0.08, y - 8 * K, 1.2, 0.14);
   ctx.fillStyle = '#d9dde1'; ctx.fillRect(x + 0.8, y - 8 * K + 0.1, 0.6, 0.18);

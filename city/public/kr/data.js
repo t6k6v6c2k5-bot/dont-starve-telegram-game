@@ -78,6 +78,29 @@ export function tileState(i, j) { // 'none' | 'loading' | 'ready'
   return !t ? 'missing' : t instanceof Promise ? 'loading' : 'ready';
 }
 
+function inRing(r, x, y) {
+  let c = false;
+  for (let i = 0, n = r.length / 2, j = n - 1; i < n; j = i++) {
+    const xi = r[2 * i], yi = r[2 * i + 1], xj = r[2 * j], yj = r[2 * j + 1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+// real shop / cafe / pharmacy names from OSM go onto the visible facade of their building
+function attachSigns(t, list, ox, oy, q) {
+  for (const sg of list) {
+    const x = ox + sg[0] / q, y = oy + sg[1] / q;
+    let best = null, bd = 14;
+    for (const b of t.blds) {
+      if (x < b.bb[0] - bd || x > b.bb[2] + bd || y < b.bb[1] - bd || y > b.bb[3] + bd) continue;
+      if (inRing(b.rings[0], x, y)) { best = b; bd = 0; break; }
+      const d = Math.max(b.bb[0] - x, x - b.bb[2], 0) + Math.max(b.bb[1] - y, y - b.bb[3], 0);
+      if (d < bd) { best = b; bd = d; }
+    }
+    if (!best || best.lv > 16) continue;
+    (best.signs || (best.signs = [])).push({ x, y, name: sg[2], k: META.signs ? META.signs[sg[3]] : 'shop' });
+  }
+}
 function decodeTile(i, j, raw) {
   const ts = META.ts, q = META.q, ox = i * ts, oy = j * ts;
   const t = { i, j, key: tileKey(i, j), areas: [], rivers: [], roads: [], rails: [], blds: [], pts: [], names: raw.n };
@@ -105,7 +128,64 @@ function decodeTile(i, j, raw) {
     t.blds.push({ id: t.key + ':' + idx, idx, kind: META.kinds[b[0]], lv: b[1], h: b[2] / 10, v: b[3], flags: b[4], rings, bb, tile: t, seed: hash(t.key + ':' + idx) });
   });
   for (const p of raw.p) t.pts.push({ kind: META.pts[p[0]], x: ox + p[1] / q, y: oy + p[2] / q, n: p[3] });
+  t.lines = (raw.f || []).map(f => { const pts = decodeRing(f, 2, ox, oy, q); return { kind: META.lines[f[0]], n: f[1], pts, bb: bboxOf(pts) }; });
+  attachSigns(t, raw.s || [], ox, oy, q);
+  t.plots = (raw.g || []).map(g => { const ring = ringOf(g[2], ox, oy, q); return { type: g[0], n: g[1], ring, path: pathOf([ring], true), bb: bboxOf(ring) }; });
+  yardify(t);
   return t;
+}
+
+// ---------------------------------------------------------------- courtyard details derived from the blocks
+// For every visible (south-facing) wall of an apartment block: trodden paths and benches at the entrances,
+// fenced front gardens with bushes and trees between them; cars parked along the yard driveways.
+// Door positions follow drawBuilding (bay 3.1 m, one entrance per ~16 m).
+function yardify(t) {
+  const add = p => t.pts.push(p);
+  let k = 0;
+  const R = () => { k++; return hash2(t.i * 7919 + t.j, k * 2654435 + 17) / 4294967296; };
+  for (const b of t.blds) {
+    if (b.kind !== 'apt' || b.lv < 2) continue;
+    const r = b.rings[0], n = r.length / 2;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, x1 = r[2 * i], y1 = r[2 * i + 1], x2 = r[2 * j], y2 = r[2 * j + 1];
+      const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+      if (L < 8) continue;
+      const nx = dy / L, ny = -dx / L;
+      if (ny <= 0.35) continue;                       // only walls we look at
+      const ux = dx / L, uy = dy / L, at = (tt, o) => [x1 + ux * tt + nx * o, y1 + uy * tt + ny * o];
+      const bay = 3.1, nb = Math.max(1, Math.floor((L - 0.8) / bay)), off = (L - nb * bay) / 2;
+      const doors = L > 18 ? Math.max(1, Math.round(L / 16)) : 0, dts = [];
+      for (let d = 0; d < doors; d++) dts.push(off + Math.floor(((d + 0.5) / doors) * nb) * bay + bay / 2);
+      dts.forEach((dt, di) => {
+        const len = 7 + R() * 6, [px, py] = at(dt, len / 2);
+        add({ kind: 'trail', x: px, y: py, n: (R() * 256) | 0, dx: nx, dy: ny, len });
+        if (R() < 0.8) { const [bx, by] = at(dt + (R() < 0.5 ? -2.3 : 2.3), 1.7); add({ kind: 'bench', x: bx, y: by, n: (R() * 256) | 0 }); }
+        if (di === 0 && R() < 0.6) { const [bx, by] = at(dt + 4.5, 8.5); add({ kind: 'bins', x: bx, y: by, n: 0 }); }
+      });
+      // front gardens between the entrances
+      const cuts = [0, ...dts.flatMap(d => [d - 2.2, d + 2.2]), L];
+      const fenceCol = (b.seed >>> 7) % 4;
+      for (let c = 0; c + 1 < cuts.length; c += 2) {
+        const g0 = cuts[c] + 0.6, g1 = cuts[c + 1] - 0.6;
+        if (g1 - g0 < 2.5 || b.lv < 4 && R() < 0.5) continue;
+        for (let s0 = g0; s0 < g1 - 0.5; s0 += 8) {
+          const s1 = Math.min(g1, s0 + 8), [ax, ay] = at(s0, 0), [ex, ey] = at(s1, 0);
+          add({ kind: 'garden', x: (ax + ex) / 2 + nx * 1.6, y: (ay + ey) / 2 + ny * 1.6, n: (R() * 256) | 0, x1: ax, y1: ay, x2: ex, y2: ey, nx, ny, col: fenceCol });
+          if (R() < 0.55) { const [tx, ty] = at(s0 + 1 + R() * (s1 - s0 - 2), 1.4 + R() * 1.0); add({ kind: 'yard_tree', x: tx, y: ty, n: (R() * 256) | 0 }); }
+        }
+      }
+    }
+  }
+  // cars parked along the yard driveways
+  for (const rd of t.roads) {
+    if (rd.cls !== 'svc' || rd.len < 12) continue;
+    for (let d = 4, side = 1; d < rd.len - 4; d += 5.2, side = -side) {
+      if (R() > 0.42) continue;
+      const p = pointAt(rd.pts, d), o = rd.w / 2 + 1.3, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
+      if (t.blds.some(b => x > b.bb[0] - 1 && x < b.bb[2] + 1 && y > b.bb[1] - 1 && y < b.bb[3] + 1)) continue;
+      add({ kind: 'car', x, y, n: (R() * 256) | 0, dx: p.dx, dy: p.dy });
+    }
+  }
 }
 function reverseRing(r) { const o = new Float32Array(r.length); for (let i = 0, n = r.length / 2; i < n; i++) { o[2 * i] = r[2 * (n - 1 - i)]; o[2 * i + 1] = r[2 * (n - 1 - i) + 1]; } return o; }
 export function polyLen(p) { let L = 0; for (let i = 2; i < p.length; i += 2) L += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return L; }

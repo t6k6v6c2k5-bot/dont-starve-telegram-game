@@ -1,0 +1,32 @@
+fac_khrush_panel	1536x768	a Soviet five-story grey concrete panel apartment block (khrushchyovka), exactly 5 floors, panel seams, rows of identical windows with old wooden and new white plastic frames mixed, small open balconies with rusty railings, a few glazed balconies of different colors, air conditioners
+fac_khrush_silicate	1536x768	a Soviet five-story white silicate brick apartment block, exactly 5 floors, rows of windows with mixed old wooden and white plastic frames, small balconies, some glazed with white and brown frames, satellite dishes
+fac_khrush_sand	1536x768	a Soviet five-story sand yellow brick apartment block, exactly 5 floors, windows with mixed frames, open balconies with laundry and a few glazed balconies, air conditioners
+fac_khrush_red	1536x768	a Soviet five-story red brick apartment block, exactly 5 floors, white window frames, small balconies with metal railings, some glazed
+fac_panel9_white	1536x768	a Soviet nine-story white and light blue concrete panel apartment building, exactly 9 floors, long rows of loggias, many glazed loggias with different frames, air conditioners and satellite dishes
+fac_panel9_beige	1536x768	a Soviet nine-story beige and brown concrete panel apartment building, exactly 9 floors, vertical stripes of loggias, mixed glazed loggias, a few insulated flats painted in other colors
+fac_tower16	1024x1536	a Soviet sixteen-story concrete panel residential tower, exactly 16 floors, grey and white panels, loggias, a vertical strip of stairwell windows
+fac_stalinka_yellow	1536x768	a Stalinist neoclassical five-story apartment building painted pale yellow with white stucco ornaments, cornices, pilasters, tall windows with white frames, small stone balconies with balusters, exactly 5 floors
+fac_stalinka_pink	1536x768	a Stalinist neoclassical four-story apartment building painted soft pink with white stucco cornices and pilasters, tall arched windows on the ground floor, exactly 4 floors
+fac_modern	1536x768	a modern Ukrainian residential building, exactly 10 floors, ventilated facade panels in beige, grey and terracotta blocks, big plastic windows, glazed balconies
+fac_house_white	1536x512	a single-story Ukrainian village house wall, whitewashed walls, blue window frames with carved shutters, exactly 1 floor, a door with a small canopy
+fac_house_brick	1536x512	a single-story Ukrainian private house wall of red brick, white plastic windows, exactly 1 floor, a metal door
+fac_house_siding	1536x512	a two-story modern Ukrainian cottage wall with beige siding and brown trim, plastic windows, exactly 2 floors
+fac_shops	1536x384	a ground floor row of small shops in a Soviet apartment block, big shop windows with goods, colorful signboards without letters, glass doors, exactly 1 floor
+fac_school	1536x768	a typical Soviet three-story school building with light yellow walls and long ribbon windows, exactly 3 floors
+fac_kindergarten	1536x512	a Soviet two-story kindergarten building with pastel walls and colorful decorative panels, exactly 2 floors
+fac_hospital	1536x768	a Soviet five-story hospital building with white tiled walls and regular windows, exactly 5 floors
+fac_office	1536x768	a Soviet modernist administrative building with concrete fins and ribbon windows, exactly 4 floors
+fac_industrial	1536x768	a huge steel mill workshop wall of rusty corrugated metal and soot-stained brick with long rows of industrial windows high up, big gate
+fac_garages	1536x384	a row of Soviet metal garages with painted garage doors in different faded colors, rust streaks
+roof_flat	1024x1024	TOP|top-down view of a flat snowy bitumen roof of a Soviet apartment block, grey roofing showing through snow drifts, a few vents
+roof_slate	1024x1024	TOP|top-down view of a snowy grey asbestos slate roof surface with corrugated rows, snow on most of it
+roof_metal_red	1024x1024	TOP|top-down view of a snowy red metal tile roof surface, snow covering most of it, red showing at the bottom
+roof_metal_green	1024x1024	TOP|top-down view of a snowy green metal roof sheet surface with standing seams, snow covering most of it
+roof_industrial	1024x1024	TOP|top-down view of a snowy industrial roof with corrugated metal sheets, skylight strips and rust stains
+gr_snow	1024x1024	TOP|top-down view of fresh snow on the ground with soft small drifts and footprints
+gr_trodden	1024x1024	TOP|top-down view of trodden packed snow with many footprints and sled tracks, a bit grey
+gr_asphalt	1024x1024	TOP|top-down view of a winter asphalt road surface with dirty slush and wheel ruts
+gr_sidewalk	1024x1024	TOP|top-down view of grey concrete paving tiles of a city sidewalk with snow in the joints
+gr_ice	1024x1024	TOP|top-down view of slippery blue ice on a frozen pond with cracks and snow patches
+gr_ore	1024x1024	TOP|top-down view of rusty red iron ore dust and dirty snow on industrial ground
+gr_quarry	1024x1024	TOP|top-down view of red and brown iron ore rock terraces of an open pit quarry with snow on ledges

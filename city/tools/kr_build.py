@@ -188,6 +188,12 @@ def enc(coords, ox, oy, closed=False):
     return out
 
 
+def num(v):
+    import re
+    m = re.match(r"\s*([0-9]+(?:[.,][0-9]+)?)", v or "")
+    return float(m.group(1).replace(",", ".")) if m else 0.0
+
+
 def tile_of(x, y):
     return int(x // TS), int(y // TS)
 
@@ -207,7 +213,7 @@ def tiles_for_bounds(b, m=0):
 # ---------------------------------------------------------------- main
 def main(src, out):
     raw = json.load(open(src, encoding="utf-8"))
-    tiles = defaultdict(lambda: {"a": [], "r": [], "l": [], "w": [], "b": [], "p": [], "n": []})
+    tiles = defaultdict(lambda: {"a": [], "r": [], "l": [], "w": [], "b": [], "p": [], "n": [], "g": [], "s": [], "f": []})
     names = defaultdict(dict)
 
     def name_id(key, name):
@@ -299,11 +305,14 @@ def main(src, out):
                 nid = name_id((i, j), name) if name and cls in ("pri", "sec", "ter", "res", "ped") else -1
                 tiles[(i, j)]["r"].append([["pri", "sec", "ter", "res", "ped", "svc", "trk", "foot", "path"].index(cls), round(wid * 2), flags, nid] + enc(part.coords, i * TS, j * TS))
     road_tree = STRtree(road_lines)
-    all_road_geoms = []
+    all_road_geoms, axis_lines = [], []
     for r in raw["roads"]:
         cls, wid = ROAD[r["tags"]["highway"]]
+        if cls in ("pri", "sec", "ter", "res", "svc"):
+            axis_lines.append((LineString([proj(*p) for p in r["pts"]]), wid))
         if cls in ("pri", "sec", "ter", "res", "svc", "ped"):
             all_road_geoms.append(LineString([proj(*p) for p in r["pts"]]).buffer(wid / 2 + 1.5, cap_style=2))
+    axis_tree = STRtree([a[0] for a in axis_lines])
     print("roads", len(raw["roads"]))
 
     # ---- rails
@@ -332,8 +341,10 @@ def main(src, out):
     print("buildings", len(blds))
 
     homes_cand = []
+    house_list = []
     bld_geoms = []
     tile_bld_count = defaultdict(int)
+    bld_landmarks = []
     for idx, (p, t) in enumerate(blds):
         rp = p.representative_point()
         lu = landuse_at(rp)
@@ -424,6 +435,13 @@ def main(src, out):
         tile_bld_count[(i, j)] += 1
         tiles[(i, j)]["b"].append([KINDS.index(kind), levels, hgt, variant, flags] + rings)
         bld_geoms.append(p)
+        nm = t.get("name") or t.get("name:uk")
+        if nm and bt not in ("house", "apartments", "garages", "garage", "service", "ruins", "roof", "detached") and kind not in ("shed", "garage", "svc") and a > 150 and not nm.isdigit():
+            tiles[(i, j)]["s"].append([round((rp.x - ox) * Q), round((rp.y - oy) * Q), nm[:28], 7])
+        if t.get("man_made") == "mineshaft":
+            bld_landmarks.append(("headframe", rp.x, rp.y))
+        if kind in ("house", "dacha") and a > 25:
+            house_list.append((p, kind, i, j))
         if kind in ("apt", "house") and a > 40:
             homes_cand.append((idx, p, kind, levels, (i, j), bi, t.get("addr:street")))
     bld_tree = STRtree(bld_geoms)
@@ -431,13 +449,86 @@ def main(src, out):
 
     # ---- points of interest
     PT = ["bench", "play", "chimney", "tram_stop", "bus_stop", "shop", "pharmacy", "cafe", "bins", "mast", "church", "fuel",
-          "tree", "yard_tree", "snowman", "swing", "slide", "rack", "kids", "car", "lamp", "grannies", "dog", "skater", "xmas", "garage_row"]
+          "tree", "yard_tree", "snowman", "swing", "slide", "rack", "kids", "car", "lamp", "grannies", "dog", "skater", "xmas", "garage_row",
+          "gate", "doghouse", "woodpile", "ore_pile", "pipes", "container", "crane", "scrap",
+          "crossing", "signal", "memorial", "billboard", "pylon", "pole", "fountain", "urn", "kiosk", "shed", "laundry", "well", "dovecote",
+          "headframe", "tvtower"]
+    SIGN_KINDS = ["shop", "food", "cafe", "pharmacy", "bank", "post", "beauty", "other"]
+    real_trees = []
+
+    def road_angle(x, y):
+        best, bd = None, 25
+        pt = Point(x, y)
+        for k in axis_tree.query(pt.buffer(25)):
+            d = axis_lines[k][0].distance(pt)
+            if d < bd:
+                best, bd = k, d
+        if best is None:
+            return None
+        ln = axis_lines[best][0]
+        d = ln.project(pt)
+        a, b = ln.interpolate(max(0, d - 2)), ln.interpolate(min(ln.length, d + 2))
+        ang = math.atan2(b.y - a.y, b.x - a.x) % math.pi
+        return int(ang / math.pi * 256) % 256, axis_lines[best][1], ln.interpolate(d)
     xmas = None
+    for kind, x, y in bld_landmarks:
+        i, j = tile_of(x, y)
+        tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), h32("lm", x, y) % 256])
     for poi in raw["pois"]:
         t = poi["tags"]
         x, y = proj(poi["lon"], poi["lat"])
         kind = None
         am = t.get("amenity")
+        nm = t.get("name") or t.get("name:uk") or t.get("brand")
+        if nm and (("shop" in t and t["shop"] not in ("kiosk", "vacant")) or am in ("cafe", "restaurant", "fast_food", "bar", "pub", "pharmacy", "bank", "post_office", "clinic", "dentist")):
+            sk = ("pharmacy" if am in ("pharmacy", "clinic", "dentist") or t.get("shop") == "chemist" else "bank" if am == "bank" else "post" if am == "post_office"
+                  else "cafe" if am in ("cafe", "restaurant", "fast_food", "bar", "pub") else "food" if t.get("shop") in ("convenience", "supermarket", "butcher", "bakery", "confectionery", "alcohol", "greengrocer")
+                  else "beauty" if t.get("shop") in ("hairdresser", "beauty", "cosmetics") else "shop")
+            i, j = tile_of(x, y)
+            if 0 <= i < NX and 0 <= j < NY:
+                tiles[(i, j)]["s"].append([round((x - i * TS) * Q), round((y - j * TS) * Q), nm[:28], SIGN_KINDS.index(sk)])
+        hw, nat = t.get("highway"), t.get("natural")
+        hgt0 = None
+        if t.get("man_made") == "mineshaft":
+            kind = "headframe"
+        elif t.get("man_made") in ("tower", "mast") and t.get("tower:type") == "communication" and num(t.get("height")) >= 100:
+            kind = "tvtower"
+        elif nat == "tree":
+            real_trees.append((x, y))
+            kind, hgt0 = "tree", h32("rt", x, y) % 256
+        elif hw == "street_lamp":
+            kind = "lamp"
+        elif hw == "crossing":
+            ra = road_angle(x, y)
+            if ra is None:
+                continue
+            kind, hgt0 = "crossing", ra[0]
+            x, y = ra[2].x, ra[2].y
+        elif hw == "traffic_signals":
+            kind = "signal"
+        elif t.get("barrier") in ("gate", "lift_gate"):
+            kind, hgt0 = "gate", (road_angle(x, y) or (h32("g", x, y) % 256,))[0]
+        elif t.get("historic") in ("memorial", "monument") or t.get("tourism") == "artwork":
+            kind = "memorial"
+        elif t.get("advertising") == "billboard":
+            kind = "billboard"
+        elif t.get("power") == "tower":
+            kind = "pylon"
+        elif t.get("power") == "pole":
+            kind = "pole"
+        elif am == "fountain":
+            kind = "fountain"
+        elif am == "waste_basket":
+            kind = "urn"
+        elif am == "shelter":
+            kind = "bus_stop"
+        elif t.get("shop") == "kiosk":
+            kind = "kiosk"
+        if kind:
+            i, j = tile_of(x, y)
+            if 0 <= i < NX and 0 <= j < NY:
+                tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), hgt0 if hgt0 is not None else h32("pp", x, y) % 256])
+            continue
         if am == "bench":
             kind = "bench"
         elif t.get("leisure") == "playground":
@@ -472,6 +563,47 @@ def main(src, out):
                     hgt = 0
                 hgt = hgt or (60 + h32("ch", x, y) % 120)
             tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), hgt])
+
+    # ---- linear details: fences, walls, hedges, tree rows, power lines, pipelines
+    LINE_KINDS = ["fence", "wall", "hedge", "power", "pipe", "concrete", "railing", "retaining"]
+    n_lines = 0
+    for l in raw.get("lines", []):
+        t = l["tags"]
+        b = t.get("barrier")
+        if t.get("natural") == "tree_row":
+            ln = LineString([proj(*p) for p in l["pts"]])
+            d = 3.0
+            while d < ln.length:
+                pt = ln.interpolate(d); d += 6.5 + rnd("trw", pt.x, pt.y) * 2
+                real_trees.append((pt.x, pt.y))
+                put_xy = tile_of(pt.x, pt.y)
+                if 0 <= put_xy[0] < NX and 0 <= put_xy[1] < NY:
+                    tiles[put_xy]["p"].append([PT.index("tree"), round((pt.x - put_xy[0] * TS) * Q), round((pt.y - put_xy[1] * TS) * Q), h32("rt", pt.x, pt.y) % 256])
+            continue
+        if b in ("fence", "guard_rail"):
+            ft = t.get("fence_type", "")
+            kind = "concrete" if ft in ("concrete", "brick", "stone") else "railing" if ft in ("railing", "metal_bars") or b == "guard_rail" else "fence"
+        elif b == "wall":
+            kind = "wall"
+        elif b == "retaining_wall":
+            kind = "retaining"
+        elif b == "hedge":
+            kind = "hedge"
+        elif t.get("power") in ("line", "minor_line"):
+            kind = "power"
+        elif t.get("man_made") == "pipeline" and t.get("location") != "underground":
+            kind = "pipe"
+        else:
+            continue
+        ln = LineString([proj(*p) for p in l["pts"]]).simplify(0.3)
+        if ln.length < 2:
+            continue
+        for i, j in tiles_for_bounds(ln.bounds, 2):
+            for part in lines_of(ln.intersection(tile_box(i, j, 1))):
+                tiles[(i, j)]["f"].append([LINE_KINDS.index(kind), h32("ln", part.coords[0][0], part.coords[0][1]) % 256] + enc(part.coords, i * TS, j * TS))
+                n_lines += 1
+    print("real trees", len(real_trees), "line pieces", n_lines)
+    real_tree_index = STRtree([Point(x, y) for x, y in real_trees]) if real_trees else None
 
     # ---- courtyards: sample points among apartment blocks
     print("courtyards...")
@@ -540,6 +672,8 @@ def main(src, out):
                     d += 11 + rnd("tr", d, pt.x) * 6
                     if landuse_at(pt) in ("ind", "quarry", "farm", "rail"):
                         continue
+                    if real_tree_index is not None and len(real_tree_index.query(pt.buffer(9))):
+                        continue
                     if any(bld_geoms[k].distance(pt) < 3 for k in bld_tree.query(pt.buffer(3))):
                         continue
                     if any(all_road_geoms[k].contains(pt) for k in road_buf_tree.query(pt)):
@@ -549,6 +683,117 @@ def main(src, out):
                         tiles[(i, j)]["p"].append([PT.index("tree"), round((pt.x - i * TS) * Q), round((pt.y - j * TS) * Q), h32("t", pt.x) % 256])
                         n_tree += 1
     print("street trees", n_tree)
+
+    def put_pt(kind, x, y, n):
+        i, j = tile_of(x, y)
+        if 0 <= i < NX and 0 <= j < NY:
+            tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), int(n) % 256])
+
+    # ---- private plots: split the land between neighbouring houses, keep off the streets
+    print("plots...")
+    from shapely.ops import voronoi_diagram
+    from shapely.geometry import MultiPoint
+    n_plot = 0
+    # Voronoi cells per tile (one huge diagram trips GEOS), with a margin so cells match across tile edges
+    cells = []
+    by_tile = defaultdict(list)
+    for (p, *_r) in house_list:
+        c = p.centroid
+        by_tile[tile_of(c.x, c.y)].append((round(c.x, 1), round(c.y, 1)))
+    for (ti, tj), own in by_tile.items():
+        pts = set(own)
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                if di or dj:
+                    for q in by_tile.get((ti + di, tj + dj), []):
+                        if ti * TS - 60 < q[0] < (ti + 1) * TS + 60 and tj * TS - 60 < q[1] < (tj + 1) * TS + 60:
+                            pts.add(q)
+        if len(pts) < 2:
+            continue
+        own_set = set(own)
+        try:
+            vd = voronoi_diagram(MultiPoint(list(pts)), envelope=tile_box(ti, tj, 80), tolerance=0.2)
+        except Exception as e:
+            print("voronoi skip", ti, tj, e)
+            continue
+        for cell in vd.geoms:
+            if any(cell.contains(Point(q)) for q in own_set if cell.bounds[0] <= q[0] <= cell.bounds[2] and cell.bounds[1] <= q[1] <= cell.bounds[3]):
+                cells.append(cell)
+    cell_tree = STRtree(cells)
+    for hi, (p, kind, i, j) in enumerate(house_list):
+        c = p.centroid
+        cand = [cells[k] for k in cell_tree.query(c) if cells[k].contains(c)]
+        if not cand:
+            continue
+        R = 13 if kind == "house" else 8
+        plot = cand[0].intersection(p.buffer(R, join_style=2))
+        near_roads = [all_road_geoms[k] for k in road_buf_tree.query(plot)]
+        if near_roads:
+            plot = plot.difference(unary_union(near_roads))
+        parts = [q for q in polys_of(plot)] if not isinstance(plot, Polygon) else [plot]
+        parts = [q for q in parts if q.contains(c) or q.intersects(p)]
+        if not parts:
+            continue
+        plot = max(parts, key=lambda q: q.area).simplify(0.4, preserve_topology=True)
+        if plot.area < 70 or not isinstance(plot, Polygon):
+            continue
+        ox, oy = i * TS, j * TS
+        seed = h32("plot", c.x, c.y)
+        tiles[(i, j)]["g"].append([0, seed % 256, enc(plot.exterior.coords, ox, oy, True)])
+        n_plot += 1
+        # the side toward the street: gate there, vegetable beds at the back
+        if near_roads:
+            ru = unary_union(near_roads)
+            from shapely.ops import nearest_points
+            gp = nearest_points(plot.exterior, ru)[0]
+            vx, vy = c.x - gp.x, c.y - gp.y
+            L = math.hypot(vx, vy) or 1
+            vx, vy = vx / L, vy / L
+            ang = int(((math.atan2(vx, -vy)) % math.pi) / math.pi * 256)  # fence direction at the gate
+            put_pt("gate", gp.x, gp.y, ang)
+            if rnd("dog", hi) < 0.45:
+                put_pt("doghouse", gp.x + vx * 2.2 + vy * 1.8, gp.y + vy * 2.2 - vx * 1.8, seed)
+            # beds behind the house
+            mrr = p.minimum_rotated_rectangle
+            depth = math.sqrt(p.area) / 2
+            bx, by = c.x + vx * (depth + 5.5), c.y + vy * (depth + 5.5)
+            bed = Polygon([(bx + vy * 4 - vx * 2.5, by - vx * 4 - vy * 2.5), (bx - vy * 4 - vx * 2.5, by + vx * 4 - vy * 2.5),
+                           (bx - vy * 4 + vx * 2.5, by + vx * 4 + vy * 2.5), (bx + vy * 4 + vx * 2.5, by - vx * 4 + vy * 2.5)]).intersection(plot.buffer(-0.8))
+            if isinstance(bed, Polygon) and bed.area > 12 and not bed.intersects(p):
+                tiles[(i, j)]["g"].append([1, seed % 256, enc(bed.exterior.coords, ox, oy, True)])
+            if rnd("wood", hi) < 0.5:
+                put_pt("woodpile", c.x + vy * (depth + 1.2), c.y - vx * (depth + 1.2), seed >> 8)
+            if rnd("ft", hi) < 0.7:
+                tx, ty = bx + vy * (rnd("ftx", hi) - 0.5) * 6, by - vx * (rnd("ftx", hi) - 0.5) * 6
+                if plot.contains(Point(tx, ty)) and not p.buffer(1.5).contains(Point(tx, ty)):
+                    put_pt("yard_tree", tx, ty, seed >> 4)
+    print("plots", n_plot)
+
+    # ---- industrial yards: ore piles, pipes, containers, cranes, scrap
+    n_ind = 0
+    for g, c in zip(area_geoms, area_cls):
+        if c != "ind" or g.area > 3e6:
+            continue
+        b0 = g.bounds
+        st = 16.0
+        for x in np.arange(b0[0] + st / 2, b0[2], st):
+            for y in np.arange(b0[1] + st / 2, b0[3], st):
+                r = rnd("ind", x, y)
+                if r > 0.2:
+                    continue
+                jx, jy = x + (rnd("ix", x, y) - 0.5) * 8, y + (rnd("iy", x, y) - 0.5) * 8
+                pt = Point(jx, jy)
+                if not g.contains(pt):
+                    continue
+                if any(bld_geoms[k].distance(pt) < 5 for k in bld_tree.query(pt.buffer(5))):
+                    continue
+                if any(all_road_geoms[k].distance(pt) < 2 for k in road_buf_tree.query(pt.buffer(2))):
+                    continue
+                k = r / 0.2
+                kind = "ore_pile" if k < 0.4 else "container" if k < 0.6 else "pipes" if k < 0.75 else "scrap" if k < 0.9 else "crane"
+                put_pt(kind, jx, jy, h32("in", jx, jy))
+                n_ind += 1
+    print("industrial props", n_ind)
 
     # ---- homes: apartments ordered from the centre outwards
     cx, cy = proj(*CENTER)
@@ -648,7 +893,7 @@ def main(src, out):
             f.write(s)
     labels = [[round(p[0]), round(p[1]), p[2], {"town": 3, "suburb": 2, "village": 2, "quarter": 1}.get(p[3], 1)] for p in places]
     meta = {"bbox": BBOX, "kx": KX, "ky": KY, "ts": TS, "q": Q, "nx": NX, "ny": NY, "w": round(W), "h": round(H),
-            "center": [round(cx), round(cy)], "kinds": KINDS, "areas": AREA_Z, "pts": PT,
+            "center": [round(cx), round(cy)], "kinds": KINDS, "areas": AREA_Z, "pts": PT, "lines": LINE_KINDS, "signs": SIGN_KINDS,
             "roads": ["pri", "sec", "ter", "res", "ped", "svc", "trk", "foot", "path"], "rails": ["rail", "lrt", "tram"],
             "tiles": tile_index, "labels": labels, "homes": len(homes), "homePage": PAGE,
             "attribution": "© OpenStreetMap contributors", "v": int(__import__("time").time())}
