@@ -1,0 +1,12 @@
+name = "pixel-city"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pixel-city"
+database_id = "9de2989c-32e2-4c89-86f1-0cca92a54c40"
+
+[triggers]
+crons = ["7 * * * *"]
