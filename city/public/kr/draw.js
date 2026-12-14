@@ -333,7 +333,7 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   if (emi) return;
   if (b.signs && s >= 4) drawSigns(ctx, b, walls);
   // roof
-  if ((b.flags & 1) && b.kind !== 'apt') pitchedRoof(ctx, b, outer, wallH, s);
+  if ((b.flags & 1) && (b.kind !== 'apt' || (b.flags & 4))) pitchedRoof(ctx, b, outer, wallH, s);
   else flatRoof(ctx, b, hk, s);
 }
 
@@ -679,26 +679,34 @@ function pitchedRoof(ctx, b, outer, wallH, s) {
   const [c0, c1, c2, c3] = or.c;
   const rh = Math.min(3.2, or.wid * 0.42), z = wallH, zr = wallH + rh;
   const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-  const r0 = mid(c0, c3), r1 = mid(c1, c2);
+  let r0 = mid(c0, c3), r1 = mid(c1, c2);
+  const hip = !!(b.flags & 4); // hipped (вальмовая): slopes on all four sides, the ridge shorter than the house
+  if (hip) { const k = Math.min(0.45, (or.wid / 2) / Math.max(1, or.len)), a = r0, c = r1; r0 = [a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k]; r1 = [c[0] + (a[0] - c[0]) * k, c[1] + (a[1] - c[1]) * k]; }
   const P = (p, zz) => [p[0], p[1] - zz * K];
   const roofCol = ROOF_COL[(b.v + (b.seed >>> 5)) % ROOF_COL.length];
   const slopes = [
     { pts: [P(c0, z), P(c1, z), P(r1, zr), P(r0, zr)], ey: (c0[1] + c1[1]) / 2 },
     { pts: [P(c3, z), P(c2, z), P(r1, zr), P(r0, zr)], ey: (c3[1] + c2[1]) / 2 },
-  ].sort((a, c) => a.ey - c.ey);
+  ];
   const gables = [[P(c0, z), P(c3, z), P(r0, zr)], [P(c1, z), P(c2, z), P(r1, zr)]];
+  if (hip) for (const [g, e] of [[gables[0], (c0[1] + c3[1]) / 2], [gables[1], (c1[1] + c2[1]) / 2]]) slopes.push({ pts: g, ey: e });
+  slopes.sort((a, c) => a.ey - c.ey);
   const wall = wallColor(b);
-  for (const g of gables) { ctx.fillStyle = shade(wall, 0.9); ctx.beginPath(); ctx.moveTo(...g[0]); ctx.lineTo(...g[1]); ctx.lineTo(...g[2]); ctx.closePath(); ctx.fill(); }
+  if (!hip) for (const g of gables) { ctx.fillStyle = shade(wall, 0.9); ctx.beginPath(); ctx.moveTo(...g[0]); ctx.lineTo(...g[1]); ctx.lineTo(...g[2]); ctx.closePath(); ctx.fill(); }
+  const poly = pts => { ctx.beginPath(); ctx.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) ctx.lineTo(...pts[i]); ctx.closePath(); };
+  const front = slopes.length - 1;
   const rtex = TEX.ready && s >= 2 && roofMaterial(b);
-  slopes.forEach((sl, k) => {
+  slopes.forEach((sl, kk) => {
+    const k = kk === front ? 1 : 0;
     ctx.fillStyle = k === 1 ? '#f3f7fa' : '#dbe4ee';
     if (rtex && TEX.mods[rtex]) {
       const p = ctx.createPattern(TEX.mods[rtex], 'repeat'); p.setTransform(new DOMMatrix([1 / TEX.ppm, 0, 0, 1 / TEX.ppm, 0, 0])); ctx.fillStyle = p;
-      ctx.beginPath(); ctx.moveTo(...sl.pts[0]); ctx.lineTo(...sl.pts[1]); ctx.lineTo(...sl.pts[2]); ctx.lineTo(...sl.pts[3]); ctx.closePath(); ctx.fill();
-      if (rtex !== 'roof_slate') { ctx.fillStyle = rtex === 'roof_metal_red' ? 'rgba(70,25,25,.38)' : 'rgba(20,50,35,.42)'; ctx.fill(); } // deep burgundy / dark green metal tile, not candy colours
+      poly(sl.pts); ctx.fill();
+      if (rtex !== 'roof_slate') { ctx.fillStyle = rtex === 'roof_metal_red' ? 'rgba(80,30,25,.5)' : 'rgba(20,50,35,.45)'; ctx.fill(); } // deep burgundy / dark green metal tile, not candy colours
       ctx.fillStyle = k === 1 ? 'rgba(236,241,246,.32)' : 'rgba(225,233,242,.62)'; // the sunny slope has thawed patchy, the shaded one keeps its snow
     }
-    ctx.beginPath(); ctx.moveTo(...sl.pts[0]); ctx.lineTo(...sl.pts[1]); ctx.lineTo(...sl.pts[2]); ctx.lineTo(...sl.pts[3]); ctx.closePath(); ctx.fill();
+    poly(sl.pts); ctx.fill();
+    if (sl.pts.length === 3) { ctx.fillStyle = 'rgba(90,100,120,.12)'; ctx.fill(); } // the hip end turned away from the sun
     // eave strip where the roofing shows under the snow
     ctx.strokeStyle = roofCol; ctx.lineWidth = Math.max(0.22, 1.5 / s);
     ctx.beginPath(); ctx.moveTo(...sl.pts[0]); ctx.lineTo(...sl.pts[1]); ctx.stroke();

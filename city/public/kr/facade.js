@@ -51,7 +51,7 @@ export function archOf(b) {
     else if (lv >= 9) a = v % 5 === 0 ? 'p9b' : 'p9';
     else if (lv >= 6) a = v % 2 ? 'p9b' : 'mod';
     else if (lv <= 2) a = 'house';
-    else if (old && lv <= 5) a = 'st';
+    else if ((old || (b.flags & 4)) && lv <= 6) a = 'st'; // a hipped roof on a 2-6 storey block: a 1950s stalinka
     else a = v % 2 ? 'k5b' : 'k5p';
   } else if (k === 'house' || k === 'dacha') a = 'house';
   else if (k === 'com') a = lv >= 3 ? 'office' : 'shop';
@@ -142,6 +142,8 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
     if (A.garage) { if (!emi) garageWall(ctx, b, w, s, light); continue; }
     if (A.shed) { if (!emi && w.L > 2.5) fq(ctx, shade('#5e4a3c', light), w, w.L / 2 - 0.5, w.L / 2 + 0.5, 0, 2); continue; }
 
+    const arcs = archesOn(b, w), archH = arcs.length ? archHeightOf(A, lv) : 0;
+    const underArch = (t, z0) => z0 < archH && arcs.some(a => Math.abs(t - a.t) < a.w / 2 + A.bay * 0.45);
     const { nb, off, idx } = entrances(b, w);
     const doors = new Set(idx);
     if (!A.sec && (A.house || A.shop || A.school || A.hosp || A.office) && !w.inner && w.L > 5 && (w.ny > 0.5 || w.L > 12)) doors.add(Math.floor(nb / 2));
@@ -151,6 +153,7 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
       for (let i = 0; i < nb; i++) {
         const t = off + (i + 0.5) * A.bay;
         const h = hsh(b.seed, i + (w.inner ? 977 : 0) + Math.round(w.x1 * 3), f);
+        if (underArch(t, z0)) continue; // the passage takes this bay
         if (doors.has(i)) {
           if (f === 0) { entrance(ctx, b, w, t, A, s, emi, light, h); continue; }
           stairWindow(ctx, w, t, z0 - fh * 0.5, A, s, emi, litFrac, h); continue;
@@ -159,11 +162,60 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
         flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, base);
       }
     }
+    for (const a of arcs) archway(ctx, w, a, archH, A, s, emi, light, base);
     if (!emi && s >= 4 && !A.house) { // drainpipes at the ends of the wall
       for (const t of [0.35, w.L - 0.35]) fq(ctx, shade('#8d9399', light), w, t - 0.08, t + 0.08, 0, top - 0.2, 0.12);
     }
   }
   return true;
+}
+
+// ------------------------------------------------------------------ arches: real passages through the block
+// (driveways and paths of the map that run through the building; OSM tunnel=building_passage)
+function archesOn(b, w) {
+  if (!b.arches || w.L < 4) return [];
+  const out = [];
+  for (const a of b.arches) {
+    const dx = a.x - w.x1, dy = a.y - w.y1, t = dx * w.ux + dy * w.uy, d = Math.abs(dx * w.nx + dy * w.ny);
+    if (d < 1.2 && t > -1.5 && t < w.L + 1.5 && w.L > a.w + 1) out.push({ t: Math.max(a.w / 2 + 0.3, Math.min(w.L - a.w / 2 - 0.3, t)), w: a.w });
+  }
+  return out;
+}
+function archHeightOf(A, lv) {
+  if (A.f0) return A.pl + A.f0 + (lv > 4 ? A.fh : 0);          // stalinka: tall, often two storeys
+  return A.pl + A.fh - 0.15;                                     // panel and brick blocks: one storey
+}
+function archway(ctx, w, a, ah, A, s, emi, light, base) {
+  const t0 = a.t - a.w / 2, t1 = a.t + a.w / 2, round = !!(A.stucco || A.brick);
+  const r = round ? a.w / 2 : 0, zs = ah - r; // springing line of the vault
+  const shape = (d, inset = 0) => {
+    ctx.beginPath();
+    const p0 = P(w, t0 + inset, 0, d); ctx.moveTo(p0[0], p0[1]);
+    const p1 = P(w, t0 + inset, zs - inset * 0.5, d); ctx.lineTo(p1[0], p1[1]);
+    if (round) for (let k = 1; k <= 10; k++) { const an = Math.PI - Math.PI * k / 10, q = P(w, a.t + Math.cos(an) * (r - inset), zs + Math.sin(an) * (r - inset), d); ctx.lineTo(q[0], q[1]); }
+    else { const q = P(w, t1 - inset, ah - inset, d), q0 = P(w, t0 + inset, ah - inset, d); ctx.lineTo(q0[0], q0[1]); ctx.lineTo(q[0], q[1]); }
+    const p2 = P(w, t1 - inset, 0, d); ctx.lineTo(p2[0], p2[1]); ctx.closePath();
+  };
+  if (emi) { // a bare bulb in the vault, its light on the trodden snow
+    const [x, y] = P(w, a.t, ah - 0.4, 0.2);
+    ctx.fillStyle = 'rgba(255,214,140,.9)'; ctx.fillRect(x - 0.12, y - 0.12, 0.24, 0.24);
+    fq(ctx, 'rgba(255,200,120,.25)', w, t0 + 0.2, t1 - 0.2, 0, 0.6, 0.3);
+    return;
+  }
+  // the frame: rusticated stone round the stalinka arch, a concrete lintel on panel blocks
+  if (round) { ctx.fillStyle = shade(base, light * 1.12); shape(0.02, -0.35); ctx.fill(); }
+  else fq(ctx, shade('#a9a59d', light), w, t0 - 0.3, t1 + 0.3, ah - 0.05, ah + 0.4, 0.03);
+  // the tunnel: dark, with the bright courtyard at the far end
+  ctx.fillStyle = '#23272d'; shape(0.01); ctx.fill();
+  if (s >= 2) {
+    ctx.fillStyle = 'rgba(205,216,228,.85)'; shape(0.0, a.w * 0.22); ctx.fill(); // daylight through the passage
+    fq(ctx, 'rgba(35,39,45,.55)', w, t0 + a.w * 0.22, t1 - a.w * 0.22, 0, Math.min(1.6, zs)); // darker floor of the far end
+    if (s >= 4) { // the walls of the tunnel in perspective and the trodden snow in it
+      fq(ctx, 'rgba(70,74,80,.8)', w, t0, t0 + a.w * 0.22, 0, zs); fq(ctx, 'rgba(50,54,60,.8)', w, t1 - a.w * 0.22, t1, 0, zs);
+      fq(ctx, '#cfd7df', w, t0 + 0.1, t1 - 0.1, 0, 0.18, 0.02);
+      fq(ctx, '#8d96a0', w, t0 + a.w * 0.3, t1 - a.w * 0.3, 0, 0.14, 0.03);
+    }
+  }
 }
 
 // entrances of a block: on the courtyard side (b.entr from the map build), one per section
@@ -172,7 +224,15 @@ export function entrances(b, w) {
   const nb = Math.max(1, Math.floor((w.L - 0.6) / A.bay)), off = (w.L - nb * A.bay) / 2, idx = [];
   if (A.sec && !w.inner && w.L > 9) {
     const side = b.entr === undefined || b.entr < 0 ? w.ny > 0.35 : Math.cos(Math.atan2(w.ny, w.nx) - b.entr) > 0.6;
-    if (side) { const n = Math.max(1, Math.round(w.L / A.sec)); for (let d = 0; d < n; d++) idx.push(Math.min(nb - 1, Math.floor(((d + 0.5) / n) * nb))); }
+    if (side) {
+      const arcs = archesOn(b, w), n = Math.max(1, Math.round(w.L / A.sec));
+      for (let d = 0; d < n; d++) {
+        let k = Math.min(nb - 1, Math.floor(((d + 0.5) / n) * nb));
+        const hit = k2 => arcs.some(a => Math.abs(off + (k2 + 0.5) * A.bay - a.t) < a.w / 2 + A.bay * 0.6);
+        if (hit(k)) k = !hit(k - 1) && k > 0 ? k - 1 : !hit(k + 1) && k < nb - 1 ? k + 1 : -1; // the door moves beside the arch
+        if (k >= 0 && !idx.includes(k)) idx.push(k);
+      }
+    }
   }
   return { nb, off, idx, ts: idx.map(i => off + (i + 0.5) * A.bay), bay: A.bay };
 }

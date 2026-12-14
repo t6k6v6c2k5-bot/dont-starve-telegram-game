@@ -321,6 +321,16 @@ def main(src, out):
         if cls in ("pri", "sec", "ter", "res", "svc", "ped"):
             all_road_geoms.append(LineString([proj(*p) for p in r["pts"]]).buffer(wid / 2 + 1.5, cap_style=2))
     axis_tree = STRtree([a[0] for a in axis_lines])
+    # driveways and paths that run through a building = arches (building passages)
+    pass_lines, pass_meta = [], []
+    for r in raw["roads"]:
+        t = r["tags"]
+        cls, wid = ROAD[t["highway"]]
+        tagged = t.get("tunnel") in ("building_passage", "yes")
+        if cls in ("svc", "foot", "path", "res", "ped", "trk") or tagged:
+            pass_lines.append(LineString([proj(*p) for p in r["pts"]]))
+            pass_meta.append((3.8 if cls in ("svc", "res", "trk") else 2.8, tagged))
+    pass_tree = STRtree(pass_lines)
     print("roads", len(raw["roads"]))
 
     # ---- rails
@@ -353,6 +363,40 @@ def main(src, out):
     bld_geoms = []
     tile_bld_count = defaultdict(int)
     bld_landmarks = []
+    n_arches = [0]
+    # arches: a driveway or path running through a block; each opening goes to the section whose wall it is in
+    sec_tree = STRtree([bp for bp, _, _ in blds])
+    arch_for, arch_seen = defaultdict(list), set()
+    for k, ln in enumerate(pass_lines):
+        aw, tagged = pass_meta[k]
+        for m in sec_tree.query(ln):
+            p = blds[m][0]
+            if p.area < 150 or not ln.intersects(p):
+                continue
+            e = list(p.minimum_rotated_rectangle.exterior.coords)
+            short = max(0.1, min(math.dist(e[0], e[1]), math.dist(e[1], e[2])))
+            if ln.intersection(p).length < (1.5 if tagged else max(5.0, short * 0.6)):
+                continue  # just touching the wall, not running through
+            members = [n for n in sec_tree.query(p.buffer(0.6)) if blds[n][0].distance(p) < 0.6]
+            block = unary_union([blds[n][0] for n in members]).buffer(0.4).buffer(-0.4)
+            parts = [g for g in polys_of(block) if g.intersects(p)] if not block.is_empty else []
+            ext = parts[0].exterior if parts else p.exterior
+            xs = ln.intersection(ext)
+            qs = list(xs.geoms if hasattr(xs, "geoms") else [xs])
+            for c in (ln.coords[0], ln.coords[-1]):  # a driveway that ends on the wall (its node snapped to the facade)
+                pt = Point(c)
+                if ext.distance(pt) < 1.5 and all(pt.distance(q) > 3 for q in qs if q.geom_type == "Point"):
+                    qs.append(ext.interpolate(ext.project(pt)))
+            for q in qs:
+                if q.geom_type != "Point":
+                    continue
+                key = (round(q.x), round(q.y))
+                if key in arch_seen:
+                    continue
+                arch_seen.add(key)
+                owner = min(members, key=lambda n: blds[n][0].exterior.distance(q))
+                if blds[owner][0].exterior.distance(q) < 1.0:
+                    arch_for[owner].append((q.x, q.y, aw))
     for idx, (p, t, ri) in enumerate(blds):
         rp = p.representative_point()
         lu = landuse_at(rp)
@@ -441,6 +485,11 @@ def main(src, out):
         else:
             hgt = round((levels * 3 + (0.8 if kind != "house" else 1.6)) * 10)
         roof = 1 if kind in ("house", "dacha", "shed") and rect > 0.8 and short_side < 14 else 0
+        rs = t.get("roof:shape")
+        if rs == "flat":
+            roof = 0
+        elif rs in ("hipped", "gabled") and rect > 0.85 and short_side < 18:
+            roof = 1 | (4 if rs == "hipped" else 0)
         variant = h32("v", idx) % 8
         flags = roof
         i, j = tile_of(rp.x, rp.y)
@@ -473,7 +522,13 @@ def main(src, out):
                 sg = s1 if ds1 <= ds2 else s2          # toward the driveway
             entr = int((math.atan2(ny * sg, nx * sg) % (2 * math.pi)) / (2 * math.pi) * 256) % 256
         rc = sat[1] if sat else -1
-        tiles[(i, j)]["bx"].append([rc, entr])
+        arches = []
+        if kind in ("apt", "com", "school", "hosp") and levels >= 2:
+            for (qx, qy, aw) in arch_for.get(idx, [])[:8]:
+                arches += [round((qx - ox) * Q), round((qy - oy) * Q), round(aw * 10)]
+            if arches:
+                n_arches[0] += 1
+        tiles[(i, j)]["bx"].append([rc, entr] + arches)
         bld_geoms.append(p)
         nm = t.get("name") or t.get("name:uk")
         if nm and bt not in ("house", "apartments", "garages", "garage", "service", "ruins", "roof", "detached") and kind not in ("shed", "garage", "svc") and a > 150 and not nm.isdigit():
@@ -485,7 +540,7 @@ def main(src, out):
         if kind in ("apt", "house") and a > 40:
             homes_cand.append((idx, p, kind, levels, (i, j), bi, t.get("addr:street")))
     bld_tree = STRtree(bld_geoms)
-    print("homes candidates", len(homes_cand))
+    print("homes candidates", len(homes_cand), "buildings with arches", n_arches[0])
 
     # ---- points of interest
     PT = ["bench", "play", "chimney", "tram_stop", "bus_stop", "shop", "pharmacy", "cafe", "bins", "mast", "church", "fuel",

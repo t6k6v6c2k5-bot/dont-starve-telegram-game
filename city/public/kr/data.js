@@ -128,7 +128,7 @@ function decodeTile(i, j, raw) {
     const bb = bboxOf(rings[0]);
     const bx = raw.bx && raw.bx[idx];
     const o = { id: t.key + ':' + idx, idx, kind: META.kinds[b[0]], lv: b[1], h: b[2] / 10, v: b[3], flags: b[4], rings, bb, tile: t, seed: hash(t.key + ':' + idx) };
-    if (bx) { if (bx[0] >= 0) o.roofCol = '#' + (bx[0] | 0x1000000).toString(16).slice(1); if (bx[1] >= 0) o.entr = bx[1] / 256 * Math.PI * 2; }
+    if (bx) { if (bx[0] >= 0) o.roofCol = '#' + (bx[0] | 0x1000000).toString(16).slice(1); if (bx[1] >= 0) o.entr = bx[1] / 256 * Math.PI * 2; if (bx.length > 4) { o.arches = []; for (let k = 2; k + 2 < bx.length; k += 3) o.arches.push({ x: ox + bx[k] / q, y: oy + bx[k + 1] / q, w: bx[k + 2] / 10 }); } }
     t.blds.push(o);
   });
   if (raw.tr) { let x = 0, y = 0; for (let k = 0; k + 2 < raw.tr.length; k += 3) { x += raw.tr[k]; y += raw.tr[k + 1]; t.pts.push({ kind: 'tree', x: ox + x / q, y: oy + y / q, n: hash2(x, y) & 255, r: raw.tr[k + 2] / 10, real: true }); } }
