@@ -21,6 +21,30 @@ export function project(p, x, y) {
   }
   return { d: bd, dist: Math.sqrt(best), dx: bdx, dy: bdy };
 }
+// is (x, y) on a carriageway (within m metres of the kerb)? Used to keep poles, lamps and people off the lanes.
+export function onCarriageway(x, y, m = 0.3) {
+  for (const [i, j] of tilesIn(x - 1, y - 1, x + 1, y + 1)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const r of t.roads) {
+      if (!CAR_CLS.has(r.cls) || r.flags & 2) continue;
+      const q = project(r.pts, x, y);
+      if (q.dist < r.w / 2 + m) return true;
+    }
+  }
+  return false;
+}
+// near the end of a road piece (a junction): people and lamps keep clear
+export function nearRoadEnd(x, y, m) {
+  for (const [i, j] of tilesIn(x - 1, y - 1, x + 1, y + 1)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const r of t.roads) {
+      if (!CAR_CLS.has(r.cls) || r.flags & 2) continue;
+      const n = r.pts.length;
+      for (const [ex, ey] of [[r.pts[0], r.pts[1]], [r.pts[n - 2], r.pts[n - 1]]]) if (Math.hypot(ex - x, ey - y) < m + r.w / 2) return true;
+    }
+  }
+  return false;
+}
 const hash = (a, b) => { let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; };
 
 function nearestRoad(t, x, y, maxD, filter) {
@@ -55,17 +79,17 @@ export function controllersOf(t) {
     const cross = roads.filter(o => Math.abs(Math.sin(Math.atan2(o.q.dy, o.q.dx) - ax)) > 0.5);
     const junction = nodes.length > 0 && cross.length > 0;
     const hw = junction ? Math.max(...cross.map(o => o.r.w)) / 2 : 0;
-    const c = { x, y, axis: ax, junction, hw, off: hash(Math.floor(x / 300), Math.floor(y / 300)) % CYCLE, crossings: grp.filter(q => q.kind === 'crossing_sig'), poles: [] };
+    const c = { x, y, axis: ax, junction, hw, mw: roads[0].r.w / 2, off: hash(Math.floor(x / 300), Math.floor(y / 300)) % CYCLE, crossings: grp.filter(q => q.kind === 'crossing_sig'), poles: [] };
     // poles on the right kerb of every approach, just before the junction / crossing
-    const seen = [];
     for (const { r, q } of roads) {
       for (const sg of [1, -1]) {
         const hx = q.dx * sg, hy = q.dy * sg, ang = Math.atan2(hy, hx);
-        if (seen.some(a => Math.cos(a - ang) > 0.85)) continue;
-        seen.push(ang);
         const back = junction ? (Math.abs(Math.sin(ang - ax)) > 0.5 ? r.w / 2 : hw) + 2.5 : 3;
-        const kerb = r.w / 2 + 0.7;
-        const px = x - hx * back - hy * kerb, py = y - hy * back + hx * kerb;
+        const dd = q.d - sg * back;
+        if (dd < 0 || dd > r.len) continue;
+        const o = pointAt(r.pts, dd), kerb = r.w / 2 + 0.8; // from this road's own centreline, not the junction centre
+        const px = o.x - hy * kerb, py = o.y + hx * kerb;
+        if (onCarriageway(px, py, 0.2) || c.poles.some(p => Math.hypot(p.x - px, p.y - py) < 4)) continue; // a dual carriageway: no pole in the other roadway
         c.poles.push({ x: px, y: py, ang, ctrl: c, ped: !junction ? false : true });
       }
     }
@@ -78,7 +102,7 @@ export function controllersOf(t) {
   t._signs = [];
   for (const p of t.pts) {
     if (p.kind !== 'crossing' && p.kind !== 'crossing_sig') continue;
-    if (p.kind === 'crossing_sig' && out.some(c => c.junction && Math.hypot(c.x - p.x, c.y - p.y) < 45)) continue;
+    if (out.some(c => c.junction && Math.hypot(c.x - p.x, c.y - p.y) < (p.kind === 'crossing_sig' ? 45 : 35))) continue; // at a signalled junction the lights rule, no zebra signs
     const nr = nearestRoad(t, p.x, p.y, 8);
     if (!nr || nr.r.cls === 'foot' || nr.r.cls === 'path') continue;
     const { dx, dy } = nr.q, kerb = nr.r.w / 2 + 0.6;
@@ -90,6 +114,8 @@ export function controllersOf(t) {
     const nr = nearestRoad(t, p.x, p.y, 8), a = p.n / 256 * Math.PI, dx = Math.cos(a), dy = Math.sin(a), kerb = (nr ? nr.r.w / 2 : 3) + 0.6, sd = (p.n & 1) ? 1 : -1;
     t._signs.push({ x: p.x - dy * kerb * sd, y: p.y + dx * kerb * sd, kind: p.kind === 'sign_give' ? 'give' : 'stop' });
   }
+  // a sign stands on the kerb, never in a lane: push it out of any carriageway, or drop it
+  t._signs = t._signs.filter(sg => !onCarriageway(sg.x, sg.y, 0.2));
   return (t._ctrl = out);
 }
 export function signsOf(t) { controllersOf(t); return t._signs; }
@@ -123,11 +149,17 @@ function stopsOf(r) {
       const q = project(r.pts, c.x, c.y);
       if (q.dist > r.w / 2 + 9 || st.some(s => s.ctrl && Math.abs(s.d - q.d) < 5)) continue;
       const along = Math.abs(Math.cos(Math.atan2(q.dy, q.dx) - c.axis)) > 0.707;
-      st.push({ d: q.d, ctrl: c, gap: c.junction ? (along ? c.hw : r.w / 2) + 3 : 3 });
+      // the stop line is before the far road: the cross road's half width for the main road, the main road's for a side road
+      st.push({ d: q.d, ctrl: c, gap: c.junction ? (along ? c.hw : c.mw || r.w / 2) + 3.2 : 5.2 });
+      // every crossing of the controller gets its own stop line: turning cars and late walkers are let across (ПДР 16.6, 16.7)
+      for (const m of [...c.members].filter(m => m.kind === 'crossing' || m.kind === 'crossing_sig')) {
+        const qm = project(r.pts, m.x, m.y);
+        if (qm.dist < r.w / 2 + 1 && !st.some(s => s.xing === m)) st.push({ d: qm.d, ctrl: c, xing: m, gap: 5.2 });
+      }
     }
     for (const p of t.pts) if (p.kind === 'crossing') {
       const q = project(r.pts, p.x, p.y);
-      if (q.dist < r.w / 2 + 1 && !st.some(s => Math.abs(s.d - q.d) < 4)) st.push({ d: q.d, zebra: p, gap: 3 });
+      if (q.dist < r.w / 2 + 1 && !st.some(s => Math.abs(s.d - q.d) < 4)) st.push({ d: q.d, zebra: p, gap: 5.2 }); // the car's front 3 m before the stripes
     }
   }
   return (r._stops = st);
@@ -141,11 +173,18 @@ export function stepCars(life, dt, inV) {
     if (c.v === undefined) c.v = c.sp;
     const hx = c.dx || 1, hy = c.dy || 0, ang = Math.atan2(hy, hx);
     let target = c.sp;
-    for (const s of stopsOf(c.r)) {
+    if (c.laneT !== undefined) c.lane += (c.laneT - c.lane) * Math.min(1, dt * 1.2); // pulling over to the kerb / back out
+    if (c.hold) target = 0;                                                            // stopped by the police
+    if (c.stopBehind) { // the patrol pulls in 7 m behind the car it stopped, never past it
+      const o = c.stopBehind, gap = (o.x - c.x) * hx + (o.y - c.y) * hy - 7;
+      target = Math.min(target, gap < 0.4 ? 0 : Math.min(6, Math.sqrt(2 * 3 * gap)));
+    }
+    if (!c.ignoreLights) for (const s of stopsOf(c.r)) {
       const ahead = (s.d - c.d) * c.dirn, stopAt = ahead - s.gap;
       if (ahead < 0 || stopAt < -0.6 || stopAt > 70) continue;
       let stop = false;
-      if (s.ctrl) { const l = carLight(s.ctrl, ang, now); stop = l === 'r' || (l === 'y' && stopAt > 7); }
+      if (s.xing) stop = life.crossers.some(w => w.cr === s.xing && w.state === 'cross') || (() => { const l = carLight(s.ctrl, ang, now); return l === 'r' || (l === 'y' && c.v * c.v / 7 < stopAt); })();
+      else if (s.ctrl) { const l = carLight(s.ctrl, ang, now); stop = l === 'r' || (l === 'y' && c.v * c.v / 7 < stopAt); } // amber: stop if it can (3.5 m/s²)
       else if (s.zebra) stop = life.crossers.some(w => w.cr === s.zebra && w.state === 'cross');
       if (stop) target = Math.min(target, stopAt < 0.4 ? 0 : Math.sqrt(2 * 3.2 * stopAt));
     }
@@ -170,17 +209,21 @@ export function stepCars(life, dt, inV) {
 }
 // at the end of a road piece carry on along the next one (straight on, or turning)
 function continueOnto(c) {
-  const ex = c.x + c.dx * 2, ey = c.y + c.dy * 2, opts = [];
+  const rp = c.r.pts, n = rp.length, closed = n > 6 && Math.hypot(rp[0] - rp[n - 2], rp[1] - rp[n - 1]) < 0.5;
+  if (closed) { c.d = ((c.d % c.r.len) + c.r.len) % c.r.len; return true; } // a ring (roundabout): keep going round
+  const e = pointAt(rp, c.dirn > 0 ? c.r.len : 0), ex = e.x + c.dx * 2, ey = e.y + c.dy * 2, opts = []; // from the centreline: wide roads have lanes far from it
   for (const [i, j] of tilesIn(ex - 6, ey - 6, ex + 6, ey + 6)) {
     const t = getTile(i, j); if (!t) continue;
     for (const r of t.roads) {
       if (r === c.r || !CAR_CLS.has(r.cls) || r.flags & 2) continue;
+      if (c.type === 'trolley' && !(r.flags & 4)) continue; // a trolleybus stays under its wires
       const q = project(r.pts, ex, ey); if (q.dist > 4) continue;
       const dot = q.dx * c.dx + q.dy * c.dy, dirn = dot >= 0 ? 1 : -1;
       if (Math.abs(dot) < 0.25) { // a turn: only from the very end of the street
-        for (const dn of [1, -1]) { const left = dn > 0 ? r.len - q.d : q.d; if (left > 15) opts.push({ r, d: q.d, dirn: dn, w: 0.5 }); }
+        for (const dn of [1, -1]) { if (r.flags & 8 && dn < 0) continue; const left = dn > 0 ? r.len - q.d : q.d; if (left > 15) opts.push({ r, d: q.d, dirn: dn, w: 0.5 }); }
         continue;
       }
+      if (r.flags & 8 && dirn < 0) continue; // no entry against a one-way street
       const left = dirn > 0 ? r.len - q.d : q.d;
       if (left > 6) opts.push({ r, d: q.d, dirn, w: Math.abs(dot) * 3 + (r.cls === c.r.cls ? 1 : 0) });
     }
@@ -188,7 +231,7 @@ function continueOnto(c) {
   if (!opts.length) return false;
   let sum = opts.reduce((a, o) => a + o.w, 0), k = Math.random() * sum, o = opts[0];
   for (const q of opts) { k -= q.w; if (k <= 0) { o = q; break; } }
-  c.r = o.r; c.d = o.d; c.dirn = o.dirn; c.lane = Math.max(1.2, o.r.w / 4);
+  c.r = o.r; c.d = o.d; c.dirn = o.dirn; c.lane = o.r.flags & 8 ? Math.max(-o.r.w / 2 + 1.6, Math.min(o.r.w / 2 - 1.6, c.lane)) : Math.max(1.2, o.r.w / 4); if (c.laneT !== undefined && !c.pull) c.laneT = c.lane;
   return true;
 }
 
@@ -205,7 +248,7 @@ export function stepCrossers(life, dt, v, z) {
     p._cd = 5 + R() * 14;
     if (life.crossers.filter(w => w.cr === p).length >= 4) continue;
     const nr = nearestRoad(t, p.x, p.y, 8); if (!nr) continue;
-    const ctrl = p.kind === 'crossing_sig' ? controllersOf(t).find(c => Math.hypot(c.x - p.x, c.y - p.y) < 45) : null;
+    const ctrl = controllersOf(t).find(c => Math.hypot(c.x - p.x, c.y - p.y) < (p.kind === 'crossing_sig' ? 45 : 35)) || null; // a plain crossing at a signalled junction goes with its lights
     const { dx, dy } = nr.q, side = R() < 0.5 ? 1 : -1, half = nr.r.w / 2 + 1.0, u = (R() - 0.5) * 1.6;
     const sx = p.x + dx * u - dy * half * side, sy = p.y + dy * u + dx * half * side;
     life.crossers.push({ cr: p, ctrl, road: nr.r, roadAng: Math.atan2(dy, dx), x: sx - dy * 4 * side, y: sy + dx * 4 * side, tx: sx, ty: sy, ex: p.x + dx * u + dy * half * side, ey: p.y + dy * u - dx * half * side,
@@ -278,4 +321,72 @@ export function drawSign(ctx, s) {
   ctx.fillRect(sx + 0.3, sy + 0.24, 0.06, 0.06); ctx.fillRect(sx + 0.29, sy + 0.31, 0.06, 0.13);
   ctx.fillRect(sx + 0.32 + 0.04 * m, sy + 0.44, 0.04, 0.1); ctx.fillRect(sx + 0.3 - 0.05 * m, sy + 0.44, 0.04, 0.1);
   ctx.fillStyle = '#f2f6f9'; ctx.fillRect(sx - 0.04, sy - 0.1, 0.72, 0.07); // snow cap
+}
+
+// ---------------------------------------------------------------- Patrol Police
+// patrol with blue lights; a traffic stop (pull over, the officer walks to the driver's window and talks);
+// a chase with red-blue lights behind a speeding car.
+export function stepPolice(life, dt, v, z, inV) {
+  if (!life.officers) { life.officers = []; life.nextCop = 4; }
+  const R = Math.random;
+  life.nextCop -= dt;
+  const cops = life.cars.filter(c => c.type === 'police');
+  if (life.nextCop <= 0 && z >= 1.5) {
+    life.nextCop = 18 + R() * 25;
+    const roll = R(), cand = life.cars.filter(c => c.type === 'car' && !c.hold && !c.pull && !c.flee && inV(c.x, c.y, -20) && (c.r.cls === 'pri' || c.r.cls === 'sec' || c.r.cls === 'ter'));
+    if (cops.length < 3) {
+      if (roll < 0.35 && cand.length) {          // traffic stop: a patrol car comes up behind a car and signals it to pull over
+        const x = cand[R() * cand.length | 0], cop = spawnBehind(life, x, 22, 'stop');
+        if (cop) { cop.lights = 'blue'; cop.target = x; }
+      } else if (roll < 0.55 && cand.length) {   // chase
+        const x = cand[R() * cand.length | 0];
+        x.flee = true; x.sp = 17; x.ignoreLights = true;
+        const cop = spawnBehind(life, x, 30, 'chase');
+        if (cop) { cop.lights = 'redblue'; cop.sp = 18; cop.ignoreLights = true; cop.target = x; }
+      } else {                                     // plain patrol with the blue lights on
+        const r = cand.length ? cand[R() * cand.length | 0] : null;
+        if (r) { const cop = spawnBehind(life, r, 45, 'patrol'); if (cop) { cop.lights = R() < 0.5 ? 'blue' : undefined; cop.sp = 8; } }
+      }
+    }
+  }
+  for (const cop of cops) {
+    const x = cop.target && life.cars.includes(cop.target) ? cop.target : null;
+    if (cop.mode === 'stop' && x) {
+      const gap = Math.hypot(x.x - cop.x, x.y - cop.y);
+      if (cop.phase === undefined && gap < 16) { cop.phase = 'pull'; x.pull = true; x.laneT = x.r.w / 2 - 1.1; cop.laneT = x.laneT; x.ignoreLights = cop.ignoreLights = true; x.sp = 6; cop.stopBehind = x; }
+      if (cop.phase === 'pull' && Math.abs(x.lane - x.laneT) < 0.35) x.hold = true;
+      if (cop.phase === 'pull' && x.hold && cop.v < 0.2) { // stopped: the officer gets out
+        cop.phase = 'talk'; cop.hold = true;
+        const side = -1; // the driver sits on the left
+        const door = Gp(cop, 0.6, side * 1.3), win = Gp(x, 0.4, side * 1.4);
+        life.officers.push({ x: door[0], y: door[1], to: win, back: door, state: 'go', t: 0, cop, walking: true });
+      }
+    }
+    if (cop.mode === 'stop' && !x && cop.phase !== 'talk') { cop.mode = 'patrol'; cop.lights = undefined; }
+  }
+  for (const o of life.officers) {
+    o.t += dt;
+    if (o.state === 'go' || o.state === 'return') {
+      const [tx, ty] = o.state === 'go' ? o.to : o.back, dx = tx - o.x, dy = ty - o.y, L = Math.hypot(dx, dy);
+      if (L < 0.1) { if (o.state === 'go') { o.state = 'talk'; o.talking = true; o.walking = false; o.t = 0; } else { o.state = 'done'; } }
+      else { const st = Math.min(L, 1.3 * dt); o.x += dx / L * st; o.y += dy / L * st; }
+    } else if (o.state === 'talk' && o.t > 25 + R() * 0.1) { o.state = 'return'; o.talking = false; o.walking = true; }
+    if (o.state === 'done') { // drive on: the driver first, then the patrol
+      const cop = o.cop, x = cop.target;
+      if (x) { x.hold = false; x.pull = false; x.laneT = Math.max(1.2, x.r.w / 4); x.ignoreLights = false; x.sp = 9 + R() * 4; }
+      cop.hold = false; cop.stopBehind = null; cop.phase = 'gone'; cop.mode = 'patrol'; cop.lights = undefined; cop.ignoreLights = false; cop.laneT = Math.max(1.2, cop.r.w / 4); cop.sp = 9;
+      o.state = 'gone';
+    }
+  }
+  life.officers = life.officers.filter(o => o.state !== 'gone' && inV(o.x, o.y, 80));
+}
+const Gp = (c, a, b) => [c.x + c.dx * a - c.dy * b, c.y + c.dy * a + c.dx * b];
+function spawnBehind(life, x, back, mode) {
+  const d = x.d - x.dirn * back;
+  if (d < 0 || d > x.r.len) return null;
+  const p = pointAt(x.r.pts, d), off = x.lane * x.dirn;
+  const cop = { r: x.r, d, dirn: x.dirn, sp: Math.max(10, x.sp + 2), v: x.v || 8, type: 'police', seed: 3, col: '#f4f6f8', lane: x.lane, laneT: x.lane, mode,
+    x: p.x - p.dy * off, y: p.y + p.dx * off, dx: p.dx * x.dirn, dy: p.dy * x.dirn };
+  life.cars.push(cop);
+  return cop;
 }

@@ -50,8 +50,12 @@ export function archOf(b) {
     if (lv >= 12) a = 't16';
     else if (lv >= 9) a = v % 5 === 0 ? 'p9b' : 'p9';
     else if (lv >= 6) a = v % 2 ? 'p9b' : 'mod';
-    else if (lv <= 2) a = 'house';
-    else if ((old || (b.flags & 4)) && lv <= 6) a = 'st'; // a hipped roof on a 2-6 storey block: a 1950s stalinka
+    // footprint depth: the short side of the rectangle with the same area and perimeter
+    let A = 0, P = 0; const r = b.rings[0], n = r.length / 2;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += r[2 * i] * r[2 * j + 1] - r[2 * j] * r[2 * i + 1]; P += Math.hypot(r[2 * j] - r[2 * i], r[2 * j + 1] - r[2 * i + 1]); }
+    A = Math.abs(A) / 2; const hp = P / 2, deep = (hp - Math.sqrt(Math.max(0, hp * hp - 4 * A))) / 2 >= 13; // khrushchyovkas are 12 m deep, stalinkas 13-15
+    if (lv <= 2) a = A > 250 ? 'st' : 'house';        // a 2-storey apartment block is a small stalinka, not a cottage
+    else if ((old || (b.flags & 4) || deep) && lv <= 5) a = 'st'; // the old town, a hipped roof or a deep 1950s footprint
     else a = v % 2 ? 'k5b' : 'k5p';
   } else if (k === 'house' || k === 'dacha') a = 'house';
   else if (k === 'com') a = lv >= 3 ? 'office' : 'shop';
@@ -107,7 +111,7 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
   for (const w0 of walls) {
     const w = Object.assign({}, w0);
     w.ux = (w.x2 - w.x1) / w.L; w.uy = (w.y2 - w.y1) / w.L;
-    const light = 0.74 + 0.26 * (w.ny * 0.9 - w.nx * 0.45); // low winter sun from the south-east
+    const light = 0.74 + 0.26 * (w.ny * 0.9 - w.nx * 0.45); // low winter sun from the south-west (shadows fall north-east)
     const wc = shade(base, light * (w.inner ? 0.9 : 1));
     if (!emi) {
       fq(ctx, wc, w, 0, w.L, 0, top);
@@ -138,6 +142,13 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
       if (accent && s >= 2) for (let f = 1; f < lv; f++) fq(ctx, shade(accent, light), w, 0, w.L, zf(f) - 0.25, zf(f) + 0.35); // coloured tile bands between window rows
     }
     if (w.L < 2) continue;
+    // a wall seen almost edge-on: the windows and balconies would squeeze into stripes that read as glass; show only
+    // the floor lines and a darker corner, as the eye does
+    if (w.ny < 0.3 && !A.ind && !A.garage && !A.shed && !A.shop) {
+      if (!emi && s >= 2) { ctx.strokeStyle = 'rgba(60,60,66,.18)'; ctx.lineWidth = Math.max(0.05, 0.6 / s); ctx.beginPath(); for (let f = 1; f < lv; f++) { const z = zf(f); ctx.moveTo(...P(w, 0, z)); ctx.lineTo(...P(w, w.L, z)); } ctx.stroke(); fq(ctx, 'rgba(30,35,45,.10)', w, 0, Math.min(w.L, 1.2), 0, top); }
+      if (emi && litFrac > 0) for (let f = 0; f < lv; f++) for (let t = A.bay / 2; t < w.L; t += A.bay) if (((b.seed >>> ((f * 7 + Math.round(t)) % 23)) & 7) < litFrac * 8) fq(ctx, '#ffd9a0', w, t - 0.3, t + 0.3, zf(f) + 1.0, zf(f) + 2.2);
+      continue;
+    }
     if (A.ind) { industrialWall(ctx, b, w, top, s, emi, litFrac, light); continue; }
     if (A.garage) { if (!emi) garageWall(ctx, b, w, s, light); continue; }
     if (A.shed) { if (!emi && w.L > 2.5) fq(ctx, shade('#5e4a3c', light), w, w.L / 2 - 0.5, w.L / 2 + 0.5, 0, 2); continue; }
@@ -330,7 +341,11 @@ function entrance(ctx, b, w, t, A, s, emi, light, h) {
 
 function shopfront(ctx, w, t, z0, fh, A, s, emi, h) {
   const t0 = t - A.bay * 0.47, t1 = t + A.bay * 0.47, a = z0 + 0.25, c = z0 + Math.min(fh - 0.5, 2.6);
-  if (emi) { fq(ctx, '#ffe9b8', w, t0 + 0.1, t1 - 0.1, a + 0.1, c - 0.1); return; }
+  if (emi) { // a lit shop window: warm light behind mullions, the top band under the fascia stays darker
+    const n = Math.max(1, Math.round((t1 - t0) / 1.4));
+    for (let k = 0; k < n; k++) { const u0 = t0 + 0.1 + (t1 - t0 - 0.2) * k / n, u1 = t0 + 0.1 + (t1 - t0 - 0.2) * (k + 1) / n; fq(ctx, 'rgba(255,190,110,.45)', w, u0 + 0.08, u1 - 0.08, a + 0.1, c - 0.35); fq(ctx, 'rgba(255,190,110,.2)', w, u0 + 0.08, u1 - 0.08, c - 0.35, c - 0.1); }
+    return;
+  }
   fq(ctx, '#5a636b', w, t0, t1, a, c);
   fq(ctx, '#8fb0c2', w, t0 + 0.1, t1 - 0.1, a + 0.1, c - 0.1);
   if (s >= 4) { fq(ctx, '#c3d7e2', w, t0 + 0.1, t0 + 0.4, a + 0.8, c - 0.1); fq(ctx, '#5a636b', w, t - 0.04, t + 0.04, a, c); if (h % 2) fq(ctx, '#d0d5d8', w, t0 + 0.2, t1 - 0.2, a + 0.1, a + 0.9); }

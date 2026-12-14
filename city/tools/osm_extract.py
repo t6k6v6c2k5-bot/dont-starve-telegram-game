@@ -69,7 +69,7 @@ class Handler(osmium.SimpleHandler):
             return
         if not any(inside(*p) for p in pts):
             return
-        keep = {k: t[k] for k in ("highway", "railway", "waterway", "name", "name:uk", "lanes", "bridge", "tunnel", "layer", "service") if k in t}
+        keep = {k: t[k] for k in ("highway", "railway", "waterway", "name", "name:uk", "lanes", "bridge", "tunnel", "layer", "service", "oneway", "junction") if k in t}
         if hw in ROADS:
             self.roads.append({"pts": pts, "tags": keep})
         elif rw:

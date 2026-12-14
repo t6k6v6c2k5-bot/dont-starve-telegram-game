@@ -1,7 +1,9 @@
 // Pixel Kryvyi Rih: the real city from OpenStreetMap in a winter pixel style.
 // Followers of the Instagram account live in its flats; zoom in to see them at home.
 import { LM_PAD, drawClockDial } from './kr/landmarks.js';
-import { controllersOf, signsOf, drawSignalPole, drawSign } from './kr/traffic.js';
+import { drawOfficer } from './kr/vehicles.js';
+import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
+import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL } from './kr/draw.js';
 import {
@@ -212,7 +214,7 @@ function lampsOf(t) {
   for (const r of t.roads) {
     if (r.flags & 2 || !(r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter' || r.cls === 'res')) continue;
     const step = r.cls === 'res' ? 38 : 30, off = r.w / 2 + (r.cls === 'res' ? 1 : 1.8);
-    for (let d = 8 + (hash(t.key + r.len) % 10); d < r.len; d += step) { const p = pointAt(r.pts, d); out.push({ x: p.x - p.dy * off, y: p.y + p.dx * off }); }
+    for (let d = 8 + (hash(t.key + r.len) % 10); d < r.len - 4; d += step) { const p = pointAt(r.pts, d), x = p.x - p.dy * off, y = p.y + p.dx * off; if (!onCarriageway(x, y, 0.4)) out.push({ x, y }); } // never in a lane or a junction
   }
   for (const p of t.pts) if (p.kind === 'lamp') out.push({ x: p.x, y: p.y });
   return (t._lamps = out);
@@ -360,11 +362,13 @@ function frame(now) {
       for (const l of lampsOf(t)) if (inV(l.x, l.y, 4)) { items.push({ y: l.y, lamp: l }); lampsVis.push(l); }
       for (const c of controllersOf(t)) { if (ctrlSeen.has(c)) continue; ctrlSeen.add(c); for (const p of c.poles) if (inV(p.x, p.y, 4)) items.push({ y: p.y, pole: p }); }
       for (const sg of signsOf(t)) if (inV(sg.x, sg.y, 4)) items.push({ y: sg.y, sign: sg });
+      for (const cp of catenaryOf(t).poles) if (inV(cp.x, cp.y, 4)) items.push({ y: cp.y, cpole: cp });
     }
   }
   for (const t of tilesV) for (const p of t.pts) if (p.kind === 'chimney' && inV(p.x, p.y, 60)) items.push({ y: p.y, p });
   for (const w of life.walkers) items.push({ y: w.y, w });
   for (const w of life.crossers) items.push({ y: w.y, w });
+  for (const o of life.officers || []) items.push({ y: o.y, cop: o });
   for (const c of life.cars) if (inV(c.x, c.y, 10)) items.push({ y: c.y, car: c });
   for (const t of life.trams) if (inV(t.x, t.y, 20)) items.push({ y: t.y, tram: t });
   for (const b of life.balls) items.push({ y: Math.max(b.y0, b.y1), ball: b });
@@ -389,12 +393,15 @@ function frame(now) {
     } else if (it.kid) drawKid(ctx, it.kid, time);
     else if (it.lamp) drawLamp(ctx, it.lamp.x, it.lamp.y);
     else if (it.pole) drawSignalPole(ctx, it.pole, night);
+    else if (it.cop) drawOfficer(ctx, it.cop, time);
+    else if (it.cpole) drawCatPole(ctx, it.cpole);
     else if (it.sign) drawSign(ctx, it.sign);
     else if (it.w) drawWalker(ctx, it.w, time);
     else if (it.car) drawCar(ctx, it.car, night);
     else if (it.tram) drawTram(ctx, it.tram);
     else if (it.ball) drawBall(ctx, it.ball);
   }
+  if (s >= 2 && z >= VEC_MIN) for (const t of tilesV) drawCatWires(ctx, catenaryOf(t), s);
   // high-voltage wires between pylons (above everything at street level)
   if (s >= 2) {
     ctx.lineWidth = Math.max(0.06, 0.8 / s); ctx.strokeStyle = 'rgba(40,44,52,.7)';

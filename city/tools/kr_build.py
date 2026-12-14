@@ -13,6 +13,7 @@ Map data © OpenStreetMap contributors, ODbL.
 """
 import json
 import math
+import re
 import os
 import sys
 from collections import defaultdict
@@ -286,6 +287,14 @@ def main(src, out):
             for part in lines_of(ln.intersection(tile_box(i, j, 4))):
                 tiles[(i, j)]["w"].append([RIVER_W.get(ww, 3)] + enc(part.coords, i * TS, j * TS))
 
+    # ---- trolleybus overhead wires (OSM route=trolleybus members / trolley_wire=yes), matched onto the roads
+    trolley_buf = None
+    tj = os.environ.get("TROLLEY_JSON")
+    if tj and os.path.exists(tj):
+        tw = [LineString([proj(*p) for p in w["pts"]]) for w in json.load(open(tj))["ways"]
+              if ("trolleybus" in w["routes"] or "trolley_wire" in w["routes"]) and w.get("hw") and len(w["pts"]) > 1]
+        trolley_buf = unary_union([l.buffer(3.0) for l in tw]) if tw else None
+        print("trolleybus ways", len(tw))
     # ---- roads
     road_lines, road_meta = [], []
     for r in raw["roads"]:
@@ -300,11 +309,15 @@ def main(src, out):
                 wid = max(wid, int(t["lanes"]) * 3.3)
             except ValueError:
                 pass
-        ln = LineString([proj(*p) for p in r["pts"]]).simplify(0.4)
+        ow = t.get("oneway") in ("yes", "1", "true", "-1") or t.get("junction") in ("roundabout", "circular")
+        pts_ = r["pts"][::-1] if t.get("oneway") == "-1" else r["pts"]
+        ln = LineString([proj(*p) for p in pts_]).simplify(0.4)
         if ln.length < 1:
             continue
         name = t.get("name") or t.get("name:uk")
-        flags = (1 if t.get("bridge") else 0) | (2 if t.get("tunnel") else 0)
+        flags = (1 if t.get("bridge") else 0) | (2 if t.get("tunnel") else 0) | (8 if ow else 0)  # 8: one-way, traffic runs along the points
+        if trolley_buf is not None and cls in ("pri", "sec", "ter", "res", "svc") and ln.intersection(trolley_buf).length > 0.6 * ln.length:
+            flags |= 4  # trolleybus contact wires over this road
         if cls in ("pri", "sec", "ter", "res") and name:
             road_lines.append(ln)
             road_meta.append((cls, name))
@@ -441,26 +454,36 @@ def main(src, out):
             levels = max(1, min(30, int(float(str(lv).split(";")[0])))) if lv else None
         except ValueError:
             levels = None
+        if levels is None and t.get("height"):  # OSM height in metres: about 3 m a storey
+            hv = num(t.get("height"))
+            if hv and hv > 2:
+                levels = max(1, min(30, round(hv / 3.0)))
         sat = SAT_BLD.get(str(ri))
-        if levels is None and sat and sat[0] is not None and (sat[0] >= 3.2 or kind not in ("apt",)):
+        if levels is None and sat and sat[0] is not None:
             v = sat[0]
             if kind == "apt":
-                levels = 3 if v < 3.8 else 4 if v < 4.5 else 5 if v < 7 else 9 if v < 10.8 else 12 if v < 13 else 14 if v < 15 else 16
+                # calibrated on 3,474 buildings with OSM levels: snap to the real housing stock (5 / 9 / 12 / 14 / 16);
+                # 3-4 storeys only for deep (stalinka) footprints; low readings are low buildings, never a random 9
+                if v < 2.0:
+                    kind, levels = ("com" if a > 250 else "house"), 1
+                elif v < 3.3:
+                    levels = 2
+                elif v < 6.3:
+                    levels = (3 if v < 3.8 else 4) if short_side >= 13 and v < 4.6 else 5
+                else:
+                    levels = 9 if v < 11 else 12 if v < 13 else 14 if v < 15 else 16
             elif kind == "ind":
                 levels = max(1, min(6, round(v / 1.6)))
+            elif kind in ("house", "dacha"):
+                levels = 1 if v < 1.8 else 2
             else:
                 levels = max(1, min(12, round(v)))
         if levels is None:
             r = rnd("lv", idx)
-            if kind == "apt":
-                if a > 1500:
-                    levels = 9 if r < 0.7 else (5 if r < 0.9 else 12)
-                elif a > 350:
-                    levels = 5 if r < 0.8 else (9 if r < 0.92 else 4)
-                else:
-                    levels = 3 if r < 0.5 else 2
+            if kind == "apt":  # no measurement: the most common series for the size, never a random tower
+                levels = 9 if a > 2500 else 5 if a > 350 else 2
             elif kind == "house":
-                levels = 1 if r < 0.78 else 2
+                levels = 1  # the private sector is one storey unless the satellite says otherwise
             elif kind in ("school",):
                 levels = 3 if r < 0.7 else 2
             elif kind == "hosp":
@@ -627,6 +650,13 @@ def main(src, out):
             kind, hgt0 = "gate", (road_angle(x, y) or (h32("g", x, y) % 256,))[0]
         elif t.get("historic") in ("memorial", "monument") or t.get("tourism") == "artwork":
             kind = "memorial"
+            # the sprite comes from the tags, never at random: index into PROP_SPR.memorial is n>>>3 (bit 0 = mirror)
+            txt = " ".join(t.get(k, "") for k in ("name", "description", "inscription", "memorial", "artwork_type", "subject")).lower()
+            if re.search(r"т-34|t-34|танк|tank|ису-|іс-", txt): hgt0 = 7 << 3
+            elif re.search(r"вогонь|огонь|flame", txt): hgt0 = 3 << 3
+            elif re.search(r"обеліск|обелиск|obelisk", txt): hgt0 = 0
+            elif re.search(r"statue|bust|sculpture|пам'ятник|памятник|погруддя|бюст", txt) or t.get("tourism") == "artwork": hgt0 = 2 << 3
+            else: hgt0 = 1 << 3  # stele / plaque, the most common memorial
         elif t.get("advertising") == "billboard":
             kind = "billboard"
         elif t.get("power") == "tower":

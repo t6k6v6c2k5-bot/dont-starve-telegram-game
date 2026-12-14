@@ -1,6 +1,7 @@
 // Life on the streets: walkers who slip on ice, kids' snowball fights, cars, trams, smoke,
 // fireworks, falling snow, and the cut-away flats where residents watch TV on the sofa.
-import { stepCars, stepCrossers } from './traffic.js';
+import { stepCars, stepCrossers, stepPolice, onCarriageway } from './traffic.js';
+import { drawVehicle, drawTramModel } from './vehicles.js';
 import { hash, pointAt, getTile, tilesIn } from './data.js';
 import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
 
@@ -78,8 +79,16 @@ export class Life {
         const r = routes[R() * routes.length | 0], side = r.cls === 'foot' || r.cls === 'path' || r.cls === 'ped' ? (R() - 0.5) * r.w * 0.6 : (R() < 0.5 ? -1 : 1) * (r.w / 2 + (r.cls === 'res' ? 1.3 : 2.4));
         const d = R() * r.len, p = pointAt(r.pts, d), x = p.x - p.dy * side, y = p.y + p.dx * side;
         if (!inV(x, y, 30)) continue;
+        // the pavement stretch this walker may use: from d both ways until the offset point runs onto a carriageway
+        // (the other half of a dual carriageway, a crossing road at a junction) or the road ends
+        const ok = (dd, mrg) => { const q = pointAt(r.pts, dd); return !onCarriageway(q.x - q.dy * side, q.y + q.dx * side, mrg); };
+        if (!ok(d, 0.6)) continue;
+        let d0 = d, d1 = d;
+        while (d0 > 3 && ok(d0 - 3, 0.6)) d0 -= 3;
+        while (d1 < r.len - 3 && ok(d1 + 3, 0.6)) d1 += 3;
+        if (d1 - d0 < 6) continue;
         const kind = R() < 0.1 ? 'sled' : R() < 0.08 ? 'dog' : 'walk';
-        this.walkers.push({ r, side, d, dirn: R() < 0.5 ? 1 : -1, sp: 0.9 + R() * 0.6, seed: (R() * 4e9) >>> 0, x, y, kind, slip: 0, slipT: 8 + R() * 40, fall: R() < 0.5 ? 1 : -1 });
+        this.walkers.push({ r, side, d, d0, d1, dirn: R() < 0.5 ? 1 : -1, sp: 0.9 + R() * 0.6, seed: (R() * 4e9) >>> 0, x, y, kind, slip: 0, slipT: 8 + R() * 40, fall: R() < 0.5 ? 1 : -1 });
       }
     }
     for (const w of this.walkers) {
@@ -87,7 +96,8 @@ export class Life {
       w.slipT -= dt;
       if (w.slipT <= 0 && w.kind === 'walk') { w.slip = 0.001; this.fx.push({ t: 0, x: w.x, y: w.y, kind: 'ice' }); continue; }
       w.d += w.dirn * w.sp * dt;
-      if (w.d < 0 || w.d > w.r.len) { w.dirn *= -1; w.d = Math.max(0, Math.min(w.r.len, w.d)); }
+      const lo = w.d0 ?? 0, hi = w.d1 ?? w.r.len;
+      if (w.d < lo || w.d > hi) { w.dirn *= -1; w.d = Math.max(lo, Math.min(hi, w.d)); }
       const p = pointAt(w.r.pts, w.d);
       w.x = p.x - p.dy * w.side; w.y = p.y + p.dx * w.side; w.dx = p.dx * w.dirn; w.dy = p.dy * w.dirn;
     }
@@ -97,13 +107,14 @@ export class Life {
       const routes = this.routesNear(v, ['pri', 'sec', 'ter', 'res']);
       const major = routes.filter(r => r.cls !== 'res');
       for (let k = 0; k < 8 && routes.length && this.cars.length < wantC; k++) {
-        const pool = major.length && R() < 0.8 ? major : routes, r = pool[R() * pool.length | 0], dirn = R() < 0.5 ? 1 : -1;
-        const type = R() < 0.12 && r.cls !== 'res' ? 'bus' : R() < 0.06 ? 'truck' : 'car';
+        const pool = major.length && R() < 0.8 ? major : routes, r = pool[R() * pool.length | 0], dirn = r.flags & 8 ? 1 : R() < 0.5 ? 1 : -1; // one-way: only along the way
+        const type = (r.flags & 4) && R() < 0.3 ? 'trolley' : R() < 0.12 && r.cls !== 'res' ? 'bus' : R() < 0.06 ? 'truck' : 'car';
         let d0 = R() * r.len; { const p0 = pointAt(r.pts, d0); if (this.started && inV(p0.x, p0.y, 0)) continue; } // after the first frame new cars drive in from off screen
-        this.cars.push({ r, d: d0, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, seed: (R() * 1e6) | 0, col: pick(CAR_COLS, (R() * 1e6) | 0), lane: Math.max(1.2, r.w / 4), x: 0, y: 0, dx: 1, dy: 0 });
+        this.cars.push({ r, d: d0, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, seed: (R() * 1e6) | 0, col: pick(CAR_COLS, (R() * 1e6) | 0), lane: laneFor(r, dirn), x: 0, y: 0, dx: 1, dy: 0 });
         { const c = this.cars[this.cars.length - 1], p = pointAt(r.pts, c.d), off = c.lane * dirn; c.dx = p.dx * dirn; c.dy = p.dy * dirn; c.x = p.x - p.dy * off; c.y = p.y + p.dx * off; c.v = c.sp; }
       }
     }
+    stepPolice(this, dt, v, z, inV);
     stepCars(this, dt, inV); this.age = (this.age || 0) + dt; this.started = this.age > 1.5;
     stepCrossers(this, dt, v, z);
     // trams
@@ -180,65 +191,36 @@ function burst(f) {
 }
 
 // ---------------------------------------------------------------- drawable pieces
-const SIDE = ['car_s0', 'car_s1', 'car_s2', 'car_s3', 'car_s5', 'car_s6', 'car_s0', 'car_s6', 'police'], REAR = ['car_r0', 'car_r1', 'car_r2', 'car_r3', 'car_r4', 'car_r5', 'car_r6', 'car_r7', 'car_r8', 'car_r9'];
-function carSprite(ctx, c, seed) {
-  if (!SPR.ready) return false;
-  const horiz = Math.abs(c.dx) > Math.abs(c.dy) * 1.2;
-  let name;
-  if (c.type === 'bus') name = horiz ? 'van_y' : 'car_r1';
-  else if (c.type === 'truck') name = horiz ? 'van_w' : 'car_r6';
-  else name = horiz ? SIDE[seed % SIDE.length] : REAR[seed % REAR.length];
-  // side sprites face right; rear sprites are seen from behind (fine for both directions at this size)
-  return drawSpr(ctx, name, c.x, c.y + (horiz ? 0.9 : 1.6), { flip: horiz && c.dx < 0 });
-}
-export function drawCar(ctx, c, night) {
-  if (carSprite(ctx, c, c.seed !== undefined ? c.seed : Math.abs(Math.round(c.x * 7 + c.y * 3)) >>> 0)) return;
-  const big = c.type === 'bus' || c.type === 'truck';
-  const len = c.type === 'bus' ? 7 : c.type === 'truck' ? 7.5 : 4.3, wid = big ? 2.3 : 1.8;
-  ctx.fillStyle = 'rgba(40,55,80,.25)';
-  ctx.beginPath(); const sp = rectPts(c.x + 0.4, c.y - 0.1, c.dx, c.dy, len, wid); ctx.moveTo(sp[0], sp[1]); for (let i = 2; i < 8; i += 2) ctx.lineTo(sp[i], sp[i + 1]); ctx.fill();
-  if (c.type === 'bus') { // yellow marshrutka
-    prism(ctx, rectPts(c.x, c.y, c.dx, c.dy, len, wid), 0.3, 1.3, '#e8b62c', '#e8b62c');
-    prism(ctx, rectPts(c.x, c.y, c.dx, c.dy, len, wid), 1.3, 2.4, '#2f3b48', '#f4f7fa');
-  } else if (c.type === 'truck') {
-    prism(ctx, rectPts(c.x - c.dx * 1.2, c.y - c.dy * 1.2, c.dx, c.dy, 5, wid), 0.5, 2.8, '#c9cdd1', '#f4f7fa');
-    prism(ctx, rectPts(c.x + c.dx * 2.6, c.y + c.dy * 2.6, c.dx, c.dy, 2, wid), 0.5, 2.4, '#3a6ea5', '#f4f7fa');
-  } else {
-    prism(ctx, rectPts(c.x, c.y, c.dx, c.dy, len, wid), 0.25, 0.9, c.col, c.col);
-    prism(ctx, rectPts(c.x - c.dx * 0.25, c.y - c.dy * 0.25, c.dx, c.dy, 2.2, wid * 0.86), 0.9, 1.42, '#2e3a47', c.snowy ? '#f4f7fa' : c.col);
-  }
+export function drawCar(ctx, c, night) { drawVehicle(ctx, c, night); }
+// lateral offset (to the right of the driving direction): two-way roads use the right half; a one-way carriageway
+// spreads cars over all its lanes
+export function laneFor(r, dirn) {
+  if (!(r.flags & 8)) return Math.max(1.2, r.w / 4);
+  const n = Math.max(1, Math.round(r.w / 3.3)), k = Math.random() * n | 0;
+  return (k + 0.5) * r.w / n - r.w / 2;
 }
 export function drawCarLights(ctx, c) {
-  const len = c.type === 'car' ? 4.3 : 7;
-  const fx = c.x + c.dx * len / 2, fy = c.y + c.dy * len / 2 - 0.6 * K;
-  const g = ctx.createRadialGradient(fx + c.dx * 3, fy + c.dy * 3, 0.2, fx + c.dx * 3, fy + c.dy * 3, 5);
-  g.addColorStop(0, 'rgba(255,240,200,.55)'); g.addColorStop(1, 'rgba(255,230,180,0)');
-  ctx.fillStyle = g; ctx.fillRect(fx + c.dx * 3 - 5, fy + c.dy * 3 - 5, 10, 10);
-  ctx.fillStyle = '#fff6d8'; ctx.fillRect(fx - 0.2, fy - 0.2, 0.4, 0.4);
-  const bx = c.x - c.dx * len / 2, by = c.y - c.dy * len / 2 - 0.6 * K;
-  ctx.fillStyle = 'rgba(255,60,50,.9)'; ctx.fillRect(bx - 0.18, by - 0.18, 0.36, 0.36);
+  const len = c.type === 'bus' || c.type === 'trolley' ? (c.type === 'trolley' ? 12 : 7) : c.type === 'truck' ? 7 : 4.3;
+  const hx = c.dx, hy = c.dy, nx = -hy, ny = hx, f = len / 2 - 0.3;
+  // the beams lie on the road: a soft cone from 1 m to 9 m ahead, on the ground plane (no lift)
+  const gx = c.x + hx * (len / 2 + 1), gy = c.y + hy * (len / 2 + 1), ex = c.x + hx * (len / 2 + 9), ey = c.y + hy * (len / 2 + 9);
+  const g = ctx.createLinearGradient(gx, gy, ex, ey);
+  g.addColorStop(0, 'rgba(255,238,195,.42)'); g.addColorStop(1, 'rgba(255,230,180,0)');
+  ctx.fillStyle = g; ctx.beginPath();
+  ctx.moveTo(gx + nx * 0.8, gy + ny * 0.8); ctx.lineTo(ex + nx * 2.6, ey + ny * 2.6); ctx.lineTo(ex - nx * 2.6, ey - ny * 2.6); ctx.lineTo(gx - nx * 0.8, gy - ny * 0.8); ctx.fill();
+  // lamps on the body: two headlights at the front corners, two tail lights at the back, at bumper height
+  for (const sg of [-1, 1]) {
+    const fx = c.x + hx * f + nx * 0.6 * sg, fy = c.y + hy * f + ny * 0.6 * sg - 0.6 * K;
+    ctx.fillStyle = '#fff6d8'; ctx.fillRect(fx - 0.14, fy - 0.12, 0.28, 0.24);
+    const bx = c.x - hx * f + nx * 0.6 * sg, by = c.y - hy * f + ny * 0.6 * sg - 0.6 * K;
+    ctx.fillStyle = c.v !== undefined && c.v < 0.5 ? 'rgba(255,45,40,1)' : 'rgba(255,60,50,.8)'; ctx.fillRect(bx - 0.13, by - 0.1, 0.26, 0.2); // brighter when braking / stopped
+  }
 }
-export function drawTram(ctx, t) {
-  if (Math.abs(t.dx) > Math.abs(t.dy) * 1.5 && drawSpr(ctx, t.col ? 'tram_tatra' : 'tram_a', t.x, t.y + 1.2, { flip: t.dx < 0 })) return;
-  const L = 15, W = 2.5;
-  ctx.fillStyle = 'rgba(40,55,80,.25)';
-  const sp = rectPts(t.x + 0.6, t.y - 0.2, t.dx, t.dy, L, W); ctx.beginPath(); ctx.moveTo(sp[0], sp[1]); for (let i = 2; i < 8; i += 2) ctx.lineTo(sp[i], sp[i + 1]); ctx.fill();
-  const body = rectPts(t.x, t.y, t.dx, t.dy, L, W);
-  prism(ctx, body, 0.35, 1.5, t.col ? '#d8b23a' : '#c4372f', t.col ? '#d8b23a' : '#c4372f');
-  prism(ctx, body, 1.5, 2.6, '#33404e', '#33404e');
-  prism(ctx, body, 2.6, 3.2, '#efe6cf', '#dfe5ea');
-  // pantograph
-  ctx.strokeStyle = '#2b2f36'; ctx.lineWidth = 0.1;
-  ctx.beginPath(); ctx.moveTo(t.x, t.y - 3.2 * K); ctx.lineTo(t.x + t.dx * 1.2, t.y + t.dy * 1.2 - 4.6 * K); ctx.lineTo(t.x - t.dx * 0.8, t.y - t.dy * 0.8 - 4.6 * K); ctx.stroke();
-}
+export function drawTram(ctx, t) { drawTramModel(ctx, t); }
 export function drawParkedCar(ctx, p) {
-  const a = (p.n / 256) * Math.PI, dx = p.dx !== undefined ? p.dx : Math.cos(a), dy = p.dy !== undefined ? p.dy : Math.sin(a) * 0.4, L = Math.hypot(dx, dy);
+  const a = (p.n / 256) * Math.PI, dx = p.dx !== undefined ? p.dx : Math.cos(a), dy = p.dy !== undefined ? p.dy : Math.sin(a), L = Math.hypot(dx, dy);
   const c = { x: p.x, y: p.y, dx: dx / L, dy: dy / L, type: 'car', col: pick(CAR_COLS, p.n), snowy: true };
-  if (carSprite(ctx, c, p.n >>> 1)) return;
-  drawCar(ctx, c, 0);
-  // a fat snow cap on the hood and roof
-  ctx.fillStyle = '#f7fafc';
-  ctx.beginPath(); ctx.ellipse(p.x, p.y - 1.5 * K, 1.1, 0.6, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill();
+  c.seed = p.n; drawVehicle(ctx, c, 0);
 }
 export function drawSnowman(ctx, x, y, n) {
   ctx.fillStyle = 'rgba(40,55,80,.2)'; ctx.beginPath(); ctx.ellipse(x + 0.5, y, 0.9, 0.35, 0, 0, 7); ctx.fill();

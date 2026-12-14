@@ -93,7 +93,19 @@ export async function loadSprites(base) {
   try {
     SPR.info = await fetch(base + 'spr/spr.json').then(r => r.json());
     const img = new Image(); img.src = base + 'spr/atlas.webp'; await img.decode();
-    SPR.img = img; SPR.ready = true;
+    // December: the bare deciduous trees keep no coloured leaves. Warm saturated pixels (the dry-leaf dots) on their
+    // sprites become grey-brown twigs.
+    const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    for (const nm of ['bare_a', 'bare_b', 'bare_c', 'birch']) {
+      const f = SPR.info[nm]; if (!f) continue;
+      const [x, y, w, h] = f, d = g.getImageData(x, y, w, h), a = d.data;
+      for (let i = 0; i < a.length; i += 4) {
+        const r = a[i], gg = a[i + 1], b = a[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+        if (a[i + 3] && mx - mn > 40 && r === mx) { const l = (r + gg + b) / 3 * 0.8; a[i] = l * 1.08; a[i + 1] = l * 0.98; a[i + 2] = l * 0.9; }
+      }
+      g.putImageData(d, x, y);
+    }
+    SPR.img = c; SPR.ready = true;
   } catch (e) { console.warn('sprites', e); }
 }
 // a sprite pre-scaled for s px/m (box-filtered once, then drawn 1:1 without smoothing)
@@ -628,7 +640,7 @@ function flatRoof(ctx, b, hk, s) {
     ctx.fillStyle = '#cfd6dd';
     for (let i = 0; i < 2 + (b.lv >= 9 ? 2 : 0); i++) {
       const px = x0 + (x1 - x0) * (0.25 + r() * 0.5), py = y0 + (y1 - y0) * (0.3 + r() * 0.4) - hk;
-      prism(ctx, [px - 0.9, py - 0.9, px + 0.9, py - 0.9, px + 0.9, py + 0.9, px - 0.9, py + 0.9].map((v, k) => k % 2 ? v + hk : v), b.h + 0, b.h + (b.lv >= 9 ? 2.4 : 1.1), '#c3c0b8', '#f3f6f9');
+      prism(ctx, [px - 0.9, py - 0.9, px + 0.9, py - 0.9, px + 0.9, py + 0.9, px - 0.9, py + 0.9].map((v, k) => k % 2 ? v + hk : v), wallHeight(b), wallHeight(b) + (b.lv >= 9 ? 2.4 : 1.1), '#c3c0b8', '#f3f6f9');
     }
     if (b.lv >= 9) { // lift machine rooms, one per entrance
       const or = orientedRect(b.rings[0]), [[ax, ay], [bx2, by2], , [dx, dy]] = or.c;
@@ -636,7 +648,7 @@ function flatRoof(ctx, b, hk, s) {
       const A = ARCH[archOf(b)], n = Math.max(1, Math.round(or.len / ((A && A.sec) || 15))), wc = wallColor(b);
       for (let k = 0; k < n; k++) {
         const a = (k + 0.5) * or.len / n, px = ax + ux * a + vx * or.wid * 0.5, py = ay + uy * a + vy * or.wid * 0.5;
-        prism(ctx, rectPts(px, py, ux, uy, 3.2, 2.6), wallHeight(b), wallHeight(b) + 2.6, shade(wc, 0.92), '#f3f6f9', '#7d8792');
+        prism(ctx, rectPts(px, py, ux, uy, 3.2, 2.6), wallHeight(b), wallHeight(b) + 2.6, wc, '#f3f6f9', '#7d8792');
       }
     }
     if (s >= 4) {
@@ -671,7 +683,7 @@ export function pointInRing(r, x, y) {
 // roofing material: from the roof colour measured on the satellite photo when there is one
 function roofMaterial(b) {
   if (b._rm) return b._rm;
-  let m = ['roof_slate', 'roof_metal_red', 'roof_slate', 'roof_metal_green', 'roof_slate', 'roof_metal_red'][(b.v + (b.seed >>> 5)) % 6];
+  let m = 'roof_slate'; // without a satellite colour: the common grey asbestos slate (шифер), never a random colour
   if (b.roofCol) {
     const n = parseInt(b.roofCol.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, bl = n & 255, mx = Math.max(r, g, bl), mn = Math.min(r, g, bl);
     m = mx - mn < 22 ? 'roof_slate' : r >= g && r > bl ? 'roof_metal_red' : g >= r && g > bl ? 'roof_metal_green' : 'roof_slate';
@@ -704,10 +716,11 @@ function pitchedRoof(ctx, b, outer, wallH, s) {
     const k = kk === front ? 1 : 0;
     ctx.fillStyle = k === 1 ? '#f3f7fa' : '#dbe4ee';
     if (rtex && TEX.mods[rtex]) {
+      poly(sl.pts); ctx.fillStyle = rtex === 'roof_metal_red' ? '#5a2f29' : rtex === 'roof_metal_green' ? '#2f4a3c' : '#7c8288'; ctx.fill(); // opaque base under the texture
       const p = ctx.createPattern(TEX.mods[rtex], 'repeat'); p.setTransform(new DOMMatrix([1 / TEX.ppm, 0, 0, 1 / TEX.ppm, 0, 0])); ctx.fillStyle = p;
-      poly(sl.pts); ctx.fill();
+      ctx.fill();
       if (rtex !== 'roof_slate') { ctx.fillStyle = rtex === 'roof_metal_red' ? 'rgba(80,30,25,.5)' : 'rgba(20,50,35,.45)'; ctx.fill(); } // deep burgundy / dark green metal tile, not candy colours
-      ctx.fillStyle = k === 1 ? 'rgba(236,241,246,.32)' : 'rgba(225,233,242,.62)'; // the sunny slope has thawed patchy, the shaded one keeps its snow
+      ctx.fillStyle = k === 1 ? 'rgba(236,241,246,.58)' : 'rgba(228,235,243,.8)'; // the sunny slope has thawed patchy, the shaded one keeps its snow
     }
     poly(sl.pts); ctx.fill();
     if (sl.pts.length === 3) { ctx.fillStyle = 'rgba(90,100,120,.12)'; ctx.fill(); } // the hip end turned away from the sun
@@ -742,7 +755,7 @@ export function chimneyOf(b) {
 // shadow footprint toward the north-east
 export function buildingShadow(ctx, b) {
   const h = wallHeight(b) + ((b.flags & 1) ? 1.5 : 0);
-  const dx = h * 0.55, dy = h * 0.12;
+  const dx = h * 0.55, dy = -h * 0.2; // low south-west winter sun: shadows fall north-east, like trees and poles
   const r = b.rings[0];
   for (let k = 0; k <= 4; k++) {
     const f = k / 4;
@@ -751,6 +764,14 @@ export function buildingShadow(ctx, b) {
   }
 }
 
+function offsetPts(p, o) { // a polyline shifted sideways by o metres (positive = to the right of the way direction)
+  const out = [], n = p.length / 2;
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[2 * b] - p[2 * a], dy = p[2 * b + 1] - p[2 * a + 1], L = Math.hypot(dx, dy) || 1;
+    out.push(p[2 * i] - dy / L * o, p[2 * i + 1] + dx / L * o);
+  }
+  return out;
+}
 // ---------------------------------------------------------------- ground chunk
 let hitCtx = null;
 export function inPath(path, x, y) {
@@ -824,11 +845,31 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   for (const r of roads) if (paved(r) && r.cls !== 'ped') {
     ctx.strokeStyle = pat(r.cls === 'svc' || r.cls === 'res' ? 'slushLight' : 'slush'); ctx.lineWidth = r.w; ctx.stroke(r.path);
   }
+  // ruts in the snow: where the wheels of each lane run (track 1.5 m) the snow is packed down to dark wet asphalt
+  if (s >= 2) for (const r of roads) if (r.cls === 'res' || r.cls === 'svc') {
+    const one = r.cls === 'svc' && r.w < 5, lanes = one ? [0] : [-r.w / 4, r.w / 4];
+    ctx.lineWidth = 0.38; ctx.lineCap = 'butt';
+    for (const c of lanes) for (const o of [c - 0.75, c + 0.75]) {
+      const pts = offsetPts(r.pts, o);
+      ctx.strokeStyle = 'rgba(98,106,116,.55)'; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.stroke();
+      if (s >= 4) { ctx.strokeStyle = 'rgba(70,78,88,.35)'; ctx.lineWidth = 0.14; ctx.stroke(); ctx.lineWidth = 0.38; } // the tread line in the middle of the rut
+    }
+    ctx.lineCap = 'round';
+  }
   if (s >= 2) for (const r of roads) if (r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter') {
     // wheel tracks: dark wet asphalt between lighter slush
     ctx.strokeStyle = '#686e76'; ctx.lineWidth = r.w * 0.62; ctx.stroke(r.path);
     ctx.strokeStyle = '#8d939a'; ctx.lineWidth = r.w * 0.14; ctx.stroke(r.path);
     if (r.cls !== 'ter') { ctx.setLineDash([3, 4]); ctx.strokeStyle = '#d3d7db'; ctx.lineWidth = 0.16; ctx.stroke(r.path); ctx.setLineDash([]); }
+    if (s >= 4) { // the darkest strips are where the wheels run in each lane; slush ridges stay between them
+      ctx.lineCap = 'butt'; ctx.lineWidth = 0.45; ctx.strokeStyle = 'rgba(78,84,92,.45)';
+      const nl = Math.max(1, Math.round(r.w / 7)); // lanes per direction
+      for (let k = 0; k < nl; k++) for (const sg of [-1, 1]) {
+        const c = sg * (r.w / 2) * (k + 0.5) / nl;
+        for (const o of [c - 0.75, c + 0.75]) { const pts = offsetPts(r.pts, o); ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.stroke(); }
+      }
+      ctx.lineCap = 'round';
+    }
   }
   // bridges: railings
   if (s >= 2) for (const r of roads) if (r.flags & 1) { ctx.strokeStyle = '#59616b'; ctx.lineWidth = r.w + 2.2; ctx.globalCompositeOperation = 'destination-over'; ctx.stroke(r.path); ctx.globalCompositeOperation = 'source-over'; }
