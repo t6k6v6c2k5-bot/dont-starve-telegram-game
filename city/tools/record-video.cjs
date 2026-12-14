@@ -3,7 +3,7 @@
 //
 //   node tools/record-video.cjs [out.mp4] [url-params]
 //   node tools/record-video.cjs reel.mp4 "timelapse&seconds=12"
-//   node tools/record-video.cjs promo.mp4 "timelapse&demo=400&title=PIXEL CITY&subtitle=Подпишись — получи свой дом"
+//   node tools/record-video.cjs promo.mp4 "timelapse&demo=400&time=tl&title=КРИВОЙ РОГ&subtitle=Подпишись — получи квартиру"
 //
 // Needs Playwright (with Chromium) and ffmpeg. BASE env var picks the site (default: production).
 const { chromium } = require('playwright');
@@ -22,12 +22,14 @@ const FPS = 30, TAIL = 2.5; // extra seconds holding the final frame
   const page = await browser.newPage({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2 });
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1000); // time only moves when we step a frame
-  const url = `${base}/?video&time=day&${extra}`;
+  const url = `${base}${base.includes("?") ? "&" : "/?"}video${/(^|&)time=/.test(extra) ? '' : '&time=day'}&${extra}`;
   await page.goto(url);
   await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 30000 });
   const total = Math.ceil((seconds + 1.2 + TAIL) * FPS);
   for (let i = 0; i < total; i++) {
     await page.clock.runFor(1000 / FPS);
+    // wait (in real time) for map tiles under the camera, so no frame shows holes
+    for (let k = 0; k < 60 && await page.evaluate(() => window.__city && window.__city.pending()); k++) { await page.waitForTimeout(80); await page.clock.runFor(1); }
     await page.screenshot({ path: path.join(dir, String(i).padStart(5, '0') + '.jpg'), type: 'jpeg', quality: 92 });
     if (i % 60 === 0) process.stdout.write(`frame ${i}/${total}\r`);
   }

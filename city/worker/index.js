@@ -1,17 +1,19 @@
-// Pixel City (Cloudflare Worker + D1): serves the game from public/ (bundled into
-// static.gen.js by tools/build-static.mjs), the /api/* endpoints and the hourly economy cron.
+// Pixel Kryvyi Rih (Cloudflare Worker + D1): serves the game from public/ (bundled into
+// static.gen.js by tools/build-static.mjs), the map files from D1 (/map/*), the /api/* endpoints
+// and the hourly economy cron. Map data © OpenStreetMap contributors (ODbL).
 import STATIC from './static.gen.js';
 
 const JOBS = {
-  townhall: { title: 'Чиновник мэрии', salary: 15, unlock: 0 },
-  shop: { title: 'Продавец', salary: 10, unlock: 1 },
+  townhall: { title: 'Работник горсовета', salary: 15, unlock: 0 },
+  shop: { title: 'Продавец', salary: 10, unlock: 0 },
+  barn: { title: 'Шахтёр', salary: 16, unlock: 0 },
+  factory: { title: 'Металлург', salary: 14, unlock: 0 },
   cafe: { title: 'Бариста', salary: 10, unlock: 5 },
+  market: { title: 'Торговец на рынке', salary: 10, unlock: 5 },
+  tram: { title: 'Водитель трамвая', salary: 12, unlock: 10 },
   bank: { title: 'Банкир', salary: 18, unlock: 15 },
   gas: { title: 'Заправщик', salary: 9, unlock: 25 },
-  factory: { title: 'Рабочий завода', salary: 14, unlock: 40 },
-  station: { title: 'Железнодорожник', salary: 12, unlock: 60 },
-  barn: { title: 'Фермер', salary: 11, unlock: 0, village: true },
-  market: { title: 'Торговец на рынке', salary: 10, unlock: 0, village: true },
+  station: { title: 'Железнодорожник', salary: 12, unlock: 40 },
 };
 // coins needed to move from level N to N+1
 const UPGRADE_COST = { 1: 60, 2: 200, 3: 500, 4: 1200, 5: 3000 };
@@ -23,10 +25,8 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
 
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-// plot order in world.js puts every 6th resident into a village
 function pickJob(username, plot, population) {
-  const village = plot % 6 === 5;
-  const keys = Object.entries(JOBS).filter(([, j]) => village ? j.village : (!j.village && j.unlock <= population)).map(([k]) => k);
+  const keys = Object.entries(JOBS).filter(([, j]) => j.unlock <= population).map(([k]) => k);
   return keys[hash(username) % keys.length];
 }
 
@@ -132,7 +132,36 @@ async function economy(env) {
     db.prepare(`UPDATE residents SET coins = coins - ${costCase}, level = level + 1 WHERE active = 1 AND level < 6 AND coins >= ${costCase}`),
     db.prepare('DELETE FROM events WHERE id < (SELECT COALESCE(MAX(id), 0) - 300 FROM events)'),
   ]);
-  await addEvents(db, ready.results.slice(0, 5).map(r => `@${r.username} расширил(а) дом до уровня ${r.level + 1}`));
+  await addEvents(db, ready.results.slice(0, 5).map(r => `@${r.username} сделал(а) ремонт: квартира уровня ${r.level + 1}`));
+}
+
+// ---------------------------------------------------------------- map files in D1
+const MAP_TYPES = { json: 'application/json; charset=utf-8', webp: 'image/webp' };
+const MAP_PATH = /^[a-z0-9_\/.-]{1,80}$/;
+async function serveMap(request, url, env, ctx) {
+  const path = url.pathname.slice(5);
+  if (!MAP_PATH.test(path) || path.includes('..')) return new Response('Not found', { status: 404 });
+  const cache = caches.default, key = new Request(url.toString());
+  let res = await cache.match(key);
+  if (res) return res;
+  const row = await env.DB.prepare('SELECT type, body FROM map_files WHERE path = ?').bind(path).first();
+  if (!row) return new Response('Not found', { status: 404 });
+  const versioned = url.searchParams.has('v') || path.startsWith('r/');
+  res = new Response(new Uint8Array(row.body), { headers: {
+    'content-type': row.type, 'access-control-allow-origin': '*',
+    'cache-control': path === 'meta.json' ? 'public, max-age=120' : versioned ? 'public, max-age=604800' : 'public, max-age=3600',
+  } });
+  ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+async function putMap(request, url, env) {
+  const path = url.pathname.slice('/api/admin/map/'.length);
+  const ext = path.split('.').pop();
+  if (!MAP_PATH.test(path) || path.includes('..') || !MAP_TYPES[ext]) return json({ error: 'bad path' }, 400);
+  const body = new Uint8Array(await request.arrayBuffer());
+  if (body.length > 1900000) return json({ error: 'too big' }, 413);
+  await env.DB.prepare('INSERT OR REPLACE INTO map_files (path, type, body) VALUES (?, ?, ?)').bind(path, MAP_TYPES[ext], body).run();
+  return json({ ok: true, path, bytes: body.length });
 }
 
 const decoded = new Map();
@@ -153,7 +182,7 @@ function serveStatic(request, url) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST' } });
+    if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT' } });
     try {
       if (url.pathname === '/api/state' && request.method === 'GET') {
         const cache = caches.default, key = new Request(url.origin + '/api/state');
@@ -184,6 +213,11 @@ export default {
         await economy(env);
         return json({ ok: true });
       }
+      if (url.pathname.startsWith('/api/admin/map/') && request.method === 'PUT') {
+        if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
+        return putMap(request, url, env);
+      }
+      if (url.pathname.startsWith('/map/') && request.method === 'GET') return serveMap(request, url, env, ctx);
       if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
       return serveStatic(request, url);
     } catch (e) {
