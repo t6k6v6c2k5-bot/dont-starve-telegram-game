@@ -88,7 +88,7 @@ export function generateWorld(seed = 2026) {
       const wobble = 1 + 0.12 * Math.sin(bx * 1.7 + by * 0.9);
       if ((mx / CITY_RX) ** 2 + (my / CITY_RY) ** 2 > wobble) continue;
       if (x0 - 1 < 0 || y0 - 1 < 0 || x0 + 6 >= W || y0 + 4 >= H) continue;
-      blocks.set(bx + ',' + by, { bx, by, x0, y0 });
+      blocks.set(bx + ',' + by, { key: bx + ',' + by, bx, by, x0, y0, dist: Math.hypot(mx / CITY_RX, my / CITY_RY), kind: 'res' });
     }
   }
   // streets around every block
@@ -105,26 +105,35 @@ export function generateWorld(seed = 2026) {
     const b = blocks.get(key);
     if (!b) continue;
     reserved.add(key);
+    b.kind = 'public'; b.publicKey = p.key; b.unlock = p.unlock;
     for (let y = b.y0; y < b.y0 + 4; y++) for (let x = b.x0; x < b.x0 + 6; x++) {
       used[idx(x, y)] = 1;
       if (p.key === 'townhall') ground[idx(x, y)] = 'plaza';
     }
     publics.push({ key: p.key, name: p.name, unlock: p.unlock, x: (b.x0 + 3) * TILE, y: (b.y0 + 4) * TILE - 2, w: 3 });
     if (p.key === 'townhall') {
-      decor.push({ key: 'fountain', x: (b.x0 + 0.9) * TILE, y: (b.y0 + 3.6) * TILE });
-      decor.push({ key: 'flowerbed', x: (b.x0 + 5.2) * TILE, y: (b.y0 + 3.7) * TILE });
+      decor.push({ key: 'fountain', x: (b.x0 + 0.9) * TILE, y: (b.y0 + 3.6) * TILE, block: key });
+      decor.push({ key: 'flowerbed', x: (b.x0 + 5.2) * TILE, y: (b.y0 + 3.7) * TILE, block: key });
+      decor.push({ key: 'bench', x: (b.x0 + 0.9) * TILE, y: (b.y0 + 1.6) * TILE, block: key });
+      decor.push({ key: 'lamp', x: (b.x0 + 5.3) * TILE, y: (b.y0 + 1.4) * TILE, block: key, lamp: true });
     }
-    if (p.key === 'station') decor.push({ key: 'busstop', x: (b.x0 + 0.7) * TILE, y: (b.y0 + 3.9) * TILE });
+    if (p.key !== 'townhall') { // planters and trees around public squares
+      decor.push({ key: 'oak', x: (b.x0 + 0.55) * TILE, y: (b.y0 + 1.1) * TILE, block: key, scale: 0.75 });
+      decor.push({ key: 'bush', x: (b.x0 + 5.45) * TILE, y: (b.y0 + 1.0) * TILE, block: key, scale: 0.8 });
+      decor.push({ key: 'bench', x: (b.x0 + 5.3) * TILE, y: (b.y0 + 3.75) * TILE, block: key, scale: 0.7 });
+    }
+    if (p.key === 'station') decor.push({ key: 'busstop', x: (b.x0 + 0.7) * TILE, y: (b.y0 + 3.9) * TILE, block: key });
   }
   for (const [key, b] of blocks) {
     if (reserved.has(key)) continue;
     const d = Math.hypot(b.bx, b.by);
     if (d > 2 && rand() < 0.07) { // park
       reserved.add(key);
+      b.kind = 'park';
       for (let y = b.y0; y < b.y0 + 4; y++) for (let x = b.x0; x < b.x0 + 6; x++) used[idx(x, y)] = 1;
       const items = ['oak', 'pond', 'bench', 'autumn', 'bush', 'oak', 'lamp', 'flowerbed', 'pine'];
       for (let i = 0; i < 7; i++) {
-        decor.push({ key: items[Math.floor(rand() * items.length)], x: (b.x0 + 0.6 + rand() * 4.8) * TILE, y: (b.y0 + 1 + rand() * 2.9) * TILE });
+        decor.push({ key: items[Math.floor(rand() * items.length)], x: (b.x0 + 0.6 + rand() * 4.8) * TILE, y: (b.y0 + 1 + rand() * 2.9) * TILE, block: key });
       }
     }
   }
@@ -135,24 +144,40 @@ export function generateWorld(seed = 2026) {
     if (reserved.has(key)) continue;
     for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
       const tx = b.x0 + c * 2, ty = b.y0 + r * 2;
-      const dist = Math.hypot((tx + 1 - CX) / CITY_RX, (ty + 1 - CY) / CITY_RY) + rand() * 0.05;
+      const cdist = Math.hypot((tx + 1 - CX) / CITY_RX, (ty + 1 - CY) / CITY_RY), dist = cdist + rand() * 0.05;
       // the street the resident walks on: north street for top row, south for bottom
       const streetY = r === 0 ? b.y0 - 1 : b.y0 + 4;
-      cityPlots.push({ tx, ty, dist, streetY, minX: b.x0 - 1, maxX: b.x0 + 6, area: 'Город' });
+      cityPlots.push({ tx, ty, dist, cdist, streetY, row: r, block: key, minX: b.x0, maxX: b.x0 + 6, area: 'Город', style: cdist < 0.2 ? 'downtown' : 'city' });
       used[idx(tx, ty)] = used[idx(tx + 1, ty)] = used[idx(tx, ty + 1)] = used[idx(tx + 1, ty + 1)] = 1;
     }
   }
   cityPlots.sort((a, b) => a.dist - b.dist);
 
-  // street lamps at some crossroads
-  for (const b of blocks.values()) if (rand() < 0.35) decor.push({ key: 'lamp', x: (b.x0 - 0.5) * TILE, y: (b.y0 - 0.2) * TILE, lamp: true });
+  // street furniture: lamps on block corners, trees between lots (shown once a block is built)
+  for (const b of blocks.values()) {
+    const k = b.key;
+    decor.push({ key: 'lamp', x: (b.x0 + 0.12) * TILE, y: (b.y0 + 0.25) * TILE, lamp: true, block: k, scale: 0.8 });
+    decor.push({ key: 'lamp', x: (b.x0 + 5.88) * TILE, y: (b.y0 + 3.95) * TILE, lamp: true, block: k, scale: 0.8 });
+    if (b.kind === 'res') for (const fx of [2, 4]) {
+      if (rand() < 0.75) decor.push({ key: rand() < 0.8 ? 'oak' : 'autumn', x: (b.x0 + fx) * TILE, y: (b.y0 + 0.3) * TILE, block: k, scale: 0.62 });
+      if (rand() < 0.75) decor.push({ key: rand() < 0.8 ? 'oak' : 'bush', x: (b.x0 + fx) * TILE, y: (b.y0 + 3.98) * TILE, block: k, scale: 0.62 });
+    }
+    // wild nature that grows on the spot until the city reaches it
+    if (b.kind !== 'public') {
+      const n = 2 + Math.floor(rand() * 4);
+      for (let t = 0; t < n; t++) {
+        const key = ['oak', 'pine', 'bush', 'oak', 'autumn', 'rock', 'bush'][Math.floor(rand() * 7)];
+        decor.push({ key, x: (b.x0 - 0.5 + rand() * 7) * TILE, y: (b.y0 + rand() * 5) * TILE, wild: k });
+      }
+    }
+  }
 
   // ---- villages
   const villagePlots = VILLAGES.map(() => []);
   VILLAGES.forEach((v, vi) => {
     // main street (east-west) and a short cross street
-    for (let x = v.x - 9; x <= v.x + 9; x++) if (inMap(x, v.y)) road[idx(x, v.y)] = 1;
-    for (let y = v.y - 6; y <= v.y + 6; y++) if (inMap(v.x, y)) road[idx(v.x, y)] = 1;
+    for (let x = v.x - 9; x <= v.x + 9; x++) if (inMap(x, v.y)) road[idx(x, v.y)] = 3;
+    for (let y = v.y - 6; y <= v.y + 6; y++) if (inMap(v.x, y)) road[idx(v.x, y)] = 3;
     // market and farm buildings sit behind the house rows, around the cross street
     publics.push({ key: 'market', name: 'Рынок · ' + v.name, unlock: 0, x: (v.x - 2.6) * TILE, y: (v.y - 2.7) * TILE, w: 4, village: vi });
     publics.push({ key: 'farmhouse', name: 'Хутор · ' + v.name, unlock: 0, x: (v.x - 2.6) * TILE, y: (v.y + 6.6) * TILE, w: 4, village: vi });
@@ -170,7 +195,7 @@ export function generateWorld(seed = 2026) {
       if (!inMap(p.tx, p.ty) || !inMap(p.tx + 1, p.ty + 1)) continue;
       if ([[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => road[idx(p.tx + a, p.ty + b)] || isWater(p.tx + a, p.ty + b))) continue;
       p.dist = Math.abs(p.tx - v.x) + rand() * 0.5;
-      p.minX = v.x - 9; p.maxX = v.x + 9; p.area = v.name;
+      p.minX = v.x - 9; p.maxX = v.x + 9; p.area = v.name; p.style = 'village'; p.village = vi;
       villagePlots[vi].push(p);
     }
     villagePlots[vi].sort((a, b) => a.dist - b.dist);
@@ -238,7 +263,12 @@ export function generateWorld(seed = 2026) {
     if (!placed && ci < cityPlots.length) plots.push(cityPlots[ci++]);
   }
 
-  return { ground, road, decor, publics, highways, plots, W, H, TILE };
+  // main avenues stay visible even where the city has not grown yet (they lead to the villages)
+  const avenue = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (road[idx(x, y)] === 1 && (x === CX || x === CX - 14 || x === CX + 14 || y === CY)) avenue[idx(x, y)] = 1;
+  }
+  return { ground, road, avenue, blocks: [...blocks.values()], decor, publics, highways, plots, W, H, TILE };
 }
 
 // Road tile choice: which neighbours are road -> sprite + rotation (quarter turns clockwise)

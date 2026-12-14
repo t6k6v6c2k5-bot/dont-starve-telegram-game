@@ -15,7 +15,6 @@ const JOBS = {
 };
 // coins needed to move from level N to N+1
 const UPGRADE_COST = { 1: 60, 2: 200, 3: 500, 4: 1200, 5: 3000 };
-const LEVEL_NAMES = ['', 'хижину', 'коттедж', 'дом с садом', 'таунхаус', 'многоэтажку', 'виллу'];
 const USERNAME = /^[a-z0-9._]{1,30}$/;
 
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
@@ -103,7 +102,7 @@ async function sync(request, env) {
   for (let i = 0; i < stmts.length; i += 90) await db.batch(stmts.slice(i, i + 90));
 
   if (newcomers.length > 3) events.push(`В город переехали ${newcomers.length} новых жителей`);
-  for (const u of newcomers.slice(-3)) events.push(`@${u} переехал(а) в город и получил(а) хижину`);
+  for (const u of newcomers.slice(-3)) events.push(`@${u} переехал(а) в город`);
   if (leaving.length) events.push(leaving.length === 1 ? `@${leaving[0]} уехал(а) из города` : `${leaving.length} жителей уехали из города`);
   await addEvents(db, events);
   return json({ ok: true, added: newcomers.length, left: leaving.length, total: population - leaving.length });
@@ -133,7 +132,7 @@ async function economy(env) {
     db.prepare(`UPDATE residents SET coins = coins - ${costCase}, level = level + 1 WHERE active = 1 AND level < 6 AND coins >= ${costCase}`),
     db.prepare('DELETE FROM events WHERE id < (SELECT COALESCE(MAX(id), 0) - 300 FROM events)'),
   ]);
-  await addEvents(db, ready.results.slice(0, 5).map(r => `@${r.username} переехал(а) в ${LEVEL_NAMES[r.level + 1]}`));
+  await addEvents(db, ready.results.slice(0, 5).map(r => `@${r.username} расширил(а) дом до уровня ${r.level + 1}`));
 }
 
 const decoded = new Map();
