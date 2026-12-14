@@ -1,0 +1,25 @@
+# Настройки размещения на Cloudflare Workers.
+# Выкатить: npx wrangler deploy (из папки modbot). Секреты: npx wrangler secret put BOT_TOKEN / ADMIN_PASSWORD
+name = "adsoff-modbot"
+main = "worker.mjs"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# admin.html подключается как текст
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+# Один Durable Object держит весь бот: состояние, очередь сообщений, будильник
+[[durable_objects.bindings]]
+name = "BOT"
+class_name = "ModBot"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ModBot"]
+
+[observability]
+enabled = true

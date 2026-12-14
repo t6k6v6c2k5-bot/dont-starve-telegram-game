@@ -193,6 +193,7 @@ test('админка: вход, настройки, действия', async () 
     assert.equal(st.settings.floodMax, 6);
 
     assert.equal((await req('/api/logout', {})).status, 200);
+    assert.ok(!JSON.stringify(bot.exportState()).includes(cookie.split('=')[1])); // в состоянии только хеши токенов
     assert.equal((await req('/api/state')).status, 401);
 
     // перебор пароля блокируется

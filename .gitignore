@@ -1,2 +1,4 @@
 node_modules/
 modbot-state.json*
+.dev.vars
+.wrangler/
