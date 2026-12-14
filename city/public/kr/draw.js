@@ -1,6 +1,7 @@
 // Drawing of the Kryvyi Rih map in a winter pixel style: ground chunks, buildings, trees, props.
 // World units are metres; heights are projected obliquely: screen_y = y - z * K.
 import { META, hash, rand2, tilesIn, getTile, pointAt } from './data.js';
+import { drawLandmark, drawLandmarkOverlay, LM_HEIGHT } from './landmarks.js';
 import { drawFacade, archHeight, archOf, wallColorOf, ARCH } from './facade.js';
 
 export const K = 0.8;
@@ -269,6 +270,7 @@ function wallColor(b) {
 }
 export function wallHeight(b) {
   if (b._wh !== undefined) return b._wh;
+  if (LM_HEIGHT[b.lm]) return (b._wh = LM_HEIGHT[b.lm]);
   const ah = archHeight(b);
   return (b._wh = ah ? ((b.flags & 1) ? ah - ARCH[archOf(b)].par : ah) : (b.flags & 1) ? b.lv * 3 + 0.4 : b.h);
 }
@@ -312,6 +314,7 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
     }
   });
   walls.sort((a, c) => a.my - c.my);
+  if (b.lm && drawLandmark(ctx, b, walls, s, emi)) return;
   if (archOf(b) && s >= 1) drawFacade(ctx, b, walls, s, emi, litFrac, wallH);
   else if (!emi) {
     for (const w of walls) {
@@ -330,6 +333,7 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   } else {
     for (const w of walls) wallDetails(ctx, b, w, wallH, s, true, litFrac);
   }
+  if (b.lm) drawLandmarkOverlay(ctx, b, walls, s, emi);
   if (emi) return;
   if (b.signs && s >= 4) drawSigns(ctx, b, walls);
   // roof
@@ -938,13 +942,14 @@ const PROP_SPR = {
   headframe: ['headframe'], tvtower: ['tvtower'],
   memorial: ['obelisk', 'stele', 'statue', 'flame', 'obelisk', 'stele', 'statue', 'tank'], urn: ['urn', 'bin'], gazebo: ['gazebo', 'gazebo2', 'pergola'],
 };
-export const TALL = new Set(['signal', 'pylon', 'pole', 'memorial', 'billboard', 'lamp', 'headframe', 'tvtower']);
+export const TALL = new Set(['pylon', 'pole', 'memorial', 'billboard', 'lamp', 'headframe', 'tvtower']);
 const BUSH_SPR = ['juniper', 'thuja', 'lilac', 'shrub', 'rosehip', 'hedge', 'spruce_s', 'shrub'];
 export function groundProp(ctx, p, s, asItem = false) {
   const x = p.x, y = p.y, n = p.n;
   if (TALL.has(p.kind) && !asItem) return;
   if (p.kind === 'lamp' && asItem) return;
-  if (p.kind === 'crossing') { // zebra across the road
+  if (p.kind === 'signal') return; // drawn live by traffic.js on the kerbs
+  if (p.kind === 'crossing' || p.kind === 'crossing_sig') { // zebra across the road
     const a = n / 256 * Math.PI, ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux;
     ctx.fillStyle = 'rgba(244,247,250,.92)';
     for (let k = -4; k <= 4; k++) {

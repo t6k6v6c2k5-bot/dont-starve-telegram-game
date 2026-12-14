@@ -1,5 +1,6 @@
 // Life on the streets: walkers who slip on ice, kids' snowball fights, cars, trams, smoke,
 // fireworks, falling snow, and the cut-away flats where residents watch TV on the sofa.
+import { stepCars, stepCrossers } from './traffic.js';
 import { hash, pointAt, getTile, tilesIn } from './data.js';
 import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
 
@@ -53,7 +54,7 @@ const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' 
 export class Life {
   constructor() {
     this.walkers = []; this.cars = []; this.trams = []; this.groups = new Map(); this.smoke = []; this.fx = []; this.snow = [];
-    this.balls = []; this.fireworks = []; this.nextFw = 2; this.view = null; this.lastCam = null;
+    this.balls = []; this.fireworks = []; this.crossers = []; this.view = null; this.lastCam = null;
   }
   routesNear(v, kinds) {
     const out = [];
@@ -91,24 +92,20 @@ export class Life {
       w.x = p.x - p.dy * w.side; w.y = p.y + p.dx * w.side; w.dx = p.dx * w.dirn; w.dy = p.dy * w.dirn;
     }
     // cars and marshrutkas
-    const wantC = z >= 1.2 ? Math.min(70, Math.round(area / 6000)) : 0;
-    this.cars = this.cars.filter(c => inV(c.x, c.y, 150) && c.d >= 0 && c.d <= c.r.len);
+    const wantC = z >= 1.2 ? Math.min(110, Math.round(area / 650) + 10) : 0;
     if (this.cars.length < wantC) {
       const routes = this.routesNear(v, ['pri', 'sec', 'ter', 'res']);
       const major = routes.filter(r => r.cls !== 'res');
-      for (let k = 0; k < 4 && routes.length && this.cars.length < wantC; k++) {
+      for (let k = 0; k < 8 && routes.length && this.cars.length < wantC; k++) {
         const pool = major.length && R() < 0.8 ? major : routes, r = pool[R() * pool.length | 0], dirn = R() < 0.5 ? 1 : -1;
         const type = R() < 0.12 && r.cls !== 'res' ? 'bus' : R() < 0.06 ? 'truck' : 'car';
-        this.cars.push({ r, d: R() * r.len, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, seed: (R() * 1e6) | 0, col: pick(CAR_COLS, (R() * 1e6) | 0), lane: Math.max(1.2, r.w / 4), x: 0, y: 0, dx: 1, dy: 0 });
+        let d0 = R() * r.len; { const p0 = pointAt(r.pts, d0); if (this.started && inV(p0.x, p0.y, 0)) continue; } // after the first frame new cars drive in from off screen
+        this.cars.push({ r, d: d0, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, seed: (R() * 1e6) | 0, col: pick(CAR_COLS, (R() * 1e6) | 0), lane: Math.max(1.2, r.w / 4), x: 0, y: 0, dx: 1, dy: 0 });
+        { const c = this.cars[this.cars.length - 1], p = pointAt(r.pts, c.d), off = c.lane * dirn; c.dx = p.dx * dirn; c.dy = p.dy * dirn; c.x = p.x - p.dy * off; c.y = p.y + p.dx * off; c.v = c.sp; }
       }
     }
-    for (const c of this.cars) {
-      c.d += c.dirn * c.sp * dt;
-      const p = pointAt(c.r.pts, Math.max(0, Math.min(c.r.len, c.d)));
-      const off = c.lane * c.dirn;
-      c.dx = p.dx * c.dirn; c.dy = p.dy * c.dirn;
-      c.x = p.x - p.dy * off; c.y = p.y + p.dx * off;
-    }
+    stepCars(this, dt, inV); this.age = (this.age || 0) + dt; this.started = this.age > 1.5;
+    stepCrossers(this, dt, v, z);
     // trams
     const wantT = z >= 0.8 ? Math.min(8, Math.round(area / 60000) + 1) : 0;
     this.trams = this.trams.filter(t => inV(t.x, t.y, 200) && t.d >= -20 && t.d <= t.r.len + 20);
@@ -145,7 +142,6 @@ export class Life {
     for (const s of this.smoke) { s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt; s.vz *= 0.995; s.r += s.gr * dt; }
     this.smoke = this.smoke.filter(s => s.t < s.T);
     // fireworks
-    this.nextFw -= dt;
     for (const f of this.fireworks) {
       f.t += dt;
       if (f.phase === 0) { f.z += f.vz * dt; if (f.t > f.up) { f.phase = 1; f.t = 0; f.parts = burst(f); } }

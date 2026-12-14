@@ -76,14 +76,14 @@ export function wallColorOf(b) {
 
 // ------------------------------------------------------------------ drawing primitives on a wall
 // point on the wall at distance t, height z, pushed out of the wall by d (metres)
-function P(w, t, z, d = 0) { return [w.x1 + w.ux * t + w.nx * d, w.y1 + w.uy * t + w.ny * d - z * K]; }
-function quad(ctx, w, t0, t1, z0, z1, d = 0) {
+export function P(w, t, z, d = 0) { return [w.x1 + w.ux * t + w.nx * d, w.y1 + w.uy * t + w.ny * d - z * K]; }
+export function quad(ctx, w, t0, t1, z0, z1, d = 0) {
   const a = P(w, t0, z0, d), b = P(w, t1, z0, d), c = P(w, t1, z1, d), e = P(w, t0, z1, d);
   ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(e[0], e[1]); ctx.closePath();
 }
-function fq(ctx, col, w, t0, t1, z0, z1, d = 0) { ctx.fillStyle = col; ctx.beginPath(); quad(ctx, w, t0, t1, z0, z1, d); ctx.fill(); }
+export function fq(ctx, col, w, t0, t1, z0, z1, d = 0) { ctx.fillStyle = col; ctx.beginPath(); quad(ctx, w, t0, t1, z0, z1, d); ctx.fill(); }
 // a box sticking out of the wall: front face, top (snowy), and the visible side
-function box(ctx, w, t0, t1, z0, z1, d, front, side, top) {
+export function box(ctx, w, t0, t1, z0, z1, d, front, side, top) {
   if (top) { ctx.fillStyle = top; ctx.beginPath(); const a = P(w, t0, z1, 0), b = P(w, t1, z1, 0), c = P(w, t1, z1, d), e = P(w, t0, z1, d); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.lineTo(...e); ctx.closePath(); ctx.fill(); }
   if (side) { // the side toward the viewer's right/left depending on wall direction
     const tt = w.ux >= 0 ? t1 : t0;

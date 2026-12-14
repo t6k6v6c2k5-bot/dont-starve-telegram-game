@@ -1,5 +1,7 @@
 // Pixel Kryvyi Rih: the real city from OpenStreetMap in a winter pixel style.
 // Followers of the Instagram account live in its flats; zoom in to see them at home.
+import { LM_PAD, drawClockDial } from './kr/landmarks.js';
+import { controllersOf, signsOf, drawSignalPole, drawSign } from './kr/traffic.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL } from './kr/draw.js';
 import {
@@ -192,7 +194,7 @@ function buildingSprite(b, s, mode) {
   let sp = sprites.get(key);
   if (sp) { sprites.delete(key); sprites.set(key, sp); return sp; }
   const h = wallHeight(b) + 6 + (b.kind === 'church' ? 16 : 0);
-  const X0 = b.bb[0] - 1.5, X1 = b.bb[2] + 1.5, Y0 = b.bb[1] - h * K - 1, Y1 = b.bb[3] + 1;
+  const pad = LM_PAD[b.lm] || 1.5, X0 = b.bb[0] - pad, X1 = b.bb[2] + pad, Y0 = b.bb[1] - h * K - 1 - (b.lm ? pad : 0), Y1 = b.bb[3] + 1 + (b.lm ? pad : 0);
   const ss = Math.min(s, 1800 / Math.max(X1 - X0, Y1 - Y0));
   const c = mkCanvas((X1 - X0) * ss, (Y1 - Y0) * ss), g = c.getContext('2d');
   g.setTransform(ss, 0, 0, ss, -X0 * ss, -Y0 * ss);
@@ -341,6 +343,7 @@ function frame(now) {
   const items = [], lampsVis = [], smokeSrc = [], winLights = [], cutaways = [];
   const tilesV = z >= VEC_MIN ? tilesIn(v.x0 - 20, v.y0 - 10, v.x1 + 20, v.y1 + 140).map(([i, j]) => getTile(i, j)).filter(Boolean) : [];
   const inV = (x, y, m = 6) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
+  const ctrlSeen = new Set();
   if (s >= 4 && z >= VEC_MIN) {
     for (const t of tilesV) {
       for (const b of t.blds) {
@@ -355,10 +358,13 @@ function frame(now) {
         else if (p.kind === 'kids' && z >= 3) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
       }
       for (const l of lampsOf(t)) if (inV(l.x, l.y, 4)) { items.push({ y: l.y, lamp: l }); lampsVis.push(l); }
+      for (const c of controllersOf(t)) { if (ctrlSeen.has(c)) continue; ctrlSeen.add(c); for (const p of c.poles) if (inV(p.x, p.y, 4)) items.push({ y: p.y, pole: p }); }
+      for (const sg of signsOf(t)) if (inV(sg.x, sg.y, 4)) items.push({ y: sg.y, sign: sg });
     }
   }
   for (const t of tilesV) for (const p of t.pts) if (p.kind === 'chimney' && inV(p.x, p.y, 60)) items.push({ y: p.y, p });
   for (const w of life.walkers) items.push({ y: w.y, w });
+  for (const w of life.crossers) items.push({ y: w.y, w });
   for (const c of life.cars) if (inV(c.x, c.y, 10)) items.push({ y: c.y, car: c });
   for (const t of life.trams) if (inV(t.x, t.y, 20)) items.push({ y: t.y, tram: t });
   for (const b of life.balls) items.push({ y: Math.max(b.y0, b.y1), ball: b });
@@ -368,6 +374,7 @@ function frame(now) {
     if (it.b) {
       const b = it.b, sp = buildingSprite(b, s, 'day');
       ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h);
+      if (b.lm === 3) drawClockDial(ctx, b, false); // the hands move
       const list = homesByBld.get(b.id);
       if (list && z >= 4) for (const { r, h } of list) { drawRoomOnWall(ctx, roomImage(hash(r.u), time, night), h); cutaways.push({ r, h }); }
       if (night > 0) winLights.push(b);
@@ -381,6 +388,8 @@ function frame(now) {
       else if (p.kind === 'chimney') { drawStack(ctx, p.x, p.y, p.n); smokeSrc.push([p.x, p.y, p.n, true]); }
     } else if (it.kid) drawKid(ctx, it.kid, time);
     else if (it.lamp) drawLamp(ctx, it.lamp.x, it.lamp.y);
+    else if (it.pole) drawSignalPole(ctx, it.pole, night);
+    else if (it.sign) drawSign(ctx, it.sign);
     else if (it.w) drawWalker(ctx, it.w, time);
     else if (it.car) drawCar(ctx, it.car, night);
     else if (it.tram) drawTram(ctx, it.tram);
@@ -406,11 +415,6 @@ function frame(now) {
   for (const p of life.fx) drawFx(ctx, p);
   for (const [x, y, zz, big] of smokeSrc) life.emitSmoke(x, y, zz, big, dt);
   for (const sm of life.smoke) if (inV(sm.x, sm.y - sm.z * K, 60)) drawSmoke(ctx, sm);
-  if (life.nextFw <= 0) {
-    life.nextFw = night > 0.3 ? 1.5 + Math.random() * 4 : 8 + Math.random() * 12;
-    const fx = v.x0 + (v.x1 - v.x0) * (0.15 + Math.random() * 0.7), fy = v.y0 + (v.y1 - v.y0) * (0.5 + Math.random() * 0.45);
-    if (z > 0.6) life.launchFirework(fx, fy);
-  }
 
   // ---- night: darken the world, then add the lights
   if (night > 0) {
@@ -437,7 +441,6 @@ function frame(now) {
     ctx.globalAlpha = 1;
     if (s < 4 && z >= VEC_MIN) farLights(tilesV, v, z, night);
   }
-  for (const f of life.fireworks) if (inV(f.x, f.y, 80)) drawFirework(ctx, f, Math.max(0.25, night));
 
   // ---- screen-space finish: snowfall, grade, vignette, labels
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -627,4 +630,4 @@ if (!TIMELAPSE && !BAKE) {
 }
 $('loading').remove();
 if (!BAKE) requestAnimationFrame(frame);
-window.__city = { state: () => state, select, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps };
+window.__city = { state: () => state, select, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life };

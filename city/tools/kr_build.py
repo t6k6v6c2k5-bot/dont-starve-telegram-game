@@ -499,6 +499,20 @@ def main(src, out):
         rings = [enc(p.exterior.coords, ox, oy, True)] + [enc(hh.coords, ox, oy, True) for hh in p.interiors if Polygon(hh).area > 6]
         bi = tile_bld_count[(i, j)]
         tile_bld_count[(i, j)] += 1
+        # landmarks drawn as their own models, after photos of the real buildings
+        nm0 = (t.get("name") or "")
+        lmc = None
+        if nm0 == "McDonald's":
+            lmc = [2] if bt == "construction" else [1]           # 1: Університетський пр. 2 (2023); 2: Спаська (built 2024, opening unconfirmed)
+        elif nm0 == "Квітковий годинник":
+            lmc = [3]                                             # flower clock, 22 m tilted dial on a round pavilion (2011)
+        elif "Victory Plaza" in nm0:
+            kx, ky = proj(33.3577, 47.9043)                       # KFC Drive in the former McDonald's unit (opened 22.06.2024)
+            lmc = [4, round((kx - ox) * Q), round((ky - oy) * Q)]
+        if lmc:
+            if lmc[0] in (1, 2, 3):
+                kind, levels, hgt, flags = ("com", 1, 50, 0)
+            tiles[(i, j)].setdefault("lm", []).append([tile_bld_count[(i, j)] - 1] + lmc)
         tiles[(i, j)]["b"].append([KINDS.index(kind), levels, hgt, variant, flags] + rings)
         entr = -1
         if kind == "apt" and levels >= 3:
@@ -547,7 +561,7 @@ def main(src, out):
           "tree", "yard_tree", "snowman", "swing", "slide", "rack", "kids", "car", "lamp", "grannies", "dog", "skater", "xmas", "garage_row",
           "gate", "doghouse", "woodpile", "ore_pile", "pipes", "container", "crane", "scrap",
           "crossing", "signal", "memorial", "billboard", "pylon", "pole", "fountain", "urn", "kiosk", "shed", "laundry", "well", "dovecote",
-          "headframe", "tvtower"]
+          "headframe", "tvtower", "crossing_sig", "sign_give", "sign_stop"]
     SIGN_KINDS = ["shop", "food", "cafe", "pharmacy", "bank", "post", "beauty", "other"]
     real_trees = []
 
@@ -594,10 +608,18 @@ def main(src, out):
         elif hw == "street_lamp":
             kind = "lamp"
         elif hw == "crossing":
+            if t.get("crossing") == "unmarked":
+                continue  # no zebra painted there
             ra = road_angle(x, y)
             if ra is None:
                 continue
-            kind, hgt0 = "crossing", ra[0]
+            kind, hgt0 = ("crossing_sig" if t.get("crossing") in ("traffic_signals", "pedestrian_signals") else "crossing"), ra[0]
+            x, y = ra[2].x, ra[2].y
+        elif hw in ("give_way", "stop"):
+            ra = road_angle(x, y)
+            if ra is None:
+                continue
+            kind, hgt0 = ("sign_give" if hw == "give_way" else "sign_stop"), ra[0]
             x, y = ra[2].x, ra[2].y
         elif hw == "traffic_signals":
             kind = "signal"
