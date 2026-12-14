@@ -1,6 +1,7 @@
 // Drawing of the Kryvyi Rih map in a winter pixel style: ground chunks, buildings, trees, props.
 // World units are metres; heights are projected obliquely: screen_y = y - z * K.
 import { META, hash, rand2, tilesIn, getTile, pointAt } from './data.js';
+import { drawFacade, archHeight, archOf, wallColorOf, ARCH } from './facade.js';
 
 export const K = 0.8;
 export function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
@@ -201,16 +202,16 @@ export function treeSprite(type, size, s) {
   return t;
 }
 const TREE_SPR = { pine: ['spruce_a', 'spruce_b', 'pine'], birch: ['birch'], oak: ['bare_a', 'bare_b', 'bare_c'] };
-export function drawTree(ctx, x, y, type, size, s, n = 0) {
+export function drawTree(ctx, x, y, type, size, s, n = 0, r = 0) {
   if (SPR.ready && s >= 2) {
-    const name = sprPick(TREE_SPR[type] || TREE_SPR.oak, n >>> 2), w = SPR.info[name] && SPR.info[name][4] * (0.7 + size * 0.17);
+    const name = sprPick(TREE_SPR[type] || TREE_SPR.oak, n >>> 2), w = SPR.info[name] && (r ? Math.min(16, r * 2.2) : SPR.info[name][4] * (0.7 + size * 0.17)); // real crown size from the satellite
     if (drawSpr(ctx, name, x, y, { w: Math.round(w * 4) / 4, sink: 0.04 })) return;
   }
   const t = treeSprite(type, size, s);
   ctx.drawImage(t.c, x - t.ox, y - t.oy, t.w, t.h);
 }
-export function treeShadow(ctx, x, y, size) {
-  const R = 2 + size * 0.7;
+export function treeShadow(ctx, x, y, size, r = 0) {
+  const R = r ? Math.min(7, r * 1.05) : 2 + size * 0.7;
   ctx.beginPath(); ctx.ellipse(x + R * 0.9, y - R * 0.25, R * 1.1, R * 0.45, -0.25, 0, 7); ctx.fill();
 }
 export function treeType(seed, kind) {
@@ -262,10 +263,15 @@ const SIGNS = ['#c8463c', '#2f7d4f', '#2b5fa8', '#e0a526', '#8e3f8f', '#d2622b',
 const PATCH = ['#efe3bd', '#f2ead8', '#c9dae6', '#e9c9b4', '#d8e4c8', '#f1d7a0'];
 
 function wallColor(b) {
+  if (archOf(b)) return wallColorOf(b);
   const p = PAL[b.kind] || PAL.com;
   return p[b.v % p.length];
 }
-export function wallHeight(b) { return (b.flags & 1) ? b.lv * 3 + 0.4 : b.h; }
+export function wallHeight(b) {
+  if (b._wh !== undefined) return b._wh;
+  const ah = archHeight(b);
+  return (b._wh = ah ? ((b.flags & 1) ? ah - ARCH[archOf(b)].par : ah) : (b.flags & 1) ? b.lv * 3 + 0.4 : b.h);
+}
 
 function orientedRect(r) { // minimum-ish rectangle along the longest edge
   let best = 0, ux = 1, uy = 0;
@@ -306,8 +312,7 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
     }
   });
   walls.sort((a, c) => a.my - c.my);
-  const st = TEX.ready && facadeStyle(b);
-  if (st) { for (const w of walls) texturedWall(ctx, b, w, wallH, s, st, emi, litFrac); }
+  if (archOf(b) && s >= 1) drawFacade(ctx, b, walls, s, emi, litFrac, wallH);
   else if (!emi) {
     for (const w of walls) {
       const light = 0.66 + 0.34 * (-w.nx * 0.55 + w.ny * 0.83);
@@ -580,29 +585,23 @@ function flatRoof(ctx, b, hk, s) {
   ctx.beginPath();
   for (const r of b.rings) ringPath(ctx, r, hk);
   const ind = b.kind === 'ind' || b.kind === 'tank';
-  if (s >= 2) { const pt = ctx.createPattern(patterns()[ind ? 'roofInd' : 'roof'], 'repeat'); pt.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0])); ctx.fillStyle = b.kind === 'ruin' ? '#a9a39b' : pt; }
-  else ctx.fillStyle = b.kind === 'ruin' ? '#a9a39b' : ind ? '#d5dade' : '#c4ccd4';
+  ctx.fillStyle = b.kind === 'ruin' ? '#a9a39b' : ind ? '#d9dee3' : '#e6ebf0';
   ctx.fill('evenodd');
   ctx.save(); ctx.clip('evenodd');
-  if (!ind && b.kind !== 'ruin' && s >= 2) { // wind-blown snow drifts, unique to every roof
-    const [x0, y0, x1, y1] = b.bb, r = rng(b.seed ^ 0x5bd1e995);
-    const n = Math.min(70, Math.max(3, Math.round((x1 - x0) * (y1 - y0) / 45)));
-    const drifts = [];
-    for (let i = 0; i < n; i++) {
-      const cx = x0 + r() * (x1 - x0), cy = y0 + r() * (y1 - y0) - hk;
-      for (let k = 0, m = 2 + (r() * 3 | 0); k < m; k++) drifts.push([cx + (r() - 0.5) * 6, cy + (r() - 0.5) * 2, 1.2 + r() * 3.2, 0.7 + r() * 1.3]);
+  if (b.kind !== 'ruin' && s >= 2) { // the parapet shades the snow along its inner side; wind combs the snow into streaks
+    ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(110,130,155,.22)'; ctx.stroke();
+    if (s >= 4) {
+      const [x0, y0, x1, y1] = b.bb, r = rng(b.seed ^ 0x5bd1e995);
+      ctx.strokeStyle = 'rgba(150,165,185,.18)'; ctx.lineWidth = 0.12; ctx.beginPath();
+      for (let i = 0, n = Math.min(60, (x1 - x0) * (y1 - y0) / 30); i < n; i++) { const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0) - hk, l = 1 + r() * 4; ctx.moveTo(x, y); ctx.lineTo(x + l, y - l * 0.25); }
+      ctx.stroke();
     }
-    for (const [col, d] of [['#d3dbe4', 0.18], ['#eef3f7', 0]]) {
-      ctx.fillStyle = col; ctx.beginPath();
-      for (const [x, y, rx, ry] of drifts) { ctx.moveTo(x + rx + d, y + d); ctx.ellipse(x, y + d, rx + d, ry + d, 0, 0, 7); }
-      ctx.fill();
-    }
-    ctx.beginPath(); for (const rr of b.rings) ringPath(ctx, rr, hk); // back to the roof outline
+    ctx.beginPath(); for (const rr of b.rings) ringPath(ctx, rr, hk);
   }
-  ctx.lineWidth = 2.2; ctx.strokeStyle = ind ? '#c3cad1' : '#eef3f7'; ctx.stroke(); // snow piled along the parapet
-  if (s >= 2) { ctx.lineWidth = 0.5; ctx.strokeStyle = ind ? '#b3bac2' : '#f9fbfd'; ctx.stroke(); }
   ctx.restore();
-  ctx.lineWidth = Math.max(0.3, 1.4 / s); ctx.strokeStyle = ind ? '#6f7882' : '#6e7a87'; ctx.stroke();
+  // the parapet: a thin wall-coloured rim with snow on it
+  ctx.lineWidth = Math.max(0.35, 1.2 / s); ctx.strokeStyle = b.roofCol ? shade(b.roofCol, 0.85) : shade(wallColor(b), 0.7); ctx.stroke();
+  if (s >= 4) { ctx.lineWidth = 0.18; ctx.strokeStyle = '#f7fafc'; ctx.stroke(); }
   if (s < 2) return;
   const [x0, y0, x1, y1] = b.bb, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - hk;
   if (ind && s >= 2 && b.kind === 'ind') { // skylights, clipped to the roof
@@ -630,7 +629,7 @@ function flatRoof(ctx, b, hk, s) {
     if (b.lv >= 9) { // lift machine rooms, one per entrance
       const or = orientedRect(b.rings[0]), [[ax, ay], [bx2, by2], , [dx, dy]] = or.c;
       const ux = (bx2 - ax) / or.len, uy = (by2 - ay) / or.len, vx = (dx - ax) / or.wid, vy = (dy - ay) / or.wid;
-      const n = Math.max(1, Math.round(or.len / 15)), wc = wallColor(b);
+      const A = ARCH[archOf(b)], n = Math.max(1, Math.round(or.len / ((A && A.sec) || 15))), wc = wallColor(b);
       for (let k = 0; k < n; k++) {
         const a = (k + 0.5) * or.len / n, px = ax + ux * a + vx * or.wid * 0.5, py = ay + uy * a + vy * or.wid * 0.5;
         prism(ctx, rectPts(px, py, ux, uy, 3.2, 2.6), wallHeight(b), wallHeight(b) + 2.6, shade(wc, 0.92), '#f3f6f9', '#7d8792');
@@ -665,6 +664,16 @@ export function pointInRing(r, x, y) {
   return c;
 }
 
+// roofing material: from the roof colour measured on the satellite photo when there is one
+function roofMaterial(b) {
+  if (b._rm) return b._rm;
+  let m = ['roof_slate', 'roof_metal_red', 'roof_slate', 'roof_metal_green', 'roof_slate', 'roof_metal_red'][(b.v + (b.seed >>> 5)) % 6];
+  if (b.roofCol) {
+    const n = parseInt(b.roofCol.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, bl = n & 255, mx = Math.max(r, g, bl), mn = Math.min(r, g, bl);
+    m = mx - mn < 22 ? 'roof_slate' : r >= g && r > bl ? 'roof_metal_red' : g >= r && g > bl ? 'roof_metal_green' : 'roof_slate';
+  }
+  return (b._rm = m);
+}
 function pitchedRoof(ctx, b, outer, wallH, s) {
   const or = orientedRect(outer);
   const [c0, c1, c2, c3] = or.c;
@@ -680,13 +689,14 @@ function pitchedRoof(ctx, b, outer, wallH, s) {
   const gables = [[P(c0, z), P(c3, z), P(r0, zr)], [P(c1, z), P(c2, z), P(r1, zr)]];
   const wall = wallColor(b);
   for (const g of gables) { ctx.fillStyle = shade(wall, 0.9); ctx.beginPath(); ctx.moveTo(...g[0]); ctx.lineTo(...g[1]); ctx.lineTo(...g[2]); ctx.closePath(); ctx.fill(); }
-  const rtex = TEX.ready && s >= 2 && ['roof_slate', 'roof_metal_red', 'roof_metal_green', 'roof_slate', 'roof_metal_red'][(b.v + (b.seed >>> 5)) % 5];
+  const rtex = TEX.ready && s >= 2 && roofMaterial(b);
   slopes.forEach((sl, k) => {
     ctx.fillStyle = k === 1 ? '#f3f7fa' : '#dbe4ee';
     if (rtex && TEX.mods[rtex]) {
       const p = ctx.createPattern(TEX.mods[rtex], 'repeat'); p.setTransform(new DOMMatrix([1 / TEX.ppm, 0, 0, 1 / TEX.ppm, 0, 0])); ctx.fillStyle = p;
       ctx.beginPath(); ctx.moveTo(...sl.pts[0]); ctx.lineTo(...sl.pts[1]); ctx.lineTo(...sl.pts[2]); ctx.lineTo(...sl.pts[3]); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = k === 1 ? 'rgba(244,248,251,.55)' : 'rgba(200,214,228,.45)'; // fresh snow on the roofing
+      if (rtex !== 'roof_slate') { ctx.fillStyle = rtex === 'roof_metal_red' ? 'rgba(70,25,25,.38)' : 'rgba(20,50,35,.42)'; ctx.fill(); } // deep burgundy / dark green metal tile, not candy colours
+      ctx.fillStyle = k === 1 ? 'rgba(236,241,246,.32)' : 'rgba(225,233,242,.62)'; // the sunny slope has thawed patchy, the shaded one keeps its snow
     }
     ctx.beginPath(); ctx.moveTo(...sl.pts[0]); ctx.lineTo(...sl.pts[1]); ctx.lineTo(...sl.pts[2]); ctx.lineTo(...sl.pts[3]); ctx.closePath(); ctx.fill();
     // eave strip where the roofing shows under the snow
@@ -844,7 +854,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
     g.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
     g.fillStyle = '#41577a';
     for (const b of blds) buildingShadow(g, b);
-    if (s >= 2) for (const p of pts) if (p.kind === 'tree' || p.kind === 'yard_tree') treeShadow(g, p.x, p.y, (p.n & 3));
+    if (s >= 2) for (const p of pts) if (p.kind === 'tree' || p.kind === 'yard_tree') treeShadow(g, p.x, p.y, (p.n & 3), p.r);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.26; ctx.drawImage(sh, 0, 0); ctx.restore();
   }
   // buildings and trees baked in at far range
@@ -855,7 +865,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
     for (const it of items) {
       if (it.b) drawBuilding(ctx, it.b, s, 'day');
       else if (TALL.has(it.p.kind)) groundProp(ctx, it.p, s, true);
-      else drawTree(ctx, it.p.x, it.p.y, treeType(it.p.n, 'street'), it.p.n & 3, Math.max(1, s), it.p.n);
+      else drawTree(ctx, it.p.x, it.p.y, treeType(it.p.n, 'street'), it.p.n & 3, Math.max(1, s), it.p.n, it.p.r);
     }
   }
   ctx.restore();

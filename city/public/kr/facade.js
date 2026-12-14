@@ -1,0 +1,309 @@
+// Procedural facades built from the real logic of each building series (no stretched textures):
+// floor heights, bays, entrances with canopies and stairwell windows, plinth, cornice, balconies
+// that stick out of the wall, and the small things every flat owner changes on their own.
+import { META, rand2 } from './data.js';
+
+export const K = 0.8;
+const hsh = (a, b, c) => { let h = Math.imul(a ^ 0x9e3779b9, 2654435761) ^ Math.imul(b + 1, 2246822519) ^ Math.imul(c + 7, 3266489917); h ^= h >>> 15; return h >>> 0; };
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+export function shade(hex, k) {
+  const [r, g, b] = hexRgb(hex);
+  const f = v => Math.max(0, Math.min(255, Math.round(v * k)));
+  return '#' + ((1 << 24) | (f(r) << 16) | (f(g) << 8) | f(b)).toString(16).slice(1);
+}
+function mix(a, b, t) { const A = hexRgb(a), B = hexRgb(b); return '#' + ((1 << 24) | A.map((v, i) => Math.round(v + (B[i] - v) * t)).reduce((s, v) => (s << 8) | v, 0)).toString(16).slice(1); }
+
+// ------------------------------------------------------------------ series of the city's housing stock
+// fh: floor height, pl: plinth, par: parapet/cornice, bay: window module, sec: section (entrance) length
+export const ARCH = {
+  k5p: { name: 'хрущёвка (панель)', fh: 2.8, pl: 0.9, par: 0.5, bay: 3.2, sec: 16, walls: ['#cfcbc1', '#d6d1c5', '#c4c3bd', '#dad2bf', '#c9c7c0'], seams: true, bal: 'k5', win: [1.45, 1.45, 0.85] },
+  k5b: { name: 'хрущёвка (кирпич)', fh: 2.8, pl: 0.9, par: 0.6, bay: 3.2, sec: 16, walls: ['#e4dfd2', '#e0dbcc', '#a45e47', '#d2b98a', '#e6e1d6', '#b26a50'], brick: true, bal: 'k5', win: [1.45, 1.5, 0.85] },
+  p9: { name: 'девятиэтажка', fh: 2.8, pl: 1.2, par: 0.7, bay: 3.0, sec: 24, walls: ['#d9d6cd', '#d3cfc3', '#cfd2cf', '#dcd4c2'], accent: ['#b47f69', '#8fa4b3', '#c9a56b', '#9a9f8e', null, null], seams: true, bal: 'loggia', win: [1.5, 1.45, 0.85] },
+  p9b: { name: 'девятиэтажка (кирпич)', fh: 2.8, pl: 1.2, par: 0.8, bay: 3.0, sec: 24, walls: ['#e2ddd0', '#b8705a', '#d9c49a'], brick: true, bal: 'k5', win: [1.5, 1.45, 0.85] },
+  t16: { name: 'высотка', fh: 2.8, pl: 1.4, par: 1.0, bay: 3.0, sec: 26, walls: ['#d7d4cb', '#cdd0cf', '#d9cfbd'], accent: ['#8e6f63', '#7f93a3', '#b98d5f'], seams: true, bal: 'loggia', win: [1.5, 1.45, 0.85] },
+  st: { name: 'сталинка', fh: 3.4, f0: 4.0, pl: 0.7, par: 1.1, bay: 3.6, sec: 20, walls: ['#dcbf8d', '#d7a998', '#e5d9bf', '#cfb48c', '#e0c79e', '#c9ab92'], stucco: true, bal: 'stone', win: [1.3, 2.0, 0.9] },
+  mod: { name: 'новострой', fh: 3.0, pl: 1.0, par: 0.9, bay: 3.4, sec: 22, walls: ['#e7e3da', '#b9b2a6', '#d8c3a5', '#9ea7ad'], accent: ['#7a5a48', '#55626e'], bal: 'glass', win: [1.6, 1.7, 0.7] },
+  house: { name: 'частный дом', fh: 2.9, pl: 0.5, par: 0.25, bay: 2.8, sec: 0, walls: ['#ece6d8', '#e6d9b5', '#cfd9de', '#b9694f', '#d8cfb8', '#c7b08f', '#eae4d4', '#a8b8a0'], win: [1.2, 1.3, 0.9], house: true },
+  shop: { name: 'магазин', fh: 3.6, pl: 0.3, par: 0.8, bay: 4.0, sec: 0, walls: ['#d9d5cc', '#cfd3d6', '#e2d8c3', '#b8bdb7'], shop: true, win: [3.4, 2.2, 0.4] },
+  school: { name: 'школа / садик', fh: 3.3, pl: 0.8, par: 0.6, bay: 3.3, sec: 0, walls: ['#e6d8ae', '#e4ddd0', '#d9a88f', '#cfd8c3'], brick: true, win: [2.6, 1.8, 0.9] },
+  hosp: { name: 'больница', fh: 3.3, pl: 0.8, par: 0.6, bay: 3.3, sec: 0, walls: ['#e8ece9', '#e4e3dc', '#efe7d6'], win: [1.6, 1.7, 0.9] },
+  office: { name: 'контора', fh: 3.3, pl: 0.8, par: 0.8, bay: 3.3, sec: 0, walls: ['#d3d0c8', '#c9cfd3', '#ded6c4'], win: [2.4, 1.6, 0.9] },
+  ind: { name: 'цех', fh: 6, pl: 0.6, par: 0.6, bay: 6, sec: 0, walls: ['#9c8a7c', '#a3a39c', '#8c97a1', '#9a6450', '#b0a597', '#7d858b'], ind: true },
+  garage: { name: 'гаражи', fh: 2.6, pl: 0, par: 0.2, bay: 3.3, sec: 0, walls: ['#9ea3a6', '#8c9296', '#a6a59d', '#b3aca0'], garage: true },
+  shed: { name: 'сарай', fh: 2.4, pl: 0, par: 0.1, bay: 3, sec: 0, walls: ['#8d7764', '#9a9a92', '#7f6a58', '#a39886'], shed: true },
+};
+const FRAMES = ['#eef0ee', '#eef0ee', '#eef0ee', '#f3f3ef', '#6e5440', '#d9d2c3', '#5c6a5e', '#8a6a50']; // white PVC mostly, old painted wood
+const CURTAINS = ['#d9c7a3', '#c98f7b', '#a9b9c7', '#e4dccd', '#9c7f9b', '#b5c49e', '#e8cf9a', '#7d6a5a'];
+const CLAD = ['#7c8b6f', '#a8573f', '#6d7f95', '#c9c2b0', '#8e8e86', '#c4b79a', '#5e6e5f', '#b9a27a'];
+const DOOR = ['#5b4a3e', '#4a5560', '#3f5245', '#6b4b3a', '#585e63', '#73563f'];
+const PATCH = ['#efe3bd', '#f2ead8', '#c9dae6', '#e9c9b4', '#d8e4c8', '#f1d7a0', '#e3d3c9'];
+
+// Pick the series from what we know: levels, footprint, district (stalinkas only in the old centre), use.
+export function archOf(b) {
+  if (b._arch !== undefined) return b._arch;
+  const k = b.kind, lv = b.lv, v = b.seed >>> 4;
+  let a = null;
+  if (b.series && ARCH[b.series]) a = b.series;
+  else if (k === 'apt') {
+    const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2;
+    const old = META.oldtown ? META.oldtown.some(([x, y, r]) => Math.hypot(cx - x, cy - y) < r) : false;
+    if (lv >= 12) a = 't16';
+    else if (lv >= 9) a = v % 5 === 0 ? 'p9b' : 'p9';
+    else if (lv >= 6) a = v % 2 ? 'p9b' : 'mod';
+    else if (lv <= 2) a = 'house';
+    else if (old && lv <= 5) a = 'st';
+    else a = v % 2 ? 'k5b' : 'k5p';
+  } else if (k === 'house' || k === 'dacha') a = 'house';
+  else if (k === 'com') a = lv >= 3 ? 'office' : 'shop';
+  else if (k === 'school') a = 'school';
+  else if (k === 'hosp') a = 'hosp';
+  else if (k === 'ind') a = 'ind';
+  else if (k === 'garage') a = 'garage';
+  else if (k === 'shed' || k === 'kiosk' || k === 'svc') a = 'shed';
+  return (b._arch = a);
+}
+export function archHeight(b) {
+  const a = ARCH[archOf(b)];
+  if (!a || a.ind || a.garage || a.shed) return null;
+  const lv = Math.max(1, b.lv);
+  return a.pl + (a.f0 ? a.f0 + (lv - 1) * a.fh : lv * a.fh) + a.par;
+}
+export function wallColorOf(b) {
+  const a = ARCH[archOf(b)];
+  if (!a) return '#cfcac0';
+  return a.walls[(b.seed >>> 7) % a.walls.length];
+}
+
+// ------------------------------------------------------------------ drawing primitives on a wall
+// point on the wall at distance t, height z, pushed out of the wall by d (metres)
+function P(w, t, z, d = 0) { return [w.x1 + w.ux * t + w.nx * d, w.y1 + w.uy * t + w.ny * d - z * K]; }
+function quad(ctx, w, t0, t1, z0, z1, d = 0) {
+  const a = P(w, t0, z0, d), b = P(w, t1, z0, d), c = P(w, t1, z1, d), e = P(w, t0, z1, d);
+  ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(e[0], e[1]); ctx.closePath();
+}
+function fq(ctx, col, w, t0, t1, z0, z1, d = 0) { ctx.fillStyle = col; ctx.beginPath(); quad(ctx, w, t0, t1, z0, z1, d); ctx.fill(); }
+// a box sticking out of the wall: front face, top (snowy), and the visible side
+function box(ctx, w, t0, t1, z0, z1, d, front, side, top) {
+  if (top) { ctx.fillStyle = top; ctx.beginPath(); const a = P(w, t0, z1, 0), b = P(w, t1, z1, 0), c = P(w, t1, z1, d), e = P(w, t0, z1, d); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.lineTo(...e); ctx.closePath(); ctx.fill(); }
+  if (side) { // the side toward the viewer's right/left depending on wall direction
+    const tt = w.ux >= 0 ? t1 : t0;
+    ctx.fillStyle = side; ctx.beginPath(); const a = P(w, tt, z0, 0), b = P(w, tt, z0, d), c = P(w, tt, z1, d), e = P(w, tt, z1, 0); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.lineTo(...e); ctx.closePath(); ctx.fill();
+  }
+  fq(ctx, front, w, t0, t1, z0, z1, d);
+}
+
+// ------------------------------------------------------------------ the facade
+// walls: [{x1,y1,x2,y2,L,nx,ny,inner}], only the ones turned to the viewer
+export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
+  const an = archOf(b), A = ARCH[an];
+  if (!A) return false;
+  const base = wallColorOf(b);
+  const accent = A.accent ? A.accent[(b.seed >>> 11) % A.accent.length] : null;
+  const lv = Math.max(1, b.lv);
+  const entr = b.entr; // outward normal angle of the entrance side, or undefined
+  const zf = f => A.pl + (A.f0 ? (f === 0 ? 0 : A.f0 + (f - 1) * A.fh) : f * A.fh); // floor level
+  const fhOf = f => (A.f0 && f === 0 ? A.f0 : A.fh);
+  const top = wallH;
+  for (const w0 of walls) {
+    const w = Object.assign({}, w0);
+    w.ux = (w.x2 - w.x1) / w.L; w.uy = (w.y2 - w.y1) / w.L;
+    const light = 0.74 + 0.26 * (w.ny * 0.9 - w.nx * 0.45); // low winter sun from the south-east
+    const wc = shade(base, light * (w.inner ? 0.9 : 1));
+    if (!emi) {
+      fq(ctx, wc, w, 0, w.L, 0, top);
+      // plinth (darker, a little proud of the wall) and the cornice / parapet
+      if (A.pl > 0.2) fq(ctx, shade(A.stucco ? base : '#8f8a82', light * (A.stucco ? 0.78 : 1)), w, 0, w.L, 0, A.pl);
+      if (A.par > 0.3) fq(ctx, shade(base, light * (A.stucco ? 1.08 : 0.93)), w, 0, w.L, top - A.par, top);
+      if (A.stucco && s >= 2) { // heavy stalinist cornice with its shadow
+        fq(ctx, shade(base, light * 1.12), w, 0, w.L, top - A.par * 0.55, top, 0.25);
+        fq(ctx, 'rgba(40,35,30,.25)', w, 0, w.L, top - A.par * 0.75, top - A.par * 0.55);
+      }
+      if (A.brick && s >= 8) { // mortar courses
+        ctx.strokeStyle = 'rgba(0,0,0,.06)'; ctx.lineWidth = 0.04; ctx.beginPath();
+        for (let z = A.pl + 0.3; z < top - A.par; z += 0.3) { const a = P(w, 0, z), c = P(w, w.L, z); ctx.moveTo(...a); ctx.lineTo(...c); }
+        ctx.stroke();
+      }
+      if (A.seams && s >= 4) { // panel joints
+        ctx.strokeStyle = 'rgba(70,70,75,.16)'; ctx.lineWidth = Math.max(0.05, 0.6 / s); ctx.beginPath();
+        for (let f = 1; f < lv; f++) { const z = zf(f); const a = P(w, 0, z), c = P(w, w.L, z); ctx.moveTo(...a); ctx.lineTo(...c); }
+        for (let t = A.bay; t < w.L - 0.5; t += A.bay) { const a = P(w, t, A.pl), c = P(w, t, top - A.par); ctx.moveTo(...a); ctx.lineTo(...c); }
+        ctx.stroke();
+      }
+      // weathering: grime washed down from the parapet, damp darkening and ambient occlusion at the foot of the wall
+      if (s >= 2) {
+        fq(ctx, 'rgba(70,66,60,.07)', w, 0, w.L, Math.max(A.pl, top - A.par - 1.6), top - A.par);
+        fq(ctx, 'rgba(25,30,40,.10)', w, 0, w.L, 0, 1.4); fq(ctx, 'rgba(25,30,40,.12)', w, 0, w.L, 0, 0.45);
+        if (A.seams && s >= 4 && !w.inner) { ctx.fillStyle = 'rgba(90,80,70,.06)'; for (let t = 0.4 + (b.seed % 7) * 0.3; t < w.L; t += 2.3 + ((b.seed >>> 3) & 3)) { ctx.beginPath(); quad(ctx, w, t, t + 0.25, A.pl, top - A.par); ctx.fill(); } } // rain streaks
+      }
+      if (accent && s >= 2) for (let f = 1; f < lv; f++) fq(ctx, shade(accent, light), w, 0, w.L, zf(f) - 0.25, zf(f) + 0.35); // coloured tile bands between window rows
+    }
+    if (w.L < 2) continue;
+    if (A.ind) { industrialWall(ctx, b, w, top, s, emi, litFrac, light); continue; }
+    if (A.garage) { if (!emi) garageWall(ctx, b, w, s, light); continue; }
+    if (A.shed) { if (!emi && w.L > 2.5) fq(ctx, shade('#5e4a3c', light), w, w.L / 2 - 0.5, w.L / 2 + 0.5, 0, 2); continue; }
+
+    const { nb, off, idx } = entrances(b, w);
+    const doors = new Set(idx);
+    if (!A.sec && (A.house || A.shop || A.school || A.hosp || A.office) && !w.inner && w.L > 5 && (w.ny > 0.5 || w.L > 12)) doors.add(Math.floor(nb / 2));
+    const shopsHere = b.signs && b.signs.length && !w.inner && w.ny > 0.4 && w.L > 10; // real shops only
+    for (let f = 0; f < lv; f++) {
+      const z0 = zf(f), fh = fhOf(f);
+      for (let i = 0; i < nb; i++) {
+        const t = off + (i + 0.5) * A.bay;
+        const h = hsh(b.seed, i + (w.inner ? 977 : 0) + Math.round(w.x1 * 3), f);
+        if (doors.has(i)) {
+          if (f === 0) { entrance(ctx, b, w, t, A, s, emi, light, h); continue; }
+          stairWindow(ctx, w, t, z0 - fh * 0.5, A, s, emi, litFrac, h); continue;
+        }
+        if (f === 0 && (A.shop || (shopsHere && an !== 'k5p' && an !== 'k5b' ? true : shopsHere && (h % 3 === 0)))) { shopfront(ctx, w, t, z0, fh, A, s, emi, h); continue; }
+        flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, base);
+      }
+    }
+    if (!emi && s >= 4 && !A.house) { // drainpipes at the ends of the wall
+      for (const t of [0.35, w.L - 0.35]) fq(ctx, shade('#8d9399', light), w, t - 0.08, t + 0.08, 0, top - 0.2, 0.12);
+    }
+  }
+  return true;
+}
+
+// entrances of a block: on the courtyard side (b.entr from the map build), one per section
+export function entrances(b, w) {
+  const A = ARCH[archOf(b)] || ARCH.k5p;
+  const nb = Math.max(1, Math.floor((w.L - 0.6) / A.bay)), off = (w.L - nb * A.bay) / 2, idx = [];
+  if (A.sec && !w.inner && w.L > 9) {
+    const side = b.entr === undefined || b.entr < 0 ? w.ny > 0.35 : Math.cos(Math.atan2(w.ny, w.nx) - b.entr) > 0.6;
+    if (side) { const n = Math.max(1, Math.round(w.L / A.sec)); for (let d = 0; d < n; d++) idx.push(Math.min(nb - 1, Math.floor(((d + 0.5) / n) * nb))); }
+  }
+  return { nb, off, idx, ts: idx.map(i => off + (i + 0.5) * A.bay), bay: A.bay };
+}
+
+function flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, base) {
+  const [ww, wh, sill] = A.win;
+  const zz0 = z0 + sill, zz1 = Math.min(z0 + fh - 0.2, zz0 + wh);
+  const on = rand2(b.seed + i * 7919 + Math.round(w.x1 * 3), f * 104729 + 13) < litFrac;
+  const frame = FRAMES[h % FRAMES.length], cur = CURTAINS[(h >>> 5) % CURTAINS.length];
+  // balcony / loggia for this flat?
+  const balK = A.bal === 'k5' ? f > 0 && ((i + (b.seed >>> 3)) % 2 === 0) && !w.inner && w.ny > 0.2 :
+    A.bal === 'loggia' ? f > 0 && ((i + (b.seed >>> 3)) % 3 !== 1) :
+    A.bal === 'stone' ? f > 0 && f < 3 && i % 3 === 1 :
+    A.bal === 'glass' ? f > 0 && i % 2 === 0 : false;
+  if (emi) {
+    if (!on) return;
+    const glow = ['#ffd98e', '#ffe7b0', '#ffc977', '#f7e2c0', '#bfe0ff'][h % 5];
+    fq(ctx, glow, w, t - ww / 2, t + ww / 2, zz0, zz1);
+    if (s >= 4) fq(ctx, mix(cur, '#ffd98e', 0.5), w, t - ww / 2, t - ww / 2 + 0.35, zz0, zz1); // curtain
+    if (h % 9 === 0 && f > 0 && s >= 4) { // a New Year garland
+      const cols = ['#ff4d4d', '#ffd84a', '#4dd2ff', '#7dff7a'];
+      for (let k = 0; k < 6; k++) fq(ctx, cols[(k + h) % 4], w, t - A.bay * 0.45 + k * A.bay * 0.16, t - A.bay * 0.45 + k * A.bay * 0.16 + 0.16, zz1 + 0.05 - (k % 2) * 0.12, zz1 + 0.2 - (k % 2) * 0.12);
+    }
+    return;
+  }
+  // insulated flat: owners foam-insulate and paint their own piece of the wall
+  if (s >= 2 && f > 0 && (A.seams || A.brick) && h % 11 === 0) fq(ctx, shade(PATCH[(h >>> 4) % PATCH.length], light), w, t - A.bay / 2 + 0.05, t + A.bay / 2 - 0.05, z0 + 0.05, z0 + fh - 0.05);
+  // window: reveal, frame, glass with sky reflection, curtains, snow on the sill
+  if (A.stucco && s >= 2) fq(ctx, shade(base, light * 1.1), w, t - ww / 2 - 0.15, t + ww / 2 + 0.15, zz0 - 0.15, zz1 + 0.35); // trim
+  fq(ctx, shade(frame, light), w, t - ww / 2, t + ww / 2, zz0, zz1);
+  const fw = s >= 8 ? 0.08 : 0.12;
+  fq(ctx, '#33414f', w, t - ww / 2 + fw, t + ww / 2 - fw, zz0 + fw, zz1 - fw);
+  if (s >= 4) {
+    fq(ctx, '#5f7b93', w, t - ww / 2 + fw, t - ww / 2 + fw + ww * 0.28, zz1 - fw - wh * 0.45, zz1 - fw); // sky in the glass
+    if (h % 3) fq(ctx, shade(cur, 0.8), w, t + ww / 2 - fw - ww * 0.22, t + ww / 2 - fw, zz0 + fw, zz1 - fw); // curtain
+    fq(ctx, shade(frame, light), w, t - 0.04, t + 0.04, zz0, zz1); // mullion
+  }
+  fq(ctx, '#f4f7fa', w, t - ww / 2 - 0.1, t + ww / 2 + 0.1, zz0 - 0.1, zz0 + 0.03, 0.06); // snow on the sill
+  // things people hang on the wall
+  if (s >= 4 && f > 0) {
+    if (h % 7 === 3) { box(ctx, w, t + ww / 2 + 0.15, t + ww / 2 + 0.95, zz0 + 0.2, zz0 + 0.75, 0.3, '#e6e9eb', '#c9ced2', '#f4f7fa'); } // air conditioner
+    if (h % 13 === 5) { const [x, y] = P(w, t - ww / 2 - 0.45, zz1 - 0.3, 0.2); ctx.fillStyle = '#d9dde0'; ctx.beginPath(); ctx.ellipse(x, y, 0.36, 0.42, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#a3abb1'; ctx.beginPath(); ctx.ellipse(x + 0.05, y, 0.17, 0.21, 0, 0, 7); ctx.fill(); }
+  }
+  if (!balK) return;
+  // the balcony of this flat
+  const bt0 = t - A.bay * 0.47, bt1 = t + A.bay * 0.47, bz0 = z0 - 0.05, bz1 = z0 + 1.15;
+  const kind = A.bal === 'glass' ? 2 : A.bal === 'stone' ? 5 : (h >>> 9) % 10 < 4 ? 2 : (h >>> 9) % 10 < 6 ? 3 : (h >>> 9) % 10 < 8 ? 1 : (h >>> 9) % 10 < 9 ? 0 : 4;
+  const depth = A.bal === 'loggia' ? 0.15 : 1.0;
+  if (A.bal === 'loggia') fq(ctx, '#3b3f44', w, bt0, bt1, z0, z0 + fh - 0.3); // the recess
+  if (kind === 2 || kind === 4) { // glazed: white PVC or old wooden frames, all the way up
+    const fr = kind === 2 ? '#eef0ee' : ['#7a5a43', '#d9d4c7', '#a9b7a2'][h % 3];
+    box(ctx, w, bt0, bt1, bz0, z0 + fh - 0.35, depth, shade(fr, light), shade(fr, light * 0.8), '#f4f7fa');
+    fq(ctx, '#3d4d5d', w, bt0 + 0.12, bt1 - 0.12, bz1 + 0.05, z0 + fh - 0.5, depth);
+    if (s >= 4) { for (let k = 1; k < 4; k++) fq(ctx, shade(fr, light), w, bt0 + (bt1 - bt0) * k / 4 - 0.04, bt0 + (bt1 - bt0) * k / 4 + 0.04, bz1, z0 + fh - 0.45, depth); fq(ctx, shade(fr, light * 0.95), w, bt0, bt1, bz0, bz1, depth); if (h % 4 === 0) fq(ctx, shade(CURTAINS[h % 8], 0.85), w, bt0 + 0.15, bt0 + 0.6, bz1 + 0.1, z0 + fh - 0.55, depth); }
+  } else if (kind === 3) { // clad in profiled sheet of whatever colour, small glazing above
+    const cl = CLAD[(h >>> 13) % CLAD.length];
+    box(ctx, w, bt0, bt1, bz0, z0 + fh - 0.35, depth, shade(cl, light), shade(cl, light * 0.78), '#f4f7fa');
+    fq(ctx, '#3d4d5d', w, bt0 + 0.12, bt1 - 0.12, bz1 + 0.35, z0 + fh - 0.5, depth);
+    if (s >= 8) { ctx.fillStyle = 'rgba(0,0,0,.12)'; for (let k = bt0 + 0.12; k < bt1; k += 0.18) { ctx.beginPath(); quad(ctx, w, k, k + 0.06, bz0, bz1 + 0.3, depth); ctx.fill(); } }
+  } else if (kind === 5) { // stalinka stone balcony with balusters
+    box(ctx, w, bt0, bt1, bz0 - 0.25, bz0 + 0.1, 0.9, shade(base, light * 1.05), shade(base, light * 0.85), '#f4f7fa');
+    for (let k = bt0 + 0.15; k < bt1 - 0.1; k += 0.32) fq(ctx, shade(base, light * 1.12), w, k, k + 0.16, bz0 + 0.1, bz1 - 0.1, 0.9);
+    fq(ctx, shade(base, light * 1.05), w, bt0, bt1, bz1 - 0.15, bz1, 0.9); fq(ctx, '#f4f7fa', w, bt0, bt1, bz1, bz1 + 0.1, 0.9);
+  } else { // open: concrete slab with a ribbed panel or a metal railing, snow on the rail
+    box(ctx, w, bt0, bt1, bz0 - 0.15, bz0 + 0.05, depth, shade('#b9b6ae', light), shade('#9d9a92', light), '#f4f7fa');
+    if (kind === 1) { fq(ctx, shade(A.walls[0], light * 0.95), w, bt0, bt1, bz0 + 0.05, bz1, depth); if (s >= 4) { ctx.fillStyle = 'rgba(0,0,0,.08)'; for (let k = bt0 + 0.2; k < bt1; k += 0.4) { ctx.beginPath(); quad(ctx, w, k, k + 0.08, bz0 + 0.05, bz1, depth); ctx.fill(); } } }
+    else { ctx.fillStyle = shade('#3d4247', light); for (let k = bt0; k <= bt1; k += s >= 8 ? 0.16 : 0.3) { ctx.beginPath(); quad(ctx, w, k, k + 0.05, bz0 + 0.05, bz1, depth); ctx.fill(); } fq(ctx, '#3d4247', w, bt0, bt1, bz1 - 0.06, bz1, depth); if (h % 3 === 0 && s >= 4) fq(ctx, CURTAINS[(h >>> 3) % 8], w, bt0 + 0.3, bt0 + 1.2, bz1 - 0.7, bz1 - 0.1, depth - 0.1); }
+    fq(ctx, '#f4f7fa', w, bt0, bt1, bz1, bz1 + 0.09, depth);
+  }
+}
+
+function stairWindow(ctx, w, t, zc, A, s, emi, litFrac, h) {
+  // stairwell landings sit half a floor off the flats: small windows (often glass block) above the door
+  const z0 = zc + 0.7, z1 = zc + 1.8;
+  if (emi) { if (h % 3) fq(ctx, '#e9f1c9', w, t - 0.6, t + 0.6, z0, z1); return; } // cold light in the stairwell
+  fq(ctx, '#e6eaec', w, t - 0.65, t + 0.65, z0, z1);
+  fq(ctx, h % 4 === 0 ? '#9fb5c0' : '#4a5866', w, t - 0.55, t + 0.55, z0 + 0.1, z1 - 0.1);
+  if (s >= 8 && h % 4 === 0) { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 0.04; ctx.beginPath(); for (let k = -0.5; k < 0.55; k += 0.2) { const a = P(w, t + k, z0 + 0.1), c = P(w, t + k, z1 - 0.1); ctx.moveTo(...a); ctx.lineTo(...c); } ctx.stroke(); }
+  fq(ctx, '#f4f7fa', w, t - 0.7, t + 0.7, z0 - 0.08, z0 + 0.02, 0.05);
+}
+
+function entrance(ctx, b, w, t, A, s, emi, light, h) {
+  if (emi) { fq(ctx, 'rgba(255,214,140,.95)', w, t - 0.25, t + 0.25, 2.45, 2.6, 1.4); return; } // the lamp under the canopy
+  const dc = DOOR[h % DOOR.length];
+  if (A.house) { fq(ctx, shade(dc, light), w, t - 0.5, t + 0.5, A.pl, A.pl + 2.1); box(ctx, w, t - 0.9, t + 0.9, 0, A.pl, 1.2, shade('#a8a39a', light), shade('#8f8a82', light), '#eef3f7'); return; }
+  // steps, the steel door with an intercom, the concrete canopy with a pillow of snow on it
+  box(ctx, w, t - 1.0, t + 1.0, 0, Math.max(0.3, A.pl - 0.3), 1.1, shade('#a9a69f', light), shade('#8f8c85', light), '#dfe5ea');
+  fq(ctx, shade('#6d6a64', light), w, t - 0.8, t + 0.8, 0, 2.5);
+  fq(ctx, shade(dc, light), w, t - 0.62, t + 0.62, Math.max(0.3, A.pl - 0.3), 2.35);
+  if (s >= 4) { fq(ctx, '#2b2f33', w, t + 0.38, t + 0.5, 1.3, 1.55); fq(ctx, shade(dc, light * 1.2), w, t - 0.62, t - 0.56, 0.4, 2.3); }
+  box(ctx, w, t - 1.05, t + 1.05, 2.58, 2.7, 1.1, shade('#8f8c86', light), shade('#7c7974', light), '#dde4ea'); // thin slab
+  if (s >= 4) fq(ctx, 'rgba(60,55,50,.35)', w, t - 1.0, t + 1.0, 2.35, 2.58, 0.02); // its shadow on the wall
+  if (A.sec >= 16 && b.lv >= 9 && s >= 4) fq(ctx, '#2f3a44', w, t - 0.15, t + 0.15, 2.0, 2.2, 0.02); // house number plate
+}
+
+function shopfront(ctx, w, t, z0, fh, A, s, emi, h) {
+  const t0 = t - A.bay * 0.47, t1 = t + A.bay * 0.47, a = z0 + 0.25, c = z0 + Math.min(fh - 0.5, 2.6);
+  if (emi) { fq(ctx, '#ffe9b8', w, t0 + 0.1, t1 - 0.1, a + 0.1, c - 0.1); return; }
+  fq(ctx, '#5a636b', w, t0, t1, a, c);
+  fq(ctx, '#8fb0c2', w, t0 + 0.1, t1 - 0.1, a + 0.1, c - 0.1);
+  if (s >= 4) { fq(ctx, '#c3d7e2', w, t0 + 0.1, t0 + 0.4, a + 0.8, c - 0.1); fq(ctx, '#5a636b', w, t - 0.04, t + 0.04, a, c); if (h % 2) fq(ctx, '#d0d5d8', w, t0 + 0.2, t1 - 0.2, a + 0.1, a + 0.9); }
+  fq(ctx, '#f4f7fa', w, t0 - 0.1, t1 + 0.1, c, c + 0.1, 0.1);
+}
+
+function industrialWall(ctx, b, w, top, s, emi, litFrac, light) {
+  const rows = Math.max(1, Math.floor((top - 2) / 6));
+  if (!emi) {
+    if (s >= 4) { ctx.fillStyle = 'rgba(0,0,0,.07)'; for (let t = 0.6; t < w.L; t += 0.9) { ctx.beginPath(); quad(ctx, w, t, t + 0.12, 0, top); ctx.fill(); } } // profiled sheet
+    fq(ctx, 'rgba(150,70,45,.18)', w, 0, w.L, 0, Math.min(top, 3)); // ore dust splashed up the wall
+    if (w.L > 12) { const t = w.L * 0.5; fq(ctx, shade('#6b7177', light), w, t - 2.2, t + 2.2, 0, 4.2); fq(ctx, '#f4f7fa', w, t - 2.4, t + 2.4, 4.2, 4.35, 0.1); }
+  }
+  for (let r = 0; r < rows; r++) {
+    const z0 = 2.4 + r * 6, z1 = z0 + 2.2;
+    for (let t = 2, i = 0; t + 5 < w.L; t += 7, i++) {
+      if (w.L > 12 && Math.abs(t + 2.5 - w.L * 0.5) < 4) continue;
+      const on = rand2(b.seed + i * 31, r * 977) < litFrac * 0.7;
+      if (emi) { if (on) fq(ctx, '#ffcf7a', w, t, t + 5, z0, z1); continue; }
+      fq(ctx, '#5c666e', w, t, t + 5, z0, z1);
+      if (s >= 4) { ctx.fillStyle = 'rgba(200,215,225,.25)'; for (let k = t + 0.5; k < t + 5; k += 1) { ctx.beginPath(); quad(ctx, w, k, k + 0.06, z0, z1); ctx.fill(); } }
+      fq(ctx, '#f4f7fa', w, t, t + 5, z0 - 0.1, z0, 0.05);
+    }
+  }
+}
+
+function garageWall(ctx, b, w, s, light) {
+  if (w.ny < 0.3) return;
+  const n = Math.max(1, Math.floor(w.L / 3.3)), sp = w.L / n;
+  for (let i = 0; i < n; i++) {
+    const h = hsh(b.seed, i, 3), c = ['#6f7d86', '#4f6b52', '#566a86', '#7a5a43', '#8e5a3b', '#9aa3aa', '#6b6f73', '#5f4d46', '#a65c3a'][h % 9];
+    fq(ctx, shade(c, light), w, i * sp + 0.3, (i + 1) * sp - 0.3, 0, 2.15);
+    if (s >= 4) { fq(ctx, shade(c, light * 0.85), w, i * sp + sp / 2 - 0.03, i * sp + sp / 2 + 0.03, 0, 2.15); if (h % 5 === 0) fq(ctx, 'rgba(140,70,40,.35)', w, i * sp + 0.3, (i + 1) * sp - 0.3, 0, 0.6); }
+    fq(ctx, '#e9eef2', w, i * sp, (i + 1) * sp, 0, 0.35, 0.3); // snow shovelled to the door
+  }
+}

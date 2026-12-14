@@ -188,6 +188,9 @@ def enc(coords, ox, oy, closed=False):
     return out
 
 
+SAT_BLD = {}
+
+
 def num(v):
     import re
     m = re.match(r"\s*([0-9]+(?:[.,][0-9]+)?)", v or "")
@@ -213,7 +216,12 @@ def tiles_for_bounds(b, m=0):
 # ---------------------------------------------------------------- main
 def main(src, out):
     raw = json.load(open(src, encoding="utf-8"))
-    tiles = defaultdict(lambda: {"a": [], "r": [], "l": [], "w": [], "b": [], "p": [], "n": [], "g": [], "s": [], "f": []})
+    global SAT_BLD
+    sat_dir = os.environ.get("SAT_DATA", "")
+    SAT_BLD = json.load(open(os.path.join(sat_dir, "sat_bld.json"))) if sat_dir else {}
+    SAT_TREES = json.load(open(os.path.join(sat_dir, "trees.json"))) if sat_dir else []
+    print("satellite buildings", len(SAT_BLD), "trees", len(SAT_TREES))
+    tiles = defaultdict(lambda: {"a": [], "r": [], "l": [], "w": [], "b": [], "p": [], "n": [], "g": [], "s": [], "f": [], "bx": [], "tr": []})
     names = defaultdict(dict)
 
     def name_id(key, name):
@@ -329,7 +337,7 @@ def main(src, out):
 
     # ---- buildings
     blds = []
-    for b in raw["buildings"]:
+    for ri, b in enumerate(raw["buildings"]):
         t = b["tags"]
         g = to_poly(b["rings"])
         if g is None:
@@ -337,7 +345,7 @@ def main(src, out):
         for p in polys_of(g):
             if p.area < 5:
                 continue
-            blds.append((p.simplify(0.25, preserve_topology=True), t))
+            blds.append((p.simplify(0.25, preserve_topology=True), t, ri))
     print("buildings", len(blds))
 
     homes_cand = []
@@ -345,7 +353,7 @@ def main(src, out):
     bld_geoms = []
     tile_bld_count = defaultdict(int)
     bld_landmarks = []
-    for idx, (p, t) in enumerate(blds):
+    for idx, (p, t, ri) in enumerate(blds):
         rp = p.representative_point()
         lu = landuse_at(rp)
         bt = t.get("building", "yes")
@@ -389,6 +397,15 @@ def main(src, out):
             levels = max(1, min(30, int(float(str(lv).split(";")[0])))) if lv else None
         except ValueError:
             levels = None
+        sat = SAT_BLD.get(str(ri))
+        if levels is None and sat and sat[0] is not None and (sat[0] >= 3.2 or kind not in ("apt",)):
+            v = sat[0]
+            if kind == "apt":
+                levels = 3 if v < 3.8 else 4 if v < 4.5 else 5 if v < 7 else 9 if v < 10.8 else 12 if v < 13 else 14 if v < 15 else 16
+            elif kind == "ind":
+                levels = max(1, min(6, round(v / 1.6)))
+            else:
+                levels = max(1, min(12, round(v)))
         if levels is None:
             r = rnd("lv", idx)
             if kind == "apt":
@@ -434,6 +451,29 @@ def main(src, out):
         bi = tile_bld_count[(i, j)]
         tile_bld_count[(i, j)] += 1
         tiles[(i, j)]["b"].append([KINDS.index(kind), levels, hgt, variant, flags] + rings)
+        entr = -1
+        if kind == "apt" and levels >= 3:
+            mrr = p.minimum_rotated_rectangle
+            cs = list(mrr.exterior.coords)[:4]
+            e0 = math.dist(cs[0], cs[1]); e1 = math.dist(cs[1], cs[2])
+            ax, ay = (cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]) if e0 >= e1 else (cs[2][0] - cs[1][0], cs[2][1] - cs[1][1])
+            L = math.hypot(ax, ay) or 1
+            nx, ny = -ay / L, ax / L
+            c = p.centroid; half = (min(e0, e1) / 2) + 1
+            sides = []
+            for sgn in (1, -1):
+                q = Point(c.x + nx * half * sgn, c.y + ny * half * sgn)
+                dmain = min([road_lines[k].distance(q) for k in road_tree.query(q.buffer(90))] or [999])
+                dsvc = min([axis_lines[k][0].distance(q) for k in axis_tree.query(q.buffer(40))] or [999])
+                sides.append((dmain, dsvc, sgn))
+            (dm1, ds1, s1), (dm2, ds2, s2) = sides
+            if min(dm1, dm2) < 80 and abs(dm1 - dm2) > 4:
+                sg = s1 if dm1 > dm2 else s2           # entrances turn away from the street
+            else:
+                sg = s1 if ds1 <= ds2 else s2          # toward the driveway
+            entr = int((math.atan2(ny * sg, nx * sg) % (2 * math.pi)) / (2 * math.pi) * 256) % 256
+        rc = sat[1] if sat else -1
+        tiles[(i, j)]["bx"].append([rc, entr])
         bld_geoms.append(p)
         nm = t.get("name") or t.get("name:uk")
         if nm and bt not in ("house", "apartments", "garages", "garage", "service", "ruins", "roof", "detached") and kind not in ("shed", "garage", "svc") and a > 150 and not nm.isdigit():
@@ -610,50 +650,45 @@ def main(src, out):
     apt_geoms = [p for (_, p, k, lv, *_r) in homes_cand if k == "apt" and lv >= 4]
     apt_tree = STRtree(apt_geoms)
     road_buf_tree = STRtree(all_road_geoms)
-    res_polys = [g for g, c in zip(area_geoms, area_cls) if c == "res"]
-    step = 9.0
     n_yard = 0
-    for rp in res_polys:
-        if rp.area > 4e6:
+    # playground kit only inside the real playgrounds (OSM leisure=playground)
+    for g, c in zip(area_geoms, area_cls):
+        if c != "play" or g.area > 6000:
             continue
-        b0 = rp.bounds
-        xs = np.arange(b0[0] + step / 2, b0[2], step)
-        ys = np.arange(b0[1] + step / 2, b0[3], step)
-        for x in xs:
-            for y in ys:
-                jx = x + (rnd("jx", x, y) - 0.5) * step * 0.8
-                jy = y + (rnd("jy", x, y) - 0.5) * step * 0.8
-                pt = Point(jx, jy)
-                near = apt_tree.query(pt.buffer(38))
-                if len(near) == 0:
+        kit = ["swing", "slide", "play", "play", "swing", "play"]
+        b0 = g.bounds; k = 0
+        for x in np.arange(b0[0] + 4, b0[2], 7.0):
+            for y in np.arange(b0[1] + 3, b0[3], 6.0):
+                pt = Point(x, y)
+                if not g.buffer(-1.5).contains(pt) or k >= 7:
                     continue
-                if not rp.contains(pt):
-                    continue
-                if any(bld_geoms[k].distance(pt) < 3.5 for k in bld_tree.query(pt.buffer(3.5))):
-                    continue
-                if any(all_road_geoms[k].contains(pt) for k in road_buf_tree.query(pt)):
-                    continue
-                dmin = min(apt_geoms[k].distance(pt) for k in near)
-                if dmin > 38:
-                    continue
-                r = rnd("yard", jx, jy)
-                if dmin < 7:
-                    kind = "yard_tree" if r < 0.55 else ("bench" if r < 0.62 else ("car" if r < 0.8 else None))
-                else:
-                    kind = ("yard_tree" if r < 0.42 else "snowman" if r < 0.47 else "kids" if r < 0.52 else "swing" if r < 0.56 else
-                            "slide" if r < 0.6 else "rack" if r < 0.63 else "car" if r < 0.73 else "grannies" if r < 0.76 else
-                            "dog" if r < 0.78 else "bench" if r < 0.82 else None)
-                if not kind:
-                    continue
-                i, j = tile_of(jx, jy)
-                if 0 <= i < NX and 0 <= j < NY:
-                    tiles[(i, j)]["p"].append([PT.index(kind), round((jx - i * TS) * Q), round((jy - j * TS) * Q), h32("s", jx, jy) % 256])
-                    n_yard += 1
+                i, j = tile_of(x, y)
+                tiles[(i, j)]["p"].append([PT.index(kit[(k + h32("pk", x) ) % len(kit)]), round((x - i * TS) * Q), round((y - j * TS) * Q), h32("s", x, y) % 256])
+                k += 1; n_yard += 1
+        if g.area > 150:  # kids play where the playground is
+            cc = g.representative_point(); i, j = tile_of(cc.x, cc.y)
+            tiles[(i, j)]["p"].append([PT.index("kids"), round((cc.x - i * TS) * Q), round((cc.y - j * TS) * Q), h32("kd", cc.x) % 256])
     print("yard points", n_yard)
 
-    # ---- trees along avenues
+    # ---- real trees measured on the imagery (crowns >= 2.4 m), off buildings and carriageways
     n_tree = 0
-    for r in raw["roads"]:
+    if SAT_TREES:
+        from shapely import points as shp_points
+        arr = np.array([t for t in SAT_TREES if t[2] >= 2.4])
+        xy = np.array([proj(lo, la) for lo, la in arr[:, :2]])
+        pts_g = shp_points(xy)
+        hit_b = set(bld_tree.query(pts_g, predicate="intersects")[0].tolist())
+        hit_r = set(road_buf_tree.query(pts_g, predicate="intersects")[0].tolist())
+        woods = [g for g, c in zip(area_geoms, area_cls) if c in ("wood", "park", "cem", "scrub")]
+        hit_w = set(STRtree(woods).query(pts_g, predicate="intersects")[0].tolist()) if woods else set()
+        for k in range(len(xy)):
+            if k in hit_b or k in hit_r or k in hit_w:
+                continue
+            x, y = xy[k]; i, j = tile_of(x, y)
+            if 0 <= i < NX and 0 <= j < NY:
+                tiles[(i, j)]["tr"].append((round((x - i * TS) * Q), round((y - j * TS) * Q), int(min(9, arr[k, 2]) * 10)))
+                n_tree += 1
+    for r in ([] if SAT_TREES else raw["roads"]):
         cls, wid = ROAD[r["tags"]["highway"]]
         if cls not in ("pri", "sec", "ter"):
             continue
@@ -769,9 +804,9 @@ def main(src, out):
                     put_pt("yard_tree", tx, ty, seed >> 4)
     print("plots", n_plot)
 
-    # ---- industrial yards: ore piles, pipes, containers, cranes, scrap
+    # ---- industrial yards: nothing invented any more
     n_ind = 0
-    for g, c in zip(area_geoms, area_cls):
+    for g, c in ([]):
         if c != "ind" or g.area > 3e6:
             continue
         b0 = g.bounds
@@ -886,6 +921,11 @@ def main(src, out):
         if not any(t[k] for k in "arlwbp"):
             continue
         t["a"].sort(key=lambda a: (a[0], -a[1]))
+        if t.get("tr"):
+            tr = sorted(t["tr"], key=lambda v: (v[1], v[0])); flat = []; px = py = 0
+            for x, y, r in tr:
+                flat += [x - px, y - py, r]; px, py = x, y
+            t["tr"] = flat
         s = json.dumps(t, ensure_ascii=False, separators=(",", ":"))
         total += len(s)
         tile_index.append([i, j, len(t["b"])])

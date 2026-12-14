@@ -1,6 +1,7 @@
 // Map data for Kryvyi Rih: metadata, vector tiles and home pages, decoded into world metres.
 // Map data © OpenStreetMap contributors (ODbL).
 
+import { entrances } from './facade.js';
 export const MAP_BASE = (new URLSearchParams(location.search).get('map') || '/map/');
 export let META = null;
 
@@ -125,8 +126,12 @@ function decodeTile(i, j, raw) {
     // outer ring clockwise in screen space (y down): positive shoelace in y-down coords
     if (signedArea(rings[0]) < 0) rings[0] = reverseRing(rings[0]);
     const bb = bboxOf(rings[0]);
-    t.blds.push({ id: t.key + ':' + idx, idx, kind: META.kinds[b[0]], lv: b[1], h: b[2] / 10, v: b[3], flags: b[4], rings, bb, tile: t, seed: hash(t.key + ':' + idx) });
+    const bx = raw.bx && raw.bx[idx];
+    const o = { id: t.key + ':' + idx, idx, kind: META.kinds[b[0]], lv: b[1], h: b[2] / 10, v: b[3], flags: b[4], rings, bb, tile: t, seed: hash(t.key + ':' + idx) };
+    if (bx) { if (bx[0] >= 0) o.roofCol = '#' + (bx[0] | 0x1000000).toString(16).slice(1); if (bx[1] >= 0) o.entr = bx[1] / 256 * Math.PI * 2; }
+    t.blds.push(o);
   });
+  if (raw.tr) { let x = 0, y = 0; for (let k = 0; k + 2 < raw.tr.length; k += 3) { x += raw.tr[k]; y += raw.tr[k + 1]; t.pts.push({ kind: 'tree', x: ox + x / q, y: oy + y / q, n: hash2(x, y) & 255, r: raw.tr[k + 2] / 10, real: true }); } }
   for (const p of raw.p) t.pts.push({ kind: META.pts[p[0]], x: ox + p[1] / q, y: oy + p[2] / q, n: p[3] });
   t.lines = (raw.f || []).map(f => { const pts = decodeRing(f, 2, ox, oy, q); return { kind: META.lines[f[0]], n: f[1], pts, bb: bboxOf(pts) }; });
   attachSigns(t, raw.s || [], ox, oy, q);
@@ -151,11 +156,8 @@ function yardify(t) {
       const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
       if (L < 8) continue;
       const nx = dy / L, ny = -dx / L;
-      if (ny <= 0.35) continue;                       // only walls we look at
       const ux = dx / L, uy = dy / L, at = (tt, o) => [x1 + ux * tt + nx * o, y1 + uy * tt + ny * o];
-      const bay = 3.1, nb = Math.max(1, Math.floor((L - 0.8) / bay)), off = (L - nb * bay) / 2;
-      const doors = L > 18 ? Math.max(1, Math.round(L / 16)) : 0, dts = [];
-      for (let d = 0; d < doors; d++) dts.push(off + Math.floor(((d + 0.5) / doors) * nb) * bay + bay / 2);
+      const dts = entrances(b, { x1, y1, x2, y2, L, nx, ny, inner: false }).ts;
       dts.forEach((dt, di) => {
         const len = 7 + R() * 6, [px, py] = at(dt, len / 2);
         add({ kind: 'trail', x: px, y: py, n: (R() * 256) | 0, dx: nx, dy: ny, len });
@@ -163,6 +165,7 @@ function yardify(t) {
         if (di === 0 && R() < 0.6) { const [bx, by] = at(dt + 4.5, 8.5); add({ kind: 'bins', x: bx, y: by, n: 0 }); }
       });
       // front gardens between the entrances
+      if (!dts.length) continue;                      // front gardens only along the entrance side
       const cuts = [0, ...dts.flatMap(d => [d - 2.2, d + 2.2]), L];
       const fenceCol = (b.seed >>> 7) % 4;
       for (let c = 0; c + 1 < cuts.length; c += 2) {
@@ -171,7 +174,6 @@ function yardify(t) {
         for (let s0 = g0; s0 < g1 - 0.5; s0 += 8) {
           const s1 = Math.min(g1, s0 + 8), [ax, ay] = at(s0, 0), [ex, ey] = at(s1, 0);
           add({ kind: 'garden', x: (ax + ex) / 2 + nx * 1.6, y: (ay + ey) / 2 + ny * 1.6, n: (R() * 256) | 0, x1: ax, y1: ay, x2: ex, y2: ey, nx, ny, col: fenceCol });
-          if (R() < 0.55) { const [tx, ty] = at(s0 + 1 + R() * (s1 - s0 - 2), 1.4 + R() * 1.0); add({ kind: 'yard_tree', x: tx, y: ty, n: (R() * 256) | 0 }); }
         }
       }
     }

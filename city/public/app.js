@@ -373,7 +373,7 @@ function frame(now) {
       if (night > 0) winLights.push(b);
     } else if (it.p) {
       const p = it.p;
-      if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n);
+      if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n, p.r);
       else if (p.kind === 'snowman') drawSnowman(ctx, p.x, p.y, p.n);
       else if (p.kind === 'car') drawParkedCar(ctx, p);
       else if (p.kind === 'grannies') drawGrannies(ctx, p, time);
@@ -442,6 +442,7 @@ function frame(now) {
   // ---- screen-space finish: snowfall, grade, vignette, labels
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (SNOW > 0) snowfall.draw(ctx, W, H, dt, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z, SNOW);
+  atmosphere(W, H, z, night, tilesV, now);
   ctx.globalCompositeOperation = 'soft-light';
   ctx.fillStyle = night > 0.5 ? 'rgba(60,90,170,.25)' : 'rgba(150,185,230,.25)'; ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'source-over';
@@ -455,6 +456,65 @@ function frame(now) {
   }
   lastCam = { x: cam.x, y: cam.y, z: cam.z };
   if (!frame.manual) requestAnimationFrame(frame);
+}
+
+// ---- atmosphere: every district has its own air. Sampled around the camera a few times a second.
+const mood = { ind: 0, priv: 0, t: 0, ti: 0, tp: 0 };
+const moodCtx = mkCanvas(1, 1).getContext('2d');
+function updateMood(tilesV, now) {
+  if (now - mood.t < 400) return; mood.t = now;
+  let hit = 0, n = 0;
+  const R = Math.min(900, 380 / Math.max(cam.z, 0.05) + 150);
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+    const x = cam.x + i * R / 2, y = cam.y + j * R / 2; n++;
+    const inA = a => (a.cls === 'ind' || a.cls === 'quarry' || a.cls === 'tail') && x > a.bb[0] && x < a.bb[2] && y > a.bb[1] && y < a.bb[3] && moodCtx.isPointInPath(a.path, x, y);
+    if (meta.big.some(inA) || tilesV.some(t => t.areas.some(inA))) hit++;
+  }
+  let house = 0, all = 0;
+  for (const t of tilesV) for (const b of t.blds) { all++; if (b.kind === 'house' || b.kind === 'dacha') house++; }
+  mood.ti = Math.min(1, hit / n * 1.6);
+  mood.tp = all > 30 ? Math.min(1, Math.max(0, house / all - 0.35) * 2.2) : mood.tp * 0.9;
+}
+function atmosphere(W, H, z, night, tilesV, now) {
+  updateMood(tilesV, now);
+  mood.ind += (mood.ti - mood.ind) * 0.05; mood.priv += (mood.tp - mood.priv) * 0.05; // ease between districts
+  const day = 1 - night;
+  // aerial perspective: in the oblique view the top of the screen is farther away, so it sinks into the winter haze
+  const far = Math.min(1, 0.35 + 1.2 / Math.max(z, 0.4));
+  let g = ctx.createLinearGradient(0, 0, 0, H * 0.55);
+  g.addColorStop(0, `rgba(${200 - 150 * night | 0},${212 - 150 * night | 0},${228 - 130 * night | 0},${0.22 * far})`); g.addColorStop(1, 'rgba(210,220,232,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H * 0.55);
+  // low December sun from the south-east: warm light on that side, cold blue in the shade
+  if (day > 0.05) {
+    ctx.globalCompositeOperation = 'soft-light';
+    g = ctx.createLinearGradient(W, H, 0, 0);
+    g.addColorStop(0, `rgba(255,196,130,${0.30 * day})`); g.addColorStop(0.55, 'rgba(255,230,200,0)'); g.addColorStop(1, `rgba(90,120,190,${0.25 * day})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // the ore district: rusty smog over plants, pits and tailings, the steelworks glowing orange at night
+  if (mood.ind > 0.02) {
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = `rgb(255,${255 - 12 * mood.ind | 0},${255 - 26 * mood.ind | 0})`; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+    g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, `rgba(165,120,100,${0.16 * mood.ind * (0.5 + 0.5 * day)})`); g.addColorStop(0.6, `rgba(165,125,105,${0.04 * mood.ind})`); g.addColorStop(1, 'rgba(176,120,90,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (night > 0.1) {
+      ctx.globalCompositeOperation = 'lighter';
+      const ph = 0.85 + 0.15 * Math.sin(now / 1700) * Math.sin(now / 610); // a pour at the furnace flickers through the smog
+      g = ctx.createRadialGradient(W * 0.5, H * 1.15, 0, W * 0.5, H * 1.15, Math.max(W, H) * 0.9);
+      g.addColorStop(0, `rgba(255,120,40,${0.22 * mood.ind * night * ph})`); g.addColorStop(1, 'rgba(255,90,30,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+  // the private sector: blue wood and coal smoke lying low between the houses
+  if (mood.priv > 0.02) {
+    g = ctx.createLinearGradient(0, H * 0.2, 0, H);
+    g.addColorStop(0, `rgba(170,180,195,${0.14 * mood.priv})`); g.addColorStop(1, `rgba(150,160,180,${0.05 * mood.priv})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
 }
 
 function farLights(tilesV, v, z, night) {
