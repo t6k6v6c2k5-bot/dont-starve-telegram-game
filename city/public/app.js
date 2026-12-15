@@ -69,6 +69,11 @@ if (peopleImg) setPeopleSheet(peopleImg, manifest.resident);
 loadActs(); // the yard scenes' atlas, after the boot downloads
 
 // ---------------------------------------------------------------- time of day (Kyiv)
+function benchBusy(p) { // the grannies come out by the hour and the weather: rarely in a frost, never in the rain, home by seven
+  const hr = kyivHour(), t = WEATHER.t; if (hr < 9.5 || hr >= 19 || WEATHER.rainRate > 0 || t <= -12) return false;
+  const slot = Math.floor(hr * 2), h = ((Math.round(p.x) * 73856093) ^ (Math.round(p.y) * 19349663) ^ (slot * 83492791)) >>> 0;
+  return h % 100 < (t <= -4 ? 20 : t <= 4 ? 40 : 65);
+}
 function kyivHour() { // toLocaleString with a time zone is slow and is asked every frame: the hour is cached for a second
   const t = Date.now();
   if (t - kyivHour.t < 1000) return kyivHour.v;
@@ -726,7 +731,8 @@ function frame(now) {
   frame.missing = missing || (z < VEC_MIN && rasterPending);
 
   // ---- living layer
-  { const hr = kyivHour(); life.density = hr < 5 ? 0.3 : hr < 6.5 ? 0.55 : hr < 9.5 ? 1.35 : hr < 16.5 ? 1 : hr < 19.5 ? 1.35 : hr < 22 ? 0.85 : 0.5; } // rush hours and the empty night streets
+  { const hr = kyivHour(); life.density = hr < 5 ? 0.3 : hr < 6.5 ? 0.55 : hr < 9.5 ? 1.35 : hr < 16.5 ? 1 : hr < 19.5 ? 1.35 : hr < 22 ? 0.85 : 0.5;
+    life.walkDensity = (hr < 5 ? 0.2 : hr < 6.5 ? 0.45 : hr < 22 ? 1 : hr < 23.5 ? 0.6 : 0.3) * (WEATHER.rainRate > 0.5 ? 0.55 : WEATHER.t <= -12 ? 0.6 : 1); } // and on foot: few at night, fewer in a downpour or a hard frost // rush hours and the empty night streets
   life.update(dt, v, z, now);
   control.update(dt, time, v, z);
   const items = [], lampsVis = [], smokeSrc = [], winLights = [], cutaways = [];
@@ -770,7 +776,7 @@ function frame(now) {
           items.push({ y: p._sy, stand: p }); continue;
         }
         if (p.kind === 'tree' || p.kind === 'yard_tree') { items.push({ y: treeY(p, t), p }); continue; }
-        if (p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (p.kind === 'bench' && z >= 3 && night < 0.55 && p.n % 3 !== 0) || animOf(p) || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
+        if (p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (p.kind === 'bench' && z >= 3 && night < 0.55 && p.n % 3 !== 0 && benchBusy(p)) || animOf(p) || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
         else if (p.kind === 'kids' && z >= 3 && p.n % 3 && night < 0.5) { for (const o of winterKidsItems(p, time)) items.push(o); }
         else if (p.kind === 'kids' && z >= 3 && night < 0.5) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
       }

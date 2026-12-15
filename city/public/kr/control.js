@@ -453,7 +453,7 @@ export class Control {
     if (nv && nv.id && Math.hypot(nv.x - a.x, nv.y - a.y) < 120) this.idleT = Math.min(this.idleT, 300); else this.idleT += this.mode === 'wait' ? dt / 2 : dt;
     if (this.idleT > 600) return this.end('Персонаж ушёл домой — долго стоял без дела');
     { const k = z >= 2 ? Math.round(v.x0 / 4) + ',' + Math.round(v.y0 / 4) + ',' + Math.round(v.x1 / 4) + ',' + Math.round(v.y1 / 4) : '';
-      if (k !== this.stopsKey || (this.stopsT = (this.stopsT || 0) - dt) <= 0) { this.stopsKey = k; this.stopsT = 0.5; this.stopsVis = k ? this.T.stopsIn({ x0: v.x0 - 10, y0: v.y0 - 10, x1: v.x1 + 10, y1: v.y1 + 30 }).map(p => this.T.stopInfo(p)) : []; } }
+      if (k !== this.stopsKey || (this.stopsT = (this.stopsT || 0) - dt) <= 0) { this.stopsKey = k; this.stopsT = 0.5; this.stopsVis = k ? this.T.stopsIn({ x0: v.x0 - 10, y0: v.y0 - 10, x1: v.x1 + 10, y1: v.y1 + 30 }).map(p => this.T.stopInfo(p)).filter((S, i, A) => !A.some((Q, j) => j < i && Q.name === S.name && Q.side === S.side && Math.hypot(Q.px - S.px, Q.py - S.py) < 40)) : []; } } // twin poles of one stop: one sign
     a.moving = false;
     if (this.mode === 'walk' || this.mode === 'wait') {
       if (this.joy && Math.hypot(this.joy.x, this.joy.y) > 0.15) this.stick(dt);
@@ -572,7 +572,8 @@ export class Control {
     }
     this.av.x = c.x; this.av.y = c.y; this.rideT += dt; this.idleT = 0;
     const tl = c.tl; // the end of the line (or off it): everybody out at the next stop, or right here if none comes
-    if (tl && tl.L && (tl.lost || tl.i >= tl.L.n - 3)) {
+    const Ln = tl && tl.L, endD = Ln ? Math.hypot(c.x - Ln.X[Ln.n - 1], c.y - Ln.Y[Ln.n - 1]) : 1e9;
+    if (Ln && this.rideT > 8 && ((tl.i >= Ln.n - 3 && endD < 80) || (tl.lost && tl.lostT > 90))) { // really at the end of the line, or off it for good (a red light off the polyline is not)
       if (!this.termT) { this.termT = this.time; this.exitReq = true; this.o.toast('Конечная — выходим на ближайшей остановке', 3500); this.renderRide(true); }
       else if (this.time - this.termT > 25 && this.rideT > 3) { this.termT = 0; this.o.toast('Конечная — все выходят'); return this.alight(); }
     } else this.termT = 0;
@@ -587,7 +588,7 @@ export class Control {
   renderRide(force = false) {
     const c = this.veh; if (!c) return;
     const lab = this.T.label(c) || { kind: 'автобус', ref: '', icon: '🚌', t: 'bus', to: '' };
-    if (force || !this.nextT || this.time - this.nextT > 1) { this.next = this.T.nextStops(c, 1, 4000)[0] || null; this.nextT = this.time; }
+    if (force || !this.nextT || this.time - this.nextT > 1) { { const here = c.served && c.dwell > 0 ? this.T.stopName(c.x, c.y, c.tl && c.tl.L) : null; this.next = this.T.nextStops(c, 3, 4000).find(o => !(o.dist < 60 && (o.name === here || o.dist < 25))) || null; } /* not the twin pole of this very stop */ this.nextT = this.time; }
     const atStop = c.dwell > 0 && c.served && c.served !== this.served0;
     const nx = this.next;
     const now = atStop ? `Остановка: <b>${esc(nx ? this.T.stopName(c.x, c.y, c.tl && c.tl.L) : '')}</b> · двери открыты` : nx ? `Следующая: <b>${esc(nx.name)}</b> · ${nx.dist < 1000 ? Math.round(nx.dist / 10) * 10 + ' м' : (nx.dist / 1000).toFixed(1) + ' км'}` : 'Следующая остановка — не видно';

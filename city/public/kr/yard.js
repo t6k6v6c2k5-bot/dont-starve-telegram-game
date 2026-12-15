@@ -293,7 +293,7 @@ function buildPlan(t) {
           [['swing', -4.2, -2.6], ['slide', 1.2, -2.6], ['play', -3.6, 2.3, 1], ['play', 2.6, 1.8, 0], ['play', 5.6, -1.6, R() < 0.5 ? 10 : 8], ['bench', -1.2, H + 1.25], ['bench', 4.4, H + 1.25], ['urn', 0.4, H + 1.25]];
         for (const [kind, ex, ey, idx] of kit) {
           const px = x + ex, py = y + ey;
-          if (at(px, py) & (TREE | BLD | ROAD) || (kind === 'bench' || kind === 'urn') && at(px, py) & (PARK | NEAR | FOOT | NOYARD)) continue;
+          if (at(px, py) & (TREE | BLD | ROAD) || (kind === 'bench' || kind === 'urn') && !free(px, py, kind === 'bench' ? 0.9 : 0.4, 0.4, TREE | BLD | ROAD | PARK | NEAR | FOOT | NOYARD | TAKEN)) continue; // the whole bench clear, not on a parked car
           const n = idx !== undefined ? (idx << 3) | (R() < 0.5 ? 1 : 0) : (kind === 'urn' ? 0 : R() * 256 | 0);
           add.push({ kind, x: px, y: py, n, yard: 1 });
         }

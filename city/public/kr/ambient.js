@@ -158,7 +158,7 @@ function scenes(tilesV, v, z, night, time, life) {
       if (!inV(p.x, p.y, 6)) continue;
       if (p.kind === 'bench' && p.n % 3 === 0 && day) {
         const h = h32(p.x, p.y, 2);
-        if (h % 5 < 3) out.push({ kind: 'bench', x: p.x, y: p.y, n: 1 + (h >>> 4) % 2, seed: h, key: 'b' + h });
+        if (h % 5 < (WEATHER.rainRate > 0 ? 0 : WEATHER.t <= -4 ? 1 : 3)) out.push({ kind: 'bench', x: p.x, y: p.y, n: 1 + (h >>> 4) % 2, seed: h, key: 'b' + h });
         else if (h % 5 === 3) out.push({ kind: 'feeder', x: p.x + 1.6, y: p.y + 1.4, seed: h, key: 'g' + h });
       } else if ((p.kind === 'play' || p.kind === 'sandbox' || p.kind === 'slide') && day && z >= 3) {
         const h = h32(p.x, p.y, 3);

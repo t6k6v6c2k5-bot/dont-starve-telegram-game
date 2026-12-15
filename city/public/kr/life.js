@@ -214,7 +214,7 @@ export class Life {
     const area = (v.x1 - v.x0) * (v.y1 - v.y0);
     const pad = 40, inV = (x, y, m = pad) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
     // walkers
-    const wantW = z >= 2.5 ? Math.min(14, Math.round(area / 9000) + 1) : 0; // only a handful of made-up passers-by: the real players are the life of the street
+    const wantW = z >= 2.5 ? Math.max(1, Math.round(Math.min(14, Math.round(area / 9000) + 1) * (this.walkDensity ?? 1))) : 0; // only a handful of made-up passers-by: the real players are the life of the street
     this.walkers = this.walkers.filter(w => !w.gone && inV(w.x, w.y, 80));
     if (this.walkers.length < (this.started && z >= 3 ? wantW * 0.5 : wantW)) { // once the scene is set, most people come out of the entrances
       const routes = this.routesNear(v, ['res', 'ter', 'sec', 'pri', 'foot', 'ped', 'path']);

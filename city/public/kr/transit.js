@@ -267,16 +267,18 @@ export class Transit {
 // at a junction: the option that follows the line (the ghost of nextStops uses the same)
 function pickFor(c, opts) {
   const tl = c.tl; if (!tl) return null;
-  if (tl.L && !tl.lost) {
+  if (tl.L && (!tl.lost || c.rider || c.pin)) { // off the line with a passenger (or bound for a stop): the turn that leads back to it
     const T = pickFor.T; if (!T) return null;
-    let best = null, bd = 14;
+    let best = null, bd = 14, back = null, bb = 1e9;
     for (const o of opts) {
       const left = o.dirn > 0 ? o.r.len - o.d : o.d, k = Math.min(18, Math.max(2, left - 1));
-      const p = pointAt(o.r.pts, o.d + o.dirn * k), q = T.projL(tl.L, p.x, p.y, tl.i - 5, tl.i + 250);
+      const p = pointAt(o.r.pts, o.d + o.dirn * k), q = T.projL(tl.L, p.x, p.y, tl.i - 5, tl.i + (tl.lost ? 400 : 250));
       if (q.i < tl.i - 2) continue;
       if (q.d < bd) { bd = q.d; best = o; }
+      if (q.d < bb) { bb = q.d; back = o; }
     }
-    return best;
+    if (best || !tl.lost) return best || (c.rider ? back : null);
+    if (back) return back;
   }
   // a street marshrutka: straight on along the main road, the same every time
   let best = null;
