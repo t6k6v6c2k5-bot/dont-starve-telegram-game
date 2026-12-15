@@ -352,7 +352,7 @@ export class Hangouts {
     }
   }
   items(items, inV, time, social, z) {
-    this.drawn = new Map();
+    this.drawn.clear();
     if (!this.list.length) return;
     const ms = Date.now();
     if ((this.arriveT = (this.arriveT || 0) + 1) % 15 === 0) this.arrive(ms);
