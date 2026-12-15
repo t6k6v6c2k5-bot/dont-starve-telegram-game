@@ -301,7 +301,27 @@ def main(src, out):
     # ---- roads
     road_lines, road_meta = [], []
     carr_lines = []  # every carriageway with its width: nothing may stand in a lane
+    # junctions: a node shared by two or more drivable ways (or used twice by one) is a crossing; ways are cut there
+    # so every junction is the end of each street piece that meets in it (turns, give way and lights happen at ends)
+    DRIVE = {k for k, v in ROAD.items() if v[0] in ("pri", "sec", "ter", "res", "svc")}
+    node_use = defaultdict(int)
     for r in raw["roads"]:
+        if r["tags"].get("highway") in DRIVE:
+            for p_ in {(round(a, 7), round(b, 7)) for a, b in r["pts"]}:
+                node_use[p_] += 1
+    split_roads = []
+    for r in raw["roads"]:
+        pts = r["pts"]
+        if r["tags"].get("highway") not in DRIVE or len(pts) < 3:
+            split_roads.append(r); continue
+        cur = [pts[0]]
+        for k in range(1, len(pts)):
+            cur.append(pts[k])
+            if k < len(pts) - 1 and node_use[(round(pts[k][0], 7), round(pts[k][1], 7))] >= 2:
+                split_roads.append({"tags": r["tags"], "pts": cur}); cur = [pts[k]]
+        split_roads.append({"tags": r["tags"], "pts": cur})
+    print("road pieces after junction cuts", len(raw["roads"]), "->", len(split_roads))
+    for r in split_roads:
         t = r["tags"]
         cls, wid = ROAD[t["highway"]]
         if t.get("tunnel") in ("yes", "building_passage") and cls in ("foot", "path", "svc"):
@@ -316,7 +336,7 @@ def main(src, out):
         ow = t.get("oneway") in ("yes", "1", "true", "-1") or t.get("junction") in ("roundabout", "circular")
         pts_ = r["pts"][::-1] if t.get("oneway") == "-1" else r["pts"]
         ln = LineString([proj(*p) for p in pts_]).simplify(0.4)
-        if ln.length < 1:
+        if ln.length < 0.3:
             continue
         name = t.get("name") or t.get("name:uk")
         flags = (1 if t.get("bridge") else 0) | (2 if t.get("tunnel") else 0) | (8 if ow else 0)  # 8: one-way, traffic runs along the points

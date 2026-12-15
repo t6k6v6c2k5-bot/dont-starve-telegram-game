@@ -7,6 +7,13 @@ const K = 0.8;
 export const CYCLE = 36; // seconds
 const REG = []; // every controller built so far, across tiles
 const CAR_CLS = new Set(['pri', 'sec', 'ter', 'res']);
+// lanes: a two-way road has floor(w/2 / 3.2) lanes each way, a one-way floor(w / 3.2); k counts from the kerb side
+export function lanesOf(r) { return Math.max(1, Math.floor((r.flags & 8 ? r.w : r.w / 2) / 3.2)); }
+export function laneOffset(r, k) {
+  const n = lanesOf(r), kk = Math.max(0, Math.min(n - 1, k | 0));
+  if (r.flags & 8) return r.w / 2 - (kk + 0.5) * r.w / n;           // one-way: the kerb lane on the right
+  return Math.max(1.2, r.w / 2 - (kk + 0.5) * (r.w / 2) / n);       // two-way: lanes right of the centre line
+}
 export const drivable = r => CAR_CLS.has(r.cls) && !(r.flags & 2) && !(r.flags & 16); // 16: private / driveway / parking aisle
 const RANK = { pri: 4, sec: 3, ter: 2, res: 1 };
 const isRing = r => (r.flags & 32) || (r.pts.length > 6 && Math.hypot(r.pts[0] - r.pts[r.pts.length - 2], r.pts[1] - r.pts[r.pts.length - 1]) < 0.5);
@@ -247,11 +254,21 @@ export function stepCars(life, dt, inV) {
         if (yieldTo) { target = Math.min(target, brake(stopAt)); if (c.v < 0.5) c.wait += dt; } else c.wait = 0;
       }
     }
+    // slow for the corner when it comes, follow the curve through the junction
+    if (c.bz) target = Math.min(target, c.bz.vmax);
+    else if (J && !isRing(c.r)) target = Math.min(target, 6.5 + toEnd * 0.3);
     c.stuck = c.v < 0.3 && !c.hold ? (c.stuck || 0) + dt : 0;
     if (c.stuck > 45 && !inV(c.x, c.y, 5)) { c.gone = true; continue; } // a jam nobody sees clears itself
     if (c.stuck > 30) { c.fade = (c.fade ?? 1) - dt / 1.5; if (c.fade <= 0) { c.gone = true; continue; } } // a deadlock on screen: the car turns off into a yard
     c.v += Math.max(-6 * dt, Math.min((c.type === 'bus' || c.type === 'trolley' ? 0.8 : 1.4) * dt, target - c.v)); // winter: gentle starts, no hard stops on snow
     c.v = Math.max(0, c.v);
+    if (c.bz) {
+      const b = c.bz; b.t += c.v * dt / b.len;
+      if (b.t < 1) { const [x, y, tx, ty] = bez(b, b.t), L = Math.hypot(tx, ty) || 1; c.x = x; c.y = y; c.dx = tx / L; c.dy = ty / L; c.z = 0; continue; }
+      c.bz = null;
+    } else if (J && !c.ignoreLights && toEnd < Math.max(3, J.w / 2 + 1) && !isRing(c.r)) {
+      if (startTurn(c, J)) continue;
+    }
     const d0 = c.d;
     c.d += c.dirn * c.v * dt;
     if (isRing(c.r)) { // on the roundabout: leave by a chosen exit after some way round
@@ -268,6 +285,30 @@ export function stepCars(life, dt, inV) {
   }
   life.cars = cars.filter(c => !c.gone && inV(c.x, c.y, 150));
 }
+// a cubic curve from the car's lane to the lane of the next street, tangent to both
+function bez(b, t) {
+  const u = 1 - t, a = u * u * u, bb = 3 * u * u * t, cc = 3 * u * t * t, d = t * t * t;
+  const x = a * b.p[0] + bb * b.p[2] + cc * b.p[4] + d * b.p[6], y = a * b.p[1] + bb * b.p[3] + cc * b.p[5] + d * b.p[7];
+  const tx = 3 * u * u * (b.p[2] - b.p[0]) + 6 * u * t * (b.p[4] - b.p[2]) + 3 * t * t * (b.p[6] - b.p[4]);
+  const ty = 3 * u * u * (b.p[3] - b.p[1]) + 6 * u * t * (b.p[5] - b.p[3]) + 3 * t * t * (b.p[7] - b.p[5]);
+  return [x, y, tx, ty];
+}
+function startTurn(c, J) {
+  const x0 = c.x, y0 = c.y, dx0 = c.dx, dy0 = c.dy, r0 = c.r, d0 = c.d, dn0 = c.dirn, l0 = c.lane;
+  const save = () => { c.r = r0; c.d = d0; c.dirn = dn0; c.lane = l0; };
+  const was = c.d; c.d = c.dirn > 0 ? c.r.len + 0.01 : -0.01; // pick the next street as if at the end
+  if (!continueOnto(c)) { save(); c.d = was; return false; }
+  const clear = Math.max(3, J.w / 2 + 1);
+  c.d = Math.max(0, Math.min(c.r.len, c.d + c.dirn * clear));
+  const p = pointAt(c.r.pts, c.d), off = c.lane * c.dirn, dx1 = p.dx * c.dirn, dy1 = p.dy * c.dirn;
+  const x1 = p.x - p.dy * off, y1 = p.y + p.dx * off, D = Math.hypot(x1 - x0, y1 - y0);
+  if (D < 0.5) return false;
+  const k = D * 0.45, cos = dx0 * dx1 + dy0 * dy1;
+  const b = { p: [x0, y0, x0 + dx0 * k, y0 + dy0 * k, x1 - dx1 * k, y1 - dy1 * k, x1, y1], t: 0, len: 0, vmax: cos > 0.9 ? 99 : cos > 0.3 ? 7 : 5 };
+  let px = x0, py = y0; for (let i = 1; i <= 8; i++) { const [qx, qy] = bez(b, i / 8); b.len += Math.hypot(qx - px, qy - py); px = qx; py = qy; }
+  c.bz = b;
+  return true;
+}
 // roads that leave a roundabout from where the car is now (their end touches the ring)
 function takeExit(c) {
   const p = pointAt(c.r.pts, Math.max(0, Math.min(c.r.len, c.d)));
@@ -282,7 +323,7 @@ function takeExit(c) {
         if ((r.flags & 8) && dn < 0) continue; // a one-way that runs into the ring is an entry
         if (r.len < 12) continue;
         c.r = r; c.d = dn > 0 ? 0.5 : r.len - 0.5; c.dirn = dn;
-        c.lane = r.flags & 8 ? 0 : Math.max(1.2, r.w / 4); if (c.laneT !== undefined && !c.pull) c.laneT = c.lane;
+        c.lane = laneOffset(r, 0); c.laneK = 0; if (c.laneT !== undefined && !c.pull) c.laneT = c.lane;
         return true;
       }
     }
@@ -313,7 +354,7 @@ function continueOnto(c) {
   if (!opts.length) return false;
   let sum = opts.reduce((a, o) => a + o.w, 0), k = Math.random() * sum, o = opts[0];
   for (const q of opts) { k -= q.w; if (k <= 0) { o = q; break; } }
-  c.r = o.r; c.d = o.d; c.dirn = o.dirn; c.lane = o.r.flags & 8 ? Math.max(-o.r.w / 2 + 1.6, Math.min(o.r.w / 2 - 1.6, c.lane)) : Math.max(1.2, o.r.w / 4); if (c.laneT !== undefined && !c.pull) c.laneT = c.lane;
+  c.r = o.r; c.d = o.d; c.dirn = o.dirn; c.laneK = Math.min(c.laneK || 0, lanesOf(o.r) - 1); c.lane = laneOffset(o.r, c.laneK); if (c.laneT !== undefined && !c.pull) c.laneT = c.lane;
   return true;
 }
 
