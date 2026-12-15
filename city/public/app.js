@@ -318,13 +318,13 @@ function onTap(sx, sy) {
   if (picking) return pickHouseAt(p, sy);
   if (control.tap(p, cam.z)) return; // in control mode a tap walks there
   const sr = social.hit(p, cam.z); if (sr) { select(sr.u, false); return; } // a tap on a player's character
-  if (ambientTap(p, cam.z, life, performance.now() / 1000, nightAmount())) return; // a passer-by, a car, pigeons, a window, a tree
-  let best = null, bd = 26 / cam.z + 2;
+  let best = null, bd = 26 / cam.z + 2; // a resident's own window wins over the ambient taps
   for (const list of homesByBld.values()) for (const { r, h } of list) {
     const d = Math.hypot(p.x - h.x, p.y - flatY(h));
     if (d < bd) { bd = d; best = r; }
   }
   if (best) { select(best.u, false); return; }
+  if (ambientTap(p, cam.z, life, performance.now() / 1000, nightAmount())) return; // a passer-by, a car, pigeons, a window, a tree
   for (const [i, j] of tilesIn(p.x - 1, p.y - 1, p.x + 1, p.y + 80)) {
     const t = getTile(i, j); if (!t) continue;
     for (const b of t.blds) {
@@ -706,7 +706,7 @@ function frame(now) {
     for (const [b] of bl) if (!buildingSprite(b, s, 'day', true)) break;
   }
   items.sort((a, b) => a.y - b.y);
-  drawAmbientGround(ctx, v, z, time, tilesV);
+  drawAmbientGround(ctx, v, z, time, tilesV, night);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium';
   for (const it of items) {
     if (it.b) {
@@ -894,7 +894,7 @@ function atmosphere(W, H, z, night, tilesV, now) {
     const DU = Math.sin(Math.PI * Math.min(1, N * 1.15));
     if (DU > 0.05 && N < 0.97) {
       g = g0.createLinearGradient(0, 0, 0, h * 0.7);
-      g.addColorStop(0, `rgba(255,150,112,${0.26 * DU})`); g.addColorStop(0.45, `rgba(214,140,170,${0.12 * DU})`); g.addColorStop(1, 'rgba(160,130,190,0)');
+      g.addColorStop(0, `rgba(255,150,112,${0.32 * DU})`); g.addColorStop(0.45, `rgba(214,140,170,${0.14 * DU})`); g.addColorStop(1, 'rgba(160,130,190,0)');
       g0.fillStyle = g; g0.fillRect(0, 0, w, h * 0.7);
       g0.fillStyle = `rgba(120,96,170,${0.07 * DU})`; g0.fillRect(0, 0, w, h);
     }

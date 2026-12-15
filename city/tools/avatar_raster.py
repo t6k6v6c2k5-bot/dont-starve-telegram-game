@@ -119,15 +119,15 @@ def _raster(X, Y, Dz, Yv, Nv, Pm, col, reg, tex, spec, texarr, texk, H, W, L, V,
                     k = texarr[t, v, u]
                 # light: a wrapped key, the sky from above, a little bounce from the snow, a rim on the far edges
                 dl = nx * L[0] + ny * L[1] + nz * L[2]
-                diff = max(0.0, (dl + 0.25) / 1.25)
+                diff = max(0.0, (dl + 0.15) / 1.15)
                 sky = 0.5 + 0.5 * nz
-                rim = (1.0 - nv) ** 3
+                rim = (1.0 - nv) ** 3 * max(0.0, 0.35 - 0.65 * dl) * 2.2
                 hl = max(0.0, nx * Hh[0] + ny * Hh[1] + nz * Hh[2])
                 sp = spec[i] * hl ** 28
-                base = 0.34 + 0.66 * diff * 0.95 + 0.16 * sky
+                base = 0.24 + 0.8 * diff + 0.14 * sky
                 for c in range(3):
                     v_ = col[i, c] * k * base + sp
-                    v_ += rim * 0.10 * (0.75 if c == 0 else (0.85 if c == 1 else 1.0))
+                    v_ += rim * 0.16 * (0.8 if c == 0 else (0.9 if c == 1 else 1.0))
                     if c == 2: v_ += (1.0 - diff) * 0.025  # cool shadows
                     out_rgb[py, px, c] = v_
                 out_reg[py, px] = reg[i]
@@ -149,13 +149,15 @@ def make_tex(src_paths):
         m = 256; t = np.minimum(np.arange(m), m - 1 - np.arange(m)) / (m / 2)
         w = np.clip(np.minimum.outer(t, t) * 1.6, 0, 1)
         im = im * w + np.roll(np.roll(im, m // 2, 0), m // 2, 1) * (1 - w)
+        from scipy import ndimage as _nd
+        im = _nd.gaussian_filter(im, 1.6, mode='wrap')
         im = im / im.mean()
         arr[i] = np.clip(1 + (im - 1) * amp, 0.62, 1.3)
         ks[i] = 256 / metres; idx[n] = i
     return arr, ks, idx
 
 
-def render(parts, heading, ppm, a, b, box, texinfo, light=(-0.55, -0.62, 0.58)):
+def render(parts, heading, ppm, a, b, box, texinfo, light=(-0.62, -0.5, 0.66)):
     """parts: list of (tris, normals, region id, rgb, tex index, spec) -> per output pixel: rgb (float), alpha (bool),
     region, view depth (metres toward the viewer). box = (half width, top, bottom) in metres about the anchor."""
     s = ppm * SS

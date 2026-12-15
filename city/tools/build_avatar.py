@@ -32,8 +32,8 @@ OUT = os.path.join(ROOT, 'public', 'assets', 'avatar')
 SCULTA = os.environ.get('SCULTA', 'sculta')
 TEXSRC = os.path.join(ROOT, 'assets', 'gen', 'people_tex', 'src')
 # cloth detail textures (the street people's, generated with Workers AI): metres one picture covers, contrast
-TEX = {'puffer': (0.5, 0.55), 'knit': (0.16, 0.8), 'fur': (0.3, 0.9), 'leather': (0.5, 0.8), 'denim': (0.2, 0.55),
-       'jersey': (0.25, 0.6), 'tweed': (0.22, 0.5), 'ripstop': (0.22, 0.8), 'corduroy': (0.2, 0.7), 'strand': (0.12, 0.9)}
+TEX = {'puffer': (0.5, 0.4), 'knit': (0.24, 0.42), 'fur': (0.36, 0.55), 'leather': (0.6, 0.35), 'denim': (0.28, 0.3),
+       'jersey': (0.35, 0.25), 'tweed': (0.3, 0.28), 'ripstop': (0.3, 0.3), 'corduroy': (0.28, 0.4), 'strand': (0.1, 1.0)}
 G0 = 0.62  # base grey of recolourable cloth: the game multiplies the chosen colour by pixel / G0
 CODES = {'fix': 255, 'c': 254, 'skin': 253, 'hair': 252, 'c2': 251, 'stub': 250}
 SKIN0 = (0.93, 0.74, 0.6)
@@ -132,7 +132,7 @@ def to_parts(meshes):
         region = bits[0] if bits[0] in CODES else 'fix'
         ti = idx.get(bits[1], -1) if len(bits) > 1 else -1
         sp = int(bits[2]) / 10 if len(bits) > 2 and bits[2].isdigit() else 0.08
-        rgb = col if region == 'fix' else (SKIN0 if region == 'skin' else (G0, G0, G0))
+        rgb = col if region == 'fix' or (region == 'skin' and ti < 0 and len(bits) > 1 and bits[1]) else (SKIN0 if region == 'skin' else (G0, G0, G0))
         out.append((tri, nrm, CODES[region], rgb, ti, sp))
     return out
 
@@ -281,7 +281,7 @@ def compose(look, cam, turn, fi, meta=None, imgs={}):
         code = c[..., 3]
         rgb = c[..., :3].copy()
         L = (c[..., :3] @ np.array([0.3, 0.59, 0.11])) / (meta['g0'] * 255)
-        stub = (hex_(look['hc_hex']) * 0.55 + hex_(look['sk_hex']) * 0.45) if look.get('hc_hex') else None
+        stub = (hex_(look['hc_hex']) * 0.3 + hex_(look['sk_hex']) * 0.56) if look.get('hc_hex') else None
         for cd, target in ((254, colk), (251, colk), (252, look.get('hc_hex')), (253, look.get('sk_hex')), (250, stub)):
             if target is None: continue
             sel = code == cd
@@ -322,7 +322,7 @@ def finish(out, zb, have, cam):
                 dy, dx = int(round(np.sin(a) * r)), int(round(np.cos(a) * r))
                 n = sh(z, dy, dx, -999)
                 occ += np.clip((n - zb - 3) / 14, 0, 1) * (n > 0); tot += 1
-        out *= (1 - 0.55 * np.clip(occ / tot * 2.2, 0, 1))[..., None]
+        out *= (1 - 0.62 * np.clip(occ / tot * 2.4, 0, 1))[..., None]
     jump = np.zeros(zb.shape, bool)
     for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
         jump |= have & (sh(z, dy, dx, -999) > zb + (12 if cam == 'p' else 10))

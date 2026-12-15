@@ -154,7 +154,8 @@ function draw(t) {
     if (i < seq.length) fi = seq[i]; else st.wave = null;
   }
   const breath = !fi && (t % 3.2) > 1.9;
-  const c = portraitCell(st.av, st.turn, fi, breath);
+  const M = avMeta(), hair = TABS[st.tab][0] === 'Волосы'; // editing the hair: take the hat off to see it
+  const c = portraitCell(hair ? Object.assign({}, st.av, { [M.cat.hat.key]: 0 }) : st.av, st.turn, fi, breath);
   g.imageSmoothingEnabled = false;
   if (c) g.drawImage(c, 0, 0, cw, ch, ox, oy, cw * k, ch * k);
 }

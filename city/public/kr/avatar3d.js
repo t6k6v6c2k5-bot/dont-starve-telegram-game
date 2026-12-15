@@ -101,7 +101,7 @@ function compose(av, cam, turn, fi, breath) {
   const M = S.meta[cam], C = S.cams[cam], cw = M.cw, ch = M.ch, W = C.W, col = C.col, dep = C.dep;
   const img = new ImageData(cw, ch), o = img.data, zb = new Uint8Array(cw * ch);
   const g0 = S.meta.g0 * 255, sk = hexRgb(S.meta.pal.sk[av.sk]), hc = hexRgb(S.meta.pal.hc[av.hc]);
-  const skm = [sk[0] / SKIN0[0], sk[1] / SKIN0[1], sk[2] / SKIN0[2]], stub = hc.map((v, i) => v * 0.55 + sk[i] * 0.45);
+  const skm = [sk[0] / SKIN0[0], sk[1] / SKIN0[1], sk[2] / SKIN0[2]], stub = hc.map((v, i) => v * 0.3 + sk[i] * 0.56);
   for (const L of layersOf(av)) {
     const fr = M.frames[L.key]; if (!fr) continue;
     const f = fr[turn * M.nf + fi] || fr[turn * M.nf]; if (!f) continue;
@@ -142,7 +142,7 @@ function finish(o, zb, cw, ch, cam) {
         const X = x - dx, Y = y - dy; if (X < 0 || Y < 0 || X >= cw || Y >= ch) continue;
         const nz = zb[Y * cw + X]; if (nz) occ += Math.min(1, Math.max(0, (nz - z - 3) / 14));
       }
-      mul[i] = 1 - 0.55 * Math.min(1, occ / taps.length * 2.2);
+      mul[i] = 1 - 0.62 * Math.min(1, occ / taps.length * 2.4);
     }
   }
   const th = cam === 'p' ? 12 : 10;

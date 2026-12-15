@@ -6,7 +6,7 @@
 // and the position on the path is a function of the clock, so a viewer who opens the app mid-trip sees the
 // player where everybody else does.
 import { getTile, requestTile, tilesIn, pointAt } from './data.js';
-import { pointInRing } from './draw.js';
+import { pointInRing, drawSpr } from './draw.js';
 import { ACTS } from './social.js';
 import { schedule, kyivTime, meetKind, meetWhere, POI_RE } from './schedule.js';
 
@@ -543,11 +543,13 @@ export function drawBag(ctx, a) {
 // a small dog on the lead beside a player walking it
 export function drawDog(ctx, a, time) {
   if (!a.dog) return;
-  const side = a.dir === 'left' ? -1 : 1, bx = a.x + side * 1.1, by = a.y + 0.35, run = a.step ? Math.floor(time * 8) & 1 : 0;
-  ctx.strokeStyle = 'rgba(60,40,30,.8)'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(a.x + side * 0.35, a.y - 1.0); ctx.lineTo(bx + side * -0.2, by - 0.4); ctx.stroke();
-  ctx.fillStyle = (a.seed & 2) ? '#6b4a33' : '#2c2c2c';
-  ctx.fillRect(bx - 0.35, by - 0.45, 0.7, 0.3); ctx.fillRect(bx + (side > 0 ? 0.25 : -0.47), by - 0.62, 0.22, 0.22);
-  ctx.fillRect(bx - 0.3, by - 0.18, 0.08, 0.18 + run * 0.05); ctx.fillRect(bx + 0.2, by - 0.18, 0.08, 0.23 - run * 0.05);
+  // the Sculta yard dog (assets sprites dog_run_0..5 / dog_sit, the street people's scale) beside the owner, on a thin lead
+  const side = a.dir === 'left' ? -1 : 1, bx = a.x + side * 1.15, by = a.y + 0.35;
+  const spr = a.step ? 'dog_run_' + (Math.floor(time * 7 + (a.seed & 7)) % 6) : 'dog_run_0';
+  if (!drawSpr(ctx, spr, bx, by, { w: 0.95, flip: side < 0 })) return;
+  const hx = a.x + side * 0.4, hy = a.y - 0.95, cx = bx + side * 0.27, cy = by - 0.58; // the hand, the collar
+  ctx.strokeStyle = 'rgba(52,34,26,.85)'; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.moveTo(hx, hy);
+  ctx.quadraticCurveTo((hx + cx) / 2, Math.max(hy, cy) + 0.25, cx, cy); ctx.stroke();
 }
 // for tests and other modules (hangouts): a walking route from a home's entrance to a place on a given graph
 export const _route = (G, h, dest) => route({ G, paths: new Map() }, h, dest);

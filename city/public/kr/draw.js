@@ -130,6 +130,7 @@ function spriteAt(name, s, wm, flip) {
   }
   const out = mkCanvas(px, py), g = out.getContext('2d');
   g.imageSmoothingQuality = 'high';
+  if (px > cw * 1.15) g.imageSmoothingEnabled = false; // blown up close: hard pixel-art blocks, not a smeared bitmap
   if (flip) { g.translate(px, 0); g.scale(-1, 1); }
   g.drawImage(src, cx, cy, cw, ch, 0, 0, px, py);
   // hard alpha: keep the pixel-art edge crisp
@@ -146,10 +147,16 @@ function spriteAt(name, s, wm, flip) {
 // draw a sprite with its bottom centre on (x, y); returns false if the sprite is missing
 export function drawSpr(ctx, name, x, y, opts = {}) {
   if (!SPR.ready) return false;
-  const a = Math.abs(ctx.getTransform().a), s = a <= 1.5 ? 1 : a <= 3 ? 2 : a <= 6 ? 4 : a <= 12 ? 8 : 16; // a few scales only: zooming bakes little
+  const m = ctx.getTransform(), a = Math.abs(m.a), s = a <= 1.5 ? 1 : a <= 3 ? 2 : a <= 6 ? 4 : a <= 12 ? 8 : a <= 18 ? 16 : 24; // a few scales only: zooming bakes little
   const c = spriteAt(name, s, opts.w && Math.round(opts.w * 4) / 4, opts.flip);
   if (!c) return false;
-  ctx.drawImage(c.c, x - c.w / 2, y - c.h + (opts.sink || 0) * c.h, c.w, c.h);
+  let dx = x - c.w / 2, dy = y - c.h + (opts.sink || 0) * c.h;
+  if (s >= 4 && !m.b && !m.c && Math.abs(c.c.width - c.w * a) < 1.5) { // drawn 1:1: put it on the device pixel grid, no resampling blur
+    dx = (Math.round(dx * m.a + m.e) - m.e) / m.a; dy = (Math.round(dy * m.d + m.f) - m.f) / m.d;
+    const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(c.c, dx, dy, c.c.width / m.a, c.c.height / m.d); ctx.imageSmoothingEnabled = sm;
+    return true;
+  }
+  ctx.drawImage(c.c, dx, dy, c.w, c.h);
   return true;
 }
 export const sprPick = (list, n) => list[(n >>> 0) % list.length];

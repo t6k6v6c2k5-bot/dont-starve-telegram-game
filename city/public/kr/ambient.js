@@ -13,6 +13,7 @@ import { K, mkCanvas, drawSpr } from './draw.js';
 import { drawPerson, PEOPLE_KIT, HOOKS } from './life.js';
 import { getTile, tilesIn, pointAt } from './data.js';
 import { G } from './vehicles.js';
+import { onCarriageway } from './traffic.js';
 import { WEATHER } from './weather.js';
 import { triggerSound } from './sound.js';
 import { ASSET_V } from './assetv.js';
@@ -384,8 +385,26 @@ function puff() {
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(236,240,245,.7)'); r.addColorStop(1, 'rgba(220,228,236,0)'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c;
 }
 // on the ground, under everything: tracks in the snow, manhole covers, puddles and rain splashes
-export function drawAmbientGround(ctx, v, z, time, tilesV) {
+const GLINT = new Map(); // 2.5 m cells: is there snow (not a carriageway) for a glint
+function sparkle(ctx, v, z, time, night) {
+  if (night > 0.35 || z < 4 || rainK() > 0 || WEATHER.t > 1.5) return;
+  const C = 2.5, a0 = (1 - night / 0.35) * (WEATHER.overcast > 0.8 ? 0.6 : 1), sz = 2.2 / z;
+  ctx.fillStyle = '#ffffff';
+  for (let cy = Math.floor(v.y0 / C); cy <= Math.floor(v.y1 / C); cy++) for (let cx = Math.floor(v.x0 / C); cx <= Math.floor(v.x1 / C); cx++) {
+    const h = h32(cx, cy, 21); if (h % 7) continue; // one cell in seven may glint
+    const ph = ((time * (0.35 + (h >>> 8) % 50 / 100) + (h >>> 3) % 97 / 97) % 1); if (ph > 0.12) continue; // a short twinkle now and then
+    const k = cx * 100003 + cy; let ok = GLINT.get(k);
+    const x = cx * C + ((h >>> 12) % 100) / 100 * C, y = cy * C + ((h >>> 19) % 100) / 100 * C;
+    if (ok === undefined) { ok = !onCarriageway(x, y, 0.5); GLINT.set(k, ok); if (GLINT.size > 20000) GLINT.clear(); }
+    if (!ok) continue;
+    const b = Math.sin(ph / 0.12 * Math.PI); ctx.globalAlpha = a0 * b * 0.95;
+    ctx.fillRect(x - sz * 1.5 * b, y - sz * 0.25, sz * 3 * b, sz * 0.5); ctx.fillRect(x - sz * 0.25, y - sz * 1.5 * b, sz * 0.5, sz * 3 * b);
+  }
+  ctx.globalAlpha = 1;
+}
+export function drawAmbientGround(ctx, v, z, time, tilesV, night = 0) {
   if (z < 2.5 || OFF) return;
+  sparkle(ctx, v, z, time, night);
   const inV = (x, y, m = 3) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
   ctx.fillStyle = 'rgb(95,115,145)';
   for (const m of MARKS) {
@@ -470,15 +489,16 @@ export const treeShake = (p, time) => { const t0 = SHAKE.get(p); if (t0 === unde
 function rainK() { return FORCE_RAIN ?? WEATHER.rainRate ?? 0; }
 export function drawAmbientScreen(ctx, W, H, dt, night, time, camDx = 0, camDy = 0) {
   const rk = rainK();
+  camDx = Math.max(-60, Math.min(60, camDx || 0)); camDy = Math.max(-60, Math.min(60, camDy || 0));
   if (rk > 0) {
     const want = Math.round(W * H / 2400 * rk);
     while (rain.length < want) rain.push({ x: R() * W, y: R() * H, l: 10 + R() * 14, s: 0.7 + R() * 0.5 });
     rain.length = Math.min(rain.length, want);
     const wx = (WEATHER.windX || 0) * 18;
-    ctx.strokeStyle = night > 0.4 ? 'rgba(170,185,210,.35)' : 'rgba(205,215,230,.45)'; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.strokeStyle = night > 0.4 ? 'rgba(170,185,210,.4)' : 'rgba(96,116,148,.42)'; ctx.lineWidth = 1.2; ctx.beginPath();
     for (const p of rain) {
       p.y += 700 * p.s * dt - camDy; p.x += wx * dt - camDx;
-      if (p.y > H) { p.y -= H + 20; p.x = R() * W; } if (p.x < -20) p.x += W + 40; if (p.x > W + 20) p.x -= W + 40;
+      if (p.y > H) { p.y -= H + 20; p.x = R() * W; } if (p.y < -30) p.y += H + 30; if (p.x < -20) p.x += W + 40; if (p.x > W + 20) p.x -= W + 40;
       ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - wx * 0.03 * p.l / 14, p.y - p.l);
     }
     ctx.stroke();
