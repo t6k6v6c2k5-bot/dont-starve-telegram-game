@@ -82,11 +82,14 @@ export class Visit {
     }
   }
   // let in: the stairwell, a knock, the host's flat
-  letIn(c) {
+  async letIn(c) {
     c.st = 'in'; this.closePanel(); if (this.o.buzz) this.o.buzz('ok');
     if (this.o.home().isOpen()) { this.cur = null; this.o.api('/api/visit/end', { id: c.id }); return; }
     const R = this.o.resident(c.n); if (!R || !R.home) { this.o.toast('Не нашёл квартиру — попробуй ещё раз'); this.leave(); return; }
-    this.o.home().open(R.home, { owner: c.n, title: '🏠 В гостях · ' + c.n, outLabel: '🚪 Уйти', onOut: () => this.leave(), others: () => c.other && c.other.x != null && c.other.age < 90e3 ? [{ n: c.n, x: c.other.x, y: c.other.y, look: c.other.look || R.look }] : [],
+    const flat = await this.o.api('/api/flat/get', { name: c.n });
+    if (this.cur !== c) return;
+    if (!flat.ok) { this.o.toast('Не удалось загрузить квартиру'); this.leave(); return; }
+    this.o.home().open(R.home, { patch: flat.d.patch, month: flat.d.month, owner: c.n, title: '🏠 В гостях · ' + c.n, outLabel: '🚪 Уйти', onOut: () => this.leave(), others: () => c.other && c.other.x != null && c.other.age < 90e3 ? [{ n: c.n, x: c.other.x, y: c.other.y, look: c.other.look || R.look }] : [],
       stairs: { text: c.n + ' открывает дверь', then: () => this.o.toast('🏠 Ты в гостях · ' + c.n + '. «Уйти» — выйти на улицу', 3500) } });
   }
   leave() {
@@ -127,7 +130,13 @@ export class Visit {
       if (!res.ok) { this.o.toast('Гость уже ушёл', 2500); return; }
       const g = { id: r.id, n: r.n, look: r.look, other: null }; this.hosting.set(r.id, g);
       const H = this.o.home();
-      if (!H.isOpen() || H.opt.owner) { const h = this.o.myHome(); if (!h || !H.open(h, { others: () => this.guests() })) { this.hostOut(); return; } } else H.opt.others = () => this.guests();
+      if (!H.isOpen()) {
+        const flat = await this.o.api('/api/flat/get');
+        if (!this.hosting.has(r.id)) return;
+        const h = this.o.myHome();
+        if (!h || !H.open(h, { ...(flat.ok ? flat.d : {}), others: () => this.guests() })) { this.hostOut(); return; }
+      } else if (H.opt.owner) { this.hostOut(); return; } // away visiting someone myself
+      else H.opt.others = () => this.guests();
       this.o.toast('🚪 ' + r.n + ' поднимается к тебе', 3500); this.poll(true);
     };
     document.body.appendChild(el); this.o.syncBack?.();
