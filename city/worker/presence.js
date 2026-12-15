@@ -20,6 +20,7 @@ export const ensurePresence = db => ready || (ready = db.prepare('CREATE TABLE I
   .then(() => db.prepare('CREATE TABLE IF NOT EXISTS outings (tg_id INTEGER NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL)').run())
   .then(() => db.prepare('CREATE INDEX IF NOT EXISTS outings_ts ON outings (ts)').run())
   .then(() => db.prepare('CREATE TABLE IF NOT EXISTS cars (tg_id INTEGER PRIMARY KEY, model TEXT NOT NULL, col TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, dx REAL NOT NULL, dy REAL NOT NULL, ts INTEGER NOT NULL)').run())
+  .then(() => db.prepare('CREATE TABLE IF NOT EXISTS arrivals (tg_id INTEGER PRIMARY KEY, eta INTEGER NOT NULL, label TEXT, sent INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL)').run())
   .catch(e => { ready = null; throw e; }));
 
 const clean = s => String(s == null ? '' : s).replace(/[^\p{L}\p{N} .,'’«»"\-№]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 34);
@@ -42,8 +43,11 @@ export function cleanPos(b) {
       .map(q => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10, Math.round(q[2])]);
     if (!tr.length) tr = null;
   }
-  const v = veh || car || (tr ? {} : null); if (tr) v.tr = tr;
-  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, mode, veh: v, park: mode === 'car' && !!b.park };
+  // "Дойти и ждать" (the phone's settings): where the character goes on to when I leave, and waits up to 3 h
+  let goal = null;
+  if (b.goal && typeof b.goal === 'object') { const gx = +b.goal.x, gy = +b.goal.y; if (Number.isFinite(gx) && Number.isFinite(gy) && gx >= 0 && gy >= 0 && gx <= W && gy <= H && Math.hypot(gx - x, gy - y) < 25000) goal = { x: Math.round(gx * 10) / 10, y: Math.round(gy * 10) / 10, l: clean(b.goal.l) }; }
+  const v = veh || car || (tr || goal ? {} : null); if (tr) v.tr = tr; if (goal) v.goal = goal;
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, mode, veh: v, goal, park: mode === 'car' && !!b.park };
 }
 
 export async function postPos(request, env, ctx, tgUser, json) {
@@ -60,8 +64,10 @@ export async function postPos(request, env, ctx, tgUser, json) {
         await env.DB.prepare('UPDATE cars SET x = ?, y = ?, dx = ?, dy = ?, ts = ? WHERE tg_id = ?').bind(Math.round(pc.x * 10) / 10, Math.round(pc.y * 10) / 10, pc.dx, pc.dy, now, u.id).run();
     }
     const p = cleanPos(body), from = p && p.mode !== 'ride' ? p : null;
-    if (from) await env.DB.prepare('UPDATE presence SET x = ?, y = ?, mode = ?, veh = ?, ts = ? WHERE tg_id = ?').bind(from.x, from.y, 'away', JSON.stringify({ was: p.mode === 'away' ? 'walk' : p.mode }), now, u.id).run();
+    const was = p ? (p.mode === 'away' ? 'walk' : p.mode) : 'walk', goal = p && p.goal;
+    if (from) await env.DB.prepare('UPDATE presence SET x = ?, y = ?, mode = ?, veh = ?, ts = ? WHERE tg_id = ?').bind(from.x, from.y, 'away', JSON.stringify(goal ? { was, goal } : { was }), now, u.id).run();
     else await env.DB.prepare('UPDATE presence SET mode = ?, veh = ?, ts = ? WHERE tg_id = ?').bind('away', JSON.stringify({ was: p ? 'ride' : 'walk' }), now, u.id).run();
+    await arrival(env.DB, u.id, from && goal ? { x: from.x, y: from.y, goal, was } : null, now);
     return json({ ok: true });
   }
   const pos = cleanPos(body);
@@ -69,7 +75,7 @@ export async function postPos(request, env, ctx, tgUser, json) {
   if (pos.mode === 'meet' || pos.mode === 'away') pos.mode = 'walk';
   const pl = await env.DB.prepare('SELECT name FROM players WHERE tg_id = ? AND active = 1 AND home IS NOT NULL').bind(u.id).first();
   if (!pl) return json({ error: 'no player' }, 403);
-  const prev = await env.DB.prepare('SELECT x, y, ts FROM presence WHERE tg_id = ?').bind(u.id).first();
+  const prev = await env.DB.prepare('SELECT x, y, ts, veh FROM presence WHERE tg_id = ?').bind(u.id).first();
   if (prev && now - prev.ts < MIN_GAP && !pos.park) return json({ error: 'too often' }, 429);
   let car = null;
   if (pos.mode === 'car') {
@@ -86,6 +92,7 @@ export async function postPos(request, env, ctx, tgUser, json) {
   if (pos.park) { pos.mode = 'walk'; pos.veh = null; } // got out of the car: on foot from here
   await env.DB.prepare('INSERT INTO presence (tg_id, name, x, y, mode, veh, ts) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET name = excluded.name, x = excluded.x, y = excluded.y, mode = excluded.mode, veh = excluded.veh, ts = excluded.ts')
     .bind(u.id, pl.name, pos.x, pos.y, pos.mode, pos.veh ? JSON.stringify(pos.veh) : null, now).run();
+  if (pos.goal || (prev && prev.veh && prev.veh.includes('"goal"'))) await arrival(env.DB, u.id, pos.goal ? { x: pos.x, y: pos.y, goal: pos.goal, was: pos.mode } : null, now);
   if (Math.random() < 0.05) ctx.waitUntil(env.DB.prepare('DELETE FROM presence WHERE ts < ?').bind(now - KEEP).run());
   return json({ ok: true, x: pos.x, y: pos.y });
 }
@@ -137,4 +144,33 @@ export async function adminCar(request, env, json) {
   await env.DB.prepare('INSERT INTO cars (tg_id, model, col, x, y, dx, dy, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET model = excluded.model, col = excluded.col, x = excluded.x, y = excluded.y, dx = excluded.dx, dy = excluded.dy, ts = excluded.ts')
     .bind(pl.tg_id, model, col, x, y, L ? dx / L : 1, L ? dy / L : 0, Date.now()).run();
   return json({ ok: true });
+}
+
+// "Дойти и ждать": when the character will be there if I leave now (the same pace as kr/away.js: on foot when near,
+// else a marshrutka after a wait at the stop). The minute cron (arrivalsCron) tells the player once they are away.
+export function arriveIn(x, y, goal, was) {
+  const D = Math.hypot(goal.x - x, goal.y - y);
+  return 1000 * (D < 12 ? D / 1.3 : D < 1800 && was !== 'ride' ? D * 1.35 / 1.3 + 4 : (was === 'ride' ? 0 : 190) + D / 7 + 40);
+}
+async function arrival(db, id, a, now) {
+  if (!a) { await db.prepare('DELETE FROM arrivals WHERE tg_id = ?').bind(id).run(); return; }
+  const eta = Math.round(now + arriveIn(a.x, a.y, a.goal, a.was));
+  await db.prepare('INSERT INTO arrivals (tg_id, eta, label, sent, ts) VALUES (?, ?, ?, 0, ?) ON CONFLICT(tg_id) DO UPDATE SET eta = excluded.eta, label = excluded.label, sent = 0, ts = excluded.ts').bind(id, eta, a.goal.l || '', now).run();
+}
+// every minute: players whose character has got where it was going while they were away
+export async function arrivalsCron(env, tg, appUrl, kyivHM) {
+  await ensurePresence(env.DB);
+  const now = Date.now();
+  const { results } = await env.DB.prepare('SELECT a.tg_id, a.eta, a.label, a.ts FROM arrivals a JOIN presence p ON p.tg_id = a.tg_id JOIN social_prefs s ON s.tg_id = a.tg_id WHERE a.sent = 0 AND a.eta <= ? AND a.ts > ? AND p.ts < ? AND s.mute = 0 AND s.bot_ok = 1 LIMIT 50')
+    .bind(now, now - KEEP, now - 60e3).all().catch(() => ({ results: [] }));
+  let sent = 0;
+  for (const r of results || []) {
+    const c = await env.DB.prepare('UPDATE arrivals SET sent = 1 WHERE tg_id = ? AND sent = 0 AND ts = ?').bind(r.tg_id, r.ts).run(); // one message, even if two runs overlap
+    if (!c.meta || !c.meta.changes) continue;
+    const until = kyivHM(r.ts + KEEP);
+    const res = await tg(env, 'sendMessage', { chat_id: r.tg_id, text: `🏁 Ты на месте${r.label ? ': ' + r.label : ''}.\n\nПерсонаж ждёт тебя там до ${until}, потом пойдёт домой.\nНе присылать уведомления: /mute`, reply_markup: { inline_keyboard: [[{ text: '🏙 Открыть город', web_app: { url: appUrl(env) } }]] } });
+    if (res && res.ok) sent++;
+  }
+  if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM arrivals WHERE ts < ?').bind(now - KEEP).run();
+  return sent;
 }

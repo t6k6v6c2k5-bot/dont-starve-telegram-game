@@ -31,8 +31,8 @@ export class Away {
   // -> null (home: the routine shows them) | { hidden: true, text } | { x, y, dir, step, text }
   at(rec, h, now) {
     if (!h || h.ex == null) return null;
-    const door = { x: h.ex + (h.nx || 0) * 2.2, y: h.ey + (h.ny || 0) * 2.2 };
-    const key = rec.n + '|' + (rec.ts ?? rec.t0) + '|' + rec.x + '|' + rec.y; // the server's ts, so every viewer waits as long
+    const G = rec.goal, door = G ? { x: G.x, y: G.y } : { x: h.ex + (h.nx || 0) * 2.2, y: h.ey + (h.ny || 0) * 2.2 }; // "Дойти и ждать": on to the goal, not home
+    const key = rec.n + '|' + (rec.ts ?? rec.t0) + '|' + rec.x + '|' + rec.y + (G ? '|' + G.x + '|' + G.y : ''); // the server's ts, so every viewer waits as long
     let P = this.plans.get(key);
     if (!P) {
       const D = Math.hypot(rec.x - door.x, rec.y - door.y), far = rec.was === 'ride' || D > NEAR;
@@ -44,17 +44,18 @@ export class Away {
     }
     const t = (now - rec.t0) / 1000;
     if (P.st === 'new') { P.st = 'wait'; this.queue.push(() => this.plan(rec, door, P)); this.work(); }
+    const L = G && G.l ? G.l : '', to = G ? (L ? ': ' + L : ' по делам') : ' домой';
     if (P.st === 'wait' || P.st === 'fail') { // the way is being worked out (or there is none): they stand where they were for now
-      if (P.st === 'fail' && t > P.D / WALK + 30) return null;
-      return { x: rec.x, y: rec.y, dir: 'down', step: 0, text: 'собирается домой' };
+      if (P.st === 'fail' && t > P.D / WALK + 30) return G ? { x: door.x, y: door.y, dir: 'down', step: 0, text: 'ждёт на месте' + (L ? ': ' + L : '') } : null;
+      return { x: rec.x, y: rec.y, dir: 'down', step: 0, text: G ? 'собирается в путь' : 'собирается домой' };
     }
-    if (t > P.T) return null;
+    if (t > P.T) return G ? { x: door.x, y: door.y, dir: 'down', step: 0, text: 'ждёт на месте' + (L ? ': ' + L : '') } : null; // the presence row ages out after 3 h: then home
     if (P.far) {
-      if (t < P.wait) return { x: rec.x, y: rec.y, dir: 'down', step: 0, text: 'ждёт маршрутку домой' };
-      return { hidden: true, text: 'едет домой на маршрутке' };
+      if (t < P.wait) return { x: rec.x, y: rec.y, dir: 'down', step: 0, text: 'ждёт маршрутку' + (G ? '' : ' домой') };
+      return { hidden: true, text: 'едет на маршрутке' + to };
     }
     const p = posAt(P.P, t), step = p.moving ? Math.floor(now / 200) % 4 : 0;
-    return { x: p.x, y: p.y, dir: p.moving ? dirOf(p.dx, p.dy) : 'down', step, text: 'идёт домой' };
+    return { x: p.x, y: p.y, dir: p.moving ? dirOf(p.dx, p.dy) : 'down', step, text: 'идёт' + to };
   }
   work() {
     if (this.building || !this.queue.length) return;

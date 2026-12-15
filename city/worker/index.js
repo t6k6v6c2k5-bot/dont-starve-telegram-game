@@ -3,7 +3,8 @@
 // and the hourly economy cron. Map data © OpenStreetMap contributors (ODbL).
 import STATIC from './static.gen.js';
 import { savePois, encounters, MEET_TEXT } from './meet.js';
-import { postPos, postOuting, getPresence, carOf, adminCar } from './presence.js'; // players walking their own character (public/kr/control.js)
+import { postPos, postOuting, getPresence, carOf, adminCar, arrivalsCron } from './presence.js'; // players walking their own character (public/kr/control.js)
+import { kyivOffset } from '../public/kr/schedule.js';
 import { lifeRoute, lifeCallback, lifeCron } from './chat.js'; // chat, hangouts, needs
 import { lookJson } from './avatar.js';
 
@@ -661,6 +662,11 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
+    if (event.cron === '* * * * *') { // every minute: "🏁 Ты на месте" for characters that got there while their player was away
+      const hm = ms => { const d = new Date(ms + kyivOffset(ms) * 60000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+      ctx.waitUntil(ensurePlayers(env.DB).then(() => ensureSocial(env.DB)).then(() => arrivalsCron(env, tg, appUrl, hm)).catch(e => console.error('arrivals', e)));
+      return;
+    }
     if (event.cron !== '*/15 * * * *') { // the hourly jobs
       ctx.waitUntil(economy(env));
       ctx.waitUntil(recheckPlayers(env));

@@ -18,6 +18,7 @@ import { Transit, bindTransit } from './transit.js';
 import { Car, parkSpot, streetAt, RoadGraph, pilot } from './drive.js';
 import { drawVehicle } from './vehicles.js';
 import { Away } from './away.js';
+import { leaveMode } from './phone.js';
 import { scanCards, addCard, cards, SIGN, short } from './cards.js';
 
 export const CONTROL_ON = true; // the feature switch: false = nothing of this module shows or runs unless the URL has ?ctl=1
@@ -203,6 +204,7 @@ export class Control {
   }
   end(msg, meet = false) { // meet: I have come to my meeting (kr/hangout.js draws me there from now on)
     if (!this.active) return;
+    this.ending = true; setTimeout(() => { this.ending = false; }, 0); // ended on purpose: home, not on to the goal
     this.meetOff = meet;
     if (this.mode === 'drive') this.park(true, true);
     if (this.av) this.lastOff = { x: this.av.x, y: this.av.y, t: Date.now(), meet };
@@ -821,12 +823,21 @@ export class Control {
   async send(off = false, now = false) {
     const o = this.o; if (!o.inTg() || !(o.conf() && o.conf().tg) || !this.player()) return;
     const t = performance.now(); if (!now && t - this.sentT < 5000) return; this.sentT = t;
-    if (off) { const a = this.av, m = this.meetOff ? 'meet' : this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk'; this.meetOff = false; const pk = this.parked; this.parked = null; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m, parked: pk } : { off: true, parked: pk }); return; }
+    if (off) { const a = this.av, m = this.meetOff ? 'meet' : this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', goal = m === 'meet' || this.ending ? null : this.goalOf(); this.meetOff = false; const pk = this.parked; this.parked = null; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m, parked: pk, goal } : { off: true, parked: pk }); return; }
     const a = this.av; if (!a) return;
     const tn = Date.now(), tr = (this.trail || []).filter(q => tn - q[2] < 7000).slice(-16).map(q => [q[0], q[1], tn - q[2]]);
-    if (this.mode === 'drive' && this.car) { const C = this.car; o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: Math.round(C.dx * 1000) / 1000, dy: Math.round(C.dy * 1000) / 1000 }, tr }); return; }
+    const goal = this.goalOf(); // where I am going: if I close the app the character goes on there and waits (the phone's settings)
+    if (this.mode === 'drive' && this.car) { const C = this.car; o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: Math.round(C.dx * 1000) / 1000, dy: Math.round(C.dy * 1000) / 1000 }, tr, goal }); return; }
     const lab = this.veh ? this.T.label(this.veh) : null;
-    o.api('/api/me/pos', { x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', veh: lab ? { line: lab.ref, t: lab.t, dir: lab.to } : null, tr });
+    o.api('/api/me/pos', { x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', veh: lab ? { line: lab.ref, t: lab.t, dir: lab.to } : null, tr, goal });
+  }
+  goalOf() { // "Дойти и ждать": the place the character is on its way to, unless it is home or a stop
+    if (leaveMode() !== 'wait' || !this.av) return null;
+    const a = this.av, ok = (x, y, then) => !(then && (then.home || then.stop || then.car)) && Math.hypot(x - a.x, y - a.y) > 30;
+    const n = this.nav || (this.homePlan && this.homePlan.dest && { ...this.homePlan.dest, then: this.homePlan.then }), d = this.dest;
+    if (n && ok(n.x, n.y, n.then)) return { x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10, l: (n.then && n.then.place) || n.label || '' };
+    if (d && ok(d.x, d.y, d.then)) return { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, l: (d.then && d.then.place) || '' };
+    return null;
   }
   presence(dt) {
     if (this.active) this.send();
@@ -843,7 +854,8 @@ export class Control {
           awaySeen.add(k);
           const t0 = p.ts + off + (p.m === 'away' ? 0 : 20e3), was = p.m === 'away' ? (p.veh && p.veh.was) || 'walk' : p.m;
           const o = this.away.get(k);
-          if (!o || o.x !== p.x || o.y !== p.y || Math.abs(o.t0 - t0) > 30e3) this.away.set(k, { n: p.n, x: p.x, y: p.y, t0, ts: p.ts, was });
+          const goal = p.veh && p.veh.goal && Number.isFinite(p.veh.goal.x) ? p.veh.goal : null;
+          if (!o || o.x !== p.x || o.y !== p.y || Math.abs(o.t0 - t0) > 30e3 || (o.goal && o.goal.x) !== (goal && goal.x)) this.away.set(k, { n: p.n, x: p.x, y: p.y, t0, ts: p.ts, was, goal });
           continue;
         }
         seen.add(k);
