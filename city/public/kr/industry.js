@@ -130,7 +130,7 @@ function quarryPlan(a) {
   }
   const excs = [], n = a.area > 2e6 ? 2 : 1;
   for (let i = 0; i < n; i++) {
-    const d = ((ramp ? ramp.dj : 0) + rj.len * (0.22 + 0.4 * i)) % rj.len, p = pointAt(rj.pts, d), o = out(p, 9);
+    const d = ((ramp ? ramp.dj : 0) + rj.len * (0.22 + 0.4 * i)) % rj.len, p = pointAt(rj.pts, d), o = out(p, 15);
     excs.push({ kind: 'exc', a, d, x: o.x, y: o.y, ox: o.ox, oy: o.oy, t: Math.random() * 7, truck: null, ang: Math.atan2(o.oy, o.ox), drop: [], seed: i * 77 + 13 });
   }
   const dd = ((ramp ? ramp.d0 : 0) + r0.len * 0.5) % r0.len, pd = pointAt(r0.pts, dd), oh = out(pd, 11);
@@ -238,8 +238,9 @@ function stepBelaz(life, dt, v, z, R, inV) {
     const sw = ph < 0.35 ? 0 : ph < 0.55 ? (ph - 0.35) / 0.2 : ph < 0.72 ? 1 : ph < 0.92 ? 1 - (ph - 0.72) / 0.2 : 0;
     const s = sw * sw * (3 - 2 * sw); let dA = ((to - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI; if (!tr) dA = 0.5;
     e.ang = face + dA * s; e.ph = ph; e.dig = ph < 0.35 ? ph / 0.35 : 0;
+    e.rd = tr ? Math.max(10, Math.min(17, Math.hypot(tr.x - e.x, tr.y - e.y))) : 12;
     const dumping = tr && ph > 0.58 && ph < 0.72;
-    if (dumping && R() < dt * 40) { const bx = e.x + Math.cos(e.ang) * 12, by = e.y + Math.sin(e.ang) * 12; e.drop.push({ x: bx + (R() - 0.5) * 2.4, y: by + (R() - 0.5) * 1.6, z: 8 + R() * 1.5, vz: -R() * 2, t: 0, c: R() < 0.6 ? '#7f3e29' : R() < 0.5 ? '#5c2c1e' : '#a4553a' }); }
+    if (dumping && R() < dt * 40) { const bx = e.x + Math.cos(e.ang) * e.rd, by = e.y + Math.sin(e.ang) * e.rd; e.drop.push({ x: bx + (R() - 0.5) * 2.4, y: by + (R() - 0.5) * 1.6, z: 8 + R() * 1.5, vz: -R() * 2, t: 0, c: R() < 0.6 ? '#7f3e29' : R() < 0.5 ? '#5c2c1e' : '#a4553a' }); }
     if (tr && e.lastPh !== undefined && e.lastPh < 0.72 && ph >= 0.72) tr.fill = Math.min(1, tr.fill + 0.26);
     e.lastPh = ph;
     for (const p of e.drop) { p.t += dt; p.vz -= 22 * dt; p.z += p.vz * dt; }

@@ -195,7 +195,7 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
           stairWindow(ctx, w, t, z0 - fh * 0.5, A, s, emi, litFrac, h); continue;
         }
         if (f === 0 && (A.shop || (shopsHere && an !== 'k5p' && an !== 'k5b' ? true : shopsHere && (h % 3 === 0)))) { shopfront(ctx, w, t, z0, fh, A, s, emi, h); continue; }
-        if (f === 0 && convHere && i > 0 && i < nb - 1 && !doors.has(i - 1) && !doors.has(i + 1) && hsh(b.seed, i, 91) % 7 === 0) { convertedShop(ctx, w, t, z0, fh, A, s, emi, light, h, hsh(b.seed, i, 17)); continue; }
+        if (f === 0 && convHere && i > 0 && i < nb - 1 && !doors.has(i - 1) && !doors.has(i + 1) && !(A.bal === 'k5' ? (i % 6 === 1 || i % 6 === 4) : A.bal === 'loggia' ? (i % 7 === 1 || i % 7 === 5) : false) && hsh(b.seed, i, 91) % 5 === 0) { convertedShop(ctx, w, t, z0, fh, A, s, emi, light, h, hsh(b.seed, i, 17)); continue; }
         flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, base);
       }
     }

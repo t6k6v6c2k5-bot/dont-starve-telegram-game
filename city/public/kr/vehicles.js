@@ -338,7 +338,6 @@ export function drawBelaz(ctx, t) {
       // cover the lowered body of the picture with the frame under it, then draw the body raised on its hoists
       const hull = [[-L / 2 - 0.4, -W - 0.1], [1.7, -W - 0.1], [1.7, W + 0.1], [-L / 2 - 0.4, W + 0.1]];
       ctx.fillStyle = '#34373a'; ctx.beginPath(); for (const [a, b] of hull) ctx.lineTo(...S(G(c, a, b), 2.9)); ctx.closePath(); ctx.fill();
-      for (const sg of [-1, 1]) { if (sg * c.dx <= 0 && Math.abs(c.dx) > 0.2) continue; quad(ctx, [S(G(c, 1.7, sg * (W + 0.1)), 2.9), S(G(c, -L / 2 - 0.4, sg * (W + 0.1)), 2.9), S(G(c, -L / 2 - 0.4, sg * (W + 0.1)), 6.0), S(G(c, 1.7, sg * (W + 0.1)), 6.0)].map(p => p), 'rgba(0,0,0,0)'); }
       tippedBody(ctx, c, t, t.col || '#c8a018');
     } else oreLoad(ctx, c, fill, 1.2, -5.3, 2.6, 4.9, (t.seed | 0) % 1000);
   } else {
@@ -373,7 +372,7 @@ function drawShovel(ctx, e) {
   const back = c.dy < 0, ph = e.ph || 0;
   const lift = ph < 0.35 ? (e.dig || 0) : ph < 0.55 ? 1 : ph < 0.72 ? 1 : ph < 0.92 ? 1 - (ph - 0.72) / 0.2 * 0.6 : 0.4 - (ph - 0.92) / 0.08 * 0.4;
   const bA = 2.8, bZ = 4.2, tA = 13.5, tZ = 15.5;                                                   // boom foot and point
-  const reach = 7.5 + 4.5 * lift, bucketZ = 1.0 + 8.0 * lift, open = ph > 0.58 && ph < 0.74;
+  const reach = 7.5 + ((e.rd || 12) - 2.4 - 7.5) * lift, bucketZ = 1.0 + 8.0 * lift, open = ph > 0.58 && ph < 0.74;
   const arm = () => {
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#d8a020'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(...P(bA, 0, bZ)); ctx.lineTo(...P(tA, 0, tZ)); ctx.stroke(); // boom
@@ -394,7 +393,6 @@ function drawShovel(ctx, e) {
   block(ctx, c, 4.4, 2.6, -1.4, 4.3, 2.6, -1.4, 3.6, 6.4, f => f.kind === 'side' ? shade('#e0a62a', f.lit) : '#2b3a46', '#cfd3d6', { glass: 1, glassCol: '#2a3a48' }); // cab
   ctx.strokeStyle = '#8b8f93'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(...P(-3.5, -1.8, 6.2)); ctx.lineTo(...P(-1.5, 0, 10.5)); ctx.lineTo(...P(-3.5, 1.8, 6.2)); ctx.moveTo(...P(-1.5, 0, 10.5)); ctx.lineTo(...P(1.2, 0, 6.2)); ctx.stroke(); // A-frame
   ctx.strokeStyle = '#1c1f22'; ctx.lineWidth = 0.1; ctx.beginPath(); ctx.moveTo(...P(-1.5, 0, 10.5)); ctx.lineTo(...P(tA, 0, tZ)); ctx.stroke(); // boom suspension
-  ctx.fillStyle = '#20242a'; const lb = P(1.8, 0, 6.2); ctx.fillText && 0; void lb;
   if (!back) arm();
   // the ore dropping from the dipper into the body
   for (const p of e.drop || []) { const q = [p.x, p.y - p.z * K]; ctx.fillStyle = p.c; ctx.fillRect(q[0] - 0.3, q[1] - 0.3, 0.6, 0.6); }
