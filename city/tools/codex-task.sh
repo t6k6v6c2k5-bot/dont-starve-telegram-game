@@ -14,6 +14,6 @@ codex exec ${CODEX_ARGS:--c model_reasoning_effort=medium} --sandbox workspace-w
 When done, write .ai/handoff/$id.result.md (what changed, files, how verified, open questions).
 Do not run git commit (the wrapper commits for you), do not push, deploy, or touch secrets." </dev/null 2>&1 | tee "$root/.ai/handoff/$id.log"
 git -C "$wt" add -A && git -C "$wt" -c user.name=Codex -c user.email=codex@local commit -qm "codex: $id" || true
-cp "$wt/.ai/handoff/$id.result.md" "$root/.ai/handoff/" 2>/dev/null || true
+cat "$wt/.ai/handoff/$id.result.md" 2>/dev/null || true
 echo "--- diff: git diff HEAD...codex/$id"
 git -C "$root" diff --stat "HEAD...codex/$id"
