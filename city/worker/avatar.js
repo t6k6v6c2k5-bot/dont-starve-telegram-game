@@ -11,13 +11,13 @@ export function cleanAv(av) {
     if (!Number.isInteger(v) || v < 0 || v >= n) return null;
     out[k] = v;
   }
-  for (const k of Object.keys(av)) if (k !== 'v' && !(k in AV_ALLOW)) return null;
+  for (const k of Object.keys(av)) if (k !== 'v' && !Object.hasOwn(AV_ALLOW, k)) return null;
   return out;
 }
 // the stored JSON of a look from the request body, or null if it is not an object (a bad av is dropped, not fatal)
 export function lookJson(look) {
   if (!look || typeof look !== 'object' || Array.isArray(look)) return null;
-  const o = Object.fromEntries(Object.entries(look).filter(([k]) => k !== 'av').slice(0, 12).map(([k, v]) => [String(k).slice(0, 12), String(v).slice(0, 12)]));
+  const o = Object.fromEntries(Object.entries(look).filter(([k, v]) => k !== 'av' && (v === null || typeof v !== 'object')).slice(0, 12).map(([k, v]) => [String(k).slice(0, 12), String(v).slice(0, 12)]));
   const av = cleanAv(look.av);
   if (av) o.av = av;
   return JSON.stringify(o);

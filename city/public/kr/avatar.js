@@ -42,10 +42,11 @@ export function randomLook(seed = Math.random() * 4e9) {
   if (o.hat === 'platok' && (o.face === 'beard' || o.face === 'moustache' || o.face === 'stubble')) o.hat = 'ushanka';
   return o;
 }
+const lookKeys = Object.keys(LOOK_OPTS);
 export function cleanLook(l) {
   const o = {};
-  for (const [k, list] of Object.entries(LOOK_OPTS)) o[k] = l && list.includes(l[k]) ? l[k] : list[0];
-  if (l && l.av && typeof l.av === 'object') o.av = l.av; // the 3D parts (kr/avatar3d.js), checked where they are drawn
+  for (const k of lookKeys) o[k] = l && LOOK_OPTS[k].includes(l[k]) ? l[k] : LOOK_OPTS[k][0];
+  if (l && l.av && typeof l.av === 'object' && !Array.isArray(l.av)) o.av = l.av; // the 3D parts (kr/avatar3d.js), checked where they are drawn
   return o;
 }
 
@@ -334,11 +335,17 @@ function finish(img) {
     d[i] = src[n] * 0.28 + 22; d[i + 1] = src[n + 1] * 0.24 + 14; d[i + 2] = src[n + 2] * 0.26 + 26; d[i + 3] = 255;
   }
 }
+// Only the legacy fields affect the painter. Both passing poses are identical.
+function spriteKey(look, dir, frame) {
+  let key = dir === 'left' || dir === 'right' || dir === 'up' ? dir : 'down';
+  key += frame === 1 || frame === 3 || frame === 4 ? frame : 0;
+  for (const k of lookKeys) key += ':' + Math.max(0, LOOK_OPTS[k].indexOf(look && look[k]));
+  return key;
+}
 const hiCache = new Map();
 // the full-size 26 x 38 sprite (24 x 36 grid plus a pixel of outline round it); frame 0..4
 function hiSprite(look, dir, frame) {
-  look = cleanLook(look);
-  const key = JSON.stringify(look) + dir + frame;
+  const key = spriteKey(look, dir, frame);
   let c = hiCache.get(key);
   if (c) return c;
   c = mkCanvas(SW + 2, SH + 2); const g = c.getContext('2d');
@@ -348,7 +355,7 @@ function hiSprite(look, dir, frame) {
     if (x < 0 || y < 0 || x >= SW + 2 || y >= SH + 2) return;
     const [r, gg, b] = rgbOf(col), i = (y * (SW + 2) + x) * 4;
     d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;
-  }, look, dir === 'left' || dir === 'right' || dir === 'up' ? dir : 'down', frame);
+  }, cleanLook(look), dir === 'left' || dir === 'right' || dir === 'up' ? dir : 'down', frame);
   finish(img); g.putImageData(img, 0, 0);
   hiCache.set(key, c);
   if (hiCache.size > 500) hiCache.delete(hiCache.keys().next().value);
@@ -358,10 +365,10 @@ function hiSprite(look, dir, frame) {
 const cache = new Map();
 // a small sprite of the figure: 12 x 23 px, for icons (the full-size figure is used in the world and the editor)
 export function avatarSprite(look, dir = 'down', step = 0) {
-  const key = JSON.stringify(look) + dir + step;
+  const frame = (step | 0) % 4, key = spriteKey(look, dir, frame);
   let c = cache.get(key);
   if (c) return c;
-  const h = hiSprite(look, dir, (step | 0) % 4);
+  const h = hiSprite(look, dir, frame);
   c = mkCanvas(12, 23); const g = c.getContext('2d');
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   // the figure spans columns 2..23 of the big sprite: scale it to the icon's height
@@ -388,7 +395,7 @@ function steam(ctx, ox, oy, px, dir, t, seed) {
     ctx.fillRect(Math.round(x / px * 2) * px / 2 - sz / 2, Math.round(y / px * 2) * px / 2 - sz / 2, sz, sz);
   }
 }
-const seedOf = look => { const s = JSON.stringify(look); let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
+const seedOf = look => { const s = JSON.stringify(look) || '{}'; let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
 
 // in the world: feet on (x, y)
@@ -434,4 +441,9 @@ export function drawAvatarPreview(cv, look, t = 0) {
   });
 }
 // colours for the figure on the sofa
-export function roomColours(look) { return look ? { skin: look.skin, hair: look.hair === 'bald' ? look.skin : look.hairCol, sweat: look.coat } : null; }
+const roomColour = (value, list) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : list[0];
+export function roomColours(look) {
+  if (!look) return null;
+  const skin = roomColour(look.skin, LOOK_OPTS.skin);
+  return { skin, hair: look.hair === 'bald' ? skin : roomColour(look.hairCol, LOOK_OPTS.hairCol), sweat: roomColour(look.coat, LOOK_OPTS.coat) };
+}

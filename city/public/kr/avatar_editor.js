@@ -2,25 +2,25 @@
 // and waves when something changes), category tabs, thumbnails of every option and colour swatches.
 // The figure is composed from rendered parts (kr/avatar3d.js) and drawn at an integer number of device pixels per
 // pixel, so it stays crisp on any screen. The atlas loads when the editor first opens.
-import { LOOK_OPTS } from './avatar.js';
+import { LOOK_OPTS, cleanLook } from './avatar.js';
 import { loadAvatarCam, avMeta, avOfLook, cleanAv, portraitCell, portraitSize, avReady } from './avatar3d.js';
 
 const CSS = `
 #ave { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: linear-gradient(#dde7f1, #eef2f6 46%, #f6f7f9); color: var(--ink, #161a30);
-  padding: var(--top, 10px) 0 var(--bot, 10px); animation: ave-in .24s cubic-bezier(.2,.8,.2,1); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  overflow-y: auto; padding: var(--top, 10px) 0 var(--bot, 10px); animation: ave-in .24s cubic-bezier(.2,.8,.2,1); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 @keyframes ave-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 #ave .ave-head { display: flex; align-items: center; gap: 10px; padding: 4px 14px 0 18px; }
 #ave h2 { flex: 1; margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -.3px; }
 #ave .ave-x { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: rgba(22,26,48,.07); color: var(--ink2, #5b6178); font-size: 13px; }
-#ave .ave-stage { position: relative; flex: 1 1 auto; min-height: 220px; touch-action: none; cursor: grab; }
+#ave .ave-stage { position: relative; flex: 1 1 auto; min-height: 64px; touch-action: none; cursor: grab; }
 #ave .ave-stage:active { cursor: grabbing; }
 #ave .ave-stage canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; cursor: inherit; }
 #ave .ave-turn { position: absolute; bottom: 8px; width: 36px; height: 36px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.75); color: var(--ink, #161a30); font-size: 12px; box-shadow: 0 2px 8px rgba(16,20,40,.12); }
 #ave .ave-turn.l { left: 14px; } #ave .ave-turn.r { right: 14px; }
 #ave .ave-load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--ink2, #5b6178); }
 #ave .ave-panel { flex: 0 0 auto; background: rgba(255,255,255,.9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-radius: 22px 22px 0 0;
-  box-shadow: 0 -6px 24px rgba(16,20,40,.08); padding: 10px 0 0; display: flex; flex-direction: column; max-height: 50%; }
-#ave .ave-tabs { display: flex; gap: 4px; padding: 0 12px 8px; overflow-x: auto; scrollbar-width: none; }
+  box-shadow: 0 -6px 24px rgba(16,20,40,.08); padding: 10px 0 0; display: flex; flex-direction: column; max-height: 50%; min-height: 0; }
+#ave .ave-tabs { flex-shrink: 0; display: flex; gap: 4px; padding: 0 12px 8px; overflow-x: auto; scrollbar-width: none; }
 #ave .ave-tabs::-webkit-scrollbar, #ave .ave-items::-webkit-scrollbar { display: none; }
 #ave .ave-tabs button { flex: 0 0 auto; height: 32px; padding: 0 13px; border-radius: 999px; background: transparent; color: var(--ink2, #5b6178); font-size: 13.5px; font-weight: 650; }
 #ave .ave-tabs button.on { background: var(--ink, #161a30); color: #fff; }
@@ -29,15 +29,15 @@ const CSS = `
 #ave .ave-lbl { font-size: 12px; font-weight: 700; color: var(--ink2, #5b6178); text-transform: uppercase; letter-spacing: .5px; padding: 0 18px 5px; }
 #ave .ave-items { display: flex; gap: 7px; overflow-x: auto; padding: 2px 16px 4px; scrollbar-width: none; }
 #ave .ave-it { flex: 0 0 auto; width: 66px; height: auto; padding: 4px 3px 5px; flex-direction: column; gap: 3px; border-radius: 14px; background: rgba(22,26,48,.045); color: var(--ink, #161a30); font-size: 11px; font-weight: 600; }
-#ave .ave-it canvas { width: 56px; height: 56px; image-rendering: pixelated; border-radius: 10px; background: linear-gradient(#e6edf4, #f4f6f9); }
+#ave .ave-it canvas { touch-action: auto; width: 56px; height: 56px; image-rendering: pixelated; border-radius: 10px; background: linear-gradient(#e6edf4, #f4f6f9); }
 #ave .ave-it.on { background: rgba(255,196,70,.22); box-shadow: inset 0 0 0 2px var(--acc, #ffc446); }
 #ave .ave-sw { display: flex; gap: 9px; overflow-x: auto; padding: 3px 18px 6px; scrollbar-width: none; }
 #ave .ave-c { flex: 0 0 auto; width: 30px; height: 30px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
 #ave .ave-c.on { box-shadow: 0 0 0 2.5px #fff, 0 0 0 4.5px var(--ink, #161a30); }
-#ave .ave-act { display: flex; gap: 8px; padding: 8px 14px 2px; }
+#ave .ave-act { flex-shrink: 0; display: flex; gap: 8px; padding: 8px 14px 2px; }
 #ave .ave-act button { flex: 1; height: 44px; border-radius: 14px; font-size: 15px; }
 #ave .ave-act .ave-rand { background: rgba(22,26,48,.07); color: var(--ink, #161a30); flex: 0 0 auto; padding: 0 18px; }
-#ave .ave-msg { font-size: 12px; color: var(--warn, #d9534f); text-align: center; min-height: 0; padding: 0 14px; }
+#ave .ave-msg { flex-shrink: 0; font-size: 12px; color: var(--warn, #d9534f); text-align: center; min-height: 0; padding: 0 14px; }
 `;
 
 const TABS = [
@@ -65,23 +65,25 @@ function build() {
       <div class="ave-act"><button class="ave-rand">🎲 Случайно</button><button class="ave-done">Готово</button></div></div>`;
   document.body.appendChild(el);
   const q = s => el.querySelector(s);
-  q('.ave-x').onclick = () => close(false);
-  q('.ave-rand').onclick = () => { st.av = randomAv(); changed(); renderBody(); };
+  q('.ave-x').onclick = close;
+  window.addEventListener('keydown', e => {
+    if (st && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+  }, true);
+  q('.ave-rand').onclick = () => { if (!st?.av || st.saving) return; st.av = randomAv(); changed(); renderBody(); };
   q('.ave-done').onclick = done;
   q('.ave-turn.l').onclick = () => { st.turn = (st.turn + 7) % 8; st.ang = st.turn * 45; };
   q('.ave-turn.r').onclick = () => { st.turn = (st.turn + 1) % 8; st.ang = st.turn * 45; };
   // drag to turn the figure: 38 px per eighth of a turn
   const stage = q('.ave-stage');
-  stage.addEventListener('pointerdown', e => { if (e.target.tagName === 'BUTTON') return; st.drag = { x: e.clientX, a: st.ang }; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointerdown', e => { if (!st || e.target.tagName === 'BUTTON') return; st.drag = { x: e.clientX, a: st.ang }; stage.setPointerCapture(e.pointerId); });
   stage.addEventListener('pointermove', e => {
-    if (!st.drag) return;
+    if (!st || !st.drag) return;
     st.ang = st.drag.a + (e.clientX - st.drag.x) / 38 * 45;
     const t = ((Math.round(st.ang / 45) % 8) + 8) % 8;
     if (t !== st.turn) { st.turn = t; buzz(); }
   });
-  const up = () => { st.drag = null; st.ang = st.turn * 45; };
+  const up = () => { if (!st) return; st.drag = null; st.ang = st.turn * 45; };
   stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
-  window.addEventListener('resize', () => { if (st && !el.hidden) st.resized = true; });
 }
 const buzz = () => { try { const hf = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData && Telegram.WebApp.HapticFeedback; if (hf) hf.selectionChanged(); } catch (e) {} };
 
@@ -110,7 +112,7 @@ const nearHex = (list, hex) => {
   return best;
 };
 export function lookWithAv(base, av) {
-  const M = avMeta(), P = M.pal, id = c => M.cat[c].items[av[M.cat[c].key]][0], O = LOOK_OPTS, o = Object.assign({}, base || {});
+  const M = avMeta(), P = M.pal, id = c => M.cat[c].items[av[M.cat[c].key]][0], O = LOOK_OPTS, o = cleanLook(base);
   const pickIn = (k, v) => { if (O[k] && O[k].includes(v)) o[k] = v; };
   const set = (k, hex) => { if (O[k]) o[k] = nearHex(O[k], hex); };
   set('skin', P.sk[av.sk]);
@@ -141,7 +143,9 @@ function draw(t) {
   const { cw, ch, ay, ppm } = portraitSize();
   // the figure: the band from just under the feet to above a waving hand, at a whole number of device px per px
   const top = Math.round(ay - 2.04 * ppm), bot = Math.min(ch, ay + 8), fh = bot - top;
-  const k = Math.max(1, Math.floor(Math.min((H - 8) / fh, W / cw)));
+  const fit = Math.min((H - 8) / fh, W / cw);
+  if (fit <= 0) return;
+  const k = fit < 1 ? fit : Math.floor(fit);
   const ox = Math.round((W - cw * k) / 2), oy = Math.round((H - fh * k) / 2) - top * k;
   // a pixel ground disc and a soft shadow under the feet
   const gy = oy + ay * k, rx = Math.round(0.42 * ppm) * k, ry = Math.round(0.07 * ppm) * k;
@@ -181,7 +185,7 @@ function renderTabs() {
   const box = el.querySelector('.ave-tabs'); box.textContent = '';
   TABS.forEach(([name], i) => {
     const b = document.createElement('button'); b.textContent = name; b.className = i === st.tab ? 'on' : '';
-    b.onclick = () => { st.tab = i; renderTabs(); renderBody(); buzz(); }; box.appendChild(b);
+    b.onclick = () => { st.tab = i; el.querySelector('.ave-body').scrollTop = 0; renderTabs(); renderBody(); buzz(); }; box.appendChild(b);
   });
 }
 function renderBody() {
@@ -218,51 +222,90 @@ function renderBody() {
     }
     body.appendChild(sec);
   }
-  const on = body.querySelectorAll('.on'); on.forEach(b => b.scrollIntoView && b.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  // Reveal selected items horizontally without scrolling the panel down to its last row.
+  for (const b of body.querySelectorAll('.on')) {
+    const row = b.parentElement;
+    if (row.scrollWidth > row.clientWidth) row.scrollLeft = b.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - b.offsetWidth) / 2;
+  }
 }
 
+function controls() {
+  el.querySelector('.ave-panel').inert = !st.av || st.saving;
+  el.querySelector('.ave-done').disabled = el.querySelector('.ave-rand').disabled = !st.av || st.saving;
+  el.querySelector('.ave-x').disabled = st.saving;
+}
 async function done() {
-  const msg = el.querySelector('.ave-msg'), btn = el.querySelector('.ave-done');
-  const look = lookWithAv(st.look, st.av);
-  if (st.onDone) {
-    btn.disabled = true; msg.textContent = '';
-    const r = await st.onDone(look);
-    btn.disabled = false;
+  if (!st || !st.av || st.saving) return;
+  const msg = el.querySelector('.ave-msg');
+  st.saving = true; controls(); msg.textContent = 'Сохраняю…';
+  try {
+    const r = st.onDone && await st.onDone(lookWithAv(st.look, st.av));
     if (typeof r === 'string') { msg.textContent = r; return; }
-    if (r === false) return;
+    if (r === false) { msg.textContent = ''; return; }
+  } catch (e) {
+    msg.textContent = 'Не удалось сохранить. Попробуй ещё раз.';
+    return;
+  } finally {
+    st.saving = false; controls();
   }
-  close(true);
+  close();
+}
+function back() {
+  if (st && st.saving) st.back?.show();
+  else close();
 }
 function close() {
-  if (!el) return;
-  el.hidden = true; if (st && st.raf) cancelAnimationFrame(st.raf);
-  const cb = st && st.onClose; st = null; if (cb) cb();
+  if (!st || st.saving) return;
+  el.hidden = true;
+  if (st.raf) cancelAnimationFrame(st.raf);
+  if (st.back) {
+    st.back.offClick(back);
+    if (!st.backVisible) st.back.hide();
+  }
+  const cb = st.onClose; st = null; if (cb) cb();
 }
 
 // open the editor on a look (old-style or with .av). onDone(look) may save it: return a string to show an error and stay
 export async function openAvatarEditor({ look, title, onDone, onClose, doneText } = {}) {
+  if (st) return;
   if (!el) build();
   el.querySelector('h2').textContent = title || 'Внешность';
   el.querySelector('.ave-done').textContent = doneText || 'Готово';
   el.querySelector('.ave-msg').textContent = '';
-  el.querySelector('.ave-load').hidden = false;
+  const load = el.querySelector('.ave-load');
+  load.textContent = 'Загружаю…'; load.hidden = false;
+  el.querySelector('.ave-stage canvas').width = 0;
+  el.querySelector('.ave-body').scrollTop = 0;
   el.querySelector('.ave-body').textContent = ''; el.querySelector('.ave-tabs').textContent = '';
   el.hidden = false;
-  st = { look, onDone, onClose, tab: 1, turn: 0, ang: 0, wave: null, av: null };
-  try { await loadAvatarCam('p'); } catch (e) { el.querySelector('.ave-load').textContent = 'Не удалось загрузить. Проверь интернет.'; return; }
-  if (!st) return;
+  const tg = window.Telegram?.WebApp, bb = tg?.initData ? tg.BackButton : null;
+  const session = st = { look, onDone, onClose, tab: 1, turn: 0, ang: 0, wave: null, av: null, saving: false, back: bb, backVisible: bb?.isVisible };
+  controls();
+  if (bb) { bb.onClick(back); bb.show(); }
+  try { await loadAvatarCam('p'); } catch (e) {
+    if (st === session) load.textContent = 'Не удалось загрузить. Проверь интернет.';
+    return;
+  }
+  if (st !== session) return;
   st.av = avOfLook(look) || randomAv();
-  el.querySelector('.ave-load').hidden = true;
+  load.hidden = true; controls();
   renderTabs(); renderBody(); changed(); loop();
 }
 export const avatarEditorOpen = () => !!(el && !el.hidden);
 
+let previewLoading = false, retryAt = 0;
 // the join sheet's preview: the figure from four sides, crisp (whole device pixels), breathing; false until loaded
 export function drawLookPreview(cv, look, t = 0) {
-  if (!avReady('p')) { loadAvatarCam('p').catch(() => {}); return false; }
+  if (!avReady('p')) {
+    if (!previewLoading && performance.now() >= retryAt) {
+      previewLoading = true;
+      loadAvatarCam('p').catch(() => { retryAt = performance.now() + 5000; }).finally(() => { previewLoading = false; });
+    }
+    return false;
+  }
   const av = avOfLook(look); if (!av) return false;
   const dpr = window.devicePixelRatio || 1, W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
-  if (!W || !H) return false;
+  if (!W || H <= 4) return false;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const g = cv.getContext('2d'), { cw, ch, ay, ppm } = portraitSize();
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#cddbe8'); gr.addColorStop(1, '#eef2f6');
