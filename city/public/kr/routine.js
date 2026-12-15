@@ -7,6 +7,7 @@
 // player where everybody else does.
 import { getTile, requestTile, tilesIn, pointAt } from './data.js';
 import { pointInRing, drawSpr } from './draw.js';
+import { hitsBuilding } from './yard.js';
 import { ACTS } from './social.js';
 import { schedule, kyivTime, meetKind, meetWhere, POI_RE } from './schedule.js';
 
@@ -104,11 +105,6 @@ function proj(p, x, y) {
   return { d: bd, dist: Math.sqrt(best), dx: bdx, dy: bdy };
 }
 const segD = (x, y, ax, ay, bx, by) => { const ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey || 1e-9, k = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / L2)); return Math.hypot(ax + ex * k - x, ay + ey * k - y); };
-const cross2 = (ax, ay, bx, by, cx, cy, dx, dy) => { // do segments ab and cd properly intersect?
-  const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
-  const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
-  return d1 * d2 < 0 && d3 * d4 < 0;
-};
 let GID = 0;
 export class Graph {
   constructor(cx, cy, R) { this.cx = cx; this.cy = cy; this.R = R; this.gid = ++GID; }
@@ -116,7 +112,7 @@ export class Graph {
   // built in small steps (a generator), so a phone never stalls on it: see startHome
   *build() {
     const cx = this.cx, cy = this.cy, R = this.R;
-    this.X = []; this.Y = []; this.adj = []; this.ng = new Map(); this.anchors = new Map();
+    this.X = []; this.Y = []; this.ch = []; this.adj = []; this.ng = new Map(); this.anchors = new Map();
     const CC = 8, BC = 16, NC = 10;
     this.cg = new Map(); this.bg = new Map(); this.CC = CC; this.BC = BC; this.NC = NC;
     const put = (m, k, v) => { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
@@ -177,6 +173,7 @@ export class Graph {
       }
       if (ends.length < 2) continue;
       const [a, b] = ends, d = Math.hypot(this.X[a] - this.X[b], this.Y[a] - this.Y[b]);
+      if (this.segBld(this.X[a], this.Y[a], this.X[b], this.Y[b])) continue;
       this.link(a, b, d * 1.1 + 3, true);
       for (const e of ends) this.connect(e, 12, false);
       yield;
@@ -198,7 +195,7 @@ export class Graph {
     this.prof.hops = performance.now() - T0;
   }
   node(x, y, ch) {
-    const id = this.X.length; this.X.push(x); this.Y.push(y); this.adj.push([]); (this.ch || (this.ch = [])).push(ch);
+    const id = this.X.length; this.X.push(x); this.Y.push(y); this.adj.push([]); this.ch.push(ch);
     const k = Math.floor(x / this.NC) * 65536 + Math.floor(y / this.NC), l = this.ng.get(k); if (l) l.push(id); else this.ng.set(k, [id]);
     return id;
   }
@@ -251,15 +248,13 @@ export class Graph {
     for (let gx = Math.floor(Math.min(x0, x1) / BC); gx <= Math.floor(Math.max(x0, x1) / BC); gx++) for (let gy = Math.floor(Math.min(y0, y1) / BC); gy <= Math.floor(Math.max(y0, y1) / BC); gy++) {
       for (const b of this.bg.get(gx * 65536 + gy) || []) {
         if (b._rst === stamp && b._rsg === this.gid) continue; b._rst = stamp; b._rsg = this.gid;
-        if (Math.max(x0, x1) < b.bb[0] || Math.min(x0, x1) > b.bb[2] || Math.max(y0, y1) < b.bb[1] || Math.min(y0, y1) > b.bb[3]) continue;
-        const r = b.rings[0], n = r.length / 2;
-        for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (cross2(x0, y0, x1, y1, r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1])) return true; }
-        if (pointInRing(r, (x0 + x1) / 2, (y0 + y1) / 2)) return true;
+        if (hitsBuilding(b, x0, y0, x1, y1)) return true;
       }
     }
     return false;
   }
   path(a, b) { // A*: -> [node ids] or null
+    if (!Number.isInteger(a) || !Number.isInteger(b) || !this.adj?.[a] || !this.adj[b]) return null;
     const N = this.X.length, g = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
     const hx = this.X[b], hy = this.Y[b], heap = [];
     const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
@@ -311,7 +306,7 @@ function resolve(dest, G) {
         if (!G.onCar(x, y, 0.3) && !G.inBld(x, y)) return { x, y, fx: a.dy * sg, fy: -a.dx * sg, road: nr, rd: nq.d, sg };
       }
     }
-    return G.onCar(p.x, p.y, 0.3) ? null : { x: p.x, y: p.y, fx: 0, fy: 1 };
+    return G.onCar(p.x, p.y, 0.3) || G.inBld(p.x, p.y) ? null : { x: p.x, y: p.y, fx: 0, fy: 1 };
   }
   for (const [dx, dy, fx, fy] of k === 'bench' ? [[0.6, 0.55, 0, 1], [-0.6, 0.55, 0, 1]] : [[0, 1.6, 0, -1], [1.6, 0, -1, 0], [-1.6, 0, 1, 0], [0, -1.4, 0, 1]]) {
     const x = p.x + dx, y = p.y + dy;
@@ -334,13 +329,16 @@ function homeOf(h) {
   return H;
 }
 function startHome(H, h) {
-  if (H.loading || H.G) return;
+  if (H.loading || H.G || Date.now() < H.retryAt) return;
   H.loading = true;
-  const ex = h.ex, ey = h.ey;
+  const ex = h.ex, ey = h.ey, key = homeKey(h);
   const go = async () => {
     const w = tilesReady(ex, ey, R_GRAPH + 40); if (w) await w;
+    if (homes.get(key) !== H) return;
     if (!H.pois) H.pois = await poisFor(h);
-    while (building) await new Promise(r => setTimeout(r, 50)); // one graph at a time, outside the frame
+    // A pan can evict a queued home before the previous graph finishes.
+    while (building && homes.get(key) === H) await new Promise(r => setTimeout(r, 50));
+    if (homes.get(key) !== H) return;
     building = 1;
     await new Promise(r => setTimeout(r, 0));
     const t0 = performance.now();
@@ -354,11 +352,13 @@ function startHome(H, h) {
         if (!done) await new Promise(r => setTimeout(r, 0));
       }
       H.G = G;
-    } catch (e) { console.warn('routine graph', e); H.G = null; H.failed = true; }
+    } finally { building = 0; }
     buildMs.push([Math.round(work), Math.round(performance.now() - t0), slices]); if (buildMs.length > 20) buildMs.shift();
-    building = 0;
   };
-  go();
+  go().catch(e => {
+    console.warn('routine graph', e);
+    H.retryAt = Date.now() + 30000;
+  }).finally(() => { H.loading = false; });
 }
 function route(H, h, dest) {
   if (H.paths.has(dest.id)) return H.paths.get(dest.id);
@@ -367,6 +367,9 @@ function route(H, h, dest) {
   const spot = resolve(dest, G);
   if (spot) {
     const sx = h.ex + h.nx * 2.2, sy = h.ey + h.ny * 2.2;
+    if (G.inBld(sx, sy) || G.segBld(h.ex + h.nx * 0.1, h.ey + h.ny * 0.1, sx, sy) || (spot.door && G.segBld(spot.x, spot.y, spot.door.x, spot.door.y))) {
+      H.paths.set(dest.id, null); return null;
+    }
     const a = G.anchor('home', sx, sy), b = G.anchor(dest.id, spot.x, spot.y);
     const ids = a >= 0 && b >= 0 ? G.path(a, b) : null;
     if (ids) {
@@ -420,7 +423,7 @@ const ICON = { atb: '🛒', shop: '🛍', kiosk: '🗞', bench: '🪑', bus_out:
 // ---------------------------------------------------------------- per frame
 const live = new Map(); // player name -> { slotT0, boarded, state }
 export class Routine {
-  constructor() { this.drawn = new Map(); this.played = new Set(); this.frameN = 0; this.cost = 0; this.lastCost = 0; }
+  constructor() { this.drawn = new Map(); this.first = new Map(); this.next = []; this.played = new Set(); this.frameN = 0; this.cost = 0; this.lastCost = 0; }
   // where player r (home h) is now -> null (indoors / away) or { x, y, look, dir, step, alpha, bag, dog, face }
   // r.now gets the card text, r.icon an emoji for the label
   at(r, h, time, cars) {
@@ -428,7 +431,7 @@ export class Routine {
     try { return this.at0(r, h, time, cars); } finally { this.cost += performance.now() - t0; }
   }
   at0(r, h, time, cars) {
-    if (h.ex == null) return null;
+    if (!Number.isFinite(h.ex) || !Number.isFinite(h.ey) || !Number.isFinite(h.nx) || !Number.isFinite(h.ny)) return null;
     const H = homeOf(h);
     const pois = Array.isArray(r.pois) && r.pois.length ? r.pois : H.pois;
     if (!pois) { startHome(H, h); r.now = '…'; return { fallback: true }; }
@@ -462,7 +465,7 @@ export class Routine {
     if (a.kind === 'bus_in') { // the bus brought them: they step off at the stop and walk home
       if (ms < a.a0) { r.now = labelOf(a, 'pre'); r.icon = ICON.away; return null; }
       if (ms < a.a1) { r.now = labelOf(a, 'at'); return { ...base, x: S.x, y: S.y, dir: dirOf(-S.fx, -S.fy), step: 0, alpha: Math.min(1, (ms - a.a0) / 1200), atDest: true }; }
-      const k = (ms - a.a1) / backT;
+      const k = backT > 0 ? (ms - a.a1) / backT : 1;
       if (k >= 1) { r.now = 'дома'; r.icon = ''; return null; }
       r.now = labelOf(a, 'back');
       return fig(walkPos(k, true), { alpha: Math.min(1, (1 - k) * R.T / 1.5) });
@@ -485,8 +488,8 @@ export class Routine {
           r.now = 'садится в ' + (L.veh === 'trolley' ? 'троллейбус' : 'автобус');
           return { ...base, x: S.x + (L.board.x - S.x) * k, y: S.y + (L.board.y - S.y) * k, dir: dirOf(L.board.x - S.x, L.board.y - S.y), step, alpha: Math.min(1, (1 - k) * 3) };
         }
-        if (cars && (L.scan = (L.scan || 0) - 1) <= 0) { // a real bus at this stop: get on it
-          L.scan = 20;
+        if (cars && (L.scan == null || time >= L.scan || time < L.scan - 1 / 3)) { // a real bus at this stop: get on it
+          L.scan = time + 1 / 3;
           for (const c of cars) {
             if (!(c.type === 'bus' || c.type === 'trolley') || !(c.dwell > 0) || Math.abs(c.x - S.x) > 20 || Math.abs(c.y - S.y) > 20) continue;
             if (Math.min(...[-4, 0, 4].map(q => Math.hypot(c.x + c.dx * q - S.x, c.y + c.dy * q - S.y))) > 13) continue;
@@ -500,7 +503,7 @@ export class Routine {
       return { ...base, x: S.x, y: S.y, dir: dirOf(S.fx, S.fy), step: 0, atDest: true, bench: S.bench };
     }
     if (a.kind === 'bus_out') { r.now = labelOf(a, 'gone', L); r.icon = ICON.bus_out; return null; }
-    const k = (ms - back0) / backT;
+    const k = backT > 0 ? (ms - back0) / backT : 1;
     if (k >= 1) { r.now = 'дома'; r.icon = ''; return null; }
     r.now = labelOf(a, 'back');
     const bag = a.kind === 'atb' || a.kind === 'shop';
@@ -511,11 +514,20 @@ export class Routine {
   // also records (kr/schedule.js meetKind) plays once as a greeting through the social layer
   frame(list, social) {
     this.frameN++; this.lastCost = this.cost; this.cost = 0;
-    this.drawn = new Map(list.map(o => [o.r, o.a]));
-    const at = list.filter(o => o.a.atDest && o.a.dest);
-    for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
-      const A = at[i], B = at[j];
-      if (A.a.dest.id !== B.a.dest.id || A.a.slot !== B.a.slot) continue;
+    // Chain visitors by destination backwards to preserve the original pair order.
+    const { drawn, first, next } = this;
+    drawn.clear(); first.clear(); next.length = list.length;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const a = list[i].a;
+      next[i] = -1;
+      if (!a.atDest || !a.dest) continue;
+      next[i] = first.get(a.dest.id) ?? -1;
+      first.set(a.dest.id, i);
+    }
+    for (const o of list) drawn.set(o.r, o.a);
+    for (let i = 0; i < list.length; i++) for (let j = next[i]; j >= 0; j = next[j]) {
+      const A = list[i], B = list[j];
+      if (A.a.slot !== B.a.slot) continue;
       let d = Math.hypot(A.a.x - B.a.x, A.a.y - B.a.y); if (d > 14) continue;
       if (d < 0.9 && A.a.kind !== 'stroll') { const dx = A.a.dir === 'left' || A.a.dir === 'right' ? 0 : 1.1, dy = 1.1 - dx; B.a.x += dx; B.a.y += dy * 0.6; d = 1; } // never two figures on one spot
       if (A.a.kind !== 'stroll' && B.a.kind !== 'stroll' && d > 0.6) { A.a.dir = dirOf(B.a.x - A.a.x, B.a.y - A.a.y); B.a.dir = dirOf(A.a.x - B.a.x, A.a.y - B.a.y); }

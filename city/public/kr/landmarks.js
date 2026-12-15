@@ -1,6 +1,7 @@
 // Landmarks modelled after photos of the real buildings (sources in the comments). Each one replaces the
 // generic facade: own walls, cladding, canopies, signs, roof and grounds.
 import { K, P, quad, fq, box, shade } from './facade.js';
+import { kyivOffset } from './schedule.js';
 
 export const LM_HEIGHT = { 1: 4.6, 2: 5.2, 3: 3.6 };
 export const LM_PAD = { 1: 9, 2: 6, 3: 14, 4: 4 };
@@ -194,8 +195,8 @@ export function drawClockDial(ctx, b, emi) {
   // a point on the dial: clock angle a (clockwise from 12), radius rr; 12 is west, 3 is north (as seen from the east)
   const dial = (a, rr, lift = 0) => { const u = Math.cos(a) * rr, v = Math.sin(a) * rr, z = Hp + 0.6 + (u + R) * Math.sin(tilt) + lift; return [c.x - u * Math.cos(tilt), c.y - v - z * K]; };
   const ring = (rr, lift = 0) => { ctx.beginPath(); for (let k = 0; k <= 64; k++) ctx.lineTo(...dial(k / 64 * Math.PI * 2, rr, lift)); ctx.closePath(); };
-  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Kyiv' }));
   if (!emi) {
+    const ms = Date.now(), now = new Date(ms + kyivOffset(ms) * 60000);
     ctx.fillStyle = '#7d8388'; ring(R + 0.6); ctx.fill();             // grey rim fascia, 0.6 m
     ctx.fillStyle = '#1d3326'; ring(R); ctx.fill();                   // winter dial: near-black green
     ctx.fillStyle = 'rgba(240,245,250,.18)'; ring(R); ctx.fill();     // a dusting of snow
@@ -217,15 +218,15 @@ export function drawClockDial(ctx, b, emi) {
     { const [x, y] = dial(Math.PI, 2.6, 0.2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1.25, y - 1.5, 2.5, 2.6); ctx.fillStyle = '#2f8a3a'; ctx.fillRect(x - 1.05, y - 1.3, 1.05, 2.0); ctx.fillStyle = '#c42f2f'; ctx.fillRect(x, y - 1.3, 1.05, 2.0); }
     // white box hands showing the real time in Kryvyi Rih
     const hand = (ang, len, wid) => { ctx.fillStyle = '#f6f6f2'; ctx.beginPath(); ctx.moveTo(...dial(ang - Math.PI / 2, wid, 0.6)); ctx.lineTo(...dial(ang, len, 0.6)); ctx.lineTo(...dial(ang + Math.PI / 2, wid, 0.6)); ctx.lineTo(...dial(ang + Math.PI, 1.2, 0.6)); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 0.06; ctx.stroke(); };
-    hand(((now.getHours() % 12) + now.getMinutes() / 60) / 12 * Math.PI * 2, 7.6, 0.6);
-    hand((now.getMinutes() + now.getSeconds() / 60) / 60 * Math.PI * 2, 10.2, 0.45);
+    hand(((now.getUTCHours() % 12) + now.getUTCMinutes() / 60) / 12 * Math.PI * 2, 7.6, 0.6);
+    hand((now.getUTCMinutes() + now.getUTCSeconds() / 60) / 60 * Math.PI * 2, 10.2, 0.45);
     { const [x, y] = dial(0, 0, 0.7); ctx.fillStyle = '#d9dcde'; ctx.beginPath(); ctx.ellipse(x, y, 0.5, 0.45, 0, 0, 7); ctx.fill(); }
     // the 9 m LED board on its frame at the high (west) edge; date, time and temperature
     const top = Hp + 0.6 + 2 * R * Math.sin(tilt) + 2.6, bx = c.x - (R + 1.2) * Math.cos(tilt);
     ctx.fillStyle = '#5f656a'; for (const v of [-4.3, 4.3]) ctx.fillRect(bx - 0.08, c.y + v - top * K, 0.16, (top - Hp) * K);
     ctx.fillStyle = '#111417'; ctx.beginPath(); ctx.moveTo(bx - 0.4, c.y - 4.5 - top * K); ctx.lineTo(bx + 0.4, c.y - 4.5 - top * K); ctx.lineTo(bx + 0.4, c.y + 4.5 - top * K); ctx.lineTo(bx - 0.4, c.y + 4.5 - top * K); ctx.closePath(); ctx.fill();
     ctx.save(); ctx.translate(bx, c.y - top * K); ctx.rotate(Math.PI / 2); ctx.fillStyle = '#ff8a2a'; ctx.font = 'bold 0.62px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} -3°C`, 0, 0); ctx.restore();
+    ctx.fillText(`${String(now.getUTCDate()).padStart(2, '0')}.${String(now.getUTCMonth() + 1).padStart(2, '0')} ${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')} -3°C`, 0, 0); ctx.restore();
   } else {
     ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 0.2; ring(R + 0.6, 0.05); ctx.stroke();       // red LED strip along the rim
     for (let k = 0; k < 64; k++) { const [x, y] = dial(k / 64 * Math.PI * 2, R - 0.4, 0.15); ctx.fillStyle = ['#7ad0ff', '#ffffff'][k % 2]; ctx.fillRect(x - 0.1, y - 0.1, 0.2, 0.2); } // blue garland lights

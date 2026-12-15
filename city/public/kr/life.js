@@ -6,7 +6,7 @@ import { stepIndustry, railNext } from './industry.js';
 import { hash, pointAt, getTile, tilesIn, liftAt } from './data.js';
 import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
 import { ASSET_V } from './assetv.js';
-import { carSnow } from './yard.js';
+import { carSnow, hitsBuilding } from './yard.js';
 
 const rng = seed => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const R = Math.random;
@@ -20,7 +20,7 @@ const R = Math.random;
 let sheetImg = null, FW = 24, FH = 36;
 const PPL = { meta: null, col: null, msk: null, pools: null, tints: new Map() };
 export function setPeopleSheet(img, m) {
-  sheetImg = img; FW = m.frameW; FH = m.frameH;
+  tints.clear(); sheetImg = img; FW = m.frameW; FH = m.frameH;
   if (!PPL.meta && !PPL.loading) loadPeople(m.image.replace(/[^/]*$/, '')); // the people atlas sits next to the old sheet
 }
 // the atlases kept as plain pixels, not as canvases: they are only ever read, and a canvas of their size counts against
@@ -130,7 +130,7 @@ export function personSheet(seed, coatOver) {
     px[i] = Math.min(255, col[0] * k); px[i + 1] = Math.min(255, col[1] * k); px[i + 2] = Math.min(255, col[2] * k);
   }
   c.putImageData(d, 0, 0);
-  tints.set(key, cv);
+  tints.set(key, cv); if (tints.size > 128) tints.delete(tints.keys().next().value);
   return cv;
 }
 const PERSON_H = 2.7; // metres covered by a frame of the old sheet
@@ -210,7 +210,7 @@ export class Life {
       for (let k = 0; k < 6 && routes.length && this.walkers.length < wantW; k++) {
         const r = routes[R() * routes.length | 0], side = r.cls === 'foot' || r.cls === 'path' || r.cls === 'ped' ? (R() - 0.5) * r.w * 0.6 : (R() < 0.5 ? -1 : 1) * (r.w / 2 + (r.cls === 'res' ? 1.3 : 2.4));
         const d = R() * r.len, p = pointAt(r.pts, d), x = p.x - p.dy * side, y = p.y + p.dx * side;
-        if (!inV(x, y, 30)) continue;
+        if (!inV(x, y, 30) || blocked(null, x, y, x, y)) continue;
         // the pavement stretch this walker may use: from d both ways until the offset point runs onto a carriageway
         // (the other half of a dual carriageway, a crossing road at a junction) or the road ends
         const ok = (dd, mrg) => { const q = pointAt(r.pts, dd); return !onCarriageway(q.x - q.dy * side, q.y + q.dx * side, mrg); };
@@ -233,10 +233,14 @@ export class Life {
         const w = vary({ x: d.x, y: d.y, dx: d.nx, dy: d.ny, sp: 0.9 + R() * 0.5, seed: (R() * 4e9) >>> 0, kind: R() < 0.06 ? 'dog' : 'walk', slip: 0, slipT: 20 + R() * 40, fall: R() < 0.5 ? 1 : -1, a: 0, side: 1e9 });
         const ox = d.x + d.nx * 2.5, oy = d.y + d.ny * 2.5; // first a few steps away from the door
         w.x = ox; w.y = oy;
-        if (nextPavement(w)) { w.link = mkLink(d.x, d.y, w.link ? w.link.x1 : ox, w.link ? w.link.y1 : oy); w.x = d.x; w.y = d.y; this.walkers.push(w); break; }
+        if (!nextPavement(w)) continue;
+        const tx = w.link ? w.link.x1 : ox, ty = w.link ? w.link.y1 : oy;
+        if (blocked(w, d.x + d.nx * 0.1, d.y + d.ny * 0.1, tx, ty)) continue;
+        w.link = mkLink(d.x, d.y, tx, ty); w.x = d.x; w.y = d.y; this.walkers.push(w); break;
       }
     }
     for (const w of this.walkers) {
+      if (w._act) { w.idle = true; continue; }
       if (w.slip > 0) { w.slip += dt; if (w.slip > 2.6) { w.slip = 0; w.slipT = 15 + R() * 50; } continue; }
       if (w.kind === 'janitor') { w.work = (w.work || 0) + dt; if (w.work % 9 > 7) continue; } // a breather now and then, leaning on the scraper
       w.slipT -= dt;
@@ -252,6 +256,7 @@ export class Life {
         }
         const brisk = L.cr && L.go && L.t < L.cr.t1 ? 1.7 : 1; // across the carriageway briskly
         L.t += w.sp * brisk * dt / L.len;
+        if (L.cr && !L.go) L.t = Math.min(L.t, L.cr.t0);
         const k = Math.min(1, L.t); w.x = L.x0 + (L.x1 - L.x0) * k; w.y = L.y0 + (L.y1 - L.y0) * k; w.dx = ux; w.dy = uy;
         if (L.t >= 1) {
           w.link = null;
@@ -267,6 +272,7 @@ export class Life {
           const bus = this.cars.find(c => (c.type === 'bus' || c.type === 'trolley') && c.dwell > 0 && Math.abs(c.x - w.x) < 22 && Math.abs(c.y - w.y) < 22 && Math.min(...[-5, 0, 5].map(k => Math.hypot(c.x + c.dx * k - w.x, c.y + c.dy * k - w.y))) < 15);
           if (bus) { // walk up to the door on the kerb side
             const sd = ((w.x - bus.x) * -bus.dy + (w.y - bus.y) * bus.dx) > 0 ? 1 : -1, [gx, gy] = G(bus, (R() - 0.3) * 3, sd * 1.7);
+            if (blocked(w, w.x, w.y, gx, gy)) continue;
             const L = Math.hypot(gx - w.x, gy - w.y) || 1;
             w.waitBus = null; w.link = { x0: w.x, y0: w.y, x1: gx, y1: gy, len: L, t: 0, board: true }; w.sp = Math.max(w.sp, 1.2);
             continue;
@@ -284,6 +290,7 @@ export class Life {
         const st = findBusStop(w);
         if (st) { const L = Math.hypot(st.x - w.x, st.y - w.y) || 1; w.link = { x0: w.x, y0: w.y, x1: st.x, y1: st.y, len: L, t: 0, stop: st }; continue; }
       }
+      const prevD = w.d, prevDir = w.dirn;
       w.d += w.dirn * w.sp * dt;
       const lo = w.d0 ?? 0, hi = w.d1 ?? w.r.len;
       if (w.d < lo || w.d > hi) {
@@ -291,8 +298,9 @@ export class Life {
         if (!nextPavement(w)) w.dirn *= -1; // a dead end: only then back the way they came
         if (w.link) continue;
       }
-      const p = pointAt(w.r.pts, w.d);
-      w.x = p.x - p.dy * w.side; w.y = p.y + p.dx * w.side; w.dx = p.dx * w.dirn; w.dy = p.dy * w.dirn;
+      const p = pointAt(w.r.pts, w.d), x = p.x - p.dy * w.side, y = p.y + p.dx * w.side;
+      if (blocked(w, w.x, w.y, x, y)) { w.d = prevD; w.dirn = -prevDir; continue; }
+      w.x = x; w.y = y; w.dx = p.dx * w.dirn; w.dy = p.dy * w.dirn;
     }
     // cars and marshrutkas
     const wantC = z >= 1.2 ? Math.round(Math.min(26, (area / 9000 + 2) * (this.density || 1))) : 0; // a car now and then: moments, not a jam
@@ -350,19 +358,22 @@ export class Life {
     // particles
     for (const p of this.fx) { p.t += dt; if (p.kind === 'puff') { p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= 6 * dt; } }
     this.fx = this.fx.filter(p => p.t < (p.kind === 'ice' ? 3 : 0.7));
-    for (const s of this.smoke) { s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt; s.vz *= 0.995; s.r += s.gr * dt; }
+    const smokeDrag = Math.pow(0.995, 60 * dt), sparkDrag = Math.pow(0.985, 60 * dt);
+    for (const s of this.smoke) { s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt; s.vz *= smokeDrag; s.r += s.gr * dt; }
     this.smoke = this.smoke.filter(s => s.t < s.T);
     // fireworks
     for (const f of this.fireworks) {
       f.t += dt;
       if (f.phase === 0) { f.z += f.vz * dt; if (f.t > f.up) { f.phase = 1; f.t = 0; f.parts = burst(f); } }
-      else for (const p of f.parts) { p.x += p.vx * dt; p.zz += p.vz * dt; p.vz -= 4 * dt; p.vx *= 0.985; p.vz *= 0.985; }
+      else for (const p of f.parts) { p.x += p.vx * dt; p.zz += p.vz * dt; p.vz -= 4 * dt; p.vx *= sparkDrag; p.vz *= sparkDrag; }
     }
     this.fireworks = this.fireworks.filter(f => !(f.phase === 1 && f.t > 2.4));
   }
   emitSmoke(x, y, z, big, dt) {
-    if (R() > dt * (big ? 6 : 1.6)) return;
-    this.smoke.push({ x: x + (R() - 0.5) * (big ? 1.5 : 0.2), y, z, vx: 1.4 + R() * 0.8, vz: big ? 3 + R() * 2 : 0.7 + R() * 0.4, r: big ? 2 : 0.35, gr: big ? 2.6 : 0.5, t: 0, T: big ? 9 : 4.5, big });
+    for (let rate = Math.min(dt, 0.25) * (big ? 6 : 1.6); rate > 0; rate--) {
+      if (R() > rate) break;
+      this.smoke.push({ x: x + (R() - 0.5) * (big ? 1.5 : 0.2), y, z, vx: 1.4 + R() * 0.8, vz: big ? 3 + R() * 2 : 0.7 + R() * 0.4, r: big ? 2 : 0.35, gr: big ? 2.6 : 0.5, t: 0, T: big ? 9 : 4.5, big });
+    }
   }
   launchFirework(x, y) {
     const pal = pick(FW_PAL, (R() * 1e6) | 0);
@@ -587,7 +598,7 @@ export class Snowfall {
   constructor() { this.p = []; this.wind = 0.3; }
   draw(ctx, w, h, dt, camDx, camDy, strength, night = 0) {
     camDx = Math.max(-60, Math.min(60, camDx)); camDy = Math.max(-60, Math.min(60, camDy));
-    const want = Math.round(w * h / 2600 * strength);
+    const want = Math.min(20000, Math.max(0, Math.round(w * h / 2600 * strength) || 0));
     while (this.p.length < want) this.p.push({ x: R() * w, y: R() * h, d: 0.3 + R() * 0.7, ph: R() * 6.28 });
     this.p.length = Math.min(this.p.length, want);
     ctx.fillStyle = night > 0.05 ? `rgb(${255 - 112 * night | 0},${255 - 99 * night | 0},${255 - 63 * night | 0})` : '#ffffff'; // flakes are not stars at night
@@ -616,7 +627,7 @@ const roomCanvas = new Map();
 export function roomImage(seed, time, night, name, col) { // col: { skin, hair, sweat } of a player's character
   let c = roomCanvas.get(seed);
   if (!c) { c = mkCanvas(RW, RH); roomCanvas.set(seed, c); if (roomCanvas.size > 40) roomCanvas.delete(roomCanvas.keys().next().value); }
-  else if (time - (c._t || 0) < 0.25 && Math.abs(night - (c._n || 0)) < 0.05) return c; // redraw a room at most 4 times a second
+  else if (time >= c._t && time - c._t < 0.25 && Math.abs(night - (c._n || 0)) < 0.05) return c; // redraw a room at most 4 times a second
   c._t = time; c._n = night;
   const g = c.getContext('2d'), r = rng(seed);
   const px = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
@@ -883,6 +894,22 @@ export function winterKidsItems(p, time) {
 // ---------------------------------------------------------------- pedestrians keep going: at the end of a pavement they turn the corner
 // onto the next street, or cross over, instead of pacing back and forth
 const WALK_CLS = new Set(['res', 'ter', 'sec', 'pri', 'foot', 'ped', 'path', 'svc']);
+// Keep nearby footprints for short steps. Longer links are checked once, before setting off.
+function blocked(w, x, y, tx, ty) {
+  const short = w && Math.abs(tx - x) <= 2 && Math.abs(ty - y) <= 2;
+  let list = short && w.nearB;
+  if (!list || Math.abs(w.bx - x) > 10 || Math.abs(w.by - y) > 10) {
+    const l = Math.min(x, tx) - 12, r = Math.max(x, tx) + 12, t = Math.min(y, ty) - 12, b = Math.max(y, ty) + 12;
+    list = [];
+    for (const [i, j] of tilesIn(l - 100, t - 100, r + 100, b + 100)) {
+      const tile = getTile(i, j); if (!tile) continue;
+      for (const o of tile.blds) if (o.bb[0] <= r && o.bb[2] >= l && o.bb[1] <= b && o.bb[3] >= t) list.push(o);
+    }
+    if (short) { w.nearB = list; w.bx = x; w.by = y; }
+  }
+  for (const o of list) if (hitsBuilding(o, x, y, tx, ty)) return true;
+  return false;
+}
 function pavementSpan(r, side, d) {
   const ok = (dd, m) => { const q = pointAt(r.pts, dd); return !onCarriageway(q.x - q.dy * side, q.y + q.dx * side, m); };
   if (!ok(d, 0.6)) return null;
@@ -918,9 +945,10 @@ function nextPavement(w) {
   if (!cands.length) return false;
   let tot = 0; for (const c of cands) tot += c.w8;
   let k = R() * tot, c = cands[0]; for (const o of cands) { k -= o.w8; if (k <= 0) { c = o; break; } }
-  w.r = c.r; w.side = c.side; w.d = c.d; w.dirn = c.dirn; w.d0 = c.sp[0]; w.d1 = c.sp[1];
-  w.d = Math.max(w.d0, Math.min(w.d1, w.d));
-  const q = pointAt(c.r.pts, w.d), tx = q.x - q.dy * c.side, ty = q.y + q.dx * c.side, L = Math.hypot(tx - x, ty - y);
+  const d = Math.max(c.sp[0], Math.min(c.sp[1], c.d));
+  const q = pointAt(c.r.pts, d), tx = q.x - q.dy * c.side, ty = q.y + q.dx * c.side, L = Math.hypot(tx - x, ty - y);
+  if (blocked(w, x, y, tx, ty)) return false;
+  w.r = c.r; w.side = c.side; w.d = d; w.dirn = c.dirn; w.d0 = c.sp[0]; w.d1 = c.sp[1];
   if (L > 0.4) w.link = mkLink(x, y, tx, ty);
   return true;
 }
@@ -985,7 +1013,7 @@ function findBusStop(w) {
   const a = pointAt(nr.pts, nq.d), sg = ((best.x - a.x) * -a.dy + (best.y - a.y) * a.dx) >= 0 ? 1 : -1;
   const off = sg * Math.max(nq.dist, nr.w / 2 + 1.4) + (R() - 0.5) * 0.6, along = (R() - 0.5) * 3, b = pointAt(nr.pts, Math.max(0, Math.min(nr.len, nq.d + along)));
   const x = b.x - b.dy * off, y = b.y + b.dx * off;
-  if (onCarriageway(x, y, 0.3) || crossInfo(w.x, w.y, x, y, 1.5)) return null;
+  if (onCarriageway(x, y, 0.3) || blocked(w, w.x, w.y, x, y) || crossInfo(w.x, w.y, x, y, 1.5)) return null;
   w.bus = false; // one try per walker
   return { x, y, fx: b.dy * sg, fy: -b.dx * sg, ret: { x: w.x, y: w.y } };
 }
