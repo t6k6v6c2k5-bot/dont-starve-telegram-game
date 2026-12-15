@@ -64,12 +64,16 @@ const CSS = `
 body.ctl #mebtn,body.ctl #news,body.ctl #ctl-go{display:none!important}
 body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,body:has(#join:not([hidden])) #ctl-go,body:has(#chat:not([hidden])) #ctl-go{display:none!important}
 #ctl-bar{left:10px;right:10px;bottom:var(--bot);height:46px;padding:0 6px 0 14px;display:flex;align-items:center;gap:6px;border-radius:999px}
-#ctl-bar .st{flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ctl-bar .st{flex:1;min-width:0;font-size:12px;line-height:1.2;font-weight:600;color:var(--ink2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ctl-opt{cursor:pointer;padding:9px 4px;border-radius:12px}.ctl-opt:active{background:rgba(22,26,48,.06)}
+.ctl-opt .ico{font-size:22px;width:30px;text-align:center}.ctl-opt .to b{font-size:15px}.ctl-opt .to small{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl-opt .eta{font-weight:800;color:var(--ink);font-size:15px}.ctl-opt.best .eta{color:#1f8a4c}.ctl-opt .tag{font-size:10px;font-weight:800;color:#1f8a4c;display:block;text-align:right}
+.ctl-hint{font-size:12px;color:var(--ink2);background:rgba(36,86,166,.08);border-radius:10px;padding:7px 10px;margin:4px 0 6px}
 #ctl-bar button{height:34px;border-radius:999px;padding:0 12px;font-size:13px}
 #ctl-bar button.sec{background:rgba(22,26,48,.07);color:var(--ink)}
 #ctl-bar button.on{background:var(--acc);color:var(--ink)}
 #ctl-bar button.car{background:var(--ink);color:#fff}
-body.ctl-drive #ctl-bar [data-k=home],body.ctl-drive #ctl-bar [data-k=joy]{display:none}
+body.ctl-drive #ctl-bar [data-k=home],body.ctl-drive #ctl-bar [data-k=joy],body.ctl-drive #ctl-bar [data-k=stop]{display:none}
 #ctl-nav{position:fixed;left:50%;top:calc(var(--top, 0px) + 64px);transform:translateX(-50%);padding:7px 14px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:var(--sh)}
 #ctl-nav i{display:inline-block;font-style:normal;margin-right:6px;transition:transform .2s}
 #ctl-sheet{left:10px;right:10px;bottom:calc(var(--bot) + 54px);padding:12px 14px;max-height:46vh;overflow:auto}
@@ -110,7 +114,7 @@ export class Control {
     const el = (tag, id, cls, html, parent = document.body) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent.appendChild(e); return e; };
     this.ui = {
       go: el('button', 'ctl-go', '', '🚶 Гулять'),
-      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="joy" aria-label="Джойстик">🕹</button><button class="sec" data-k="home">Домой</button><button data-k="end">Закончить</button>'),
+      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="stop" aria-label="К остановке">🚏</button><button class="sec" data-k="joy" aria-label="Джойстик">🕹</button><button class="sec" data-k="home">Домой</button><button data-k="end">Закончить</button>'),
       nav: el('div', 'ctl-nav', 'panel', ''),
       sheet: el('div', 'ctl-sheet', 'panel', ''),
       joy: el('div', 'ctl-joy', '', '<i></i>'),
@@ -125,6 +129,7 @@ export class Control {
       const k = e.target.dataset && e.target.dataset.k; if (!k) return; o.buzz('sel');
       if (k === 'end') this.end();
       else if (k === 'home') this.goHome();
+      else if (k === 'stop') this.nearestStop();
       else if (k === 'car') this.carBtn();
       else if (k === 'auto') { if (this.auto) this.stopAuto('✋ Ведёшь сам'); else if (this.nav) this.startAuto(this.nav); }
       else if (k === 'joy') { this.ui.joy.hidden = !this.ui.joy.hidden; e.target.classList.toggle('on', !this.ui.joy.hidden); }
@@ -212,6 +217,7 @@ export class Control {
   async walkTo(tx, ty, then = null) {
     const a = this.av; if (!a) return;
     this.dest = { x: tx, y: ty, then }; this.path = null; this.idleT = 0;
+    if (this.ways) { this.ways = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet'); }
     if (this.mode === 'wait') this.leaveStop();
     const D = Math.hypot(tx - a.x, ty - a.y), seq = ++this.seq;
     if (!this.covers(a.x, a.y) || !this.covers(tx, ty)) {
@@ -257,6 +263,7 @@ export class Control {
     for (const S of this.stopsVis || []) if (Math.abs(p.x - S.px) < 1.6 + 14 / z && p.y < S.py + 0.5 + 6 / z && p.y > S.py - 5.5 - 16 / z) { this.o.buzz('sel'); this.goStop(S); return true; }
     if (this.o.hit(p)) return false; // a player: their card as usual
     this.o.buzz('light');
+    if (this.mode === 'walk' && Math.hypot(p.x - this.av.x, p.y - this.av.y) > 350) { this.mark = { x: p.x, y: p.y, t: this.time }; this.offerWays(p.x, p.y, {}, 'Точка на карте'); return true; } // far: how to get there
     this.walkTo(p.x, p.y);
     this.mark = { x: p.x, y: p.y, t: this.time };
     return true;
@@ -284,7 +291,7 @@ export class Control {
   goHome() {
     const h = this.home; if (!this.av || !h) return;
     if (this.mode === 'ride') { this.o.toast('Выйди на остановке — потом домой'); return; }
-    this.goTo(h.x + h.nx * 2.2, h.y + h.ny * 2.2, { home: true });
+    this.offerWays(h.x + h.nx * 2.2, h.y + h.ny * 2.2, { home: true }, 'Домой');
   }
   // a meeting place and the like: { x, y, label, id }. Starts the walk if you are at home.
   travelTo(p) {
@@ -293,12 +300,66 @@ export class Control {
     this.nav = { x: p.x, y: p.y, label: p.label || 'Точка на карте', id: p.id }; p = this.nav;
     if (this.mode === 'drive') { this.startAuto(this.nav, true); return true; }
     if (this.mode === 'ride' || this.mode === 'board' || this.mode === 'alight') { this.o.toast('Выйди на остановке, дальше подскажу дорогу'); return true; }
-    const car = this.myCar(), D = Math.hypot(p.x - this.av.x, p.y - this.av.y);
-    if (car && D > 600 && Math.hypot(car.x - this.av.x, car.y - this.av.y) < 700 && D < 9000) { // my car is near: by car, on the autopilot
-      this.pendingAuto = this.nav; this.o.toast('🚗 Едем на машине: ' + p.label, 3000); this.carBtn(); return true;
-    }
-    this.goTo(p.x, p.y, { place: p.label });
+    this.offerWays(p.x, p.y, { place: p.label }, p.label);
     return true;
+  }
+  // ------------------------------------------------------------ "Как добраться": on foot, by a line (with the stops), by my car
+  lineWays(hx, hy, R = 650) { // the lines from a stop near me to a stop near there: [{ S, L, st, min, walk1, walk2, ride }]
+    const a = this.av, best = new Map();
+    for (const p of this.T.stopsIn({ x0: a.x - R, y0: a.y - R, x1: a.x + R, y1: a.y + R })) {
+      const S = this.T.stopInfo(p), dS = Math.hypot(S.x - a.x, S.y - a.y);
+      if (dS > R) continue;
+      for (const o of S.lines) {
+        let bs = null;
+        for (const st of o.L.stops) { if (st.s <= o.s + 150) continue; const d = Math.hypot(st.x - hx, st.y - hy); if (d < 750 && (!bs || d < bs.d)) bs = { ...st, d }; }
+        if (!bs) continue;
+        const walk1 = dS * 1.3 / WALK / 60, walk2 = bs.d * 1.3 / WALK / 60, ride = (bs.s - o.s) / 7.5 / 60, min = walk1 + 3 + ride + walk2; // ~3 min waiting
+        const k = o.L.t + o.L.ref, b = best.get(k);
+        if (!b || min < b.min) best.set(k, { S, L: o.L, st: bs, min, walk1, walk2, ride });
+      }
+    }
+    return [...best.values()].sort((x, y) => x.min - y.min);
+  }
+  offerWays(hx, hy, then, label) {
+    const a = this.av; if (!a) return;
+    if (this.mode === 'wait') this.leaveStop();
+    const D = Math.hypot(hx - a.x, hy - a.y);
+    if (D < 250) { this.homePlan = null; this.walkTo(hx, hy, then); return; } // near: just go
+    const W = [], fm = m => m < 1 ? '1 мин' : m < 60 ? Math.round(m) + ' мин' : Math.floor(m / 60) + ' ч ' + Math.round(m % 60) + ' мин', km = d => d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1) + ' км';
+    if (D < 5000) W.push({ k: 'walk', ico: '🚶', t: 'Пешком', sub: km(D * 1.3) + ' по тротуарам', min: D * 1.3 / WALK / 60 });
+    const seen = new Set();
+    for (const w of this.lineWays(hx, hy)) {
+      if (seen.size >= 3) break; if (seen.has(w.L.ref + w.L.t)) continue; seen.add(w.L.ref + w.L.t);
+      const kind = w.L.t === 'trolley' ? 'Троллейбус' : w.L.t === 'mini' ? 'Маршрутка' : 'Автобус', ico = w.L.t === 'trolley' ? '🚎' : w.L.t === 'mini' ? '🚐' : '🚌';
+      W.push({ k: 'line', ico, t: `${kind} №${w.L.ref}`, sub: `от ост. ${w.S.name} до ост. ${w.st.name}`, min: w.min, w });
+    }
+    const car = this.myCar();
+    if (car && D < 9000) { const dc = Math.hypot(car.x - a.x, car.y - a.y); if (dc < 1500) W.push({ k: 'car', ico: '🚗', t: 'На своей машине', sub: (dc < 10 ? 'машина рядом' : 'машина в ' + km(dc)) + ' · автопилот', min: dc * 1.3 / WALK / 60 + D * 1.35 / 9 / 60 + 0.7 }); }
+    if (!W.length) { this.o.toast('Туда слишком далеко пешком, а подходящей линии рядом нет — подойди к другой остановке'); return; }
+    let bi = 0; W.forEach((w, i) => { if (w.min < W[bi].min) bi = i; });
+    this.ways = { hx, hy, then, label, W };
+    const rows = W.map((w, i) => `<div class="ctl-row ctl-opt${i === bi && W.length > 1 ? ' best' : ''}" data-opt="${i}"><span class="ico">${w.ico}</span><span class="to"><b>${esc(w.t)}</b><small>${esc(w.sub)}</small></span><span class="eta">${fm(w.min)}${i === bi && W.length > 1 ? '<span class="tag">быстрее</span>' : ''}</span></div>`).join('');
+    const html = `<button class="x" data-k="close" aria-label="Закрыть">✕</button><h3>🧭 Как добраться</h3><div class="sub">${esc(label || 'Туда')} · ${km(D)} по прямой</div>${rows}${W.some(w => w.k === 'line') ? '<div class="ctl-hint">На транспорте: дойдёшь до остановки, сядешь в нужный номер сам и выйдешь где надо — можно просто смотреть.</div>' : ''}`;
+    this.stop = null; this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet');
+    this.status('Выбери, как добраться');
+  }
+  takeWay(i) {
+    const P = this.ways, w = P && P.W[i]; if (!w) return;
+    this.ways = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet');
+    const { hx, hy, then, label } = P;
+    if (w.k === 'walk') { this.homePlan = null; this.walkTo(hx, hy, then); return; }
+    if (w.k === 'car') { this.nav = { x: hx, y: hy, label: label || 'Туда' }; if (this.mode === 'drive') { this.startAuto(this.nav, true); return; } this.pendingAuto = this.nav; this.o.toast('🚗 Идём к машине, дальше — автопилот', 3000); this.carBtn(); return; }
+    const L = w.w;
+    this.homePlan = { ref: L.L.ref, t: L.L.t, L: L.L, exit: L.st, dest: { x: hx, y: hy }, then };
+    this.o.toast(`${w.ico} ${w.t}: иду на ост. ${L.S.name}, выйду на ${L.st.name}`, 4500);
+    this.goStop(L.S);
+  }
+  nearestStop() {
+    const a = this.av; if (!a || this.mode !== 'walk' && this.mode !== 'wait') return;
+    let best = null, bd = 700;
+    for (const p of this.T.stopsIn({ x0: a.x - 700, y0: a.y - 700, x1: a.x + 700, y1: a.y + 700 })) { const S = this.T.stopInfo(p), d = Math.hypot(S.x - a.x, S.y - a.y); if (d < bd) { bd = d; best = S; } }
+    if (!best) { this.o.toast('Рядом нет остановок'); return; }
+    this.homePlan = null; this.o.toast('🚏 Иду на ост. ' + best.name + ' — там выберешь, на чём ехать', 3000); this.goStop(best);
   }
   goTo(hx, hy, then) {
     const a = this.av; if (!a) return;
@@ -419,16 +480,18 @@ export class Control {
     for (const o of S.lines) { const k = o.L.t + o.L.ref; if (seen.has(k)) continue; seen.add(k); rows.push(`<div class="ctl-row"><span class="ctl-num ${o.L.t}">${o.L.t === 'trolley' ? '🚎' : o.L.t === 'mini' ? '🚐' : '🚌'} ${esc(o.L.ref)}</span><span class="to">${o.L.t === 'trolley' ? 'троллейбус' : o.L.t === 'mini' ? 'маршрутка' : 'автобус'} → ${esc(o.L.to)}</span><span class="eta">ожидается</span></div>`); }
     if (!rows.length) rows.push('<div class="ctl-row"><span class="to" style="color:var(--ink2)">Пока ничего не видно — подожди немного</span></div>');
     const lines = S.lines.map(o => o.L.ref).filter((v, i, l) => l.indexOf(v) === i);
-    const html = `<button class="x" data-k="close" aria-label="Уйти с остановки">✕</button><h3>🚏 ${esc(S.name)}</h3><div class="sub">${lines.length ? 'Здесь останавливаются: ' + esc(lines.join(', ')) : 'Маршрутки по улице'}</div>${rows.join('')}`;
+    const hp = this.homePlan, hint = hp ? `Ждём ${hp.t === 'trolley' ? 'троллейбус' : hp.t === 'mini' ? 'маршрутку' : 'автобус'} №${esc(hp.ref)} (★) — сядешь сам, как только откроются двери. Выйдешь на ост. ${esc(hp.exit.name)}.` : 'Когда транспорт остановится и откроет двери, появится кнопка «Сесть». Едет туда, куда указано после стрелки.';
+    const html = `<button class="x" data-k="close" aria-label="Уйти с остановки">✕</button><h3>🚏 ${esc(S.name)}</h3><div class="sub">${lines.length ? 'Здесь останавливаются: ' + esc(lines.join(', ')) : 'Маршрутки по улице'}</div><div class="ctl-hint">${hint}</div>${rows.join('')}`;
     if (this.ui.sheet.dataset.h !== html) { this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; }
     if (open) { this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet'); }
     // going home by a chosen line: get on it by yourself
     if (this.homePlan) { const o = arr.find(o => o.here && o.lab.ref === this.homePlan.ref && o.lab.t === this.homePlan.t); if (o) this.board(o.c); }
   }
   sheetClick(e) {
+    const op = e.target.closest('[data-opt]'); if (op) { this.o.buzz('sel'); this.takeWay(+op.dataset.opt); return; }
     const t = e.target.closest('button'); if (!t) return;
     this.o.buzz('sel');
-    if (t.dataset.k === 'close') { this.leaveStop(); this.status('Нажми на карту — пойдёшь туда'); return; }
+    if (t.dataset.k === 'close') { if (this.ways) { this.ways = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet'); } this.leaveStop(); this.status('Нажми на карту — пойдёшь туда'); return; }
     if (t.dataset.board != null) { const o = this.arr && this.arr[+t.dataset.board]; if (o && o.c.dwell > 0) this.board(o.c); else this.o.toast('Уже уехал'); return; }
     if (t.dataset.k === 'exit') { this.exitReq = !this.exitReq; this.o.buzz(this.exitReq ? 'medium' : 'sel'); this.renderRide(true); return; }
     if (t.dataset.k === 'out') { this.alight(); return; }
@@ -765,6 +828,9 @@ export class Control {
       const C = this.car; if (C) { ctx.strokeStyle = 'rgba(255,196,70,.95)'; ctx.lineWidth = Math.max(0.15, 2 / z); ctx.beginPath(); ctx.ellipse(C.x, C.y - 0.7, 2.9, 1.7, 0, 0, 7); ctx.stroke(); ui(C.x, C.y - 3, () => { const t = '▼ Вы'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -22, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -13); }); }
       if (c && !c.drive && z >= 2 && c.x > v.x0 - 5 && c.x < v.x1 + 5 && c.y > v.y0 - 5 && c.y < v.y1 + 10) ui(c.x, c.y - 2.4, () => { const t = '🚗 Моя'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -22, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -13); }); }
     if (!this.active) return;
+    if (this.av && (this.mode === 'walk' || this.mode === 'wait')) { const a = this.av; // me on foot: a ring at the feet and a tag, so I am found at a glance
+      ctx.strokeStyle = 'rgba(255,196,70,.95)'; ctx.lineWidth = Math.max(0.12, 2 / z); ctx.beginPath(); ctx.ellipse(a.x, a.y, 0.9, 0.45, 0, 0, 7); ctx.stroke();
+      ui(a.x, a.y - 3.1, () => { const t = '▼ Вы'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -20, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -11); }); }
     if (this.auto && this.auto.pts && this.mode === 'drive') { // the autopilot's way
       const P = this.auto.pts; ctx.strokeStyle = 'rgba(70,150,255,.85)'; ctx.lineWidth = Math.max(0.5, 3.5 / z); ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(this.car.x, this.car.y);
       for (let k = this.auto.i + 1; k < P.length; k++) ctx.lineTo(P[k].x, P[k].y);
