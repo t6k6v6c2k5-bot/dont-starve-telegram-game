@@ -281,6 +281,7 @@ export class Control {
     this.time = time;
     if ((this.uiT -= dt) <= 0) { this.uiT = 1; this.ui.go.hidden = this.active || !this.canStart() || !!this.o.hidden(); }
     this.T.step(this.o.life, dt);
+    if (this.dbg && !this.autoT && this.T.ready && (this.waitT = (this.waitT || 0) + dt) > 1.5 && !tilesIn(this.o.cam.x - 30, this.o.cam.y - 30, this.o.cam.x + 30, this.o.cam.y + 30).some(([i, j]) => !getTile(i, j))) { this.autoT = 1; this.start(); } // ?ctl=1: start walking at the camera (tests)
     this.presence(dt);
     if (!this.active) return;
     const a = this.av;
