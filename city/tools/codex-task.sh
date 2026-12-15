@@ -8,6 +8,8 @@ wt="${CODEX_WT:-/tmp/codex-wt}/$id"
 git -C "$root" worktree remove --force "$wt" 2>/dev/null || true
 git -C "$root" worktree add -B "codex/$id" "$wt" HEAD
 mkdir -p "$wt/.ai/tasks" "$wt/.ai/handoff"; cp "$task" "$wt/.ai/tasks/"
+# the map and deps are not in git: share them read-only by symlink (both are gitignored)
+for d in city/build city/node_modules; do [ -e "$root/$d" ] && [ ! -e "$wt/$d" ] && ln -s "$root/$d" "$wt/$d"; done
 cd "$wt"
 codex exec ${CODEX_ARGS:--c model_reasoning_effort=medium} --sandbox workspace-write --skip-git-repo-check -C "$wt" \
   "Read AGENTS.md and .ai/NOTES.md, then do the task in .ai/tasks/$id.md.
