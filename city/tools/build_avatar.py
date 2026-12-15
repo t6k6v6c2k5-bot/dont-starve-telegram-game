@@ -56,7 +56,7 @@ PARTS = {
     'body': [('head', 'Голова', 'body_head()'), ('hands', 'Руки', 'body_hands()')],
     'face': [('none', 'Без бороды', None), ('stubble', 'Щетина', 'face_stubble()'), ('moust', 'Усы', 'face_moust()'),
              ('beard', 'Борода', 'face_beard()')],
-    'hair': [('bald', 'Лысый', None)] + [(h, n, f'hair_{h}()') for h, n in HAIR],
+    'hair': [(h, n, f'hair_{h}()') for h, n in HAIR] + [('bald', 'Лысый', None)],
     'top': [('jacket', 'Куртка', 'top_jacket()'), ('puffer', 'Пуховик', 'top_puffer()'), ('hoodie', 'Худи', 'top_hoodie()'),
             ('coat', 'Пальто', 'top_coat()'), ('work', 'Спецовка', 'top_work()'), ('sweater', 'Свитер', 'top_sweater()'),
             ('wind', 'Ветровка', 'top_wind()'), ('fur', 'Шуба', 'top_fur()')],
@@ -291,8 +291,12 @@ def compose(look, cam, turn, fi, meta=None, imgs={}):
         out[oy:oy + h, ox:ox + w][m] = rgb[m]; sub[m] = d[m]; have[oy:oy + h, ox:ox + w] |= m
     out = finish(out, zb, have, cam)
     img = np.zeros((ch, cw, 4), np.uint8); img[..., :3] = np.clip(out, 0, 255); img[..., 3] = (have | (out.sum(-1) < -1)) * 255
-    ol = outline_mask(have)
-    img[ol, :3] = OUTLINE; img[ol, 3] = 255
+    if cam == 'p':
+        ol = outline_mask(have)
+        img[ol, :3] = OUTLINE; img[ol, 3] = 255
+    else:
+        rim = have & outline_mask(~have)
+        img[rim, :3] = (img[rim, :3] * 0.42 + np.array([13, 13, 26]) * 0.58).astype(np.uint8)
     return img
 
 

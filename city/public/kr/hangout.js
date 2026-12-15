@@ -24,7 +24,7 @@ const ERR = {
   'you ignore': 'Ты скрыл(а) этого жителя', 'no home': 'Сначала выбери дом', 'no such player': 'Этот житель уехал', late: 'Это время уже прошло',
   gone: 'Приглашение больше не действует', 'no player': 'Сначала создай персонажа', 'bad initData': 'Открой город заново из Telegram',
 };
-const WALK = 1.3, HEAD = 3.2;
+const WALK = 1.3, HEAD = 3.2, SEAT = 1.25; // half the distance between the two at a table, m
 const COFFEE_RE = /кав|коф|coffee|caf[eé]|кафе|кондит|чай|tea|cup|brew|espresso|бариста|пекар|bakery/i;
 const DRINK_RE = /бар|паб|pub|\bbar\b|пив|beer|lounge|гастро|izakaya|wine|вин|ресторан|grill|гриль|craft|крафт/i;
 const ROAD_CLS = new Set(['pri', 'sec', 'ter', 'res']);
@@ -111,7 +111,7 @@ function spotOf(hg, G) {
       }
       if (best) for (const o of [2.6, 3.6, 5]) {
         const x = best.wx + best.nx * o, y = best.wy + best.ny * o; if (!free(x, y)) continue;
-        if (free(x + 1, y) && free(x - 1, y)) return { x, y, tx: 1, ty: 0 }; // side by side across the screen
+        if (free(x + 1.3, y) && free(x - 1.3, y)) return { x, y, tx: 1, ty: 0 }; // side by side across the screen
         if (free(x + best.tx, y + best.ty) && free(x - best.tx, y - best.ty)) return { x, y, tx: best.tx, ty: best.ty };
       }
     }
@@ -205,7 +205,7 @@ export class Hangouts {
       const cx = S.x + Math.cos(ang) * R * w + S.tx * sg * 0.9 * (1 - w), cy = S.y + Math.sin(ang) * R * 0.75 * w + S.ty * sg * 0.9 * (1 - w);
       return { ...base, x: cx, y: cy, dir: w > 0.5 ? dirOf(-Math.sin(ang), Math.cos(ang) * 0.75) : 'down', step: w > 0.2 ? step : 0, phase: 'at' };
     }
-    return { ...base, x: S.x + S.tx * sg * 0.95, y: S.y + S.ty * sg * 0.95 + 0.05, dir: dirOf(-S.tx * sg, -S.ty * sg), step: 0, phase: 'at', table: S };
+    return { ...base, x: S.x + S.tx * sg * SEAT, y: S.y + S.ty * sg * SEAT - 0.25, dir: dirOf(-S.tx * sg, -S.ty * sg), step: 0, phase: 'at', table: S };
   }
   work() { // plans are built one at a time, a few milliseconds per macrotask, so the frame never stalls
     if (this.building || !this.queue.length) return;
@@ -227,7 +227,7 @@ export class Hangouts {
     }
     let S = this.spots.get(hg.id);
     if (!S) { S = spotOf(hg, G); this.spots.set(hg.id, S); }
-    const sg = side ? 1 : -1, seat = { x: S.x + S.tx * sg * 0.95, y: S.y + S.ty * sg * 0.95 };
+    const sg = side ? 1 : -1, seat = { x: S.x + S.tx * sg * SEAT, y: S.y + S.ty * sg * SEAT - 0.25 };
     const a = G.anchor('home', h.ex + h.nx * 2.2, h.ey + h.ny * 2.2), b = G.anchor('seat', seat.x, seat.y);
     const ids = a >= 0 && b >= 0 ? G.path(a, b) : null;
     const pts = [[h.ex, h.ey, 0]];

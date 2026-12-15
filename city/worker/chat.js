@@ -287,6 +287,7 @@ async function hgAnswerCore(env, ctx, H, myId, id, yes) {
   if (yes && await busyAt(db, myId, h.at, h.dur)) return 'busy';
   const c = await db.prepare("UPDATE hangouts SET status = ?, answered = ? WHERE id = ? AND status = 'pending'").bind(yes ? 'accepted' : 'declined', now, id).run();
   if (!c.meta || !c.meta.changes) return 'gone';
+  pulseMem = null;
   const [from, to] = await Promise.all([
     db.prepare('SELECT tg_id, name FROM players WHERE tg_id = ?').bind(h.from_id).first(),
     db.prepare('SELECT tg_id, name FROM players WHERE tg_id = ?').bind(h.to_id).first(),
@@ -303,7 +304,7 @@ async function hgAnswer(request, env, ctx, H, url) {
   const a = await auth(request, env, H); if (a.err) return a.err;
   const e = await hgAnswerCore(env, ctx, H, a.me.tg_id, +a.body.id | 0, !!a.body.yes);
   if (e) return ERR(H, e, e === 'no such hangout' ? 404 : 409);
-  ctx.waitUntil(caches.default.delete(new Request(url.origin + '/api/life/pulse')));
+  pulseMem = null; ctx.waitUntil(caches.default.delete(new Request(url.origin + '/api/life/pulse')));
   return H.json({ ok: true });
 }
 // POST { initData, id } — either side calls it off
@@ -318,7 +319,7 @@ async function hgCancel(request, env, ctx, H, url) {
   if (h.status === 'accepted' && env.BOT_TOKEN) ctx.waitUntil((async () => {
     if (await botOk(db, other)) await H.tg(env, 'sendMessage', { chat_id: other, text: `${a.me.name} отменяет встречу (${HG_KIND[h.kind].title.toLowerCase()}, ${whenText(h.at, now)}).` });
   })());
-  ctx.waitUntil(caches.default.delete(new Request(url.origin + '/api/life/pulse')));
+  pulseMem = null; ctx.waitUntil(caches.default.delete(new Request(url.origin + '/api/life/pulse')));
   return H.json({ ok: true });
 }
 // POST { initData } — my invitations, plans, finished hangouts (summaries) and my needs
@@ -364,10 +365,12 @@ async function loadEvents(db, ids, now) {
 }
 // GET — public, cached: hangouts happening around now (both characters walk there and sit together on
 // everyone's map) and every player's mood emoji
+let pulseMem = null; // the Cache API does nothing on workers.dev: an in-isolate copy keeps the needs maths rare
 async function pulse(env, ctx, H, url) {
-  const cache = caches.default, key = new Request(url.origin + '/api/life/pulse');
+  const cache = caches.default, key = new Request(url.origin + '/api/life/pulse'), now = Date.now();
+  if (pulseMem && now - pulseMem.t < 45e3) return H.json(pulseMem.body, 200, { 'cache-control': 'public, max-age=45' });
   const hit = await cache.match(key); if (hit) return hit;
-  const db = env.DB, now = Date.now();
+  const db = env.DB;
   const [hg, pl] = await Promise.all([
     db.prepare(`SELECT h.id, h.kind, h.at, h.dur, h.poi, pa.name AS a, pb.name AS b FROM hangouts h JOIN players pa ON pa.tg_id = h.from_id JOIN players pb ON pb.tg_id = h.to_id
       WHERE h.status = 'accepted' AND h.at > ? AND h.at < ? AND pa.active = 1 AND pb.active = 1 ORDER BY h.at LIMIT 100`).bind(now - 4 * 3600e3, now + 6 * 3600e3).all(),
@@ -376,7 +379,9 @@ async function pulse(env, ctx, H, url) {
   const ev = await loadEvents(db, null, now);
   const moods = {};
   for (const p of pl.results) moods[p.name] = moodOf(needsAt(p.name, now, ev.get(p.tg_id) || []), asleepAt(p.name, now));
-  const res = H.json({ t: now, hg: hg.results.map(h => ({ id: h.id, k: h.kind, at: h.at, dur: h.dur, poi: poiOut(h.poi), a: h.a, b: h.b })), moods }, 200, { 'cache-control': 'public, max-age=45' });
+  const body = { t: now, hg: hg.results.map(h => ({ id: h.id, k: h.kind, at: h.at, dur: h.dur, poi: poiOut(h.poi), a: h.a, b: h.b })), moods };
+  pulseMem = { t: now, body };
+  const res = H.json(body, 200, { 'cache-control': 'public, max-age=45' });
   ctx.waitUntil(cache.put(key, res.clone()));
   ctx.waitUntil(hgSummaries(env, H).catch(e => console.error('hg summaries', e)));
   return res;

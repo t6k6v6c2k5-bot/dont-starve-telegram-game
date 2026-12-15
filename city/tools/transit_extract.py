@@ -83,8 +83,26 @@ def chain(parts):
     return out
 
 
-def project_s(pl, cum, x, y):
+def project_s(pl, cum, x, y, s0=None):
+    """distance along the line of the point nearest (x, y); with s0: the first pass within 30 m at or after s0"""
     best, bs = 1e18, 0
+    if s0 is not None:
+        for i in range(1, len(pl)):
+            if cum[i] < s0:
+                continue
+            ax, ay = pl[i - 1]; bx, by = pl[i]; ex, ey = bx - ax, by - ay; L2 = ex * ex + ey * ey or 1e-9
+            t = max(0, min(1, ((x - ax) * ex + (y - ay) * ey) / L2)); d = math.hypot(ax + ex * t - x, ay + ey * t - y)
+            if d < 30 and cum[i - 1] + t * math.sqrt(L2) >= s0:
+                # the local minimum of this pass
+                j, bd, bss = i, d, cum[i - 1] + t * math.sqrt(L2)
+                while j + 1 < len(pl):
+                    ax, ay = pl[j]; bx, by = pl[j + 1]; ex, ey = bx - ax, by - ay; L2 = ex * ex + ey * ey or 1e-9
+                    t = max(0, min(1, ((x - ax) * ex + (y - ay) * ey) / L2)); d2 = math.hypot(ax + ex * t - x, ay + ey * t - y)
+                    if d2 > bd + 0.01:
+                        break
+                    bd, bss, j = d2, cum[j] + t * math.sqrt(L2), j + 1
+                return bss, bd
+        return None, 1e9
     for i in range(1, len(pl)):
         ax, ay = pl[i - 1]; bx, by = pl[i]; ex, ey = bx - ax, by - ay; L2 = ex * ex + ey * ey or 1e-9
         t = max(0, min(1, ((x - ax) * ex + (y - ay) * ey) / L2)); px, py = ax + ex * t - x, ay + ey * t - y; d = px * px + py * py
@@ -104,9 +122,11 @@ def main(src, dst):
         if not parts:
             continue
         allp = [q for p in parts for q in p]
-        if sum(inside(*q) for q in allp) < 0.9 * len(allp):
+        if sum(inside(*q) for q in allp) < 0.5 * len(allp):  # the city runs 60 km north-south: lines may leave the map box
             continue
-        pl = [proj(*q) for q in chain(parts)]
+        ch = chain(parts)
+        ins = [i for i, q in enumerate(ch) if inside(*q)]
+        pl = [proj(*q) for q in ch[ins[0]:ins[-1] + 1]]  # cut to the map box
         # thin to ~2 m steps and keep it compact
         thin = [pl[0]]
         for q in pl[1:]:
@@ -118,7 +138,7 @@ def main(src, dst):
             cum.append(cum[-1] + math.dist(pl[i - 1], pl[i]))
         if cum[-1] < 800:
             continue
-        stops, last = [], -1e9
+        raw = []
         for typ, ref, role in r['m']:
             if not role.startswith('stop') and not role.startswith('platform'):
                 continue
@@ -128,16 +148,25 @@ def main(src, dst):
                 pts, nm = G.ways[ref]; lon = sum(p[0] for p in pts) / len(pts); lat = sum(p[1] for p in pts) / len(pts)
             else:
                 continue
-            x, y = proj(lon, lat)
-            s, d = project_s(pl, cum, x, y)
-            if d > 40:
+            raw.append((*proj(lon, lat), nm or ''))
+        # the chained polyline may run backwards: orient it by the order of the stops
+        ss = [project_s(pl, cum, x, y)[0] for x, y, _ in raw]
+        up = sum(1 for a, b in zip(ss, ss[1:]) if b > a); dn = sum(1 for a, b in zip(ss, ss[1:]) if b < a)
+        if dn > up:
+            pl = pl[::-1]
+            cum = [0]
+            for i in range(1, len(pl)):
+                cum.append(cum[-1] + math.dist(pl[i - 1], pl[i]))
+        stops, s0 = [], 0
+        for x, y, nm in raw:
+            sv, d = project_s(pl, cum, x, y, max(0, s0 - 30))
+            if sv is None:
                 continue
-            if stops and abs(s - stops[-1][0]) < 60:  # the stop position and its platform: one stop
+            if stops and abs(sv - stops[-1][0]) < 60:  # the stop position and its platform: one stop
                 if nm and not stops[-1][1]:
                     stops[-1][1] = nm
                 continue
-            stops.append([round(s), nm or ''])
-        stops.sort(key=lambda a: a[0])
+            stops.append([round(sv), nm]); s0 = sv
         if len(stops) < 2:
             continue
         kind = KINDS[r['route']]
