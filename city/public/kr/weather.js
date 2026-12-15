@@ -91,3 +91,7 @@ export function weatherLabel(lang = 'uk') {
   const l = LABELS[WEATHER.kind] || LABELS.cloudy;
   return `${temp}, ${l[lang === 'ru' ? 1 : 0]}`;
 }
+
+// the season gates for winter play (sleds, slips on ice, snowballs, shovels): snow or frost on the ground, in the cold months
+export function snowy() { const m = new Date().getUTCMonth(); return (m >= 10 || m <= 2) && (WEATHER.kind === 'snow' || WEATHER.t <= 0); }
+export function icy() { return snowy() && WEATHER.t <= 1; }

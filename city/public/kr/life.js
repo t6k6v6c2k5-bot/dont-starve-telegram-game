@@ -7,6 +7,7 @@ import { hash, pointAt, getTile, tilesIn, liftAt } from './data.js';
 import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
 import { ASSET_V } from './assetv.js';
 import { carSnow, hitsBuilding } from './yard.js';
+import { snowy, icy } from './weather.js';
 
 const rng = seed => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const R = Math.random;
@@ -229,8 +230,8 @@ export class Life {
         while (d0 > 3 && ok(d0 - 3, 0.6)) d0 -= 3;
         while (d1 < r.len - 3 && ok(d1 + 3, 0.6)) d1 += 3;
         if (d1 - d0 < 6) continue;
-        const kind = R() < 0.1 ? 'sled' : R() < 0.08 ? 'dog' : R() < 0.07 && r.cls !== 'pri' && r.cls !== 'sec' ? 'janitor' : 'walk';
-        this.walkers.push(vary({ r, side, d, d0, d1, dirn: R() < 0.5 ? 1 : -1, sp: kind === 'janitor' ? 0.3 : 0.9 + R() * 0.6, seed: (R() * 4e9) >>> 0, x, y, kind, slip: 0, slipT: 8 + R() * 40, fall: R() < 0.5 ? 1 : -1 }));
+        const kind = R() < 0.1 && snowy() ? 'sled' : R() < 0.08 ? 'dog' : R() < 0.07 && r.cls !== 'pri' && r.cls !== 'sec' ? 'janitor' : 'walk';
+        this.walkers.push(vary({ r, side, d, d0, d1, dirn: R() < 0.5 ? 1 : -1, sp: kind === 'janitor' ? 0.3 : 0.9 + R() * 0.6, seed: (R() * 4e9) >>> 0, x, y, kind, slip: 0, slipT: 60 + R() * 240, fall: R() < 0.5 ? 1 : -1 }));
       }
     }
     // residents come out of their entrances and set off to the street
@@ -240,7 +241,7 @@ export class Life {
       for (const [i, j] of tilesIn(v.x0, v.y0, v.x1, v.y1)) { const t = getTile(i, j); if (t) for (const b of t.blds) if (b._doors) for (const d of b._doors) if (inV(d.x, d.y, -10)) doors.push(d); }
       for (let tries = 0; tries < 4 && doors.length; tries++) {
         const d = doors[R() * doors.length | 0];
-        const w = vary({ x: d.x, y: d.y, dx: d.nx, dy: d.ny, sp: 0.9 + R() * 0.5, seed: (R() * 4e9) >>> 0, kind: R() < 0.06 ? 'dog' : 'walk', slip: 0, slipT: 20 + R() * 40, fall: R() < 0.5 ? 1 : -1, a: 0, side: 1e9 });
+        const w = vary({ x: d.x, y: d.y, dx: d.nx, dy: d.ny, sp: 0.9 + R() * 0.5, seed: (R() * 4e9) >>> 0, kind: R() < 0.06 ? 'dog' : 'walk', slip: 0, slipT: 60 + R() * 240, fall: R() < 0.5 ? 1 : -1, a: 0, side: 1e9 });
         const ox = d.x + d.nx * 2.5, oy = d.y + d.ny * 2.5; // first a few steps away from the door
         w.x = ox; w.y = oy;
         if (!nextPavement(w)) continue;
@@ -251,10 +252,10 @@ export class Life {
     }
     for (const w of this.walkers) {
       if (w._act) { w.idle = true; continue; }
-      if (w.slip > 0) { w.slip += dt; if (w.slip > 2.6) { w.slip = 0; w.slipT = 15 + R() * 50; } continue; }
+      if (w.slip > 0) { w.slip += dt; if (w.slip > 2.6) { w.slip = 0; w.slipT = 120 + R() * 300; } continue; }
       if (w.kind === 'janitor') { w.work = (w.work || 0) + dt; if (w.work % 9 > 7) continue; } // a breather now and then, leaning on the scraper
       w.slipT -= dt;
-      if (w.slipT <= 0 && w.kind === 'walk') { w.slip = 0.001; this.fx.push({ t: 0, x: w.x, y: w.y, kind: 'ice' }); continue; }
+      if (w.slipT <= 0 && w.kind === 'walk') { if (!icy()) { w.slipT = 60 + R() * 120; } else { w.slip = 0.001; this.fx.push({ t: 0, x: w.x, y: w.y, kind: 'ice' }); continue; } } // only on ice, and seldom: a few a minute in a busy street, not one each 40 s
       w.a = Math.min(1, (w.a ?? 0) + dt); // fade in where they appear
       w.idle = false;
       if (w.link) { // walking over to the next pavement: round the corner, or across the street

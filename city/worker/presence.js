@@ -51,6 +51,12 @@ export async function postPos(request, env, ctx, tgUser, json) {
   await ensurePresence(env.DB);
   const now = Date.now();
   if (body.off) { // gone home: from the spot given (or the last one reported) at this moment
+    const pc = body.parked, ok = v => typeof v === 'number' && Number.isFinite(v);
+    if (pc && ok(pc.x) && ok(pc.y) && ok(pc.dx) && ok(pc.dy) && Math.abs(pc.dx) <= 1.01 && Math.abs(pc.dy) <= 1.01) { // left while driving: the car stays where it was parked (one request, no race with the 'away' row)
+      const prev = await env.DB.prepare('SELECT x, y, ts FROM cars WHERE tg_id = ?').bind(u.id).first();
+      if (prev && Math.hypot(pc.x - prev.x, pc.y - prev.y) < 25 * Math.max(1, (now - prev.ts) / 1000) + 30)
+        await env.DB.prepare('UPDATE cars SET x = ?, y = ?, dx = ?, dy = ?, ts = ? WHERE tg_id = ?').bind(Math.round(pc.x * 10) / 10, Math.round(pc.y * 10) / 10, pc.dx, pc.dy, now, u.id).run();
+    }
     const p = cleanPos(body), from = p && p.mode !== 'ride' ? p : null;
     if (from) await env.DB.prepare('UPDATE presence SET x = ?, y = ?, mode = ?, veh = ?, ts = ? WHERE tg_id = ?').bind(from.x, from.y, 'away', JSON.stringify({ was: p.mode === 'away' ? 'walk' : p.mode }), now, u.id).run();
     else await env.DB.prepare('UPDATE presence SET mode = ?, veh = ?, ts = ? WHERE tg_id = ?').bind('away', JSON.stringify({ was: p ? 'ride' : 'walk' }), now, u.id).run();

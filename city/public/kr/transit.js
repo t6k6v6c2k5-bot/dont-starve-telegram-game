@@ -198,7 +198,7 @@ export class Transit {
   // a line vehicle starts upstream of stop S (out of sight), pinned until it has passed the stop
   spawnFor(S, life, quick = false, onlyRef = null) {
     const made = [];
-    const L0 = S.lines.filter(o => !onlyRef || o.L.ref === onlyRef).slice(0, 4);
+    const cl = S.cool || {}, L0 = S.lines.filter(o => !onlyRef || o.L.ref === onlyRef).sort((a, b) => (cl[a.L.t + a.L.ref] || 0) - (cl[b.L.t + b.L.ref] || 0)); // every line in turn: the one that came longest ago first
     const coming = life.cars.filter(c => c.pinFor === S).length;
     for (const o of L0) {
       if (coming + made.length >= 2) break; // two on their way at a time; the next lines follow as these arrive

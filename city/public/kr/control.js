@@ -75,6 +75,7 @@ body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,bod
 #ctl-bar button.car{background:var(--ink);color:#fff}
 body.ctl-drive #ctl-bar [data-k=home],body.ctl-drive #ctl-bar [data-k=joy],body.ctl-drive #ctl-bar [data-k=stop]{display:none}
 #ctl-nav{position:fixed;left:50%;top:calc(var(--top, 0px) + 64px);transform:translateX(-50%);padding:7px 14px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:var(--sh)}
+#ctl-nav b.x{margin-left:8px;opacity:.5;font-weight:600}#ctl-nav{cursor:pointer}
 #ctl-nav i{display:inline-block;font-style:normal;margin-right:6px;transition:transform .2s}
 #ctl-sheet{left:10px;right:10px;bottom:calc(var(--bot) + 54px);padding:12px 14px;max-height:46vh;overflow:auto}
 #ctl-sheet h3{margin:0 30px 2px 0;font-size:16px;line-height:1.25}
@@ -82,7 +83,7 @@ body.ctl-drive #ctl-bar [data-k=home],body.ctl-drive #ctl-bar [data-k=joy],body.
 #ctl-sheet .x{top:8px;right:8px}
 .ctl-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
 .ctl-row:last-child{border-bottom:0}
-.ctl-row .to{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl-row .to{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2}
 .ctl-row .eta{color:var(--ink2);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ctl-row button{height:30px;padding:0 12px;border-radius:999px;font-size:13px;background:var(--acc);color:var(--ink)}
 .ctl-num{min-width:30px;height:24px;padding:0 6px;border-radius:7px;display:inline-grid;place-items:center;font-weight:800;font-size:12px;background:var(--ink);color:#fff;white-space:nowrap}
@@ -124,10 +125,11 @@ export class Control {
     this.away = new Map(); this.A = new Away(); this.met = new Map(); this.clockOff = 0; // players gone home from where they left the game
     this.cars = new Map(); this.car = null; this.nav = null; // players' cars by name; the one I drive; where I am heading
     this.ui.go.onclick = () => { o.buzz(); this.start(); };
-    this.ui.me.onclick = () => { this.follow = true; this.ui.me.hidden = true; };
+    this.ui.nav.onclick = () => { o.buzz('sel'); if (this.auto) this.stopAuto(); this.nav = null; this.pendingAuto = null; this.ui.nav.hidden = true; }; // ✕: I do not go there after all
+    this.ui.me.onclick = () => { this.follow = true; this.ui.me.hidden = true; if (o.unwatch) o.unwatch(); };
     this.ui.bar.onclick = e => {
       const k = e.target.dataset && e.target.dataset.k; if (!k) return; o.buzz('sel');
-      if (k === 'end') this.end();
+      if (k === 'end') { const risky = this.mode === 'ride' || this.mode === 'board' || this.mode === 'drive'; if (risky && !(this.endAsk > performance.now())) { this.endAsk = performance.now() + 3000; o.toast(this.mode === 'drive' ? 'Нажми ещё раз — машина припаркуется рядом, прогулка закончится' : 'Нажми ещё раз — выйдешь из транспорта и закончишь прогулку', 3000); return; } this.endAsk = 0; this.end(); }
       else if (k === 'home') this.goHome();
       else if (k === 'stop') this.nearestStop();
       else if (k === 'car') this.carBtn();
@@ -138,7 +140,7 @@ export class Control {
     // the stick
     const J = this.ui.joy, knob = J.firstChild;
     const jm = e => { const r = J.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = (e.clientX - cx) / (r.width / 2), dy = (e.clientY - cy) / (r.height / 2); const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } this.joy = { x: dx, y: dy }; knob.style.transform = `translate(${dx * 32}px,${dy * 32}px)`; };
-    J.addEventListener('pointerdown', e => { J.setPointerCapture(e.pointerId); this.path = null; this.dest = null; if (this.auto) this.stopAuto('✋ Автопилот выключен — ведёшь сам'); if (this.mode === 'wait') this.leaveStop(); jm(e); });
+    J.addEventListener('pointerdown', e => { J.setPointerCapture(e.pointerId); this.path = null; this.dest = null; if (this.mode !== 'ride') this.homePlan = null; this.pendingAuto = null; this.afterAlight = null; if (this.auto) this.stopAuto('✋ Автопилот выключен — ведёшь сам'); this.closeWays(); jm(e); });
     J.addEventListener('pointermove', e => { if (this.joy) jm(e); });
     const ju = () => { this.joy = null; knob.style.transform = ''; };
     J.addEventListener('pointerup', ju); J.addEventListener('pointercancel', ju);
@@ -147,7 +149,13 @@ export class Control {
     o.canvas.addEventListener('pointerdown', e => { ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; });
     o.canvas.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p) return; if (ptr.size === 1) { moved += Math.abs(e.clientX - p[0]) + Math.abs(e.clientY - p[1]); if (moved > 14 && this.active && this.follow) { this.follow = false; this.ui.me.hidden = false; } } p[0] = e.clientX; p[1] = e.clientY; });
     const pu = e => ptr.delete(e.pointerId); o.canvas.addEventListener('pointerup', pu); o.canvas.addEventListener('pointercancel', pu);
-    addEventListener('pagehide', () => { if (this.active) { if (this.mode === 'drive') this.park(true); this.send(true, true); } }); // left the game: the car stays parked, the character goes home from here (kr/away.js)
+    addEventListener('pagehide', () => { if (this.active) { if (this.mode === 'drive') this.park(true, true); this.send(true, true); } });
+    document.addEventListener('visibilitychange', () => { // Telegram folded away: the world stands still here, the others see me go home after 45 s
+      if (document.hidden) { this.hiddenAt = Date.now(); return; }
+      if (!this.active || !this.hiddenAt) return;
+      const gone = Date.now() - this.hiddenAt; this.hiddenAt = 0;
+      if (gone > 120e3) this.end('Пока тебя не было, персонаж ушёл домой'); else this.send(false, true);
+    }); // left the game: the car stays parked, the character goes home from here (kr/away.js)
   }
 
   // ------------------------------------------------------------ start / end
@@ -161,11 +169,14 @@ export class Control {
       const h = p.home; x = h.ex + h.nx * 2.2; y = h.ey + h.ny * 2.2; this.home = { x: h.ex, y: h.ey, nx: h.nx, ny: h.ny };
       const w = this.away.get(this.myName()), f = w && !w.done && this.A.at(w, h, Date.now()); // still on my way home from where I left: go on from there
       if (f && !f.hidden) { x = f.x; y = f.y; }
+      const lo = this.lastOff; // I have just ended here (the server has not told the others yet): from this very spot
+      if (lo && Date.now() - lo.t < (lo.meet ? 3 * 3600e3 : 60e3)) { x = lo.x; y = lo.y; }
     }
     else { const s = this.freeSpot(x, y); x = s.x; y = s.y; this.home = { x, y, nx: 0, ny: 1 }; }
     if (this.dbg && new URLSearchParams(location.search).has('car') && !this.dbgCar) { const k = parkSpot(x + 6, y, 60); if (k) { this.dbgCar = true; this.cars.set('я', { n: 'Я', model: 'octavia', col: '#2b3a55', x: k.x, y: k.y, dx: k.dx, dy: k.dy, drive: false }); } } // tests: &ctl=1&car=1 a car of mine nearby
     this.av = { x, y, dir: 'down', step: 0, alpha: 0, moving: false };
     this.active = true; this.mode = 'walk'; this.follow = true; this.idleT = 0; this.path = null; this.homePlan = null;
+    if (this.o.unwatch) this.o.unwatch();
     document.body.classList.add('ctl');
     this.ui.bar.hidden = false; this.ui.me.hidden = true; this.ui.go.hidden = true;
     if (cam.z < 4) this.zoomTo = 5;
@@ -176,11 +187,12 @@ export class Control {
   end(msg, meet = false) { // meet: I have come to my meeting (kr/hangout.js draws me there from now on)
     if (!this.active) return;
     this.meetOff = meet;
-    if (this.mode === 'drive') this.park(true);
+    if (this.mode === 'drive') this.park(true, true);
+    if (this.av) this.lastOff = { x: this.av.x, y: this.av.y, t: Date.now(), meet };
     this.auto = null; this.pendingAuto = null;
     if (this.veh) { this.veh.pin = false; this.veh.rider = false; }
     for (const c of this.o.life.cars) if (c.pinFor) { c.pin = false; c.pinFor = null; }
-    this.active = false; this.mode = 'off'; this.veh = null; this.stop = null; this.path = null; this.joy = null; this.homePlan = null; this.nav = null;
+    this.active = false; this.mode = 'off'; this.veh = null; this.stop = null; this.path = null; this.joy = null; this.homePlan = null; this.nav = null; this.afterAlight = null; this.ways = null;
     document.body.classList.remove('ctl', 'ctl-sheet', 'ctl-drive');
     for (const k of ['bar', 'sheet', 'joy', 'me', 'nav']) this.ui[k].hidden = true;
     this.ui.bar.querySelector('[data-k=joy]').classList.remove('on');
@@ -217,7 +229,8 @@ export class Control {
   async walkTo(tx, ty, then = null) {
     const a = this.av; if (!a) return;
     this.dest = { x: tx, y: ty, then }; this.path = null; this.idleT = 0;
-    if (this.ways) { this.ways = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet'); }
+    if (!(then && then.car)) this.pendingAuto = null;
+    this.closeWays();
     if (this.mode === 'wait') this.leaveStop();
     const D = Math.hypot(tx - a.x, ty - a.y), seq = ++this.seq;
     if (!this.covers(a.x, a.y) || !this.covers(tx, ty)) {
@@ -258,17 +271,19 @@ export class Control {
       return false;
     }
     if (this.mode === 'ride' || this.mode === 'board' || this.mode === 'alight') return false;
-    if (this.mode === 'drive') { this.o.buzz('light'); this.nav = { x: p.x, y: p.y, label: 'Точка на карте' }; this.mark = { x: p.x, y: p.y, t: this.time }; return true; }
+    if (this.mode === 'drive') { this.o.buzz('light'); this.nav = { x: p.x, y: p.y, label: 'Точка на карте' }; this.mark = { x: p.x, y: p.y, t: this.time }; if (this.auto) this.startAuto(this.nav, false); return true; } // a new goal: the autopilot re-plans, it never keeps driving to the old one
     if (onCar(mine)) { this.o.buzz('sel'); this.carBtn(); return true; }
-    for (const S of this.stopsVis || []) if (Math.abs(p.x - S.px) < 1.6 + 14 / z && p.y < S.py + 0.5 + 6 / z && p.y > S.py - 5.5 - 16 / z) { this.o.buzz('sel'); this.goStop(S); return true; }
+    for (const S of (this.stopsVis || []).slice().reverse()) if (Math.abs(p.x - S.px) < 1.6 + 14 / z && p.y < S.py + 0.5 + 6 / z && p.y > S.py - 5.5 - 16 / z) { this.o.buzz('sel'); this.homePlan = null; this.goStop(S); return true; }
     if (this.o.hit(p)) return false; // a player: their card as usual
     this.o.buzz('light');
-    if (this.mode === 'walk' && Math.hypot(p.x - this.av.x, p.y - this.av.y) > 350) { this.mark = { x: p.x, y: p.y, t: this.time }; this.offerWays(p.x, p.y, {}, 'Точка на карте'); return true; } // far: how to get there
+    this.homePlan = null; this.afterAlight = null; // my own tap: whatever plan there was is off
+    if ((this.mode === 'walk' || this.mode === 'wait') && Math.hypot(p.x - this.av.x, p.y - this.av.y) > 300) { this.mark = { x: p.x, y: p.y, t: this.time }; this.offerWays(p.x, p.y, {}, 'Точка на карте'); return true; } // far: how to get there
     this.walkTo(p.x, p.y);
     this.mark = { x: p.x, y: p.y, t: this.time };
     return true;
   }
   goStop(S) {
+    if (this.homePlan && this.homePlan.S && this.homePlan.S.p !== S.p) this.homePlan = null;
     if (this.mode === 'wait' && this.stop === S) return;
     const a = this.av;
     if (Math.hypot(a.x - S.x, a.y - S.y) < 3) return this.atStop(S);
@@ -281,6 +296,7 @@ export class Control {
     this.status('Остановка: ' + S.name);
     this.renderSheet(true);
   }
+  closeWays() { if (!this.ways) return; this.ways = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet'); }
   leaveStop() {
     if (this.mode !== 'wait') return;
     this.mode = 'walk'; this.stop = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet');
@@ -290,7 +306,7 @@ export class Control {
   // ------------------------------------------------------------ home: on foot, or by a line that passes near home
   goHome() {
     const h = this.home; if (!this.av || !h) return;
-    if (this.mode === 'ride') { this.o.toast('Выйди на остановке — потом домой'); return; }
+    if (this.mode === 'ride') { this.exitReq = true; this.homePlan = null; this.afterAlight = { dest: { x: h.x + h.nx * 2.2, y: h.y + h.ny * 2.2 }, then: { home: true } }; this.o.toast('🔔 Выхожу на следующей — потом домой', 3000); this.renderRide(true); return; }
     this.offerWays(h.x + h.nx * 2.2, h.y + h.ny * 2.2, { home: true }, 'Домой');
   }
   // a meeting place and the like: { x, y, label, id }. Starts the walk if you are at home.
@@ -324,7 +340,8 @@ export class Control {
     const a = this.av; if (!a) return;
     if (this.mode === 'wait') this.leaveStop();
     const D = Math.hypot(hx - a.x, hy - a.y);
-    if (D < 250) { this.homePlan = null; this.walkTo(hx, hy, then); return; } // near: just go
+    if (D < 300) { this.homePlan = null; this.walkTo(hx, hy, then); return; } // near: just go
+    this.pendingAuto = null;
     const W = [], fm = m => m < 1 ? '1 мин' : m < 60 ? Math.round(m) + ' мин' : Math.floor(m / 60) + ' ч ' + Math.round(m % 60) + ' мин', km = d => d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1) + ' км';
     if (D < 5000) W.push({ k: 'walk', ico: '🚶', t: 'Пешком', sub: km(D * 1.3) + ' по тротуарам', min: D * 1.3 / WALK / 60 });
     const seen = new Set();
@@ -335,10 +352,11 @@ export class Control {
     }
     const car = this.myCar();
     if (car && D < 9000) { const dc = Math.hypot(car.x - a.x, car.y - a.y); if (dc < 1500) W.push({ k: 'car', ico: '🚗', t: 'На своей машине', sub: (dc < 10 ? 'машина рядом' : 'машина в ' + km(dc)) + ' · автопилот', min: dc * 1.3 / WALK / 60 + D * 1.35 / 9 / 60 + 0.7 }); }
-    if (!W.length) { this.o.toast('Туда слишком далеко пешком, а подходящей линии рядом нет — подойди к другой остановке'); return; }
-    let bi = 0; W.forEach((w, i) => { if (w.min < W[bi].min) bi = i; });
+    if (!W.length) W.push({ k: 'walk', ico: '🚶', t: 'Пешком', sub: km(D * 1.3) + ' — далеко, но дойдёшь', min: D * 1.3 / WALK / 60 }); // never a dead end
+    if (then && then.home) W.push({ k: 'home', ico: '🏠', t: 'Сразу домой', sub: 'прогулка закончится — персонаж доберётся сам', min: 0, nb: true });
+    let bi = 0; W.forEach((w, i) => { if (!w.nb && w.min < W[bi].min) bi = i; });
     this.ways = { hx, hy, then, label, W };
-    const rows = W.map((w, i) => `<div class="ctl-row ctl-opt${i === bi && W.length > 1 ? ' best' : ''}" data-opt="${i}"><span class="ico">${w.ico}</span><span class="to"><b>${esc(w.t)}</b><small>${esc(w.sub)}</small></span><span class="eta">${fm(w.min)}${i === bi && W.length > 1 ? '<span class="tag">быстрее</span>' : ''}</span></div>`).join('');
+    const rows = W.map((w, i) => `<div class="ctl-row ctl-opt${i === bi && W.length > 1 ? ' best' : ''}" data-opt="${i}"><span class="ico">${w.ico}</span><span class="to"><b>${esc(w.t)}</b><small>${esc(w.sub)}</small></span><span class="eta">${w.nb ? '' : fm(w.min)}${i === bi && W.length > 1 ? '<span class="tag">быстрее</span>' : ''}</span></div>`).join('');
     const html = `<button class="x" data-k="close" aria-label="Закрыть">✕</button><h3>🧭 Как добраться</h3><div class="sub">${esc(label || 'Туда')} · ${km(D)} по прямой</div>${rows}${W.some(w => w.k === 'line') ? '<div class="ctl-hint">На транспорте: дойдёшь до остановки, сядешь в нужный номер сам и выйдешь где надо — можно просто смотреть.</div>' : ''}`;
     this.stop = null; this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet');
     this.status('Выбери, как добраться');
@@ -348,9 +366,10 @@ export class Control {
     this.ways = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet');
     const { hx, hy, then, label } = P;
     if (w.k === 'walk') { this.homePlan = null; this.walkTo(hx, hy, then); return; }
-    if (w.k === 'car') { this.nav = { x: hx, y: hy, label: label || 'Туда' }; if (this.mode === 'drive') { this.startAuto(this.nav, true); return; } this.pendingAuto = this.nav; this.o.toast('🚗 Идём к машине, дальше — автопилот', 3000); this.carBtn(); return; }
+    if (w.k === 'home') { this.end('🏠 Персонаж пошёл домой сам'); return; }
+    if (w.k === 'car') { this.nav = { x: hx, y: hy, label: label || 'Туда', then, id: this.nav && this.nav.id }; if (this.mode === 'drive') { this.startAuto(this.nav, true); return; } this.pendingAuto = this.nav; this.o.toast('🚗 Идём к машине, дальше — автопилот', 3000); this.carBtn(); return; }
     const L = w.w;
-    this.homePlan = { ref: L.L.ref, t: L.L.t, L: L.L, exit: L.st, dest: { x: hx, y: hy }, then };
+    this.homePlan = { ref: L.L.ref, t: L.L.t, L: L.L, exit: L.st, dest: { x: hx, y: hy }, then, S: L.S };
     this.o.toast(`${w.ico} ${w.t}: иду на ост. ${L.S.name}, выйду на ${L.st.name}`, 4500);
     this.goStop(L.S);
   }
@@ -413,7 +432,9 @@ export class Control {
     if (!this.active) return;
     const a = this.av;
     a.alpha = Math.min(1, a.alpha + dt * 2);
-    this.idleT += dt; if (this.idleT > 600) return this.end('Персонаж ушёл домой — долго стоял без дела');
+    const nv = this.nav; // waiting at my meeting is not idling; at a stop the time runs at half speed
+    if (nv && nv.id && Math.hypot(nv.x - a.x, nv.y - a.y) < 120) this.idleT = Math.min(this.idleT, 300); else this.idleT += this.mode === 'wait' ? dt / 2 : dt;
+    if (this.idleT > 600) return this.end('Персонаж ушёл домой — долго стоял без дела');
     { const k = z >= 2 ? Math.round(v.x0 / 4) + ',' + Math.round(v.y0 / 4) + ',' + Math.round(v.x1 / 4) + ',' + Math.round(v.y1 / 4) : '';
       if (k !== this.stopsKey || (this.stopsT = (this.stopsT || 0) - dt) <= 0) { this.stopsKey = k; this.stopsT = 0.5; this.stopsVis = k ? this.T.stopsIn({ x0: v.x0 - 10, y0: v.y0 - 10, x1: v.x1 + 10, y1: v.y1 + 30 }).map(p => this.T.stopInfo(p)) : []; } }
     a.moving = false;
@@ -460,7 +481,7 @@ export class Control {
       if (then && then.stop) this.atStop(then.stop);
       else if (then && then.home) this.end('Вы дома 🏠');
       else if (then && then.car) this.enterCar();
-      else if (then && then.place) { this.status('На месте: ' + then.place); this.o.toast('📍 Ты на месте: ' + then.place, 3500); this.o.buzz('ok'); }
+      else if (then && then.place) { if (this.nav && !this.nav.id && Math.hypot(this.nav.x - a.x, this.nav.y - a.y) < 40) this.nav = null; this.status('На месте: ' + then.place); this.o.toast('📍 Ты на месте: ' + then.place, 3500); this.o.buzz('ok'); }
       else this.status('Нажми на карту — пойдёшь туда');
     } else if (!P[this.pi].cross || P[this.pi].ok) this.status(this.walkText());
   }
@@ -475,9 +496,11 @@ export class Control {
     for (const o of arr.slice(0, 6)) {
       const k = o.lab.t + o.lab.ref; seen.add(k);
       const pref = this.homePlan && this.homePlan.ref === o.lab.ref ? ' ★' : '';
-      rows.push(`<div class="ctl-row"><span class="ctl-num ${o.lab.t}">${o.lab.icon} ${esc(o.lab.ref || '—')}</span><span class="to">${esc(o.lab.kind)}${o.lab.to ? ' → ' + esc(o.lab.to) : ''}${pref}</span>${o.here ? `<button data-board="${arr.indexOf(o)}">Сесть</button>` : `<span class="eta">${minTxt(o.eta)}</span>`}</div>`);
+      rows.push(`<div class="ctl-row"><span class="ctl-num ${o.lab.t}">${o.lab.icon} ${esc(o.lab.ref || '—')}${pref}</span><span class="to">${esc(o.lab.kind)}${o.lab.to ? ' → ' + esc(o.lab.to) : ''}</span>${o.here ? `<button data-board="${arr.indexOf(o)}">Сесть</button>` : `<span class="eta">${minTxt(o.eta)}</span>`}</div>`);
     }
-    for (const o of S.lines) { const k = o.L.t + o.L.ref; if (seen.has(k)) continue; seen.add(k); rows.push(`<div class="ctl-row"><span class="ctl-num ${o.L.t}">${o.L.t === 'trolley' ? '🚎' : o.L.t === 'mini' ? '🚐' : '🚌'} ${esc(o.L.ref)}</span><span class="to">${o.L.t === 'trolley' ? 'троллейбус' : o.L.t === 'mini' ? 'маршрутка' : 'автобус'} → ${esc(o.L.to)}</span><span class="eta">ожидается</span></div>`); }
+    { const cl = S.cool || {}, rest = S.lines.filter(o => !seen.has(o.L.t + o.L.ref)).sort((a, b) => (cl[a.L.t + a.L.ref] || 0) - (cl[b.L.t + b.L.ref] || 0)); // not on the way yet: they come in turn, two at a time
+      rest.forEach((o, i) => { const k = o.L.t + o.L.ref; if (seen.has(k)) return; seen.add(k); const eta = Math.max(0, (cl[k] || 0) - this.T.t) + 70 + Math.floor(i / 2) * 80, pref = this.homePlan && this.homePlan.ref === o.L.ref ? ' ★' : '';
+        rows.push(`<div class="ctl-row"><span class="ctl-num ${o.L.t}">${o.L.t === 'trolley' ? '🚎' : o.L.t === 'mini' ? '🚐' : '🚌'} ${esc(o.L.ref)}${pref}</span><span class="to">${o.L.t === 'trolley' ? 'троллейбус' : o.L.t === 'mini' ? 'маршрутка' : 'автобус'} → ${esc(o.L.to)}</span><span class="eta">${minTxt(eta)}</span></div>`); }); }
     if (!rows.length) rows.push('<div class="ctl-row"><span class="to" style="color:var(--ink2)">Пока ничего не видно — подожди немного</span></div>');
     const lines = S.lines.map(o => o.L.ref).filter((v, i, l) => l.indexOf(v) === i);
     const hp = this.homePlan, hint = hp ? `Ждём ${hp.t === 'trolley' ? 'троллейбус' : hp.t === 'mini' ? 'маршрутку' : 'автобус'} №${esc(hp.ref)} (★) — сядешь сам, как только откроются двери. Выйдешь на ост. ${esc(hp.exit.name)}.` : 'Когда транспорт остановится и откроет двери, появится кнопка «Сесть». Едет туда, куда указано после стрелки.';
@@ -485,13 +508,13 @@ export class Control {
     if (this.ui.sheet.dataset.h !== html) { this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; }
     if (open) { this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet'); }
     // going home by a chosen line: get on it by yourself
-    if (this.homePlan) { const o = arr.find(o => o.here && o.lab.ref === this.homePlan.ref && o.lab.t === this.homePlan.t); if (o) this.board(o.c); }
+    if (this.homePlan && (!this.homePlan.S || (this.stop && this.stop.p === this.homePlan.S.p))) { const o = arr.find(o => o.here && o.lab.ref === this.homePlan.ref && o.lab.t === this.homePlan.t); if (o) this.board(o.c); }
   }
   sheetClick(e) {
     const op = e.target.closest('[data-opt]'); if (op) { this.o.buzz('sel'); this.takeWay(+op.dataset.opt); return; }
     const t = e.target.closest('button'); if (!t) return;
     this.o.buzz('sel');
-    if (t.dataset.k === 'close') { if (this.ways) { this.ways = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet'); } this.leaveStop(); this.status('Нажми на карту — пойдёшь туда'); return; }
+    if (t.dataset.k === 'close') { if (this.mode === 'wait') this.homePlan = null; if (this.ways) { if (this.nav && !this.nav.id) this.nav = null; this.closeWays(); } this.pendingAuto = null; this.leaveStop(); this.status('Нажми на карту — пойдёшь туда'); return; }
     if (t.dataset.board != null) { const o = this.arr && this.arr[+t.dataset.board]; if (o && o.c.dwell > 0) this.board(o.c); else this.o.toast('Уже уехал'); return; }
     if (t.dataset.k === 'exit') { this.exitReq = !this.exitReq; this.o.buzz(this.exitReq ? 'medium' : 'sel'); this.renderRide(true); return; }
     if (t.dataset.k === 'out') { this.alight(); return; }
@@ -501,6 +524,7 @@ export class Control {
   // ------------------------------------------------------------ boarding, riding, getting off
   board(c) {
     if (this.mode !== 'wait' || !c) return;
+    this.afterAlight = null; this.termT = 0; this.exitReq = false;
     const a = this.av, sd = ((a.x - c.x) * -c.dy + (a.y - c.y) * c.dx) > 0 ? 1 : -1, door = c.type === 'trolley' ? 2.6 : 1.8;
     c.dwell = Math.max(c.dwell, 4); c.pin = true; c.rider = true; c.pinFor = null;
     this.veh = c; this.mode = 'board'; this.boardT = 0; this.from = { x: a.x, y: a.y }; this.door = { x: c.x + c.dx * door - c.dy * sd * 1.3, y: c.y + c.dy * door + c.dx * sd * 1.3 };
@@ -523,10 +547,15 @@ export class Control {
       this.ui.sheet.hidden = true; this.status('Конечная — все выходят'); this.o.toast('Конечная — все выходят'); return;
     }
     this.av.x = c.x; this.av.y = c.y; this.rideT += dt; this.idleT = 0;
+    const tl = c.tl; // the end of the line (or off it): everybody out at the next stop, or right here if none comes
+    if (tl && tl.L && (tl.lost || tl.i >= tl.L.n - 3)) {
+      if (!this.termT) { this.termT = this.time; this.exitReq = true; this.o.toast('Конечная — выходим на ближайшей остановке', 3500); this.renderRide(true); }
+      else if (this.time - this.termT > 25 && this.rideT > 3) { this.termT = 0; this.o.toast('Конечная — все выходят'); return this.alight(); }
+    } else this.termT = 0;
     if (c.dwell > 0 && c.served && c.served !== this.served0) { // a new stop: the doors open
       if (c.served !== this.atServed) { this.atServed = c.served; this.rideStops++; this.renderRide(true); }
       const plan = this.homePlan;
-      if (this.exitReq || (plan && Math.hypot(c.x - plan.exit.x, c.y - plan.exit.y) < 120)) { if (this.rideT > 3) return this.alight(); }
+      if (this.exitReq || (plan && Math.hypot(c.x - plan.exit.x, c.y - plan.exit.y) < 40)) { if (this.rideT > 3) return this.alight(); } // the planned stop itself, not the next platform 100 m off
       if (this.exitReq) c.dwell = Math.max(c.dwell, 1.5);
     } else if (this.atServed && !(c.dwell > 0)) { this.atServed = null; this.served0 = c.served; this.renderRide(true); }
     if ((this.rideUi = (this.rideUi || 0) - dt) <= 0) { this.rideUi = 0.6; this.renderRide(); }
@@ -559,17 +588,17 @@ export class Control {
     this.mode = 'alight'; this.alT = 0; this.from = p; this.to = { x: kx, y: ky };
     this.av.x = p.x; this.av.y = p.y; this.av.alpha = 0.2;
     c.dwell = Math.max(c.dwell || 0, 2);
-    const plan = this.homePlan; this.homePlan = null;
+    const lb = this.T.label(c), plan = this.homePlan && lb && lb.ref === this.homePlan.ref ? this.homePlan : null; this.homePlan = null;
     this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet');
     this.veh = null; c.rider = false; c.pin = false; this.exitReq = false;
-    this.afterAlight = plan || null;
+    this.afterAlight = plan || this.afterAlight || null; // the plan, or "home" asked on the way
     this.status('Выхожу'); this.o.buzz('light');
   }
   alighting(dt) {
     const a = this.av; this.alT += dt;
     const k = Math.min(1, this.alT / 1.1);
     a.x = this.from.x + (this.to.x - this.from.x) * k; a.y = this.from.y + (this.to.y - this.from.y) * k; a.moving = true; a.dir = dirOf(this.to.x - this.from.x, this.to.y - this.from.y); a.alpha = Math.min(1, 0.2 + k);
-    if (k >= 1) { this.mode = 'walk'; this.status('Нажми на карту — пойдёшь туда'); this.G = null; this.ensureGraph(a.x, a.y, 320); if (this.afterAlight) { const P = this.afterAlight; this.afterAlight = null; setTimeout(() => { if (this.active && this.mode === 'walk') this.walkTo(P.dest.x, P.dest.y, P.then); }, 300); } }
+    if (k >= 1) { this.mode = 'walk'; this.status('Нажми на карту — пойдёшь туда'); this.G = null; this.ensureGraph(a.x, a.y, 320); if (this.afterAlight) { const P = this.afterAlight; this.afterAlight = null; setTimeout(() => { if (!this.active || this.mode !== 'walk' || this.path) return; if (Math.hypot(P.dest.x - a.x, P.dest.y - a.y) > 700) this.offerWays(P.dest.x, P.dest.y, P.then, P.then && P.then.place || (P.then && P.then.home ? 'Домой' : 'Туда')); else this.walkTo(P.dest.x, P.dest.y, P.then); }, 300); } }
   }
 
   // ------------------------------------------------------------ your own car
@@ -618,7 +647,7 @@ export class Control {
       const r = pilot(C, this.auto, near);
       if (r.done) {
         const A = this.auto; this.auto = null; this.o.buzz('ok');
-        if (A.walk && this.nav) { const n = this.nav; this.o.toast('📍 Приехали — паркуюсь, дальше пешком', 3000); this.park(true); setTimeout(() => { if (this.active && this.mode === 'walk') this.walkTo(n.x, n.y, { place: n.label }); }, 400); return; }
+        if (A.walk && this.nav) { const n = this.nav; this.o.toast('📍 Приехали — паркуюсь, дальше пешком', 3000); this.park(true); setTimeout(() => { if (this.active && this.mode === 'walk') this.walkTo(n.x, n.y, n.then && (n.then.home || n.then.place) ? n.then : { place: n.label }); }, 400); return; }
         this.o.toast('📍 Приехали: ' + A.label + ' — припаркуйся 🅿️', 4000); J = null;
       }
       else J = r;
@@ -648,11 +677,18 @@ export class Control {
     this.o.toast(`🤖 Автопилот: ${n.label} · ${L < 1000 ? Math.round(L / 10) * 10 + ' м' : (L / 1000).toFixed(1) + ' км'}. Тронь джойстик — поведёшь сам`, 4500);
   }
   stopAuto(msg) { if (!this.auto) return; this.auto = null; if (msg) this.o.toast(msg, 2500); }
-  park(quiet = false) {
+  park(quiet = false, leaving = false) { // leaving: the 'off' report carries the car (one request)
     const C = this.car; if (!C) return;
+    const st = streetAt(C.x, C.y);
+    if (st && st.main) { // never in a lane of a through street: the nearest yard drive or side street
+      const k = parkSpot(C.x, C.y, 40, true);
+      if (k) { C.x = k.x; C.y = k.y; if (k.dx * C.dx + k.dy * C.dy < 0) { k.dx = -k.dx; k.dy = -k.dy; } C.dx = k.dx; C.dy = k.dy; C.h = Math.atan2(k.dy, k.dx); }
+      else if (!quiet) { this.o.toast('🚫 Здесь нельзя парковаться — сверни во двор или на тихую улицу', 3500); this.o.buzz('err'); return; }
+    }
     this.auto = null;
     C.v = 0; const rec = C.rec; rec.drive = false; rec.x = C.x; rec.y = C.y; rec.dx = C.dx; rec.dy = C.dy; rec.obj = null;
-    const o = this.o; if (o.inTg() && o.conf() && o.conf().tg) o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: C.dx, dy: C.dy }, park: true });
+    const o = this.o; this.parked = leaving ? { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, dx: C.dx, dy: C.dy } : null;
+    if (!leaving && o.inTg() && o.conf() && o.conf().tg) o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: C.dx, dy: C.dy }, park: true });
     this.sentT = performance.now();
     const s = this.freeSpot(C.x - C.dy * 2.2, C.y + C.dx * 2.2);
     this.car = null; this.mode = 'walk'; this.av.x = s.x; this.av.y = s.y; this.av.alpha = 0; this.joy = null;
@@ -667,7 +703,7 @@ export class Control {
     if (d < 25) { e.hidden = true; if (!n.here) { n.here = true; if (this.mode === 'drive') { this.o.toast('📍 Приехали: ' + n.label + ' — припаркуйся', 3500); this.o.buzz('ok'); } } return; }
     n.here = false;
     const ang = Math.atan2(n.y - y, n.x - x) * 180 / Math.PI + 90;
-    const html = `<i style="transform:rotate(${Math.round(ang / 5) * 5}deg)">⬆</i>${esc(n.label)} · ${d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1) + ' км'}`;
+    const html = `<i style="transform:rotate(${Math.round(ang / 5) * 5}deg)">⬆</i>${esc(n.label)} · ${d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1) + ' км'}<b class="x">✕</b>`;
     if (e.dataset.h !== html) { e.innerHTML = html; e.dataset.h = html; }
     e.hidden = false;
   }
@@ -687,7 +723,7 @@ export class Control {
   async send(off = false, now = false) {
     const o = this.o; if (!o.inTg() || !(o.conf() && o.conf().tg) || !this.player()) return;
     const t = performance.now(); if (!now && t - this.sentT < 5000) return; this.sentT = t;
-    if (off) { const a = this.av, m = this.meetOff ? 'meet' : this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk'; this.meetOff = false; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m } : { off: true }); return; }
+    if (off) { const a = this.av, m = this.meetOff ? 'meet' : this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk'; this.meetOff = false; const pk = this.parked; this.parked = null; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m, parked: pk } : { off: true, parked: pk }); return; }
     const a = this.av; if (!a) return;
     const tn = Date.now(), tr = (this.trail || []).filter(q => tn - q[2] < 7000).slice(-16).map(q => [q[0], q[1], tn - q[2]]);
     if (this.mode === 'drive' && this.car) { const C = this.car; o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: Math.round(C.dx * 1000) / 1000, dy: Math.round(C.dy * 1000) / 1000 }, tr }); return; }

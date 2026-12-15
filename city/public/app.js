@@ -130,7 +130,7 @@ function flyTo(x, y, z, ms = 1400) { flight = { from: { ...cam }, to: { x, y, z 
 
 const pointers = new Map();
 let dragMoved = 0, pinchStart = null;
-let fling = null, vel = { x: 0, y: 0, t: 0 }, lastTap = { t: 0, x: 0, y: 0 };
+let fling = null, vel = { x: 0, y: 0, t: 0 }, lastTap = { t: 0, x: 0, y: 0 }, tapLater = 0;
 canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); dragMoved = 0; flight = null; fling = null; vel = { x: 0, y: 0, t: performance.now() }; });
 canvas.addEventListener('pointermove', e => {
   const p = pointers.get(e.pointerId); if (!p) return;
@@ -153,8 +153,12 @@ canvas.addEventListener('pointermove', e => {
 canvas.addEventListener('pointerup', e => {
   const now = performance.now();
   if (pointers.size === 1 && dragMoved < 10) {
-    if (now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { const w = toWorld(e.clientX, e.clientY); flyTo(w.x, w.y, cam.z * 2, 350); lastTap.t = 0; }
-    else { onTap(e.clientX, e.clientY); lastTap = { t: now, x: e.clientX, y: e.clientY }; }
+    if (now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { clearTimeout(tapLater); const w = toWorld(e.clientX, e.clientY); flyTo(w.x, w.y, cam.z * 2, 350); lastTap.t = 0; }
+    else { // walking my character: a tap sends it off, so wait a moment for a double tap (a zoom) first
+      const x = e.clientX, y = e.clientY;
+      if (control.active) { clearTimeout(tapLater); tapLater = setTimeout(() => onTap(x, y), 260); } else onTap(x, y);
+      lastTap = { t: now, x, y };
+    }
   } else if (pointers.size === 1 && !pinchStart && now - vel.t < 80 && Math.hypot(vel.x, vel.y) > 0.25) fling = { vx: vel.x, vy: vel.y, t: now };
   pointers.delete(e.pointerId); if (pointers.size < 2) pinchStart = null;
 });
@@ -768,7 +772,7 @@ function frame(now) {
         if (p.kind === 'tree' || p.kind === 'yard_tree') { items.push({ y: treeY(p, t), p }); continue; }
         if (p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (p.kind === 'bench' && z >= 3 && night < 0.55 && p.n % 3 !== 0) || animOf(p) || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
         else if (p.kind === 'kids' && z >= 3 && p.n % 3 && night < 0.5) { for (const o of winterKidsItems(p, time)) items.push(o); }
-        else if (p.kind === 'kids' && z >= 3) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
+        else if (p.kind === 'kids' && z >= 3 && night < 0.5) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
       }
       if (z >= 4) for (const a of t.areas) if (a.cls === 'market' && !(a.bb[0] > v.x1 || a.bb[2] < v.x0 || a.bb[1] > v.y1 + 5 || a.bb[3] < v.y0)) for (const st of marketStalls(a, (x, y) => inPath(a.path, x, y) && !onCarriageway(x, y, 1.6, true) && !t.blds.some(b => x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && y > b.bb[1] - 1.5 && y < b.bb[3] + 1.5 && (pointInRing(b.rings[0], x, y) || pointInRing(b.rings[0], x + 1.5, y) || pointInRing(b.rings[0], x - 1.5, y) || pointInRing(b.rings[0], x, y + 1.5) || pointInRing(b.rings[0], x, y - 1.5))))) if (inV(st.x, st.y, 4)) items.push({ y: st.y, stall: st });
       for (const l of lampsOf(t)) if (inV(l.x, l.y, 4)) { items.push({ y: l.y, lamp: l }); lampsVis.push(l); }
@@ -1146,7 +1150,7 @@ const me = { conf: null, member: false, player: null, channel: null };
 const inTg = () => !!(tg && tg.initData);
 async function api(path, body = {}) {
   try {
-    const r = await fetch(path, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: tg && tg.initData, ...body }) });
+    const r = await fetch(path, { method: 'POST', keepalive: true, signal: AbortSignal.timeout ? AbortSignal.timeout(12e3) : undefined, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: tg && tg.initData, ...body }) });
     return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) };
   } catch (e) { return { ok: false, status: 0, d: {} }; }
 }
@@ -1157,10 +1161,11 @@ const chat = new Chat({ api, me: () => me, inTg, toast, buzz, select: n => selec
 // "Следить" from a player's card: the camera follows them; a drag or ✕ stops it
 let watching = null, watchSeen = 0, watchUi = 0;
 { const w = document.createElement('div'); w.id = 'watch'; w.className = 'panel'; w.hidden = true; w.innerHTML = '<span></span><button aria-label="Не следить">✕</button>'; document.body.appendChild(w);
-  const st = document.createElement('style'); st.textContent = '#watch{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top, 0px) + 64px);max-width:calc(100% - 24px);display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:var(--sh);z-index:6}#watch span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#watch button{width:28px;height:28px;border-radius:50%;padding:0;background:rgba(22,26,48,.08);color:var(--ink)}body.ctl #watch{display:none}'; document.head.appendChild(st);
+  const st = document.createElement('style'); st.textContent = '#watch{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top, 0px) + 64px);max-width:calc(100% - 24px);display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:var(--sh);z-index:6}#watch span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#watch button{width:28px;height:28px;border-radius:50%;padding:0;background:rgba(22,26,48,.08);color:var(--ink)}body.ctl #watch{top:calc(var(--top, 0px) + 104px)}'; document.head.appendChild(st);
   w.lastChild.onclick = () => stopWatch(); }
 function startWatch(name) {
   watching = String(name).toLowerCase(); watchSeen = performance.now(); watchUi = 0;
+  if (control.active) { control.follow = false; control.ui.me.hidden = false; } // one camera at a time: «◎ К персонажу» brings mine back
   const r = byName.get(('tg:' + name).toLowerCase()); $('watch').firstChild.textContent = '👁 ' + (r ? r.n : name); $('watch').hidden = false;
   closeCard(); if (cam.z < 3.5) cam.z = 4.5; buzz('sel');
   if (r && r.home && !social.cur.get(watching)) { const h = r.home; cam.x = h.ex; cam.y = h.ey; } // at home (or out of sight): start at the house
@@ -1174,7 +1179,7 @@ function visitPlayer(name) {
   if (!p) return false;
   const ok = control.travelTo(p); if (ok) closeCard(); return ok;
 }
-const control = new Control({ life, cam, canvas, toast, buzz, api, me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
+const control = new Control({ life, cam, canvas, toast, buzz, api, unwatch: () => stopWatch(), me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {

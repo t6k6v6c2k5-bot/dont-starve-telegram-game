@@ -20,8 +20,8 @@ export const KINDS = {
   walk: { e: '🚶', label: 'Погулять', ask: 'Позвать погулять', what: 'прогулка', go: 'идёт на прогулку', at: 'гуляет', done: 'погуляли', place: 'Парк или сквер' },
 };
 const ERR = {
-  'too far': 'Это место слишком далеко от вас обоих', 'bad time': 'Выбери время в ближайшие сутки', 'drink hours': 'Выпить можно позвать с 12:00 до 23:00',
-  'day limit': 'На сегодня хватит приглашений', 'already invited': 'Ты уже позвал(а) этого жителя — ждём ответа', busy: 'В это время уже есть встреча',
+  'too far': 'Это место слишком далеко от вас обоих', 'bad time': 'Выбери время в ближайшие сутки', 'drink hours': 'Выпить можно позвать с 12:00 до 23:00', 'day hours': 'Позвать можно с 07:00 до 23:00',
+  'day limit': 'На сегодня хватит приглашений', 'already invited': 'Ты уже позвал(а) этого жителя — ждём ответа', already: 'Уже договорились', busy: 'В это время уже есть встреча',
   'you ignore': 'Ты скрыл(а) этого жителя', 'no home': 'Сначала выбери дом', 'no such player': 'Этот житель уехал', late: 'Это время уже прошло',
   gone: 'Приглашение больше не действует', 'no player': 'Сначала создай персонажа', 'bad initData': 'Открой город заново из Telegram',
 };
@@ -340,7 +340,7 @@ export class Hangouts {
       const other = hg.a.toLowerCase() === n ? hg.b : hg.a, K = KINDS[hg.k];
       const x = ctl.mode === 'drive' && ctl.car ? ctl.car.x : ctl.av.x, y = ctl.mode === 'drive' && ctl.car ? ctl.car.y : ctl.av.y;
       const d = Math.hypot(x - hg.poi.x, y - hg.poi.y);
-      if (d <= 80 && (ctl.mode === 'walk' || ctl.mode === 'wait' || ctl.mode === 'drive')) { // here: the walk ends, I join them (the others see me sit down: mode 'meet')
+      if (d <= 80 && (ctl.mode === 'walk' || ctl.mode === 'wait')) { // (by car: park first — the autopilot does — then I join on foot) here: the walk ends, I join them (the others see me sit down: mode 'meet')
         ctl.end(`${K.e} Ты на месте! ${hg.k === 'walk' ? 'Гуляете вместе' : 'Садитесь за столик'} с ${other}`, true);
         this.o.buzz('ok'); return;
       }
@@ -445,13 +445,13 @@ export class Hangouts {
     const now = Date.now(), T = kyivTime(now), round = t => Math.ceil(t / 300e3) * 300e3;
     const opts = [['через 30 мин', round(now + 30 * 60e3)], ['через час', round(now + 60 * 60e3)], ['через 2 часа', round(now + 120 * 60e3)]];
     if (T.min < 18 * 60) opts.push(['сегодня в 19:00', now + (19 * 60 - T.min) * 60e3]); else opts.push(['завтра в 12:00', now + (36 * 60 - T.min) * 60e3]);
-    const ok = t => p.kind !== 'drink' || (h => h >= 12 && h < 23)(kyivTime(t).min / 60);
+    const ok = t => (h => p.kind === 'drink' ? h >= 12 && h < 23 : h >= 7 && h < 23)(kyivTime(t).min / 60); // nobody goes for a coffee or a walk at 2 a.m.
     const row1 = el('div', 'optrow'); row1.appendChild(el('span', null, 'Когда')); const c1 = el('div', 'chips');
     for (const [label, t] of opts) {
       if (!ok(t)) continue;
       const c = btn('chip' + (p.at === t ? ' on' : ''), label); c.onclick = () => { p.at = t; this.card(r); }; c1.appendChild(c);
     }
-    if (!c1.children.length) c1.appendChild(el('span', 'soc-note', 'Выпить можно позвать с 12:00 до 23:00'));
+    if (!c1.children.length) c1.appendChild(el('span', 'soc-note', p.kind === 'drink' ? 'Выпить можно позвать с 12:00 до 23:00' : 'Позвать можно с 07:00 до 23:00'));
     row1.appendChild(c1); wrap.appendChild(row1);
     // where
     const row2 = el('div', 'optrow'); row2.appendChild(el('span', null, 'Где')); const c2 = el('div', 'chips');
@@ -465,8 +465,8 @@ export class Hangouts {
     row2.appendChild(c2); wrap.appendChild(row2);
     const go = btn('', K.ask + ' ' + K.e); go.disabled = !(p.at && p.poi); if (go.disabled) go.style.opacity = '.45';
     go.onclick = async () => {
-      if (!(p.at && p.poi)) return;
-      const res = await this.o.api('/api/hangout/invite', { to: p.name, kind: p.kind, at: p.at, poi: p.poi });
+      if (!(p.at && p.poi) || go.disabled) return;
+      go.disabled = true; const res = await this.o.api('/api/hangout/invite', { to: p.name, kind: p.kind, at: p.at, poi: p.poi }); go.disabled = false;
       if (!res.ok) { this.o.toast(ERR[res.d.error] || 'Не получилось, попробуй ещё раз', 3500); this.o.buzz('err'); return; }
       this.o.buzz('ok'); this.o.toast(`${K.e} Приглашение отправлено — ждём ответа`, 3000);
       this.pick = null; await this.refresh(); this.card(r);
@@ -487,14 +487,14 @@ export class Hangouts {
     else if (i.st === 'done') { line = `Ты и ${i.n} ${K.done}`; sub = where; }
     txt.append(el('b', null, K.e + ' ' + line), el('span', null, sub));
     row.append(mini(i.look), txt);
-    const act = (label, cls, fn) => { const b = btn(cls, label); b.onclick = fn; row.appendChild(b); };
+    const act = (label, cls, fn) => { const b = btn(cls, label); b.onclick = async () => { if (b.disabled) return; row.querySelectorAll('button').forEach(x => { x.disabled = true; }); try { await fn(); } finally { row.querySelectorAll('button').forEach(x => { x.disabled = false; }); } }; row.appendChild(b); }; // one tap, one request
     if (i.st === 'pending' && !i.mine) {
       act('Пойду', 'hg-yes', () => this.answer(i, true));
       act('Не смогу', 'hg-no', () => this.answer(i, false));
     } else if (i.st === 'pending' || i.st === 'accepted') {
       if (i.st === 'accepted' && i.poi && Number.isFinite(i.poi.x) && i.at - Date.now() < 4 * 3600e3 && Date.now() < i.at + (i.dur || 45) * 60e3 && this.o.travel)
         act('🧭 Добраться', 'hg-yes', () => { this.o.buzz('sel'); if (!this.o.travel({ x: i.poi.x, y: i.poi.y, label: i.poi.n, id: i.id })) this.o.toast('Сначала выбери дом', 2500); });
-      act('Отменить', 'hg-no', () => this.cancel(i));
+      if (!(i.st === 'accepted' && Date.now() >= i.at)) act('Отменить', 'hg-no', () => this.cancel(i)); // once it has begun there is nothing to cancel
     }
     return row;
   }

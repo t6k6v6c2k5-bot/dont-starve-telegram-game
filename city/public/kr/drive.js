@@ -49,11 +49,13 @@ export function drivable(x, y) {
 // the street the car is on, for the status line
 export function streetAt(x, y) { const r = roadAt(x, y, 1); return r ? { name: r.name || '', main: MAIN.has(r.cls), cls: r.cls } : null; }
 // where a car can stand near (x, y): the nearest drivable spot (the yard drive by the entrance)
-export function parkSpot(x, y, R = 45) {
+export function parkSpot(x, y, R = 45, offMain = false) { // offMain: not on a through street (a parked car would block its lane)
   for (let r = 0; r <= R; r += 1) for (let k = 0; k < Math.max(1, Math.round(r * 1.5)); k++) {
     const a = k / Math.max(1, Math.round(r * 1.5)) * Math.PI * 2, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
     if (drivable(px, py)) {
-      let dx = 1, dy = 0; const rd = roadAt(px, py, 1); if (rd) { const q = project(rd.pts, px, py); dx = q.dx; dy = q.dy; }
+      let dx = 1, dy = 0; const rd = roadAt(px, py, 1);
+      if (offMain && rd && MAIN.has(rd.cls)) continue;
+      if (rd) { const q = project(rd.pts, px, py); dx = q.dx; dy = q.dy; }
       return { x: px, y: py, dx, dy };
     }
   }
@@ -249,14 +251,13 @@ export function pilot(C, R, others) {
   }
   // how fast: the bend ahead, the end of the way, the car in front
   let want = C.lim;
-  let bend = 0, s = 0;
-  for (let k = bi + 1; k < P.length - 1 && s < 30; k++) {
+  let s = -segL(bi) * fu; // metres from the car to each vertex ahead (the first one: what is left of this segment)
+  for (let k = bi + 1; k < P.length - 1 && s < 60; k++) {
     const ax = P[k].x - P[k - 1].x, ay = P[k].y - P[k - 1].y, bx = P[k + 1].x - P[k].x, by = P[k + 1].y - P[k].y, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
     s += la; if (la < 0.01 || lb < 0.01) continue;
     const turn = Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb))));
-    if (turn > 0.35) bend = Math.max(bend, turn * Math.max(0, 1 - s / 35));
+    if (turn > 0.35) { const vb = Math.max(3.2, 12 - turn * 7); want = Math.min(want, Math.sqrt(vb * vb + 2 * 2.5 * Math.max(0, s - 3))); } // brake in time to take the bend at vb
   }
-  if (bend > 0) want = Math.min(want, Math.max(3.2, 12 - bend * 7));
   want = Math.min(want, Math.max(2, Math.sqrt(2 * 2.5 * Math.max(0, left - 4))));
   for (const o of others || []) {
     const ex = o.x - C.x, ey = o.y - C.y, along = ex * C.dx + ey * C.dy, lat = Math.abs(ex * C.dy - ey * C.dx);

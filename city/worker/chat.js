@@ -245,6 +245,7 @@ async function hgInvite(request, env, ctx, H) {
   const at = Math.round(+b.at / 60e3) * 60e3;
   if (!(at - now >= HG_LIMITS.minAhead - 60e3 && at - now <= HG_LIMITS.maxAhead)) return ERR(H, 'bad time', 400);
   if (b.kind === 'drink') { const hr = kyivHourAt(at); if (hr < 12 || hr >= 23) return ERR(H, 'drink hours', 400); }
+  else { const hr = kyivHourAt(at); if (hr < 7 || hr >= 23) return ERR(H, 'day hours', 400); }
   const to = await target(db, b.to);
   if (!to) return ERR(H, 'no such player', 404);
   if (to.tg_id === me.tg_id) return ERR(H, 'self', 400);

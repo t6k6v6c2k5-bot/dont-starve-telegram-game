@@ -14,7 +14,7 @@ import { drawPerson, PEOPLE_KIT, HOOKS, pixelsOf, rectOf } from './life.js';
 import { getTile, tilesIn, pointAt } from './data.js';
 import { G } from './vehicles.js';
 import { onCarriageway } from './traffic.js';
-import { WEATHER } from './weather.js';
+import { WEATHER, snowy } from './weather.js';
 import { nowMs } from './routine.js';
 import { kyivTime } from './schedule.js';
 import { phrasesFor } from './phrases.js';
@@ -141,16 +141,16 @@ const st = (key, init) => { let s = ST.get(key); if (!s) { s = init(); ST.set(ke
 const DOORS_MAX = 40;
 function scenes(tilesV, v, z, night, time, life) {
   const out = [], inV = (x, y, m = 4) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m, day = night < 0.55;
-  let nd = 0;
+  let nd = 0; const sceneSlot = Math.floor(kyivTime(nowMs()).min / 120); // who stands at which door: a new cast every two hours
   for (const t of tilesV) {
     for (const b of t.blds) {
       if (!b._doors || b.bb[2] < v.x0 || b.bb[0] > v.x1 || b.bb[1] > v.y1 + 4 || b.bb[3] < v.y0) continue;
       for (const d of b._doors) {
         if (!inV(d.x, d.y) || nd++ >= DOORS_MAX) continue;
-        const h = h32(d.x, d.y, 1), r = h % 14, ux = -d.ny, uy = d.nx, dy = d.ny > 0 ? b.bb[3] + 0.02 : undefined; // in front of the wall: drawn after the building
+        const h = h32(d.x, d.y, 1 + sceneSlot), r = h % 14, ux = -d.ny, uy = d.nx, dy = d.ny > 0 ? b.bb[3] + 0.02 : undefined; // in front of the wall: drawn after the building
         if (r <= 1 && (day || r === 0)) out.push({ kind: 'smoker', dy, x: d.x + ux * 1.15 + d.nx * 0.3, y: d.y + uy * 1.15 + d.ny * 0.3, seed: h, d, key: 's' + h });
         else if (r === 2 && day) out.push({ kind: 'pair', dy, x: d.x + d.nx * 2.2, y: d.y + d.ny * 2.2, ux, uy, seed: h, key: 'p' + h });
-        else if (r === 3 && day && WEATHER.kind !== 'rain') out.push({ kind: 'shovel', dy, x: d.x + d.nx * 2.6, y: d.y + d.ny * 2.6, ux, uy, seed: h, key: 'v' + h });
+        else if (r === 3 && day && snowy()) out.push({ kind: 'shovel', dy, x: d.x + d.nx * 2.6, y: d.y + d.ny * 2.6, ux, uy, seed: h, key: 'v' + h });
         else if (r === 4 && night < 0.8) out.push({ kind: 'phone', dy, x: d.x - ux * 1.3 + d.nx * 0.6, y: d.y - uy * 1.3 + d.ny * 0.6, seed: h, key: 'f' + h });
       }
     }
