@@ -238,7 +238,14 @@ async function savePlayer(request, env, ctx, url) {
 async function webhook(request, env, ctx) {
   if (!env.BOT_TOKEN || !safeEq(request.headers.get('x-telegram-bot-api-secret-token') || '', hex(await hmac('tg-webhook', env.BOT_TOKEN)).slice(0, 48))) return new Response('no', { status: 401 });
   const up = await request.json().catch(() => ({}));
-  const app = env.APP_URL || 'https://pixel-city.vladgol2284.workers.dev/';
+  const app = appUrl(env);
+  const priv = up.message && up.message.chat && up.message.chat.type === 'private' && up.message.from;
+  if (priv && /^\/(un)?mute(\s|@|$)/.test(up.message.text || '')) { // the bot's greetings from other players: off / on
+    const off = !/^\/unmute/.test(up.message.text);
+    await setPref(env.DB, up.message.from.id, 'mute', off ? 1 : 0);
+    ctx.waitUntil(tg(env, 'sendMessage', { chat_id: up.message.chat.id, text: off ? 'Готово: больше не пришлю, кто тебе машет. Включить снова: /unmute' : 'Готово: снова буду сообщать, кто тебе машет. Выключить: /mute' }));
+  }
+  if (priv && /^\/start(\s|@|$)/.test(up.message.text || '')) ctx.waitUntil(setPref(env.DB, up.message.from.id, 'bot_ok', 1).catch(() => {})); // they started the bot: it may write to them
   if (up.message && up.message.chat && up.message.chat.type === 'private' && /^\/start(\s|@|$)/.test(up.message.text || '')) {
     const kb = [[{ text: '🏙 Открыть город', web_app: { url: app } }]];
     if (channelUrl(env)) kb.push([{ text: '📣 Канал города', url: channelUrl(env) }]);
@@ -280,6 +287,152 @@ async function recheckPlayers(env) {
     if (r.active && !m) ev.push(`${r.name} уехал(а) из города`);
   }
   await addEvents(env.DB, ev.slice(0, 5));
+}
+
+// ---------------------------------------------------------------- social: preset greetings between players, neighbours
+// No free text ever travels between players: only these preset actions. Writes are authenticated by initData,
+// rate-limited per sender and per pair (rolling 24 h), and the recipient can ignore a sender or mute the bot.
+const ACTS = new Set(['wave', 'knock', 'snowball', 'coffee', 'flowers', 'heart', 'laugh', 'fire', 'like', 'tree']);
+const ACT_TEXT = { wave: 'машет тебе 👋', knock: 'стучит в твоё окно ✊', snowball: 'кидает в тебя снежок ❄️', coffee: 'угощает тебя кофе ☕', flowers: 'дарит тебе цветы 💐',
+  heart: 'шлёт тебе ❤️', laugh: 'шлёт тебе 😂', fire: 'шлёт тебе 🔥', like: 'шлёт тебе 👍', tree: 'поздравляет тебя с праздниками 🎄', friend: 'добавляет тебя в соседи 🏠' };
+export const SOCIAL_LIMITS = { min: 8, day: 80, pair: 6, friends: 200 };
+const DM_GAP = 20 * 60e3; // at most one bot message per recipient per 20 minutes
+const appUrl = env => env.APP_URL || 'https://pixel-city.vladgol2284.workers.dev/';
+let socialReady = null;
+const ensureSocial = db => socialReady || (socialReady = db.batch([
+  db.prepare('CREATE TABLE IF NOT EXISTS pokes (id INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0)'), // seen: 0 new, 1 delivered, 2 swallowed (the recipient ignores the sender)
+  db.prepare('CREATE INDEX IF NOT EXISTS pokes_to ON pokes (to_id, id)'),
+  db.prepare('CREATE INDEX IF NOT EXISTS pokes_from ON pokes (from_id, ts)'),
+  db.prepare('CREATE TABLE IF NOT EXISTS neighbours (from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (from_id, to_id))'),
+  db.prepare('CREATE INDEX IF NOT EXISTS neighbours_to ON neighbours (to_id)'),
+  db.prepare('CREATE TABLE IF NOT EXISTS ignores (from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, PRIMARY KEY (from_id, to_id))'),
+  db.prepare('CREATE TABLE IF NOT EXISTS social_prefs (tg_id INTEGER PRIMARY KEY, mute INTEGER NOT NULL DEFAULT 0, bot_ok INTEGER NOT NULL DEFAULT 0, last_dm INTEGER NOT NULL DEFAULT 0)'),
+]).catch(e => { socialReady = null; throw e; }));
+// the sender: a valid initData of a player who is still in the channel
+async function socialAuth(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const u = await tgUser(body.initData, env);
+  if (!u) return { err: json({ error: 'bad initData' }, 401) };
+  const row = await env.DB.prepare('SELECT tg_id, name, active FROM players WHERE tg_id = ?').bind(u.id).first();
+  if (!row) return { err: json({ error: 'no player' }, 403) };
+  if (!row.active) return { err: json({ error: 'not a member', channel: channelUrl(env) }, 403) };
+  return { body, u, me: row };
+}
+// players are addressed by their public name (the one /api/state already shows), never by Telegram id
+const socialTarget = (db, name) => db.prepare('SELECT tg_id, name FROM players WHERE name = ? AND active = 1 AND home IS NOT NULL').bind(String(name || '').trim().slice(0, 16)).first();
+export async function socialRate(db, from, to, now) {
+  const r = await db.prepare('SELECT COUNT(*) AS d, COALESCE(SUM(ts > ?), 0) AS m, COALESCE(SUM(to_id = ?), 0) AS p FROM pokes WHERE from_id = ? AND ts > ?').bind(now - 60e3, to, from, now - 864e5).first();
+  if (r.m >= SOCIAL_LIMITS.min) return 'too fast';
+  if (r.d >= SOCIAL_LIMITS.day) return 'day limit';
+  if (r.p >= SOCIAL_LIMITS.pair) return 'pair limit';
+  return null;
+}
+async function socialPoke(env, ctx, me, to, kind, now) {
+  const db = env.DB;
+  const ign = await db.prepare('SELECT 1 AS x FROM ignores WHERE from_id = ? AND to_id = ?').bind(to.tg_id, me.tg_id).first();
+  await db.prepare('INSERT INTO pokes (from_id, to_id, kind, ts, seen) VALUES (?, ?, ?, ?, ?)').bind(me.tg_id, to.tg_id, kind, now, ign ? 2 : 0).run();
+  if (!ign) ctx.waitUntil(socialNotify(env, to.tg_id, me.name, kind, now)); // an ignored sender gets the same "ok": nothing leaks
+}
+// a bot message to the recipient: only if they started the bot (or allowed it in the Mini App), did not mute it, and not too often
+async function socialNotify(env, to, fromName, kind, now) {
+  if (!env.BOT_TOKEN) return;
+  const db = env.DB;
+  const p = await db.prepare('SELECT mute, bot_ok, last_dm FROM social_prefs WHERE tg_id = ?').bind(to).first();
+  if (!p || p.mute || !p.bot_ok || now - p.last_dm < DM_GAP) return;
+  const c = await db.prepare('UPDATE social_prefs SET last_dm = ? WHERE tg_id = ? AND last_dm = ?').bind(now, to, p.last_dm).run(); // claim the slot: two quick pokes send one message
+  if (!c.meta || !c.meta.changes) return;
+  const r = await tg(env, 'sendMessage', { chat_id: to, text: `${fromName} ${ACT_TEXT[kind]}\n\nЗагляни в Mini KR — ответь соседу.\nНе присылать такие сообщения: /mute`, reply_markup: { inline_keyboard: [[{ text: '🏙 Открыть город', web_app: { url: appUrl(env) } }]] } });
+  if (!r.ok && r.error_code === 403) await db.prepare('UPDATE social_prefs SET bot_ok = 0 WHERE tg_id = ?').bind(to).run(); // blocked the bot
+}
+const setPref = (db, id, col, v) => db.prepare(`INSERT INTO social_prefs (tg_id, ${col}) VALUES (?, ?) ON CONFLICT(tg_id) DO UPDATE SET ${col} = excluded.${col}`).bind(id, v).run();
+// POST { initData, to: name, kind }
+async function socialSend(request, env, ctx) {
+  const a = await socialAuth(request, env); if (a.err) return a.err;
+  const kind = String(a.body.kind || '');
+  if (!ACTS.has(kind)) return json({ error: 'bad kind' }, 400);
+  const db = env.DB, now = Date.now();
+  const to = await socialTarget(db, a.body.to);
+  if (!to) return json({ error: 'no such player' }, 404);
+  if (to.tg_id === a.me.tg_id) return json({ error: 'self' }, 400);
+  const lim = await socialRate(db, a.me.tg_id, to.tg_id, now);
+  if (lim) return json({ error: lim }, 429);
+  await socialPoke(env, ctx, a.me, to, kind, now);
+  return json({ ok: true });
+}
+// POST { initData, to: name, on: true|false } — "add as neighbour"; the other side is told once per add
+async function socialFriend(request, env, ctx) {
+  const a = await socialAuth(request, env); if (a.err) return a.err;
+  const db = env.DB, now = Date.now();
+  const to = await socialTarget(db, a.body.to);
+  if (!to) return json({ error: 'no such player' }, 404);
+  if (to.tg_id === a.me.tg_id) return json({ error: 'self' }, 400);
+  if (a.body.on === false) {
+    await db.prepare('DELETE FROM neighbours WHERE from_id = ? AND to_id = ?').bind(a.me.tg_id, to.tg_id).run();
+    return json({ ok: true, on: false });
+  }
+  const n = await db.prepare('SELECT COUNT(*) AS n FROM neighbours WHERE from_id = ?').bind(a.me.tg_id).first();
+  if (n.n >= SOCIAL_LIMITS.friends) return json({ error: 'too many friends' }, 429);
+  const lim = await socialRate(db, a.me.tg_id, to.tg_id, now);
+  if (lim) return json({ error: lim }, 429);
+  const r = await db.prepare('INSERT OR IGNORE INTO neighbours (from_id, to_id, ts) VALUES (?, ?, ?)').bind(a.me.tg_id, to.tg_id, now).run();
+  if (r.meta && r.meta.changes) await socialPoke(env, ctx, a.me, to, 'friend', now);
+  return json({ ok: true, on: true });
+}
+// POST { initData, to: name, on } — stop receiving anything from this player (and drop them from my neighbours)
+async function socialIgnore(request, env) {
+  const a = await socialAuth(request, env); if (a.err) return a.err;
+  const db = env.DB;
+  const to = await db.prepare('SELECT tg_id FROM players WHERE name = ?').bind(String(a.body.to || '').trim().slice(0, 16)).first();
+  if (!to || to.tg_id === a.me.tg_id) return json({ error: 'no such player' }, 404);
+  if (a.body.on === false) await db.prepare('DELETE FROM ignores WHERE from_id = ? AND to_id = ?').bind(a.me.tg_id, to.tg_id).run();
+  else await db.batch([
+    db.prepare('INSERT OR IGNORE INTO ignores (from_id, to_id) VALUES (?, ?)').bind(a.me.tg_id, to.tg_id),
+    db.prepare('DELETE FROM neighbours WHERE from_id = ? AND to_id = ?').bind(a.me.tg_id, to.tg_id),
+    db.prepare('UPDATE pokes SET seen = 2 WHERE to_id = ? AND from_id = ? AND seen = 0').bind(a.me.tg_id, to.tg_id),
+  ]);
+  return json({ ok: true });
+}
+// POST { initData, mute }
+async function socialPrefs(request, env) {
+  const a = await socialAuth(request, env); if (a.err) return a.err;
+  await setPref(env.DB, a.me.tg_id, 'mute', a.body.mute ? 1 : 0);
+  return json({ ok: true, mute: !!a.body.mute });
+}
+// POST { initData } — what came to me this week (marked delivered), my neighbours, who added me, my settings
+async function socialInbox(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const u = await tgUser(body.initData, env);
+  if (!u) return json({ error: 'bad initData' }, 401);
+  const db = env.DB, id = u.id, now = Date.now();
+  if (u.allows_write_to_pm) await setPref(db, id, 'bot_ok', 1);
+  const row = await db.prepare('SELECT tg_id, active FROM players WHERE tg_id = ?').bind(id).first();
+  if (!row) return json({ player: false, items: [], friends: [], fans: [], ignored: [], mute: false });
+  const look = s => { try { return JSON.parse(s); } catch { return {}; } };
+  const [items, friends, fans, ign, prefs] = await Promise.all([
+    db.prepare(`SELECT p.id, p.kind, p.ts, p.seen, pl.name, pl.look FROM pokes p JOIN players pl ON pl.tg_id = p.from_id
+      WHERE p.to_id = ? AND p.seen < 2 AND p.ts > ? AND pl.active = 1 AND NOT EXISTS (SELECT 1 FROM ignores i WHERE i.from_id = p.to_id AND i.to_id = p.from_id)
+      ORDER BY p.id DESC LIMIT 30`).bind(id, now - 7 * 864e5).all(),
+    db.prepare(`SELECT pl.name, pl.look, EXISTS (SELECT 1 FROM neighbours m WHERE m.from_id = n.to_id AND m.to_id = n.from_id) AS mutual
+      FROM neighbours n JOIN players pl ON pl.tg_id = n.to_id WHERE n.from_id = ? AND pl.active = 1 ORDER BY n.ts DESC LIMIT 200`).bind(id).all(),
+    db.prepare(`SELECT pl.name, pl.look FROM neighbours n JOIN players pl ON pl.tg_id = n.from_id WHERE n.to_id = ? AND pl.active = 1
+      AND NOT EXISTS (SELECT 1 FROM neighbours m WHERE m.from_id = n.to_id AND m.to_id = n.from_id)
+      AND NOT EXISTS (SELECT 1 FROM ignores i WHERE i.from_id = n.to_id AND i.to_id = n.from_id) ORDER BY n.ts DESC LIMIT 50`).bind(id).all(),
+    db.prepare('SELECT pl.name FROM ignores i JOIN players pl ON pl.tg_id = i.to_id WHERE i.from_id = ?').bind(id).all(),
+    db.prepare('SELECT mute, bot_ok FROM social_prefs WHERE tg_id = ?').bind(id).first(),
+  ]);
+  if (items.results.some(r => r.seen === 0)) await db.prepare('UPDATE pokes SET seen = 1 WHERE to_id = ? AND seen = 0').bind(id).run();
+  return json({
+    player: true,
+    items: items.results.map(r => ({ id: r.id, k: r.kind, t: r.ts, n: r.name, look: look(r.look), fresh: r.seen === 0 })),
+    friends: friends.results.map(r => ({ n: r.name, look: look(r.look), m: !!r.mutual })),
+    fans: fans.results.map(r => ({ n: r.name, look: look(r.look) })),
+    ignored: ign.results.map(r => r.name),
+    mute: !!(prefs && prefs.mute), bot: !!(prefs && prefs.bot_ok),
+  });
+}
+async function socialCleanup(env) {
+  await ensureSocial(env.DB);
+  await env.DB.prepare('DELETE FROM pokes WHERE ts < ?').bind(Date.now() - 30 * 864e5).run();
 }
 
 // ---------------------------------------------------------------- map files in D1
@@ -387,7 +540,8 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT' } });
     try {
-      if (url.pathname.startsWith('/api/me') || url.pathname === '/tg/webhook' || url.pathname === '/api/state' || url.pathname.startsWith('/api/admin/player')) await ensurePlayers(env.DB);
+      if (url.pathname.startsWith('/api/me') || url.pathname === '/tg/webhook' || url.pathname === '/api/state' || url.pathname.startsWith('/api/admin/player') || url.pathname.startsWith('/api/social/')) await ensurePlayers(env.DB);
+      if (url.pathname.startsWith('/api/social/') || url.pathname === '/tg/webhook') await ensureSocial(env.DB);
       if (url.pathname === '/api/state' && request.method === 'GET') {
         const cache = caches.default, key = new Request(url.origin + '/api/state');
         let res = await cache.match(key);
@@ -434,6 +588,11 @@ export default {
       }
       if (url.pathname === '/api/me' && request.method === 'POST') return me(request, env);
       if (url.pathname === '/api/me/save' && request.method === 'POST') return savePlayer(request, env, ctx, url);
+      if (url.pathname === '/api/social/inbox' && request.method === 'POST') return socialInbox(request, env);
+      if (url.pathname === '/api/social/send' && request.method === 'POST') return socialSend(request, env, ctx);
+      if (url.pathname === '/api/social/friend' && request.method === 'POST') return socialFriend(request, env, ctx);
+      if (url.pathname === '/api/social/ignore' && request.method === 'POST') return socialIgnore(request, env);
+      if (url.pathname === '/api/social/prefs' && request.method === 'POST') return socialPrefs(request, env);
       if (url.pathname === '/api/config' && request.method === 'GET') return json({ tg: !!(env.BOT_TOKEN && env.TG_CHANNEL), channel: channelUrl(env), bot: env.BOT_NAME || null });
       if (url.pathname === '/tg/webhook' && request.method === 'POST') return webhook(request, env, ctx);
       if (url.pathname === '/api/admin/tg-setup' && request.method === 'POST') {
@@ -458,5 +617,6 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(economy(env));
     ctx.waitUntil(recheckPlayers(env));
+    ctx.waitUntil(socialCleanup(env));
   },
 };

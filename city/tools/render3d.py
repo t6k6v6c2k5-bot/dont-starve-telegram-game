@@ -73,18 +73,23 @@ def glb_meshes(path):
                     col = [c ** (1 / 2.2) for c in col[:3]] + [col[3] if len(col) > 3 else 1.0]  # back to display sRGB
                     if mt.get('emissiveFactor') and max(mt['emissiveFactor']) > 0.3: col.append('emi')
                     if mt.get('name', '').startswith('paint'): col.append('paint')
+                    col.append('n=' + mt.get('name', ''))
                 out.append((tri, col))
         for c in node.get('children', []): walk(c, M)
     for r in js['scenes'][js.get('scene', 0)]['nodes']: walk(r, np.eye(4))
     return out
 
 
-def raster(meshes, heading=None, snow=True, ppm=None):
+def raster(meshes, heading=None, snow=True, ppm=None, box=None, tex=None, regions=None, edge_dz=0.35):
+    """box=(half_width, top, bottom) in metres: a fixed frame about the anchor (people cells) instead of the tight one.
+    tex={name: (array HxWx3, ppm, colour?)}: a material called '<region>_<tex>...' samples that tileable texture in model
+    space (triplanar, before the heading turn, so the pattern stays on the cloth); detail maps multiply the base colour,
+    colour maps replace it. regions={region: id}: also return a per-pixel region-id map (for tinting at run time)."""
     ppm = ppm or PPM
     tris, cols = [], []
     for tri, col in meshes:
         tris.append(tri); cols += [col] * len(tri)
-    T = np.concatenate(tris)
+    T = np.concatenate(tris); T0 = T
     if heading is not None:  # turn about the centre for vehicles
         c = np.zeros(3)  # vehicles are modelled about their centre, front toward +x
         a = heading; R = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
@@ -94,15 +99,20 @@ def raster(meshes, heading=None, snow=True, ppm=None):
     up = lambda v: np.ceil(v / SS) * SS
     m = up(max(-X.min(), X.max()) + 2)
     x0, x1 = -m, m  # symmetric about the anchor
-    if heading is None:  # anchor at the bottom centre: the front (south) edge on the ground, y=0
+    if box is not None:
+        x0, x1 = -up(box[0] * s), up(box[0] * s); y0, y1 = -up(box[1] * s), up(box[2] * s)
+    elif heading is None:  # anchor at the bottom centre: the front (south) edge on the ground, y=0
         y0, y1 = -up(-Y.min() + 2), up(max(0, Y.max()))
     else:  # vehicles: anchor in the middle of the picture
         m = up(max(-Y.min(), Y.max()) + 2)
         y0, y1 = -m, m
     W, H = int(x1 - x0), int(y1 - y0)
     img = np.zeros((H, W, 4)); zb = np.full((H, W), -1e9); pm = np.zeros((H, W))
+    rid = np.zeros((H, W), np.int16) if regions else None
     e1 = T[:, 1] - T[:, 0]; e2 = T[:, 2] - T[:, 0]; N = np.cross(e1, e2)
     nl = np.linalg.norm(N, axis=1); N = N / np.maximum(nl[:, None], 1e-12)
+    N0 = np.cross(T0[:, 1] - T0[:, 0], T0[:, 2] - T0[:, 0]); N0 = N0 / np.maximum(np.linalg.norm(N0, axis=1)[:, None], 1e-12)
+    names = [next((f[2:] for f in c[4:] if isinstance(f, str) and f.startswith('n=')), '') for c in cols]
     for i in range(len(T)):
         if nl[i] < 1e-12: continue
         n = N[i]
@@ -124,6 +134,15 @@ def raster(meshes, heading=None, snow=True, ppm=None):
         if not w.any(): continue
         col = cols[i]
         c = np.array(col[:3], float)
+        nm = names[i]; parts = nm.split('_')
+        tx = tex.get(parts[1]) if tex and len(parts) > 1 else None
+        if tx is not None:  # sample the cloth texture at the model-space point under each pixel
+            P = l0[w, None] * T0[i, 0] + l1[w, None] * T0[i, 1] + l2[w, None] * T0[i, 2]
+            ax = int(np.argmax(np.abs(N0[i])))
+            ua, va = {2: (0, 1), 0: (1, 2), 1: (0, 2)}[ax]  # project on the plane the face looks along
+            ta, tp, iscol = tx
+            u = np.floor(P[:, ua] * tp).astype(int) % ta.shape[1]; v = np.floor(-P[:, va] * tp).astype(int) % ta.shape[0]
+            c = ta[v, u] if iscol else c[None, :] * ta[v, u]
         if 'emi' in col[4:]:  # emissive: unlit
             sh = c
         else:
@@ -134,6 +153,7 @@ def raster(meshes, heading=None, snow=True, ppm=None):
         sub[w] = dd[w]
         reg = img[by0:by1 + 1, bx0:bx1 + 1]
         reg[w, :3] = np.clip(sh, 0, 1); reg[w, 3] = col[3]
+        if rid is not None: rid[by0:by1 + 1, bx0:bx1 + 1][w] = regions.get(parts[0], 0)
         pm[by0:by1 + 1, bx0:bx1 + 1][w] = 1.0 if 'paint' in col[4:] else 0.0
     # a dark outline where depth jumps (the pixel-art contour), then downsample
     a = img[..., 3] > 0
@@ -141,7 +161,7 @@ def raster(meshes, heading=None, snow=True, ppm=None):
     zz = np.where(a, zb, -1e9)
     for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
         sh_z = np.roll(np.roll(zz, dy, 0), dx, 1)
-        edge |= a & (sh_z < zz - 0.35)
+        edge |= a & (sh_z < zz - edge_dz)
     img[edge, :3] *= 0.55
     hh, ww = H // SS * SS, W // SS * SS
     im = img[:hh, :ww].reshape(hh // SS, SS, ww // SS, SS, 4)
@@ -151,6 +171,11 @@ def raster(meshes, heading=None, snow=True, ppm=None):
     msk = pm[:hh, :ww].reshape(hh // SS, SS, ww // SS, SS).mean((1, 3))
     im_ = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), 'RGBA')
     mk = Image.fromarray((np.clip(msk, 0, 1) * 255).astype(np.uint8), 'L') if pm.any() else None
+    if rid is not None:  # the region most of each output pixel's opaque samples belong to
+        rr = rid[:hh, :ww].reshape(hh // SS, SS, ww // SS, SS); aa = a[:hh, :ww].reshape(hh // SS, SS, ww // SS, SS)
+        ids = sorted(set(regions.values()) | {0})
+        cnt = np.stack([((rr == k) & aa).sum((1, 3)) for k in ids])
+        return im_, ww / s, mk, np.array(ids, np.uint8)[cnt.argmax(0)]
     return im_, ww / s, mk
 
 

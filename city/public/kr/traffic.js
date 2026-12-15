@@ -242,7 +242,8 @@ export function stepCars(life, dt, inV) {
     const standAt = g => obs.push([g + IDM_S0 - 0.4, c.v, false]); // a virtual standing leader: the bumper comes to rest at g
     const myLen = lenOf(c), nose = Math.max(0, myLen / 2 - 2.3); // stop lines are for the front bumper
     const acc0 = c.type === 'bus' || c.type === 'trolley' || c.type === 'truck' ? 0.8 : 1.2;
-    if (c.laneT !== undefined) c.lane += (c.laneT - c.lane) * Math.min(1, dt * 1.2); // pulling over to the kerb / back out
+    c.latV = 0;
+    if (c.laneT !== undefined) { const dl = (c.laneT - c.lane) * Math.min(1, dt * 1.2); c.lane += dl; c.latV = dl / Math.max(dt, 1e-3); } // pulling over to the kerb / back out
     if (c.stopBehind) { // the patrol pulls in 7 m behind the car it stopped, never past it
       const o = c.stopBehind, gap = (o.x - c.x) * hx + (o.y - c.y) * hy - 7;
       v0 = Math.min(v0, 6); standAt(gap);
@@ -387,6 +388,10 @@ export function stepCars(life, dt, inV) {
     const p = pointAt(c.r.pts, Math.max(0, Math.min(c.r.len, c.d)));
     const off = c.lane * c.dirn;
     c.dx = p.dx * c.dirn; c.dy = p.dy * c.dirn;
+    if (c.latV) { // drifting across lanes (to a stop, to the kerb, a lane change): the body turns into the move, never crabs sideways
+      const a = Math.max(-0.45, Math.min(0.45, Math.atan2(c.latV, Math.max(c.v, 1.5)))), ca = Math.cos(a), sa = Math.sin(a);
+      const tx = c.dx, ty = c.dy; c.dx = tx * ca - ty * sa; c.dy = ty * ca + tx * sa;
+    }
     c.x = p.x - p.dy * off; c.y = p.y + p.dx * off;
     c.z = liftAt(c.r, c.d);
   }

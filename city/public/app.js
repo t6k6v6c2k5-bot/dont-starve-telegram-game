@@ -14,6 +14,7 @@ import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
   drawKid, drawGrannies, stepFlocks, drawFlocks, stepDogs, dogItems, crewItems, riderItems, winterKidsItems, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
 } from './kr/life.js';
+import { Social } from './kr/social.js';
 
 const params = new URLSearchParams(location.search);
 const VIDEO = params.has('video');
@@ -305,6 +306,7 @@ const flatY = h => h.y - (h.floor * 3 + 1.5) * K;
 function onTap(sx, sy) {
   const p = toWorld(sx, sy);
   if (picking) return pickHouseAt(p, sy);
+  const sr = social.hit(p, cam.z); if (sr) { select(sr.u, false); return; } // a tap on a player's character
   let best = null, bd = 26 / cam.z + 2;
   for (const list of homesByBld.values()) for (const { r, h } of list) {
     const d = Math.hypot(p.x - h.x, p.y - flatY(h));
@@ -409,6 +411,7 @@ function showCard(r) {
   $('card-days').textContent = days === 0 ? 'новосёл' : 'с ' + new Date(r.t).toLocaleDateString('ru', { day: 'numeric', month: 'short' });
   $('card-status').textContent = r.a ? '' : 'Больше не живёт в городе — квартира пустует';
   $('card-ig').href = 'https://instagram.com/' + encodeURIComponent(r.u);
+  social.card(r);
   $('card').hidden = false; syncBack(); buzz();
 }
 function districtAt(x, y) { let best = '', bd = 4e3; for (const [lx, ly, name] of meta.labels || []) { const d = Math.hypot(lx - x, ly - y); if (d < bd) { bd = d; best = name; } } return best; } // the nearest place name on the map
@@ -670,7 +673,7 @@ function frame(now) {
   for (const m of life.trains || []) for (const c of m.cars) if (inV(c.x, c.y, 25)) items.push({ y: c.y, rcar: c });
   for (const b of life.belaz || []) if (inV(b.x, b.y, 15)) items.push({ y: b.y, belaz: b });
   for (const b of life.balls) items.push({ y: Math.max(b.y0, b.y1), ball: b });
-  if (z >= 3 && night < 0.55) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null) { const a = strollAt(r, h, time); if (inV(a.x, a.y, 4)) items.push({ y: a.y, av: a }); }
+  if (z >= 3 && night < 0.55) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null) { const a = strollAt(r, h, time); if (inV(a.x, a.y, 4)) { items.push({ y: a.y, av: a }); social.track(r, a); } }
   if (!BAKE && !frame.force && !VIDEO) { // spend this frame's sprite budget on the houses nearest the middle of the screen first
     const bl = []; for (const it of items) if (it.b) bl.push([it.b, Math.hypot((it.b.bb[0] + it.b.bb[2]) / 2 - cam.x, (it.b.bb[1] + it.b.bb[3]) / 2 - cam.y)]);
     bl.sort((a, b) => a[1] - b[1]);
@@ -771,6 +774,8 @@ function frame(now) {
     ctx.globalAlpha = 1;
     if (s < 4 && z >= VEC_MIN) farLights(tilesV, v, z, night);
   }
+
+  social.draw(ctx, time, z, v); // greetings between players: bubbles, snowballs, friends' windows
 
   // ---- screen-space finish: snowfall, grade, vignette, labels
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -986,12 +991,14 @@ async function api(path, body = {}) {
     return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) };
   } catch (e) { return { ok: false, status: 0, d: {} }; }
 }
+const social = new Social({ api, me: () => me, inTg, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
   try { me.conf = await fetch('/api/config').then(r => r.json()); } catch (e) { me.conf = { tg: false }; }
   if (me.conf.tg && inTg()) { const r = await api('/api/me'); if (r.ok) { me.member = !!r.d.member; me.player = r.d.player; me.channel = r.d.channel; } }
   me.channel = me.channel || me.conf.channel;
   updateMeBtn(); $('mebtn').hidden = VIDEO || TIMELAPSE;
+  social.start();
 }
 function updateMeBtn() {
   const p = me.player;
@@ -1071,7 +1078,7 @@ function errText(d) {
 async function saveMe(home) {
   const r = await api('/api/me/save', { name: draft.name, look: draft.look, ...(home ? { home } : {}) });
   if (!r.ok) { if (r.d.error === 'not a member') { me.member = false; } return r; }
-  me.player = r.d.player; updateMeBtn();
+  me.player = r.d.player; updateMeBtn(); if (!social.data) social.start();
   await loadState();
   return r;
 }
@@ -1201,6 +1208,6 @@ if (!TIMELAPSE && !BAKE) {
 $('loading').remove();
 if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 if (!BAKE) requestAnimationFrame(frame);
-window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life };
+window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
 $('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });
