@@ -88,8 +88,8 @@ export class Visit {
     const R = this.o.resident(c.n); if (!R || !R.home) { this.o.toast('Не нашёл квартиру — попробуй ещё раз'); this.leave(); return; }
     const flat = await this.o.api('/api/flat/get', { name: c.n });
     if (this.cur !== c) return;
-    if (!flat.ok) { this.o.toast('Не удалось загрузить квартиру'); this.leave(); return; }
-    this.o.home().open(R.home, { patch: flat.d.patch, month: flat.d.month, owner: c.n, title: '🏠 В гостях · ' + c.n, outLabel: '🚪 Уйти', onOut: () => this.leave(), others: () => c.other && c.other.x != null && c.other.age < 90e3 ? [{ n: c.n, x: c.other.x, y: c.other.y, look: c.other.look || R.look }] : [],
+    const F = flat.ok && flat.d ? flat.d : {}; // no furniture data (a bad network): the flat as built
+    this.o.home().open(R.home, { patch: F.patch, month: F.month, owner: c.n, title: '🏠 В гостях · ' + c.n, outLabel: '🚪 Уйти', onOut: () => this.leave(), others: () => c.other && c.other.x != null && c.other.age < 90e3 ? [{ n: c.n, x: c.other.x, y: c.other.y, look: c.other.look || R.look }] : [],
       stairs: { text: c.n + ' открывает дверь', then: () => this.o.toast('🏠 Ты в гостях · ' + c.n + '. «Уйти» — выйти на улицу', 3500) } });
   }
   leave() {
