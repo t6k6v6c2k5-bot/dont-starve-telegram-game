@@ -1,0 +1,6 @@
+# a wooden sandbox with the mushroom canopy
+frame = box(2.2, 2.2, 0.3, z0=0, at=(0, 1.1, 0)) | cut(box(1.9, 1.9, 0.5, z0=0.06, at=(0, 1.1, 0))) | mat("wood", color=(0.62, 0.42, 0.26))
+sand = box(1.9, 1.9, 0.18, z0=0.02, at=(0, 1.1, 0)) | mat("sand", color=(0.9, 0.86, 0.8))
+stem = cyl(0.08, 1.6, z0=0.1, at=(0, 1.1, 0)) | mat("stem", color=(0.9, 0.85, 0.7))
+cap = revolve([(0, 2.15), (0.6, 2.05), (1.0, 1.75), (1.05, 1.68), (0, 1.68)], segs=24) | move(0, 1.1, 0) | mat("cap", color=(0.86, 0.22, 0.2))
+dots = [sphere(0.09, segs=8, at=(0.55 * cos(i * 1.26), 1.1 + 0.55 * sin(i * 1.26), 2.02)) for i in range(5)] | mat("dots", color=(0.97, 0.97, 0.95))

@@ -1,0 +1,6 @@
+# yard carousel: a round platform on a hub, a handrail ring with spokes
+deck = cyl(1.0, 0.08, segs=24, z0=0.3, at=(0, 1.0, 0)) | mat("deckc", color=(0.9, 0.3, 0.25))
+hub = cyl(0.12, 0.3, z0=0, at=(0, 1.0, 0)) | mat("hub", color=(0.3, 0.3, 0.3))
+post = cyl(0.05, 0.75, z0=0.38, at=(0, 1.0, 0)) | mat("hub", color=(0.3, 0.3, 0.3))
+ring = torus(0.85, 0.035, segs=24, rings=8, at=(0, 1.0, 1.0)) | mat("ringc", color=(0.95, 0.8, 0.2))
+spokes = [box(0.03, 0.03, 0.62, z0=0.38, at=(0.85 * cos(i * pi / 3), 1.0 + 0.85 * sin(i * pi / 3), 0)) for i in range(6)] | mat("ringc", color=(0.95, 0.8, 0.2))

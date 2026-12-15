@@ -1220,14 +1220,14 @@ function bakeTrees(ctx, areas, x0, y0, cm, s) {
 
 // ---------------------------------------------------------------- small props baked into the ground
 const PROP_SPR = {
-  bench: ['bench_w', 'bench_g', 'bench_w'], grannies: ['bench_w'], swing: ['swing'], slide: ['slide'],
-  play: ['rocket', 'dome', 'carousel', 'sandbox', 'playhouse', 'bars', 'gazebo', 'flowerbed', 'gazebo2'], doghouse: ['doghouse'],
+  bench: ['bench3d'], grannies: ['bench3d'], swing: ['swing3d'], slide: ['slide3d'], bins: ['bins3d'],
+  play: ['carousel3d', 'sandbox3d', 'rocket', 'swing3d', 'slide3d', 'dome', 'carousel3d', 'sandbox3d', 'playhouse', 'flowerbed'], doghouse: ['doghouse'],
   woodpile: ['woodbox', 'shed_b', 'shed_w', 'shed_s', 'car_tarp', 'well', 'dovecote', 'shed_c', 'car_old'],
   ore_pile: ['ore_pile'], pipes: ['pipes'], crane: ['crane'], scrap: ['belaz', 'flatcar', 'hopper', 'conveyor'],
-  bus_stop: ['bus_stop'], tram_stop: ['bus_stop'], kiosk: ['kiosk'], shed: ['shed_a', 'shed_c', 'shed_bins'], laundry: ['laundry'], well: ['well'],
+  bus_stop: ['bus_stop3d'], tram_stop: ['bus_stop3d'], kiosk: ['kiosk3d'], shed: ['shed_a', 'shed_c', 'shed_bins'], laundry: ['laundry'], well: ['well'],
   dovecote: ['dovecote'], billboard: ['billboard', 'billboard_l'], signal: ['signal'], pylon: ['pylon'], pole: ['pole_c', 'pole_w', 'pole_c'],
   headframe: ['headframe'], tvtower: ['tvtower'],
-  memorial: ['obelisk', 'stele', 'statue', 'flame', 'obelisk', 'stele', 'statue', 'tank'], urn: ['urn', 'bin'], gazebo: ['gazebo', 'gazebo2', 'pergola'],
+  memorial: ['obelisk', 'stele', 'statue', 'flame', 'obelisk', 'stele', 'statue', 'tank'], urn: ['urn', 'bin'], gazebo: ['gazebo3d', 'gazebo3d', 'pergola'],
 };
 export const TALL = new Set(['pylon', 'pole', 'memorial', 'billboard', 'lamp', 'headframe', 'tvtower']);
 const BUSH_SPR = ['juniper', 'thuja', 'lilac', 'shrub', 'rosehip', 'hedge', 'spruce_s', 'shrub'];

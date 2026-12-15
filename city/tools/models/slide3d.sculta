@@ -1,0 +1,6 @@
+# metal slide: a ladder, a platform with rails, a long chute
+deck = box(0.8, 0.8, 0.08, z0=1.5, at=(0.9, 1.2, 0)) | mat("deck", color=(0.35, 0.55, 0.85))
+legs = [cyl(0.04, 1.55, z0=0, at=(0.9 + dx, 1.2 + dy, 0)) for (dx, dy) in [(-0.37, -0.37), (0.37, -0.37), (-0.37, 0.37), (0.37, 0.37)]] | mat("pipe2", color=(0.3, 0.3, 0.32))
+ladder = [box(0.04, 0.04, 1.6, z0=0, at=(1.7, 1.2 + d, 0)) for d in [-0.3, 0.3]] + [box(0.04, 0.6, 0.03, z0=0.25 + k * 0.3, at=(1.7, 1.2, 0)) for k in range(5)] | mat("pipe2", color=(0.3, 0.3, 0.32))
+chute = box(2.2, 0.5, 0.05, z0=0, at=(0, 0, 0)) | rot(0, -36, 0) | move(-0.4, 1.2, 0.8) | mat("chute", color=(0.85, 0.88, 0.9), metallic=0.7)
+rails = [box(2.2, 0.04, 0.15, at=(0, d, 0)) | rot(0, -36, 0) | move(-0.4, 1.2 + d, 0.9) for d in [-0.25, 0.25]] | mat("rail", color=(0.95, 0.75, 0.2))

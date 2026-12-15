@@ -88,6 +88,16 @@ def build():
         arr = np.asarray(small).copy(); arr[..., 3] = np.where(al > 140, 255, 0)
         small = Image.fromarray(arr)
         pieces.append((name, small, hm))
+    # 3D renders from Sculta models (tools/render3d.py): already at the right projection and scale
+    d3 = os.path.join(ROOT, 'assets/gen/spr3d')
+    if os.path.exists(os.path.join(d3, 'widths.json')):
+        for name, wm in json.load(open(os.path.join(d3, 'widths.json'))).items():
+            f = os.path.join(d3, name + '.png')
+            if not os.path.exists(f): continue
+            img = Image.open(f).convert('RGBA'); bb = img.getbbox()
+            if not bb: continue
+            # keep it symmetric about the anchor (bottom centre), drop the empty margin on top only
+            pieces.append((name, img.crop((0, bb[1], img.width, img.height)), wm))
     # shelf pack
     pieces.sort(key=lambda p: -p[1].size[1])
     AW, x, y, rowh, placed = 2048, 0, 0, 0, {}

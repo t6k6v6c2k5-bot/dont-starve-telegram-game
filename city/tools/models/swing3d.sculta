@@ -1,0 +1,6 @@
+# yard swing: painted steel A-frame, a seat on two chains
+_r = 0.045
+frame = [tube([(x, 0.1, 0), (x, 0.8, 2.3), (x, 1.5, 0)], r=_r) for x in [-1.1, 1.1]] | mat("pipe", color=(0.82, 0.25, 0.2), metallic=0.4)
+beam = cyl(_r, 2.3, axis=x, at=(0, 0.8, 2.3)) | mat("pipe", color=(0.82, 0.25, 0.2), metallic=0.4)
+chains = [box(0.02, 0.02, 1.8, z0=0.5, at=(x, 0.8, 0)) for x in [-0.25, 0.25]] | mat("chain", color=(0.55, 0.55, 0.55))
+seat = box(0.6, 0.25, 0.05, z0=0.48, at=(0, 0.8, 0)) | mat("seatw", color=(0.95, 0.75, 0.2))

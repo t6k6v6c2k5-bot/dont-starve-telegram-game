@@ -1,0 +1,8 @@
+# a MAF kiosk: white box, glass shopfront with goods, yellow awning, red sign band
+body = box(3.0, 2.2, 2.6, z0=0, at=(0, 1.1, 0)) | mat("body", color=(0.92, 0.92, 0.88))
+win = box(2.4, 0.05, 1.2, z0=0.9, at=(0, 0.0, 0)) | mat("win", color=(0.35, 0.5, 0.62))
+def g(i, c, n) = [box(0.18, 0.04, 0.25, z0=1.0 + k * 0.4, at=(-1.05 + i * 0.3, -0.02, 0)) for k in range(2)] | mat("g" + n, color=c)
+goods = union([g(0, (0.9,0.3,0.2), "a"), g(1, (0.95,0.8,0.2), "b"), g(2, (0.3,0.6,0.3), "c"), g(3, (0.3,0.4,0.85), "d"), g(4, (0.9,0.3,0.2), "e"), g(5, (0.95,0.8,0.2), "f"), g(6, (0.3,0.6,0.3), "h"), g(7, (0.3,0.4,0.85), "i")])
+sign = box(3.05, 0.08, 0.4, z0=2.2, at=(0, -0.02, 0)) | mat("sign", color=(0.85, 0.16, 0.14))
+awning = box(3.2, 0.7, 0.06, z0=2.0, at=(0, -0.3, 0)) | rot(12, 0, 0) | mat("awning", color=(0.98, 0.82, 0.22))
+roof = box(3.15, 2.35, 0.1, z0=2.6, at=(0, 1.1, 0)) | mat("roofk", color=(0.6, 0.62, 0.64))

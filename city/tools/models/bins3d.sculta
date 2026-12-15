@@ -1,0 +1,6 @@
+# three green 1.1 m3 waste containers with domed lids on a concrete pad
+pad = box(4.2, 1.6, 0.1, z0=0, at=(0, 0.8, 0)) | mat("pad", color=(0.62, 0.62, 0.6))
+def bin(x, c, n) = box(1.2, 1.0, 1.05, z0=0.15, at=(x, 0.75, 0)) | mat("bin" + n, color=c, metallic=0.3)
+def lid(x, n) = box(1.26, 1.06, 0.1, z0=1.2, at=(x, 0.75, 0)) | mat("lid" + n, color=(0.2, 0.3, 0.22))
+bins = union([bin(-1.35, (0.18, 0.45, 0.25), "a"), bin(0, (0.2, 0.48, 0.28), "b"), bin(1.35, (0.65, 0.62, 0.3), "c")])
+lids = union([lid(-1.35, "a"), lid(0, "b"), lid(1.35, "c")])
