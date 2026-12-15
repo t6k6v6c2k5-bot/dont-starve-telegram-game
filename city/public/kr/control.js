@@ -475,7 +475,7 @@ export class Control {
       this.cardT = 1; const on = this.mode === 'walk' || this.mode === 'wait', n = cards().length;
       this.ui.cards.hidden = !on || !n; if (this.ui.cards.dataset.n !== String(n)) { this.ui.cards.textContent = '📮 ' + n; this.ui.cards.dataset.n = n; }
       const c = on && scanCards(a.x, a.y);
-      if (c) { const k = addCard(c); this.o.toast(`📮 Новая открытка: ${c.ico} ${c.n}${c.st ? ' · ' + c.st : ''}${k === 1 ? ' — подходи к кафе, аптекам и памятникам, собирай город' : ' · всего ' + k}`, 4500); this.o.buzz('ok'); this.ui.cards.classList.remove('new'); void this.ui.cards.offsetWidth; this.ui.cards.classList.add('new'); this.cardT = 0; }
+      if (c) { const k = addCard(c); if (this.player() && this.o.inTg()) this.o.api('/api/me/outing', {}).then(r => { if (r.ok && r.d.counted) setTimeout(() => this.o.toast('🎈 Прогулка подняла настроение', 2500), 4800); }); this.o.toast(`📮 Новая открытка: ${c.ico} ${c.n}${c.st ? ' · ' + c.st : ''}${k === 1 ? ' — подходи к кафе, аптекам и памятникам, собирай город' : ' · всего ' + k}`, 4500); this.o.buzz('ok'); this.ui.cards.classList.remove('new'); void this.ui.cards.offsetWidth; this.ui.cards.classList.add('new'); this.cardT = 0; }
     }
     if (this.mode === 'wait' && (this.sheetT = (this.sheetT || 0) - dt) <= 0) { this.sheetT = 0.5; this.T.spawnFor(this.stop, this.o.life, this.quick, this.homePlan && this.homePlan.ref); this.renderSheet(); }
   }

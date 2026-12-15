@@ -15,6 +15,7 @@ const ASLEEP = { food: -0.6, energy: 11, social: -0.2, fun: 0 };
 export const EVENT_GAIN = {
   chat: { social: 2.5 }, dm: { social: 4 }, poke: { social: 3, fun: 1 }, meet: { social: 6, fun: 2 },
   coffee: { social: 30, fun: 14, food: 6, energy: 6 }, drink: { social: 30, fun: 22, energy: -4 }, walk: { social: 24, fun: 20, energy: -6 },
+  outing: { fun: 7 }, // out on my own: a new place reached on foot (kr/cards.js)
 };
 const SLOT_CAP = { social: 12, fun: 8, food: 0, energy: 0 }; // the most small events can add in one slot
 const clamp = v => Math.max(0, Math.min(100, v));

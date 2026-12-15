@@ -3,7 +3,7 @@
 // and the hourly economy cron. Map data © OpenStreetMap contributors (ODbL).
 import STATIC from './static.gen.js';
 import { savePois, encounters, MEET_TEXT } from './meet.js';
-import { postPos, getPresence, carOf, adminCar } from './presence.js'; // players walking their own character (public/kr/control.js)
+import { postPos, postOuting, getPresence, carOf, adminCar } from './presence.js'; // players walking their own character (public/kr/control.js)
 import { lifeRoute, lifeCallback, lifeCron } from './chat.js'; // chat, hangouts, needs
 import { lookJson } from './avatar.js';
 
@@ -629,6 +629,7 @@ export default {
       if (url.pathname === '/api/me' && request.method === 'POST') return await me(request, env);
       if (url.pathname === '/api/me/save' && request.method === 'POST') return await savePlayer(request, env, ctx, url);
       if (url.pathname === '/api/me/pos' && request.method === 'POST') return await postPos(request, env, ctx, tgUser, json);
+      if (url.pathname === '/api/me/outing' && request.method === 'POST') return await postOuting(request, env, ctx, tgUser, json);
       if (url.pathname === '/api/presence' && request.method === 'GET') return await getPresence(request, env, ctx, json);
       if (url.pathname === '/api/me/pois' && request.method === 'POST') return await savePois(request, env, ctx, url, tgUser, json);
       if (url.pathname === '/api/social/inbox' && request.method === 'POST') return await socialInbox(request, env);

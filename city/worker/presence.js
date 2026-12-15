@@ -17,6 +17,8 @@ export const CAR_MODELS = ['lanos', 'aveo', 'vaz', 'prius', 'octavia', 'passat',
 let ready = null;
 export const ensurePresence = db => ready || (ready = db.prepare('CREATE TABLE IF NOT EXISTS presence (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, mode TEXT NOT NULL, veh TEXT, ts INTEGER NOT NULL)').run()
   .then(() => db.prepare('CREATE INDEX IF NOT EXISTS presence_ts ON presence (ts)').run())
+  .then(() => db.prepare('CREATE TABLE IF NOT EXISTS outings (tg_id INTEGER NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL)').run())
+  .then(() => db.prepare('CREATE INDEX IF NOT EXISTS outings_ts ON outings (ts)').run())
   .then(() => db.prepare('CREATE TABLE IF NOT EXISTS cars (tg_id INTEGER PRIMARY KEY, model TEXT NOT NULL, col TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, dx REAL NOT NULL, dy REAL NOT NULL, ts INTEGER NOT NULL)').run())
   .catch(e => { ready = null; throw e; }));
 
@@ -86,6 +88,19 @@ export async function postPos(request, env, ctx, tgUser, json) {
     .bind(u.id, pl.name, pos.x, pos.y, pos.mode, pos.veh ? JSON.stringify(pos.veh) : null, now).run();
   if (Math.random() < 0.05) ctx.waitUntil(env.DB.prepare('DELETE FROM presence WHERE ts < ?').bind(now - KEEP).run());
   return json({ ok: true, x: pos.x, y: pos.y });
+}
+
+// a place reached on foot during my own walk (kr/cards.js): it cheers the character up, at most once in 20 minutes
+export async function postOuting(request, env, ctx, tgUser, json) {
+  const body = await request.json().catch(() => null) || {};
+  const u = await tgUser(body.initData, env);
+  if (!u) return json({ error: 'bad initData' }, 401);
+  await ensurePresence(env.DB);
+  const now = Date.now(), last = await env.DB.prepare('SELECT MAX(ts) AS t FROM outings WHERE tg_id = ?').bind(u.id).first();
+  if (last && last.t && now - last.t < 20 * 60e3) return json({ ok: true, counted: false });
+  await env.DB.prepare('INSERT INTO outings (tg_id, ts, kind) VALUES (?, ?, ?)').bind(u.id, now, 'card').run();
+  if (Math.random() < 0.05) ctx.waitUntil(env.DB.prepare('DELETE FROM outings WHERE ts < ?').bind(now - 3 * 86400e3).run());
+  return json({ ok: true, counted: true });
 }
 
 export async function getPresence(request, env, ctx, json) {

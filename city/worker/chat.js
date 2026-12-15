@@ -367,13 +367,15 @@ async function loadEvents(db, ids, now) {
   const from = now - 25 * 3600e3, out = new Map(), add = (id, t, k, n = 1) => { let l = out.get(id); if (!l) out.set(id, l = []); l.push({ t, k, n }); };
   const one = ids && ids.length === 1 ? ids[0] : null, w = one != null ? ' AND (from_id = ?2 OR to_id = ?2)' : '';
   const bind = (s) => one != null ? s.bind(from, one) : s.bind(from);
-  const [ch, pk, hg] = await Promise.all([
+  const [ch, pk, hg, ou] = await Promise.all([
     bind(db.prepare(`SELECT from_id, to_id, ts / 1800000 AS s, COUNT(*) AS n FROM chat_messages WHERE ts > ?1 AND hidden = 0${w} GROUP BY from_id, to_id, s`)).all(),
     bind(db.prepare(`SELECT from_id, to_id, ts / 1800000 AS s, COUNT(*) AS n FROM pokes WHERE ts > ?1 AND seen < 2${w} GROUP BY from_id, to_id, s`)).all().catch(() => ({ results: [] })),
     bind(db.prepare(`SELECT from_id, to_id, kind, at, dur FROM hangouts WHERE status = 'accepted' AND at > ?1${w}`)).all(),
+    (one != null ? db.prepare('SELECT tg_id, ts FROM outings WHERE ts > ?1 AND tg_id = ?2').bind(from, one) : db.prepare('SELECT tg_id, ts FROM outings WHERE ts > ?1').bind(from)).all().catch(() => ({ results: [] })), // no table yet: nobody has walked
   ]);
   for (const r of ch.results) { const t = r.s * 1800000 + 1; add(r.from_id, t, r.to_id == null ? 'chat' : 'dm', r.n); if (r.to_id != null) add(r.to_id, t, 'dm', r.n); }
   for (const r of pk.results) { const t = r.s * 1800000 + 1; add(r.from_id, t, 'poke', r.n); add(r.to_id, t, 'poke', r.n); }
+  for (const r of ou.results) add(r.tg_id, r.ts, 'outing');
   for (const r of hg.results) { const t = r.at + r.dur * 60e3; if (t <= now) { add(r.from_id, t, r.kind); add(r.to_id, t, r.kind); } }
   return out;
 }
