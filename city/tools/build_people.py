@@ -33,7 +33,7 @@ TEXSRC = os.path.join(ROOT, 'assets', 'gen', 'people_tex', 'src')
 TEXOUT = os.path.join(ROOT, 'assets', 'gen', 'people_tex')
 CACHE = os.path.join(ROOT, 'assets', 'gen', 'people_cache')
 PUB = os.path.join(ROOT, 'public', 'assets')
-PPM = 26          # px per model metre
+PPM = 36          # px per model metre (max zoom on a phone draws a person ~3x this: keep it crisp)
 DISP = 1.5        # drawn 1.5x life-size, like the old sheet
 WALK = 6
 YK = 0.4          # a flatter camera than the map's for people: faces, not the tops of hats
@@ -47,6 +47,101 @@ TEX = {
     'shawl': (0.55, True, 1, 8), 'tweed': (0.3, False, 1.4, 4), 'jersey': (0.35, False, 2.0, 3),
     'hivis': (0.25, False, 0.9, 3), 'ripstop': (0.3, False, 2.5, 3), 'corduroy': (0.28, False, 1.5, 3),
 }
+
+
+# colours a person may get, per region; a model takes the set of its first tag found here (else 'default').
+# skin: brightness factors; hue: degrees to turn a printed pattern (headscarf, plaid) by; the rest: target colours
+PAL = {
+    'default': {
+        'coat': ['#23272f', '#2f343e', '#3b4250', '#4a2c33', '#2e3b31', '#57432f', '#1f3450', '#6a2b2b', '#5b5f66', '#7b6248',
+                 '#1d4f58', '#8e3a36', '#a8822e', '#3f355c', '#80848a', '#b9b1a3', '#2a5e46', '#9a4a1f'],
+        'coat2': ['#d9d1c2', '#8c7b66', '#4b4038', '#c6c6c6', '#6e5a48'],
+        'hat': ['#b8463d', '#2c3340', '#e6dfcc', '#3a6ea5', '#d9a441', '#6b4a33', '#4f7a4c', '#c0c4ca', '#1c1c1f', '#8a2c4a', '#5b3f6e'],
+        'legs': ['#262a32', '#33476a', '#465878', '#1b1d22', '#4f4b45', '#38332e', '#5d6470'],
+        'acc': ['#5a3a28', '#1d1f24', '#7a2f2f', '#2f4f6b', '#8a7a5a', '#3d5a3a', '#6b6f76'],
+        'hair': ['#241a14', '#3f2c1f', '#5e4029', '#8a6a44', '#b89c6c', '#17171a', '#6e5b4c'],
+        'skin': [1.0, 0.97, 0.93, 1.03, 0.88],
+        'hue': [0, 0, 35, 110, 200, 250, 320],
+    },
+    'woman': {
+        'coat': ['#1f2430', '#2c2f38', '#6e2b3e', '#8a4a5c', '#c79aa2', '#e3dbcf', '#3d5f7a', '#5e3a66', '#3a4a3a', '#7d5a45',
+                 '#a33a3a', '#2b4a6a', '#b8a58a', '#d17f5e', '#4a4f57', '#1a3b36'],
+        'hair': ['#2a1d16', '#4a3122', '#7a5434', '#a6825a', '#d1b886', '#1a1718', '#7a2e22', '#5a4636'],
+    },
+    'kid': {
+        'coat': ['#d6453a', '#2f7fc1', '#e0b13a', '#3b9b5a', '#e07aa5', '#7a4fc1', '#f08a2a', '#2fb0b0', '#c23a6a', '#4a6ad6'],
+        'hat': ['#f2f2ee', '#e0453a', '#3a6ad6', '#f2c230', '#e07aa5', '#3b9b5a', '#7a4fc1'],
+        'acc': ['#e0453a', '#3a6ad6', '#f2c230', '#2c2c30', '#3b9b5a'],
+        'skin': [1.0, 0.97, 1.03, 0.92],
+    },
+    'old': {
+        'coat': ['#3e3a36', '#5a4a3c', '#2e3440', '#4f4a52', '#6b5a48', '#3a4438', '#6e3b3b', '#2a2a2e', '#7a6a58', '#4a3f5a'],
+        'hair': ['#bdbab4', '#d8d6d0', '#8f8c88', '#a8a49c'],
+        'legs': ['#2a2a2e', '#3a3530', '#4a4540', '#33363d'],
+        'hat': ['#3a3a3e', '#5a4636', '#2e3440', '#6e5a4a', '#8a8a8a', '#4a3a3a'],
+        'skin': [1.0, 0.96, 0.92],
+    },
+    'worker': {
+        'coat': ['#262c36', '#2f3540', '#3a4250', '#30363a', '#3d3a34'],
+        'legs': ['#1f2530', '#2a3140', '#33302c'],
+        'hat': ['#f2f2ee', '#f2c230', '#f2f2ee', '#3a6ad6', '#e8772e'],
+    },
+}
+
+
+def pal_for(tags):
+    out = dict(PAL['default'])
+    for t in tags:
+        if t in PAL: out.update(PAL[t]); break
+    if 'woman' in tags and 'woman' != next((t for t in tags if t in PAL), None):
+        out.setdefault('coat', PAL['default']['coat'])
+    return out
+
+
+def hexrgb(h): return np.array([int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)], np.float64)
+
+
+def tint(rgba, mask, ref, pal, seed, coat=None):
+    """the same recolouring the game does (public/kr/life.js tintBlock)"""
+    rng = np.random.default_rng(seed)
+    out = rgba.astype(np.float64).copy(); L = out[..., :3] @ np.array([0.3, 0.59, 0.11])
+    for rk, rv in REGIONS.items():
+        sel = (mask == rv) & (out[..., 3] > 0)
+        if not rv or not sel.any() or rk not in pal: continue
+        choice = pal[rk][rng.integers(len(pal[rk]))]
+        if rk == 'coat' and coat: choice = coat
+        if rk == 'skin': out[sel, :3] *= choice
+        elif rk == 'hue':
+            a = np.radians(choice); c, s = np.cos(a), np.sin(a)
+            M = np.array([[0.299 + 0.701 * c + 0.168 * s, 0.587 - 0.587 * c + 0.330 * s, 0.114 - 0.114 * c - 0.497 * s],
+                          [0.299 - 0.299 * c - 0.328 * s, 0.587 + 0.413 * c + 0.035 * s, 0.114 - 0.114 * c + 0.292 * s],
+                          [0.299 - 0.3 * c + 1.25 * s, 0.587 - 0.588 * c - 1.05 * s, 0.114 + 0.886 * c - 0.203 * s]])
+            out[sel, :3] = out[sel, :3] @ M.T
+        else:
+            out[sel, :3] = hexrgb(choice)[None] * (L[sel] / ref.get(rk, 160))[:, None]
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def sheet(path, variants=6):
+    """contact sheet: per model, the 4 directions standing and walking, then more tints of the same person"""
+    meta = json.load(open(os.path.join(PUB, 'people.json')))
+    A = np.asarray(Image.open(os.path.join(PUB, 'people.webp')).convert('RGBA'))
+    Mk = np.asarray(Image.open(os.path.join(PUB, 'people_mask.png'))) // 16
+    cw, ch, nf = meta['cw'], meta['ch'], 1 + meta['walk']
+    picks = [(d, f) for d in range(4) for f in (0, 1, 3)]
+    W = cw * (len(picks) + variants + 1); H = ch * len(meta['models'])
+    cs = Image.new('RGBA', (W, H), (226, 233, 240, 255))
+    for i, m in enumerate(meta['models']):
+        blk = A[m['y']:m['y'] + ch * 4, m['x']:m['x'] + cw * nf]; mb = Mk[m['y']:m['y'] + ch * 4, m['x']:m['x'] + cw * nf]
+        pal = pal_for(m['tags'])
+        t0 = tint(blk, mb, m['ref'], pal, i * 7 + 1)
+        for j, (d, f) in enumerate(picks):
+            cs.alpha_composite(Image.fromarray(t0[d * ch:(d + 1) * ch, f * cw:(f + 1) * cw]), (j * cw, i * ch))
+        for v in range(variants):
+            tv = tint(blk, mb, m['ref'], pal, i * 7 + 2 + v * 31)
+            cs.alpha_composite(Image.fromarray(tv[:ch, :cw]), ((len(picks) + 1 + v) * cw, i * ch))
+    cs = cs.resize((W * 3, H * 3), Image.NEAREST)
+    cs.save(path); print('sheet', path)
 
 
 def seamless(a):
@@ -144,7 +239,7 @@ def pack():
     rows = (len(blocks) + per - 1) // per
     atlas = Image.new('RGBA', (bw * per, bh * rows)); mask = np.zeros((bh * rows, bw * per), np.uint8)
     meta = {'cw': bw // (1 + WALK), 'ch': bh // 4, 'ppm': PPM, 'disp': DISP, 'walk': WALK, 'ay': round(BOX[1] * PPM),
-            'rows': [d for d, _ in DIRS], 'regions': REGIONS, 'models': []}
+            'rows': [d for d, _ in DIRS], 'regions': REGIONS, 'pal': PAL, 'models': []}
     for i, (n, im, m, info) in enumerate(blocks):
         x, y = (i % per) * bw, (i // per) * bh
         atlas.paste(im, (x, y)); mask[y:y + bh, x:x + bw] = m
@@ -167,6 +262,7 @@ if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     tex = textures()
     if '--tex' in sys.argv: sys.exit()
+    if '--sheet' in sys.argv: sheet(args[0]); sys.exit()
     names = args or sorted(f[7:-7] for f in os.listdir(MODELS) if f.startswith('person_') and f.endswith('.sculta'))
     if '--pack' not in sys.argv:
         for n in names: render_model(n, tex)

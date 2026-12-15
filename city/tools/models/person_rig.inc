@@ -43,8 +43,8 @@ def ushanka(z, r, n, c) = union([cyl(r * 1.22, r * 0.75, segs=16, z0=z + r * 0.3
 def furhat(z, r, n, c, h=0.75) = union([cyl(r * 1.28, r * h, segs=16, z0=z + r * 0.3), sphere(r * 1.28, segs=16) | scale(1, 1, 0.3) | move(0, 0, z + r * (0.3 + h))]) | mat(n, color=c)
 def flatcap(z, r, n, c) = union([sphere(r * 1.12, segs=16) | scale(1.02, 1.12, 0.55) | move(0, 0.01, z + r * 0.62), box(r * 1.4, r * 0.75, r * 0.1, at=(0, -r * 1.2, z + r * 0.45)) | rot(-8, 0, 0)]) | mat(n, color=c)
 def hardhat(z, r, n, c) = union([sphere(r * 1.15, segs=16) | intersect(box(1, 1, 1, at=(0, 0, 0.5))) | scale(1, 1.05, 1.0) | move(0, 0, z + r * 0.35), cyl(r * 1.35, r * 0.1, segs=16, z0=z + r * 0.3) | scale(1, 1.15, 1), box(r * 0.25, r * 2.4, r * 0.22, at=(0, 0, z + r * 1.4))]) | mat(n, color=c)
-def scarfhead(z, r, n, c) = union([sphere(r * 1.13, segs=16) | cut(box(1, 1, r * 1.2, at=(0, -0.5 - r * 0.42, z - r * 0.15))) | move(0, 0, 0) , box(r * 1.5, r * 0.5, r * 0.9, at=(0, r * 0.75, z - r * 1.05))]) | mat(n, color=c)
-def hood(z, r, n, c, k=1.25) = sphere(r * k, segs=16) | scale(1, 1.08, 1) | cut(box(1, 1, r * 1.5, at=(0, -0.5 - r * 0.45, z - r * 0.2))) | move(0, r * 0.08, 0) | mat(n, color=c)
+def scarfhead(z, r, n, c) = union([sphere(r * 1.13, segs=16) | cut(box(1, 1, r * 1.25, at=(0, -0.5 - r * 0.4, -r * 0.12))), box(r * 1.4, r * 0.5, r * 0.9, at=(0, r * 0.72, -r * 1.0)), sphere(r * 0.3, segs=8, at=(0, -r * 0.75, -r * 1.0))]) | move(0, 0, z) | mat(n, color=c)
+def hood(z, r, n, c, k=1.25) = sphere(r * k, segs=16) | scale(1, 1.08, 1) | cut(box(1, 1, r * 1.55, at=(0, -0.5 - r * 0.42, -r * 0.18))) | move(0, r * 0.08, z) | mat(n, color=c)
 # a scarf round the neck (z) with one end hanging at the front
 def scarf(z, rr, n, c, end=0.3) = union([torus(rr, 0.04, segs=16, rings=8) | scale(1, 0.85, 1.4) | move(0, 0, z), box(0.09, 0.05, end, at=(0.06, -rr * 0.85 - 0.02, z - end / 2))]) | mat(n, color=c)
 
