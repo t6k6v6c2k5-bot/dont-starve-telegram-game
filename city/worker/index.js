@@ -193,7 +193,7 @@ function cleanHome(h) {
   return o;
 }
 let playersReady = null; // the table is created by the worker itself (no D1 console access from the tools)
-const ensurePlayers = db => playersReady || (playersReady = db.prepare(`CREATE TABLE IF NOT EXISTS players (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, look TEXT NOT NULL, home TEXT, moved_at INTEGER NOT NULL DEFAULT 0, joined_at INTEGER NOT NULL, checked_at INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)`).run().then(() => db.prepare('ALTER TABLE players ADD COLUMN pois TEXT').run().catch(() => {})).catch(e => { playersReady = null; throw e; })); // pois: places near home (worker/meet.js)
+const ensurePlayers = db => playersReady || (playersReady = db.prepare(`CREATE TABLE IF NOT EXISTS players (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, look TEXT NOT NULL, home TEXT, moved_at INTEGER NOT NULL DEFAULT 0, joined_at INTEGER NOT NULL, checked_at INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)`).run().then(() => db.prepare('ALTER TABLE players ADD COLUMN pois TEXT').run().catch(() => {})).then(() => db.prepare('CREATE INDEX IF NOT EXISTS players_checked_at ON players (checked_at)').run().catch(() => {})).catch(e => { playersReady = null; throw e; })); // pois: places near home (worker/meet.js)
 const playerOut = r => ({ id: r.tg_id, name: r.name, look: JSON.parse(r.look), home: r.home ? JSON.parse(r.home) : null, joined: r.joined_at, moved: r.moved_at, pois: r.pois ? JSON.parse(r.pois) : null });
 // GET-like: who am I, am I in the channel, do I have a character
 async function me(request, env) {
