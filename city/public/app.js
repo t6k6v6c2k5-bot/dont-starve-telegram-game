@@ -892,6 +892,11 @@ function frame(now) {
       ctx.globalAlpha = 0.42 * night * lk; ctx.drawImage(lampGlow(), lx - 10, l.y + 0.2 - 5, 20, 10); ctx.globalAlpha = 1; // a soft sodium pool on the snow under the head
       ctx.fillStyle = `rgba(255,236,190,${night * lk})`; ctx.fillRect(lx - 0.35, ly, 0.7, 0.25);
     }
+    if (z >= 2.5) { // people keep their silhouettes in the dark: a faint cold rim of the sky on each figure (the night filter darkens them too)
+      ctx.globalAlpha = 0.5 * night; ctx.fillStyle = 'rgb(70,84,120)';
+      for (const w of life.walkers) if (inV(w.x, w.y, 4) && (w.a ?? 1) > 0.5) { const hx = w.x, hy = w.y - 1.0 * K; ctx.beginPath(); ctx.ellipse(hx, hy, 0.42, 0.85, 0, 0, 6.283); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
     for (const c of life.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
     drawIndustryLights(ctx, life, night, time, inV);
     drawAmbientNight(ctx, life, night, time, inV); ctx.globalCompositeOperation = 'lighter';

@@ -139,10 +139,10 @@ export class Control {
     this.ui.sheet.onclick = e => this.sheetClick(e);
     // the stick
     const J = this.ui.joy, knob = J.firstChild;
-    const jm = e => { const r = J.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = (e.clientX - cx) / (r.width / 2), dy = (e.clientY - cy) / (r.height / 2); const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } this.joy = { x: dx, y: dy }; knob.style.transform = `translate(${dx * 32}px,${dy * 32}px)`; };
-    J.addEventListener('pointerdown', e => { J.setPointerCapture(e.pointerId); this.path = null; this.dest = null; if (this.mode !== 'ride') this.homePlan = null; this.pendingAuto = null; this.afterAlight = null; if (this.auto) this.stopAuto('✋ Автопилот выключен — ведёшь сам'); this.closeWays(); jm(e); });
-    J.addEventListener('pointermove', e => { if (this.joy) jm(e); });
-    const ju = () => { this.joy = null; knob.style.transform = ''; };
+    const jm = e => { const r = J.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = (e.clientX - cx) / (r.width / 2), dy = (e.clientY - cy) / (r.height / 2); const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } if (this.auto) { if (m < 0.3) return; this.stopAuto('✋ Автопилот выключен — ведёшь сам'); } this.joy = { x: dx, y: dy }; knob.style.transform = `translate(${dx * 32}px,${dy * 32}px)`; };
+    J.addEventListener('pointerdown', e => { J.setPointerCapture(e.pointerId); this.joyHeld = true; this.path = null; this.dest = null; if (this.mode !== 'ride') this.homePlan = null; this.pendingAuto = null; this.afterAlight = null; this.closeWays(); jm(e); });
+    J.addEventListener('pointermove', e => { if (this.joyHeld) jm(e); });
+    const ju = () => { this.joy = null; this.joyHeld = false; knob.style.transform = ''; };
     J.addEventListener('pointerup', ju); J.addEventListener('pointercancel', ju);
     // panning the map away from the character stops the camera following it (pinch-zoom does not)
     const ptr = new Map(); let moved = 0;
@@ -160,7 +160,7 @@ export class Control {
 
   // ------------------------------------------------------------ start / end
   player() { const m = this.o.me(); return m && m.player && m.player.home ? m.player : null; }
-  canStart() { return !!this.player() || this.dbg; }
+  canStart() { return !this.o.me().player || !!this.player() || this.dbg; } // a guest walks too (nobody sees them); a resident without a home picks one first
   start() {
     if (this.active || !this.canStart()) return;
     const p = this.player(), cam = this.o.cam;
@@ -172,15 +172,17 @@ export class Control {
       const lo = this.lastOff; // I have just ended here (the server has not told the others yet): from this very spot
       if (lo && Date.now() - lo.t < (lo.meet ? 3 * 3600e3 : 60e3)) { x = lo.x; y = lo.y; }
     }
-    else { const s = this.freeSpot(x, y); x = s.x; y = s.y; this.home = { x, y, nx: 0, ny: 1 }; }
+    else { const s = this.freeSpot(x, y); x = s.x; y = s.y; this.home = { x, y, nx: 0, ny: 1 }; if (!this.dbg) setTimeout(() => this.o.toast('👋 Ты гуляешь гостем — выбери свой дом, и тебя увидят другие жители', 5000), 6500); }
     if (this.dbg && new URLSearchParams(location.search).has('car') && !this.dbgCar) { const k = parkSpot(x + 6, y, 60); if (k) { this.dbgCar = true; this.cars.set('я', { n: 'Я', model: 'octavia', col: '#2b3a55', x: k.x, y: k.y, dx: k.dx, dy: k.dy, drive: false }); } } // tests: &ctl=1&car=1 a car of mine nearby
     this.av = { x, y, dir: 'down', step: 0, alpha: 0, moving: false };
     this.active = true; this.mode = 'walk'; this.follow = true; this.idleT = 0; this.path = null; this.homePlan = null;
     if (this.o.unwatch) this.o.unwatch();
+    this.ui.bar.querySelector('[data-k=home]').hidden = !p; // a guest has no home to go to
     document.body.classList.add('ctl');
     this.ui.bar.hidden = false; this.ui.me.hidden = true; this.ui.go.hidden = true;
     if (cam.z < 4) this.zoomTo = 5;
-    this.status('Нажми на карту — пойдёшь туда. Остановки — синие знаки');
+    this.status('Нажми на карту');
+    this.o.toast('👆 Нажми на карту — пойдёшь туда. 🚏 — к ближайшей остановке, там сядешь в транспорт', 5500);
     this.ensureGraph(x, y, 320);
     this.send(false, true);
   }
@@ -496,7 +498,7 @@ export class Control {
     for (const o of arr.slice(0, 6)) {
       const k = o.lab.t + o.lab.ref; seen.add(k);
       const pref = this.homePlan && this.homePlan.ref === o.lab.ref ? ' ★' : '';
-      rows.push(`<div class="ctl-row"><span class="ctl-num ${o.lab.t}">${o.lab.icon} ${esc(o.lab.ref || '—')}${pref}</span><span class="to">${esc(o.lab.kind)}${o.lab.to ? ' → ' + esc(o.lab.to) : ''}</span>${o.here ? `<button data-board="${arr.indexOf(o)}">Сесть</button>` : `<span class="eta">${minTxt(o.eta)}</span>`}</div>`);
+      rows.push(`<div class="ctl-row"><span class="ctl-num ${o.lab.t}">${o.lab.icon} ${esc(o.lab.ref || '—')}${pref}</span><span class="to">${esc(o.lab.kind)}${o.lab.to ? ' → ' + esc(o.lab.to) : ''}</span>${o.here ? `<button data-board="${esc(o.lab.t + '|' + o.lab.ref)}">Сесть</button>` : `<span class="eta">${minTxt(o.eta)}</span>`}</div>`);
     }
     { const cl = S.cool || {}, rest = S.lines.filter(o => !seen.has(o.L.t + o.L.ref)).sort((a, b) => (cl[a.L.t + a.L.ref] || 0) - (cl[b.L.t + b.L.ref] || 0)); // not on the way yet: they come in turn, two at a time
       rest.forEach((o, i) => { const k = o.L.t + o.L.ref; if (seen.has(k)) return; seen.add(k); const eta = Math.max(0, (cl[k] || 0) - this.T.t) + 70 + Math.floor(i / 2) * 80, pref = this.homePlan && this.homePlan.ref === o.L.ref ? ' ★' : '';
@@ -515,7 +517,7 @@ export class Control {
     const t = e.target.closest('button'); if (!t) return;
     this.o.buzz('sel');
     if (t.dataset.k === 'close') { if (this.mode === 'wait') this.homePlan = null; if (this.ways) { if (this.nav && !this.nav.id) this.nav = null; this.closeWays(); } this.pendingAuto = null; this.leaveStop(); this.status('Нажми на карту — пойдёшь туда'); return; }
-    if (t.dataset.board != null) { const o = this.arr && this.arr[+t.dataset.board]; if (o && o.c.dwell > 0) this.board(o.c); else this.o.toast('Уже уехал'); return; }
+    if (t.dataset.board != null) { const o = this.arr && this.arr.find(o => o.here && o.lab.t + '|' + o.lab.ref === t.dataset.board); if (o && o.c.dwell > 0) this.board(o.c); else this.o.toast('Уже уехал'); return; }
     if (t.dataset.k === 'exit') { this.exitReq = !this.exitReq; this.o.buzz(this.exitReq ? 'medium' : 'sel'); this.renderRide(true); return; }
     if (t.dataset.k === 'out') { this.alight(); return; }
     if (t.dataset.k === 'fare') { this.fare(); return; }
@@ -612,7 +614,7 @@ export class Control {
   carUi() { // the car button of the bar: "К машине" / "В машину" / "Припарковаться"
     const b = this.ui.bar.querySelector('[data-k=car]'), c = this.myCar();
     let t = '';
-    if (this.mode === 'drive') t = '🅿️ Выйти';
+    if (this.mode === 'drive') t = '🅿️ Припарковаться';
     else if (c && (this.mode === 'walk' || this.mode === 'wait')) { const d = Math.hypot(c.x - this.av.x, c.y - this.av.y); t = d < 7 ? '🚗 В машину' : d < 1500 ? '🚗 К машине' : ''; }
     b.hidden = !t; if (t && b.textContent !== t) b.textContent = t;
     const ab = this.ui.bar.querySelector('[data-k=auto]'), at = this.mode === 'drive' && (this.auto || this.nav) ? (this.auto ? '✋ Сам' : '🤖 Авто') : '';
