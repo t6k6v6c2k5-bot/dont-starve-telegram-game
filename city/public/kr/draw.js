@@ -226,7 +226,7 @@ const TREE_SPR = { pine: ['spruce_a', 'spruce_b', 'pine'], birch: ['birch'], oak
 export function drawTree(ctx, x, y, type, size, s, n = 0, r = 0, opts = {}) {
   if (SPR.ready && s >= 2) {
     const name = sprPick(TREE_SPR[type] || TREE_SPR.oak, n >>> 2), w = SPR.info[name] && (r ? Math.min(16, r * 2.2) : SPR.info[name][4] * (0.7 + size * 0.17)); // real crown size from the satellite
-    if (opts.time != null ? drawSway(ctx, name, x, y, windAt(x, y, opts.time) * (type === 'pine' ? 0.6 : 1), { w: Math.round(w * 4) / 4, sink: 0.04 }) : drawSpr(ctx, name, x, y, { w: Math.round(w * 4) / 4, sink: 0.04 })) return;
+    if (opts.time != null ? drawSway(ctx, name, x, y, windAt(x, y, opts.time) * (type === 'pine' ? 0.6 : 1) + (opts.shake || 0), { w: Math.round(w * 4) / 4, sink: 0.04 }) : drawSpr(ctx, name, x, y, { w: Math.round(w * 4) / 4, sink: 0.04 })) return;
   }
   const t = treeSprite(type, size, s);
   ctx.drawImage(t.c, x - t.ox, y - t.oy, t.w, t.h);
@@ -330,7 +330,7 @@ export function windowLit(seed, i, f, frac) { return rand2(seed + i * 7919, f * 
 // Draw one building into ctx (world transform already set). mode: 'day' | 'emi'(lit windows only)
 export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   const emi = mode === 'emi';
-  if (emi) b._tv = [];
+  if (emi) { b._tv = []; b._off = []; b._lit = []; } // _off / _lit: the dark and the lit rooms, for ambient.js (lights going on and off, a tap on a window)
   const wallH = wallHeight(b), hk = wallH * K;
   const col = wallColor(b), detail = s >= 2;
   const outer = b.rings[0];
@@ -500,6 +500,29 @@ function tvKey(key) {
   g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#7ea6ff'; g.fillRect(0, 0, c.width, c.height);
   TEX.mods[k2] = c; return k2;
 }
+// a few dark rooms light up for a while and go dark again in the evening; a tapped window lights up (a dark one) or its
+// curtain is drawn across (a lit one). taps: Map of room -> tap time (ambient.js)
+export function drawWinLife(ctx, b, time, night, taps) {
+  if (!b._off || night < 0.3) return;
+  const k = 1 / TEX.ppm, on = Math.min(1, (night - 0.3) * 3);
+  ctx.save();
+  for (const o of b._off) {
+    let a = 0;
+    if (o.k < 0.22) { const per = 50 + o.k * 600, sx = ((time + o.k * 9973) % per), len = per * (0.35 + o.k); a = Math.min(1, sx / 0.4, Math.max(0, (len - sx) / 0.4)); }
+    const tt = taps && taps.get(o); if (tt !== undefined && time - tt < 7) a = Math.max(a, Math.min(1, (time - tt) / 0.25, (7 - (time - tt)) / 0.5));
+    if (a <= 0.01 || !TEX.mods[o.key]) continue;
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * on;
+    texFill(ctx, o.w, null, o.key, o.t0, o.t1, o.f * 3, o.f * 3 + 3, o.f * 3 + 3, o.ph, k);
+  }
+  if (taps) for (const o of b._lit) { // the curtain: drawn across from both sides, then back
+    const tt = taps.get(o); if (tt === undefined || time - tt > 5) continue;
+    const e = time - tt, c = Math.min(1, e / 0.7, Math.max(0, (5 - e) / 0.9)), half = (o.t1 - o.t0) / 2 * c, z0 = o.f * 3 + 0.7, z1 = o.f * 3 + 2.6;
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.82;
+    ctx.fillStyle = (o.k * 1000 | 0) % 2 ? '#3a2a2e' : '#2c3340';
+    for (const [p0, p1] of [[o.t0, o.t0 + half], [o.t1 - half, o.t1]]) { ctx.beginPath(); wq(ctx, o.w, p0, p1, z0, z1); ctx.fill(); }
+  }
+  ctx.restore();
+}
 export function drawTVs(ctx, b, time, night) {
   if (!b._tv || !b._tv.length || night < 0.3) return;
   ctx.save(); ctx.globalCompositeOperation = 'source-over';
@@ -563,7 +586,8 @@ function texturedWall(ctx, b, w, wallH, s, st, emi, litFrac) {
       const key = stretch ? st + ':sL' : (f === 0 ? (shops ? 'shops:gL' : st + ':gL') : st + ':fL');
       if (!TEX.mods[key]) continue;
       for (let t = 0, i = 0; t < w.L; t += seg, i++) {
-        if (!(f === 0 && shops) && !windowLit(b.seed, i + Math.round(w.x1), f, litFrac)) continue;
+        if (!(f === 0 && shops) && !windowLit(b.seed, i + Math.round(w.x1), f, litFrac)) { if (b._off && !stretch && !w.inner) b._off.push({ w, key, t0: t, t1: Math.min(w.L, t + seg), f, ph, k: rand2(b.seed + i * 13, f * 3 + 1) }); continue; }
+        if (b._lit && !stretch && !w.inner) b._lit.push({ w, key, t0: t, t1: Math.min(w.L, t + seg), f, ph, k: rand2(b.seed + i * 17, f * 5 + 2) });
         if (!stretch && f > 0 && b._tv && rand2(b.seed + i * 31 + Math.round(w.x1), f * 7 + 5) < 0.3) b._tv.push({ w, key, t0: t, t1: Math.min(w.L, t + seg), f, ph, k: rand2(b.seed + i, f) * 100 }); // a TV is on in this room
         if (stretch) texFill(ctx, w, null, key, t, Math.min(w.L, t + seg), 0, wallH, wallH, ph, wallH / TEX.mods[key].height);
         else texFill(ctx, w, null, key, t, Math.min(w.L, t + seg), f * 3, f * 3 + 3, f * 3 + 3, ph, k);

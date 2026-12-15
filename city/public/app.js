@@ -15,6 +15,8 @@ import {
   drawKid, drawGrannies, stepFlocks, drawFlocks, stepDogs, dogItems, crewItems, riderItems, winterKidsItems, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
 } from './kr/life.js';
 import { Social } from './kr/social.js';
+import { Chat } from './kr/chat.js';
+import { Hangouts } from './kr/hangout.js';
 import { Routine, drawBag, drawDog, poisFor, kyivHourNow } from './kr/routine.js';
 import { loadWeather, WEATHER, weatherLabel, onWeather } from './kr/weather.js';
 import { initSound, updateSound, setMuted, isMuted } from './kr/sound.js';
@@ -416,7 +418,7 @@ function showCard(r) {
   $('card-status').textContent = r.a ? '' : 'Больше не живёт в городе — квартира пустует';
   $('card-ig').href = 'https://instagram.com/' + encodeURIComponent(r.u);
   $('card-now-row').hidden = !r.tg; if (r.tg) $('card-now').textContent = r.now || '…';
-  social.card(r);
+  social.card(r); hangouts.card(r); chat.close(); // hangout invites, "Написать", my needs (kr/hangout.js)
   $('card').hidden = false; syncBack(); buzz();
 }
 function districtAt(x, y) { let best = '', bd = 4e3; for (const [lx, ly, name] of meta.labels || []) { const d = Math.hypot(lx - x, ly - y); if (d < bd) { bd = d; best = name; } } return best; } // the nearest place name on the map
@@ -680,11 +682,12 @@ function frame(now) {
   for (const b of life.balls) items.push({ y: Math.max(b.y0, b.y1), ball: b });
   { // the players' day (kr/routine.js): at home, out for a walk, to the ATB, to the stop; the old stroll is the fallback
     const seen = [];
-    if (z >= 2.5) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null && inV(h.ex, h.ey, 330)) {
+    hangouts.items(items, inV, time, social, z); // players out for a coffee / a drink / a walk together (kr/hangout.js) replace their routine
+    if (z >= 2.5) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null && inV(h.ex, h.ey, 330) && !hangouts.busy(r)) {
       let a = routine.at(r, h, time, life.cars); if (a && a.fallback) a = night < 0.55 && z >= 3 ? strollAt(r, h, time) : null;
       if (a && inV(a.x, a.y, 4)) { items.push({ y: a.y, av: a }); social.track(r, a); seen.push({ r, a }); }
     }
-    if (selected && selected.tg && selected.home && !$('card').hidden) { if (!seen.some(o => o.r === selected)) routine.at(selected, selected.home, time, null); $('card-now').textContent = selected.now || '…'; }
+    if (selected && selected.tg && selected.home && !$('card').hidden) { if (!seen.some(o => o.r === selected) && !hangouts.busy(selected)) routine.at(selected, selected.home, time, null); $('card-now').textContent = selected.now || '…'; }
     routine.frame(seen, social);
   }
   if (!BAKE && !frame.force && !VIDEO) { // spend this frame's sprite budget on the houses nearest the middle of the screen first
@@ -788,6 +791,7 @@ function frame(now) {
     if (s < 4 && z >= VEC_MIN) farLights(tilesV, v, z, night);
   }
 
+  hangouts.draw(ctx, time, z, v, social); chat.draw(ctx, time, z, v, social.cur); // mood emojis, hangout chatter, chat speech bubbles (before social.draw swaps its frame)
   social.draw(ctx, time, z, v); // greetings between players: bubbles, snowballs, friends' windows
 
   // ---- screen-space finish: snowfall, grade, vignette, labels
@@ -986,7 +990,7 @@ function drawLabels(v, z, W, H) {
   for (const list of homesByBld.values()) for (const { r, h } of list) {
     const sel = r === selected;
     if (!(sel || z >= 2.5)) continue;
-    const av = r.tg && routine.drawn.get(r), x = av ? sx(av.x) : sx(h.x), y = av ? sy(av.y - 3.9) - 4 : sy(h.y - (h.floor * 3 + 3.2) * K) - 4; // a player out of the house: the label follows the figure
+    const av = r.tg && (routine.drawn.get(r) || hangouts.drawn.get(r)), x = av ? sx(av.x) : sx(h.x), y = av ? sy(av.y - 3.9) - 4 : sy(h.y - (h.floor * 3 + 3.2) * K) - 4; // a player out of the house: the label follows the figure
     if (x < -60 || x > W + 60 || y < -20 || y > H + 40) continue;
     const fr = r.tg && social.isFriend(r.n); // neighbours' labels come first and carry a heart
     cand.push({ r, x, y, sel, fr, d: sel ? -1 : Math.hypot(x - W / 2, y - H / 2) - (fr ? 1e4 : 0) });
@@ -1017,13 +1021,16 @@ async function api(path, body = {}) {
 }
 const routine = new Routine();
 const social = new Social({ api, me: () => me, inTg, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
+const DEMO_LIFE = params.has('demo_life'); // canned chat + two hangouts near the camera, for screenshots outside Telegram
+const chat = new Chat({ api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
+const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
   try { me.conf = await fetch('/api/config').then(r => r.json()); } catch (e) { me.conf = { tg: false }; }
   if (me.conf.tg && inTg()) { const r = await api('/api/me'); if (r.ok) { me.member = !!r.d.member; me.player = r.d.player; me.channel = r.d.channel; } }
   me.channel = me.channel || me.conf.channel;
   updateMeBtn(); $('mebtn').hidden = VIDEO || TIMELAPSE;
-  social.start(); syncPois();
+  social.start(); syncPois(); if (!VIDEO && !TIMELAPSE) { chat.start(); hangouts.start(); }
 }
 // the places near my home (kr/routine.js) go to the server once, so its cron knows where I go and whom I meet
 async function syncPois() {
@@ -1239,6 +1246,6 @@ if (!TIMELAPSE && !BAKE) {
 $('loading').remove();
 if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 if (!BAKE) requestAnimationFrame(frame);
-window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine };
+window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
 $('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });

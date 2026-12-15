@@ -149,6 +149,10 @@ export function drawPerson(ctx, x, y, seed, dir, frame, opts = {}) {
   return m;
 }
 const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+// for ./ambient.js: the act sheet (sitting, waving, smoking...) shares the people's models and colours; HOOKS.walker draws a
+// walker who stopped to do something, HOOKS.car adds to a vehicle (bus doors, a flash of the lights)
+export const PEOPLE_KIT = { PPL, modelFor, palFor, mix32, hexRgb, hueMat, dirOf };
+export const HOOKS = { walker: null, car: null };
 
 // ---------------------------------------------------------------- the simulation
 export class Life {
@@ -358,7 +362,7 @@ function burst(f) {
 }
 
 // ---------------------------------------------------------------- drawable pieces
-export function drawCar(ctx, c, night) { const f = c.fade !== undefined && c.fade < 1; if (c.z || f) { ctx.save(); if (c.z) ctx.translate(0, -c.z * 0.8); if (f) ctx.globalAlpha = Math.max(0, c.fade); } drawVehicle(ctx, c, night); if (c.z || f) ctx.restore(); }
+export function drawCar(ctx, c, night) { const f = c.fade !== undefined && c.fade < 1; if (c.z || f) { ctx.save(); if (c.z) ctx.translate(0, -c.z * 0.8); if (f) ctx.globalAlpha = Math.max(0, c.fade); } drawVehicle(ctx, c, night); if (HOOKS.car) HOOKS.car(ctx, c, night); if (c.z || f) ctx.restore(); }
 // lateral offset (to the right of the driving direction): two-way roads use the right half; a one-way carriageway
 // spreads cars over all its lanes
 export function laneFor(r, dirn) { return laneOffset(r, Math.random() * lanesOf(r) | 0); }
@@ -422,6 +426,7 @@ export function drawWalker(ctx, w, time) {
   ctx.globalAlpha = 1;
 }
 function drawWalker0(ctx, w, time) {
+  if (w._act && HOOKS.walker && HOOKS.walker(ctx, w, time)) return;
   if (w.slip > 0) {
     const t = w.slip, k = Math.min(1, t / 0.45);
     const rot = w.fall * (t < 1.9 ? k * k * 1.45 : Math.max(0, 1.45 * (1 - (t - 1.9) / 0.7)));
@@ -457,9 +462,13 @@ function drawWalker0(ctx, w, time) {
   }
   if (w.kind === 'dog') {
     const bx = w.x + (w.dx || 1) * 1.4, by = w.y + (w.dy || 0) * 1.4 + 0.3;
+    if (drawSpr(ctx, w.idle ? 'dog_sit' : 'dog_run_' + (Math.floor(time * 7 + (w.seed & 7)) % 6), bx, by, { w: 0.95, flip: (w.dx || 1) < 0 })) { // the yard dog's walk cycle, on a lead
+      ctx.strokeStyle = 'rgba(60,40,30,.8)'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(w.x + (w.dx || 1) * 0.35, w.y - 1.05); ctx.quadraticCurveTo((w.x + bx) / 2, by - 0.2, bx + ((w.dx || 1) > 0 ? 0.25 : -0.25), by - 0.55); ctx.stroke();
+    } else {
     ctx.fillStyle = (w.seed & 1) ? '#6b4a33' : '#2c2c2c';
     ctx.fillRect(bx - 0.35, by - 0.45, 0.7, 0.3); ctx.fillRect(bx + ((w.dx || 1) > 0 ? 0.25 : -0.45), by - 0.6, 0.22, 0.22);
     ctx.fillRect(bx - 0.3, by - 0.18, 0.08, 0.18 + (fr % 2) * 0.05); ctx.fillRect(bx + 0.2, by - 0.18, 0.08, 0.23 - (fr % 2) * 0.05);
+    }
   }
   let m = null;
   if (w.pair) { // a couple walking side by side, 0.7 m apart
@@ -507,11 +516,16 @@ export function drawBall(ctx, b) {
 export function drawFx(ctx, p) {
   if (p.kind === 'puff') { ctx.globalAlpha = 1 - p.t / 0.7; ctx.fillStyle = '#ffffff'; ctx.fillRect(p.x - 0.06, p.y - p.z * K - 0.06, 0.12, 0.12); ctx.globalAlpha = 1; }
 }
+function puffImg() {
+  if (puffImg.c) return puffImg.c;
+  const c = puffImg.c = mkCanvas(32, 32), g = c.getContext('2d'), r = g.createRadialGradient(13, 11, 1, 16, 16, 16);
+  r.addColorStop(0, 'rgba(250,251,252,1)'); r.addColorStop(0.45, 'rgba(226,230,235,.85)'); r.addColorStop(0.8, 'rgba(200,206,214,.35)'); r.addColorStop(1, 'rgba(190,198,208,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c;
+}
 export function drawSmoke(ctx, s) {
   const a = Math.max(0, (1 - s.t / s.T)) * (s.big ? 0.55 : 0.5);
   ctx.globalAlpha = a;
-  ctx.fillStyle = s.big ? '#e6e8ea' : '#dfe3e7';
-  ctx.beginPath(); ctx.arc(s.x, s.y - s.z * K, s.r, 0, 7); ctx.fill();
+  const pf = puffImg(); ctx.globalAlpha = Math.min(1, a * 1.5); ctx.drawImage(pf, s.x - s.r * 1.3, s.y - s.z * K - s.r * 1.3, s.r * 2.6, s.r * 2.6); // a soft round puff, lit from above
   ctx.globalAlpha = 1;
 }
 export function drawFirework(ctx, f, night) {

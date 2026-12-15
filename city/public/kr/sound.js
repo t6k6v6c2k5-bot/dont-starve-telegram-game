@@ -235,6 +235,11 @@ const SYN = {
     }
     return tt - t + 1.5;
   },
+  honk(t, to) { // a car horn: two short beeps of a two-tone horn
+    const lp = filt('lowpass', 1600, 0.8, to);
+    for (let i = 0; i < 2; i++) { const tt = t + i * 0.22, g = gainNode(0, lp); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.5, tt + 0.015); g.gain.setValueAtTime(0.5, tt + 0.13); g.gain.linearRampToValueAtTime(0, tt + 0.16); for (const f of [415, 523]) oscAt('square', f, tt, 0.2, g); }
+    return 0.7;
+  },
   clank(t, to) { // far metal clank + thud from the plant / quarry
     noiseAt(t, 0.6, env(t, 0.002, 1, 0.12, filt('bandpass', rnd(250, 700), 14, to)));
     oscAt('sine', rnd(45, 70), t, 0.6, env(t, 0.005, 0.8, 0.1, to));

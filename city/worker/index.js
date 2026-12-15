@@ -2,6 +2,8 @@
 // static.gen.js by tools/build-static.mjs), the map files from D1 (/map/*), the /api/* endpoints
 // and the hourly economy cron. Map data © OpenStreetMap contributors (ODbL).
 import STATIC from './static.gen.js';
+import { savePois, encounters, MEET_TEXT } from './meet.js';
+import { lifeRoute, lifeCallback, lifeCron } from './chat.js'; // chat, hangouts, needs
 
 const JOBS = {
   townhall: { title: 'Работник горсовета', salary: 15, unlock: 0 },
@@ -53,14 +55,14 @@ async function state(env) {
     db.prepare('SELECT username, plot, level, job, coins, joined_at, active FROM residents ORDER BY plot').all(),
     getMeta(db, 'budget'),
     db.prepare('SELECT ts, text FROM events ORDER BY id DESC LIMIT 20').all(),
-    db.prepare('SELECT name, look, home, joined_at FROM players WHERE active = 1 AND home IS NOT NULL ORDER BY joined_at').all().catch(() => ({ results: [] })),
+    db.prepare('SELECT name, look, home, joined_at, pois FROM players WHERE active = 1 AND home IS NOT NULL ORDER BY joined_at').all().catch(() => ({ results: [] })),
   ]);
   const residents = rows.results.map(r => ({ u: r.username, p: r.plot, l: r.level, j: r.job, c: r.coins, t: r.joined_at, a: r.active }));
   return {
     pop: residents.filter(r => r.a).length,
     budget,
     residents,
-    players: players.results.map(r => ({ n: r.name, look: JSON.parse(r.look), h: JSON.parse(r.home), t: r.joined_at })),
+    players: players.results.map(r => ({ n: r.name, look: JSON.parse(r.look), h: JSON.parse(r.home), t: r.joined_at, ...(r.pois ? { p: JSON.parse(r.pois) } : {}) })),
     events: events.results.map(e => [e.ts, e.text]),
     jobs: Object.fromEntries(Object.entries(JOBS).map(([k, j]) => [k, j.title])),
   };
@@ -186,8 +188,8 @@ function cleanHome(h) {
   return o;
 }
 let playersReady = null; // the table is created by the worker itself (no D1 console access from the tools)
-const ensurePlayers = db => playersReady || (playersReady = db.prepare(`CREATE TABLE IF NOT EXISTS players (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, look TEXT NOT NULL, home TEXT, moved_at INTEGER NOT NULL DEFAULT 0, joined_at INTEGER NOT NULL, checked_at INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)`).run().catch(e => { playersReady = null; throw e; }));
-const playerOut = r => ({ id: r.tg_id, name: r.name, look: JSON.parse(r.look), home: r.home ? JSON.parse(r.home) : null, joined: r.joined_at, moved: r.moved_at });
+const ensurePlayers = db => playersReady || (playersReady = db.prepare(`CREATE TABLE IF NOT EXISTS players (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, look TEXT NOT NULL, home TEXT, moved_at INTEGER NOT NULL DEFAULT 0, joined_at INTEGER NOT NULL, checked_at INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)`).run().then(() => db.prepare('ALTER TABLE players ADD COLUMN pois TEXT').run().catch(() => {})).catch(e => { playersReady = null; throw e; })); // pois: places near home (worker/meet.js)
+const playerOut = r => ({ id: r.tg_id, name: r.name, look: JSON.parse(r.look), home: r.home ? JSON.parse(r.home) : null, joined: r.joined_at, moved: r.moved_at, pois: r.pois ? JSON.parse(r.pois) : null });
 // GET-like: who am I, am I in the channel, do I have a character
 async function me(request, env) {
   const body = await request.json().catch(() => ({}));
@@ -220,8 +222,10 @@ async function savePlayer(request, env, ctx, url) {
     if (!h) return json({ error: 'bad home' }, 400);
     if (row && row.home && now - row.moved_at < MOVE_EVERY && JSON.stringify(h) !== row.home) return json({ error: 'moved recently', next: row.moved_at + MOVE_EVERY }, 429);
     if (!row || JSON.stringify(h) !== row.home) moved = now;
+    if (row && row.home && JSON.stringify(h) !== row.home) body.newHome = true; // the places near the old home no longer apply
     home = JSON.stringify(h);
   }
+  if (row && body.newHome) await db.prepare('UPDATE players SET pois = NULL WHERE tg_id = ?').bind(u.id).run();
   if (row) await db.prepare('UPDATE players SET name = ?, look = ?, home = ?, moved_at = ?, active = 1, checked_at = ? WHERE tg_id = ?').bind(name, look, home, moved, now, u.id).run();
   else {
     await db.prepare('INSERT INTO players (tg_id, name, look, home, moved_at, joined_at, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(u.id, name, look, home, moved, now, now).run();
@@ -238,6 +242,7 @@ async function savePlayer(request, env, ctx, url) {
 async function webhook(request, env, ctx) {
   if (!env.BOT_TOKEN || !safeEq(request.headers.get('x-telegram-bot-api-secret-token') || '', hex(await hmac('tg-webhook', env.BOT_TOKEN)).slice(0, 48))) return new Response('no', { status: 401 });
   const up = await request.json().catch(() => ({}));
+  if (up.callback_query) { ctx.waitUntil(lifeCallback(up.callback_query, env, ctx, LIFE_H).catch(e => console.error('callback', e))); return json({ ok: true }); } // "Пойду / Не смогу" under a hangout invite
   const app = appUrl(env);
   const priv = up.message && up.message.chat && up.message.chat.type === 'private' && up.message.from;
   if (priv && /^\/(un)?mute(\s|@|$)/.test(up.message.text || '')) { // the bot's greetings from other players: off / on
@@ -268,7 +273,7 @@ async function tgSetup(env, url) {
   if (!env.BOT_TOKEN) return json({ error: 'BOT_TOKEN is not set' }, 400);
   const app = env.APP_URL || url.origin + '/';
   const secret = hex(await hmac('tg-webhook', env.BOT_TOKEN)).slice(0, 48);
-  const a = await tg(env, 'setWebhook', { url: url.origin + '/tg/webhook', secret_token: secret, allowed_updates: ['message', 'chat_member'] });
+  const a = await tg(env, 'setWebhook', { url: url.origin + '/tg/webhook', secret_token: secret, allowed_updates: ['message', 'chat_member', 'callback_query'] });
   const b = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Город', web_app: { url: app } } });
   const c = env.TG_CHANNEL ? await tg(env, 'getChat', { chat_id: env.TG_CHANNEL }) : { ok: false, description: 'TG_CHANNEL is not set' };
   const meBot = await tg(env, 'getMe', {});
@@ -321,7 +326,7 @@ async function socialAuth(request, env) {
 // players are addressed by their public name (the one /api/state already shows), never by Telegram id
 const socialTarget = (db, name) => db.prepare('SELECT tg_id, name FROM players WHERE name = ? AND active = 1 AND home IS NOT NULL').bind(String(name || '').trim().slice(0, 16)).first();
 export async function socialRate(db, from, to, now) {
-  const r = await db.prepare('SELECT COUNT(*) AS d, COALESCE(SUM(ts > ?), 0) AS m, COALESCE(SUM(to_id = ?), 0) AS p FROM pokes WHERE from_id = ? AND ts > ?').bind(now - 60e3, to, from, now - 864e5).first();
+  const r = await db.prepare("SELECT COUNT(*) AS d, COALESCE(SUM(ts > ?), 0) AS m, COALESCE(SUM(to_id = ?), 0) AS p FROM pokes WHERE from_id = ? AND ts > ? AND kind NOT LIKE 'meet!_%' ESCAPE '!'").bind(now - 60e3, to, from, now - 864e5).first(); // meetings (worker/meet.js) are not the sender's doing
   if (r.m >= SOCIAL_LIMITS.min) return 'too fast';
   if (r.d >= SOCIAL_LIMITS.day) return 'day limit';
   if (r.p >= SOCIAL_LIMITS.pair) return 'pair limit';
@@ -334,14 +339,14 @@ async function socialPoke(env, ctx, me, to, kind, now) {
   if (!ign) ctx.waitUntil(socialNotify(env, to.tg_id, me.name, kind, now)); // an ignored sender gets the same "ok": nothing leaks
 }
 // a bot message to the recipient: only if they started the bot (or allowed it in the Mini App), did not mute it, and not too often
-async function socialNotify(env, to, fromName, kind, now) {
+async function socialNotify(env, to, fromName, kind, now, where = '') { // where: a meeting (worker/meet.js)
   if (!env.BOT_TOKEN) return;
   const db = env.DB;
   const p = await db.prepare('SELECT mute, bot_ok, last_dm FROM social_prefs WHERE tg_id = ?').bind(to).first();
   if (!p || p.mute || !p.bot_ok || now - p.last_dm < DM_GAP) return;
   const c = await db.prepare('UPDATE social_prefs SET last_dm = ? WHERE tg_id = ? AND last_dm = ?').bind(now, to, p.last_dm).run(); // claim the slot: two quick pokes send one message
   if (!c.meta || !c.meta.changes) return;
-  const r = await tg(env, 'sendMessage', { chat_id: to, text: `${fromName} ${ACT_TEXT[kind]}\n\nЗагляни в Mini KR — ответь соседу.\nНе присылать такие сообщения: /mute`, reply_markup: { inline_keyboard: [[{ text: '🏙 Открыть город', web_app: { url: appUrl(env) } }]] } });
+  const r = await tg(env, 'sendMessage', { chat_id: to, text: (where ? `Встреча ${where}: ${fromName} ${MEET_TEXT[kind] || ACT_TEXT.wave}\n\nПока тебя не было, твой персонаж жил своей жизнью.` : `${fromName} ${ACT_TEXT[kind]}`) + `\n\nЗагляни в Mini KR — ответь соседу.\nНе присылать такие сообщения: /mute`, reply_markup: { inline_keyboard: [[{ text: '🏙 Открыть город', web_app: { url: appUrl(env) } }]] } });
   if (!r.ok && r.error_code === 403) await db.prepare('UPDATE social_prefs SET bot_ok = 0 WHERE tg_id = ?').bind(to).run(); // blocked the bot
 }
 const setPref = (db, id, col, v) => db.prepare(`INSERT INTO social_prefs (tg_id, ${col}) VALUES (?, ?) ON CONFLICT(tg_id) DO UPDATE SET ${col} = excluded.${col}`).bind(id, v).run();
@@ -535,6 +540,7 @@ async function weather(url, ctx) {
   return res;
 }
 
+const LIFE_H = { json, tgUser, tg, appUrl, setPref }; // what worker/chat.js borrows from here
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -588,11 +594,13 @@ export default {
       }
       if (url.pathname === '/api/me' && request.method === 'POST') return me(request, env);
       if (url.pathname === '/api/me/save' && request.method === 'POST') return savePlayer(request, env, ctx, url);
+      if (url.pathname === '/api/me/pois' && request.method === 'POST') return savePois(request, env, ctx, url, tgUser, json);
       if (url.pathname === '/api/social/inbox' && request.method === 'POST') return socialInbox(request, env);
       if (url.pathname === '/api/social/send' && request.method === 'POST') return socialSend(request, env, ctx);
       if (url.pathname === '/api/social/friend' && request.method === 'POST') return socialFriend(request, env, ctx);
       if (url.pathname === '/api/social/ignore' && request.method === 'POST') return socialIgnore(request, env);
       if (url.pathname === '/api/social/prefs' && request.method === 'POST') return socialPrefs(request, env);
+      if (url.pathname.startsWith('/api/chat/') || url.pathname.startsWith('/api/hangout/') || url.pathname === '/api/life/pulse') { await ensurePlayers(env.DB); await ensureSocial(env.DB); return lifeRoute(request, env, ctx, url, LIFE_H); } // worker/chat.js
       if (url.pathname === '/api/config' && request.method === 'GET') return json({ tg: !!(env.BOT_TOKEN && env.TG_CHANNEL), channel: channelUrl(env), bot: env.BOT_NAME || null });
       if (url.pathname === '/tg/webhook' && request.method === 'POST') return webhook(request, env, ctx);
       if (url.pathname === '/api/admin/tg-setup' && request.method === 'POST') {
@@ -615,8 +623,13 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(economy(env));
-    ctx.waitUntil(recheckPlayers(env));
-    ctx.waitUntil(socialCleanup(env));
+    if (event.cron !== '*/15 * * * *') { // the hourly jobs
+      ctx.waitUntil(economy(env));
+      ctx.waitUntil(recheckPlayers(env));
+      ctx.waitUntil(socialCleanup(env));
+      ctx.waitUntil(lifeCron(env, LIFE_H).catch(e => console.error('life cron', e))); // chat retention, hangout summaries
+    }
+    // players who met at the ATB, a stop or in the yard while nobody watched (worker/meet.js)
+    ctx.waitUntil(ensurePlayers(env.DB).then(() => ensureSocial(env.DB)).then(() => encounters(env, socialNotify)).then(r => console.log('meet', JSON.stringify(r))).catch(e => console.error('meet', e)));
   },
 };

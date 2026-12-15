@@ -122,7 +122,7 @@ export const MEET_KINDS = ['meet_wave', 'meet_wave', 'meet_snowball', 'meet_coff
 export function meetKind(nameA, nameB, day, slot) {
   const [a, b] = [String(nameA).toLowerCase(), String(nameB).toLowerCase()].sort();
   const u = u01(a, b, day, slot, 'meet');
-  return u < 0.6 ? MEET_KINDS[Math.floor(u / 0.6 * MEET_KINDS.length)] : null;
+  return u < 0.5 ? MEET_KINDS[Math.floor(u / 0.5 * MEET_KINDS.length)] : null;
 }
 // where they met, for the message: "у АТБ, пр. Металургів", "на остановке …", "во дворе"
 export function meetWhere(dest) {

@@ -62,6 +62,7 @@ function nearestRoadName(x, y) {
   }
   return best;
 }
+const NOT_SHOP = /ломбард|ремонт|сервіс|сервис|оптика|салон|меблі|мебель|авто|шини|шины|будів|строй|двер|вікн|окна|ритуал|нерухом|недвиж/i;
 export async function poisFor(h) {
   const x = h.ex ?? h.x, y = h.ey ?? h.y;
   const w = tilesReady(x, y, R_POI + 20); if (w) await w;
@@ -73,7 +74,7 @@ export async function poisFor(h) {
       if (d > R_POI) continue;
       if (b.atb) atb.push({ d, id: 'atb:' + b.id, n: 'АТБ' + (b.st ? ', ' + shortSt(b.st) : '') });
       else if (b.signs && (b.kind === 'com' || b.kind === 'apt' || b.kind === 'kiosk')) {
-        const sg = b.signs.find(s => s.k === 'food' || s.k === 'shop' || s.k === 'pharmacy');
+        const sg = b.signs.find(s => (s.k === 'food' || s.k === 'shop' || s.k === 'pharmacy') && !NOT_SHOP.test(s.name)); // somewhere one pops out to buy bread, not a pawnshop
         if (sg) shop.push({ d, id: 'shop:' + b.id, n: sg.name });
       }
     }
@@ -453,8 +454,9 @@ export class Routine {
     const slot0 = a.t0 + 15e3, slot1 = a.t1 - 15e3;
     const walk = R.T * 1000, go0 = Math.max(slot0, a.a0 - walk), goT = a.a0 - go0; // a long way: a brisker step
     const back0 = a.a1, backT = Math.min(walk, slot1 - a.a1);
-    const S = R.spot, P = R.P;
-    const walkPos = (k, rev) => { const p = posAt(P, rev ? R.T * (1 - k) : R.T * k); if (rev) { p.dx = -p.dx; p.dy = -p.dy; } return p; };
+    const P = R.P, S0 = R.spot, J = S0.door ? 0 : (((hashName(r.n) >>> 4) % 9) - 4) * 0.5; // people at a stop or a kiosk stand side by side, not on top of each other
+    const S = { ...S0, x: S0.x - S0.fy * J, y: S0.y + S0.fx * J };
+    const walkPos = (k, rev) => { const p = posAt(P, rev ? R.T * (1 - k) : R.T * k); if (rev) { p.dx = -p.dx; p.dy = -p.dy; } const w = Math.max(0, 1 - (rev ? k : 1 - k) * R.T * WALK / 3) * J; p.x -= S0.fy * w; p.y += S0.fx * w; return p; };
     const fig = (p, extra = {}) => ({ ...base, x: p.x, y: p.y, dir: p.moving || p.look ? dirOf(p.dx || 0.01, p.dy) : 'down', step: p.moving ? step : 0, ...extra });
     const fadeDoor = (k, len) => Math.max(0, Math.min(1, k * R.T / len)); // the first metres out of the door fade in
     if (a.kind === 'bus_in') { // the bus brought them: they step off at the stop and walk home
@@ -480,6 +482,7 @@ export class Routine {
         if (L.board) { // walking up to the bus door, then aboard
           const k = (ms - L.board.t) / 1800;
           if (k >= 1) { L.gone = true; r.now = labelOf(a, 'gone', L); return null; }
+          r.now = 'садится в ' + (L.veh === 'trolley' ? 'троллейбус' : 'автобус');
           return { ...base, x: S.x + (L.board.x - S.x) * k, y: S.y + (L.board.y - S.y) * k, dir: dirOf(L.board.x - S.x, L.board.y - S.y), step, alpha: Math.min(1, (1 - k) * 3) };
         }
         if (cars && (L.scan = (L.scan || 0) - 1) <= 0) { // a real bus at this stop: get on it
@@ -513,7 +516,8 @@ export class Routine {
     for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
       const A = at[i], B = at[j];
       if (A.a.dest.id !== B.a.dest.id || A.a.slot !== B.a.slot) continue;
-      const d = Math.hypot(A.a.x - B.a.x, A.a.y - B.a.y); if (d > 14) continue;
+      let d = Math.hypot(A.a.x - B.a.x, A.a.y - B.a.y); if (d > 14) continue;
+      if (d < 0.9 && A.a.kind !== 'stroll') { const dx = A.a.dir === 'left' || A.a.dir === 'right' ? 0 : 1.1, dy = 1.1 - dx; B.a.x += dx; B.a.y += dy * 0.6; d = 1; } // never two figures on one spot
       if (A.a.kind !== 'stroll' && B.a.kind !== 'stroll' && d > 0.6) { A.a.dir = dirOf(B.a.x - A.a.x, B.a.y - A.a.y); B.a.dir = dirOf(A.a.x - B.a.x, A.a.y - B.a.y); }
       const mk = meetKind(A.r.n, B.r.n, A.a.day, A.a.slot); if (!mk) continue;
       const key = [A.r.n, B.r.n].sort().join('|') + ':' + A.a.day + ':' + A.a.slot;

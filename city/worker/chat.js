@@ -42,14 +42,15 @@ export const ensureLife = db => ready || (ready = db.batch([
 // control characters, zero-width and bidi overrides out; one line; at most `len` characters
 export function cleanText(s, len = CHAT_LIMITS.len) {
   let t = String(s == null ? '' : s).normalize('NFC')
-    .replace(/[\u0000-\u001F\u007F-\u009F­​-‏ -‮⁠-⁯﻿￹-￻]/g, ' ')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]/g, ' ')
     .replace(/\s+/g, ' ').trim();
   t = [...t].slice(0, len).join('');
   return t;
 }
 // a simple mask for the public rooms: the common Russian / Ukrainian swear roots, also spelt with latin look-alikes
 const LAT = { a: 'а', e: 'е', o: 'о', p: 'р', c: 'с', x: 'х', y: 'у', k: 'к', m: 'м', t: 'т', b: 'в', h: 'н', '3': 'з', '0': 'о', '6': 'б', u: 'и' };
-const BAD = /(х[уy][йеёяюи]|п[иі]зд|[её]б[аеиоуыя]|^еб|бля|бл[яе]д|сук[аиу]|мудак|мудил|пид[оа]р|педик|залуп|гандон|г[оа]вн|шлюх|дроч|манд[аоу]|хер[ау]?$|срак|жоп)/i;
+const BAD = new RegExp('^(?:(?:на|по|от|ни|до|за|об|вы|у|с|раз|при|под|про|пере)?ху[йеёяию]|(?:за|от|по|на|до|вы|у|при|раз|под|про|съ|из|об|пере)?[её]б(?:а[лнтш]|у|ну|л[аио]|ан|ыв|ок|ош|ись)|^[её]б'
+  + '|.*пизд|бля|бляд|сук[аиу](?!р)|сучк|мудак|мудил|.*пид[оа]р|педик(?!ю)|.*залуп|гандон|г[оа]вн|.*шлюх|.*дроч|манд[аоу](?!р)|.*срак|.*жоп)');
 export function maskBad(text) {
   return text.replace(/[\p{L}\p{N}]+/gu, w => {
     const norm = [...w.toLowerCase()].map(c => LAT[c] || c).join('').replace(/ё/g, 'е');
@@ -221,7 +222,9 @@ export function cleanPoi(p, kind) {
   const x = +p.x, y = +p.y;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   const n = cleanText(p.n, 40) || (kind === 'walk' ? 'парк' : 'кафе');
-  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, n: n.replace(/\s*\d+[а-яa-z]?\s*$/i, '').trim() || n }; // a name, never a house number
+  const o = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, n: n.replace(/\s*\d+[а-яa-z]?\s*$/i, '').trim() || n }; // a name, never a house number
+  if (typeof p.b === 'string' && /^\d{1,4}_\d{1,4}:\d{1,6}$/.test(p.b)) o.b = p.b; // the cafe's building on the map
+  return o;
 }
 const kyivHourAt = ms => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms));
 const hhmm = ms => new Intl.DateTimeFormat('ru', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
@@ -388,9 +391,9 @@ async function hgSummaries(env, H) {
   for (const h of rows) {
     const c = await db.prepare('UPDATE hangouts SET fin = fin | 4 WHERE id = ? AND fin & 4 = 0').bind(h.id).run();
     if (!c.meta || !c.meta.changes) continue;
-    const K = HG_KIND[h.kind], poi = poiOut(h.poi) || { n: 'кафе' }, where = h.kind === 'walk' ? `по «${poi.n}»` : `в «${poi.n}»`;
+    const K = HG_KIND[h.kind], poi = poiOut(h.poi) || { n: 'кафе' }, where = h.kind === 'walk' ? `— ${poi.n}` : `в «${poi.n}»`;
     for (const [id, other] of [[h.from_id, h.b], [h.to_id, h.a]]) {
-      if (await botOk(db, id)) await H.tg(env, 'sendMessage', { chat_id: id, text: `${K.e} Вы с ${other} ${K.done} ${where}. Общение и настроение героя подросли!` });
+      if (await botOk(db, id)) await H.tg(env, 'sendMessage', { chat_id: id, text: `${K.e} Ты и ${other} ${K.done} ${where}. Общение и настроение героя подросли!` });
     }
   }
 }
