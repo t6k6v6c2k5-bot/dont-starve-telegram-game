@@ -7,96 +7,130 @@
 <meta name="description" content="Mini KR — пиксельный Кривой Рог в кармане, где каждый подписчик — житель. Найди свою квартиру.">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
+  :root {
+    --ink: #161a30; --ink2: #5b6178; --line: rgba(22,26,48,.08);
+    --glass: rgba(255,255,255,.82); --glass2: rgba(255,255,255,.94);
+    --acc: #ffc446; --warn: #d9534f; --r: 16px;
+    --sh: 0 6px 24px rgba(16,20,40,.14), 0 1px 2px rgba(16,20,40,.08);
+    --top: max(10px, env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px));
+    --bot: max(10px, env(safe-area-inset-bottom));
+  }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe7ee; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #2b1d12; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe7ee; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; }
   canvas { display: block; touch-action: none; cursor: grab; }
   canvas:active { cursor: grabbing; }
-  .panel { position: fixed; background: #fff8e8; border: 3px solid #3b2a1c; border-radius: 10px; box-shadow: 0 4px 0 #3b2a1c; }
-  #top { top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; padding: 6px 8px; flex-wrap: wrap; }
-  #top h1 { font-size: 16px; margin: 0 6px 0 2px; letter-spacing: .5px; white-space: nowrap; }
-  .stat { display: flex; align-items: center; gap: 4px; font-weight: 700; font-size: 14px; white-space: nowrap; }
-  .ico { width: 20px; height: 20px; background-image: url(assets/icons.webp); background-repeat: no-repeat; image-rendering: auto; }
-  #search { display: flex; flex: 1; min-width: 170px; gap: 4px; }
-  #q { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 6px 10px; border: 2px solid #3b2a1c; border-radius: 8px; background: #fff; }
-  button, .btn { font: inherit; font-weight: 700; font-size: 14px; padding: 6px 12px; border: 2px solid #3b2a1c; border-radius: 8px; background: #ffcf5c; color: #2b1d12; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
-  button:active { transform: translateY(1px); }
-  #zoom { right: 10px; bottom: max(64px, calc(env(safe-area-inset-bottom) + 54px)); display: flex; flex-direction: column; gap: 6px; padding: 6px; }
-  #zoom button { width: 40px; height: 40px; padding: 0; justify-content: center; font-size: 20px; }
-  #news { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); padding: 8px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #card { left: 50%; transform: translateX(-50%); bottom: max(64px, calc(env(safe-area-inset-bottom) + 54px)); width: min(340px, calc(100% - 80px)); padding: 12px 14px; }
-  #card h2 { margin: 0 0 6px; font-size: 18px; word-break: break-all; }
-  #card .row { display: flex; justify-content: space-between; font-size: 14px; padding: 3px 0; border-bottom: 1px dashed #d8c7a3; }
-  #card .row span:first-child { color: #7a6650; }
-  #card-status { color: #b0413e; font-size: 13px; margin-top: 4px; }
-  #card-close { position: absolute; top: 6px; right: 6px; padding: 0 8px; background: #f3e3c2; }
-  #card .actions { margin-top: 10px; display: flex; gap: 6px; }
-  #toast { left: 50%; top: calc(108px + env(safe-area-inset-top) + var(--tg-content-safe-area-inset-top, 0px)); max-width: 92vw; text-align: center; transform: translateX(-50%); padding: 8px 14px; font-weight: 600; font-size: 14px; }
-  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #2a3550; color: #fff; font-weight: 800; font-size: 20px; text-shadow: 0 2px 0 #121a2b; }
-  #osm { position: fixed; left: 10px; bottom: max(52px, calc(env(safe-area-inset-bottom) + 44px)); font-size: 10px; color: #1d2633; background: rgba(255,255,255,.7); padding: 1px 5px; border-radius: 4px; text-decoration: none; }
-  body.video #osm { display: none; }
-  #card .row span:last-child { text-align: right; margin-left: 10px; }
+  .panel { position: fixed; background: var(--glass); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid rgba(255,255,255,.6); border-radius: var(--r); box-shadow: var(--sh); }
   [hidden] { display: none !important; }
-  #card-room { width: 100%; aspect-ratio: 2 / 1; image-rendering: pixelated; border: 3px solid #3b2a1c; border-radius: 6px; background: #6d655c; display: block; margin: 2px 0 6px; }
-  #hcard { left: 50%; transform: translateX(-50%); bottom: max(64px, calc(env(safe-area-inset-bottom) + 54px)); width: min(420px, calc(100% - 20px)); padding: 12px 14px; max-height: calc(100% - 140px); overflow: auto; }
-  #hcard h2 { margin: 0 24px 6px 0; font-size: 17px; }
-  #hcard .row { display: flex; justify-content: space-between; font-size: 14px; padding: 3px 0; border-bottom: 1px dashed #d8c7a3; }
-  #hcard .row span:first-child { color: #7a6650; } #hcard .row span:last-child { text-align: right; margin-left: 10px; }
-  #hcard-close { position: absolute; top: 6px; right: 6px; padding: 0 8px; background: #f3e3c2; }
-  #hcard-view { width: 100%; image-rendering: pixelated; border: 3px solid #3b2a1c; border-radius: 6px; display: block; margin: 2px 0 4px; }
-  #hcard-side { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #7a6650; margin-bottom: 4px; }
-  #hcard-side button { padding: 0 10px; }
-  #card-rank { font-weight: 800; font-size: 13px; color: #b0413e; margin-bottom: 4px; }
-  #card { max-height: calc(100% - 140px); overflow: auto; }
-  #news { cursor: pointer; }
+
+  /* top bar */
+  #top { top: var(--top); left: 10px; right: 10px; display: flex; gap: 10px; align-items: center; padding: 6px 6px 6px 14px; border-radius: 999px; }
+  #top h1 { font-size: 15px; font-weight: 800; margin: 0; letter-spacing: -.2px; white-space: nowrap; display: flex; align-items: center; gap: 7px; }
+  #top h1::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--acc); box-shadow: 0 0 10px rgba(255,196,70,.9); }
+  .stat { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .stat .ico { display: none; }
+  .stat:first-of-type::before { content: ""; width: 13px; height: 13px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%235b6178'%3E%3Ccircle cx='12' cy='7.5' r='4'/%3E%3Cpath d='M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .stat:nth-of-type(2) { display: none; }
+  #search { display: flex; flex: 1; min-width: 0; gap: 4px; margin-left: auto; max-width: 340px; }
+  #q { flex: 1; min-width: 0; font: inherit; font-size: 14px; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(22,26,48,.06); color: var(--ink); outline: none; transition: background .15s; }
+  #q:focus { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+  #q::placeholder { color: #8d92a6; }
+  #search button { width: 34px; height: 34px; padding: 0; justify-content: center; font-size: 0; border-radius: 999px; }
+  #search button { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L20 20'/%3E%3C/svg%3E") center / 16px no-repeat; }
+
+  /* buttons */
+  button, .btn { font: inherit; font-weight: 650; font-size: 14px; height: 38px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--ink); color: #fff; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: transform .08s, opacity .15s, background .15s; }
+  button:active, .btn:active { transform: scale(.97); }
+  button.sec, #join-check, #join-rand, #join-save, #card-move, #pick-cancel { background: rgba(22,26,48,.07); color: var(--ink); }
+  .x { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: rgba(22,26,48,.07); color: var(--ink2); font-size: 13px; }
+
+  /* zoom */
+  #zoom { right: 10px; bottom: calc(var(--bot) + 54px); display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 14px; }
+  #zoom button { width: 38px; height: 38px; padding: 0; font-size: 18px; font-weight: 500; background: transparent; color: var(--ink); border-radius: 10px; }
+  #zoom button:active { background: rgba(22,26,48,.08); }
+
+  /* news ticker */
+  #news { left: 10px; right: 60px; bottom: var(--bot); padding: 0 14px; height: 36px; line-height: 36px; font-size: 13px; font-weight: 500; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 999px; cursor: pointer; }
+  #news::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #3cc47c; margin-right: 9px; vertical-align: 1px; box-shadow: 0 0 0 3px rgba(60,196,124,.18); }
+
+  /* sheets: player card, house card, join */
+  #card, #hcard, #join { left: 50%; transform: translateX(-50%); background: var(--glass2); border-radius: 22px; padding: 18px 18px 16px; overflow: auto; animation: up .22s cubic-bezier(.2,.8,.2,1); }
+  @keyframes up { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  #card { bottom: calc(var(--bot) + 46px); width: min(360px, calc(100% - 20px)); max-height: calc(100% - 140px); }
+  #hcard { bottom: calc(var(--bot) + 46px); width: min(420px, calc(100% - 20px)); max-height: calc(100% - 140px); }
+  #join { bottom: var(--bot); width: min(420px, calc(100% - 20px)); max-height: calc(100% - 90px); z-index: 5; }
+  #card h2, #hcard h2, #join h2 { margin: 0 40px 10px 0; font-size: 19px; font-weight: 800; letter-spacing: -.3px; word-break: break-word; }
+  #card .row, #hcard .row { display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #card .row:last-of-type, #hcard .row:last-of-type { border-bottom: 0; }
+  #card .row span:first-child, #hcard .row span:first-child { color: var(--ink2); }
+  #card .row span:last-child, #hcard .row span:last-child { text-align: right; margin-left: 12px; font-weight: 600; }
+  #card-close, #hcard-close, #join-close { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: rgba(22,26,48,.07); color: var(--ink2); font-size: 13px; }
+  #card-status { color: var(--warn); font-size: 13px; margin-top: 6px; }
+  #card-rank { font-weight: 700; font-size: 12px; color: #b07d10; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 6px; }
+  #card .actions, #join .actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  #card .actions > *, #join .actions > * { flex: 1; }
+  #card-room, #hcard-view, #join-prev { width: 100%; image-rendering: pixelated; border-radius: 14px; display: block; margin: 2px 0 10px; background: #6d655c; }
+  #card-room { aspect-ratio: 2 / 1; }
+  #join-prev { aspect-ratio: 8 / 3; background: #2a3550; }
+  #hcard-side { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--ink2); margin-bottom: 6px; }
+  #hcard-side button { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: rgba(22,26,48,.07); color: var(--ink); font-size: 11px; }
+  #hcard-settle { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  #hcard-settle .optrow > span { width: 70px; }
+  #hcard-settle .msg { font-size: 12px; color: var(--warn); min-height: 14px; }
+  #hcard-settle .actions button { flex: 1; }
+  #join p { margin: 4px 0 10px; font-size: 14px; line-height: 1.45; color: var(--ink2); }
+  #join .note { font-size: 12px; color: #8d92a6; line-height: 1.4; }
+  #join-name { width: 100%; font: inherit; font-size: 16px; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: rgba(22,26,48,.06); color: var(--ink); margin: 4px 0 8px; outline: none; }
+  #join-name:focus { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .optrow { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; font-size: 13px; }
+  .optrow > span { width: 80px; flex: none; color: var(--ink2); padding-top: 6px; }
+  .chips { display: flex; gap: 5px; flex-wrap: wrap; }
+  .chip { min-width: 30px; height: 30px; padding: 0 10px; border: 0; border-radius: 9px; background: rgba(22,26,48,.06); color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .chip.sw { width: 30px; padding: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  .chip.on { background: var(--ink); color: #fff; }
+  .chip.sw.on { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  /* "me" button */
+  #mebtn { position: fixed; left: 10px; bottom: calc(var(--bot) + 46px); height: 44px; padding: 0 18px 0 12px; border-radius: 999px; box-shadow: var(--sh); background: var(--ink); color: #fff; }
+  #mebtn canvas { width: 16px; height: 31px; image-rendering: pixelated; margin: -4px 0 -2px; }
+
+  /* pick mode bar */
+  #pickbar { left: 10px; right: 10px; top: var(--top); padding: 6px 6px 6px 16px; display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; z-index: 4; border-radius: 999px; }
+  #pickbar span { flex: 1; }
+  #pickbar button { border-radius: 999px; height: 34px; }
+  body.picking #top { visibility: hidden; }
+
+  #toast { left: 50%; top: calc(var(--top) + 56px); max-width: 92vw; text-align: center; transform: translateX(-50%); padding: 10px 16px; font-weight: 600; font-size: 14px; border-radius: 999px; background: var(--ink); color: #fff; border: 0; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #161a30; color: #fff; font-weight: 700; font-size: 15px; letter-spacing: .3px; }
+  #loading::before { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 3px; background: var(--acc); box-shadow: 0 0 24px rgba(255,196,70,.9); transform: translateY(-34px); animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  #osm { position: fixed; right: 62px; bottom: calc(var(--bot) + 40px); font-size: 9px; color: rgba(22,26,48,.55); text-decoration: none; }
+  body.video #osm { display: none; }
+
   @media (max-width: 500px) {
-    #top { gap: 6px; }
     #top h1 { font-size: 14px; }
-    .stat:nth-of-type(2), #zin, #zout { display: none !important; }
-    #search { flex-basis: 100%; }
-    #q { height: 44px; font-size: 16px; }
-    #card { width: calc(100% - 20px); bottom: max(54px, calc(env(safe-area-inset-bottom) + 50px)); }
+    #zin, #zout { display: none !important; }
+    #q { font-size: 16px; }
+    #search { max-width: none; }
   }
   /* clean frame for recording videos */
   body.video #mebtn, body.video #top, body.video #zoom, body.video #search, body.video #card { display: none !important; }
   body.video #news { display: none; }
   #vtitle { display: none; }
-  #mebtn { position: fixed; left: 10px; bottom: max(52px, calc(env(safe-area-inset-bottom) + 44px)); margin-bottom: 18px; padding: 6px 12px 6px 8px; box-shadow: 0 3px 0 #3b2a1c; }
-  #mebtn canvas { width: 18px; height: 34px; image-rendering: pixelated; margin: -8px 0 -6px; }
-  #join { left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); width: min(420px, calc(100% - 20px)); padding: 12px 14px; max-height: calc(100% - 90px); overflow: auto; z-index: 5; }
-  #join h2 { margin: 0 24px 6px 0; font-size: 18px; }
-  #join p { margin: 4px 0 8px; font-size: 14px; line-height: 1.35; }
-  #join .note { font-size: 12px; color: #7a6650; }
-  #join-close { position: absolute; top: 6px; right: 6px; padding: 0 8px; background: #f3e3c2; }
-  #join .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-  #join-prev { width: 100%; aspect-ratio: 8 / 3; image-rendering: pixelated; border: 3px solid #3b2a1c; border-radius: 6px; display: block; }
-  #join-name { width: 100%; font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid #3b2a1c; border-radius: 8px; margin: 8px 0 4px; }
-  .optrow { display: flex; align-items: center; gap: 6px; margin: 5px 0; font-size: 13px; }
-  .optrow > span { width: 86px; flex: none; color: #7a6650; }
-  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
-  .chip { min-width: 26px; height: 26px; padding: 0 7px; border: 2px solid #3b2a1c; border-radius: 6px; background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-  .chip.sw { width: 26px; padding: 0; }
-  .chip.on { outline: 3px solid #d63a3a; outline-offset: 1px; }
-  #pickbar { left: 10px; right: 10px; top: calc(max(10px, env(safe-area-inset-top)) + 4px); padding: 10px 12px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; z-index: 4; }
-  #pickbar span { flex: 1; }
-  body.picking #top { visibility: hidden; }
-  #hcard-settle { margin-top: 8px; padding-top: 6px; border-top: 3px solid #3b2a1c; }
-  #hcard-settle .optrow > span { width: 70px; }
-  #hcard-settle .msg { font-size: 12px; color: #b0413e; min-height: 14px; }
-  body.video #vtitle { display: block; position: fixed; top: 13%; left: 0; right: 0; text-align: center; color: #fff; text-shadow: 0 4px 0 #2b1d12, 0 0 18px rgba(0,0,0,.4); font-weight: 900; }
+  body.video #vtitle { display: block; position: fixed; top: 13%; left: 0; right: 0; text-align: center; color: #fff; text-shadow: 0 4px 0 #161a30, 0 0 18px rgba(0,0,0,.4); font-weight: 900; }
   #vtitle .big { font-size: 13vw; line-height: 1; }
   #vtitle .small { font-size: 5vw; margin-top: 2vw; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="loading">Строим Кривой Рог…</div>
+<div id="loading">Mini KR</div>
 <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
 
 <div id="top" class="panel">
   <h1>Mini KR</h1>
   <div class="stat" title="Жители"><i class="ico" id="ico-people"></i><span id="pop">0</span></div>
   <div class="stat" title="Казна города"><i class="ico" id="ico-coin"></i><span id="budget">0</span></div>
-  <form id="search"><input id="q" type="search" enterkeyhint="search" placeholder="Ник или адрес: Металургів 15 п.3" autocomplete="off" autocapitalize="off"><button type="submit" aria-label="Найти">Найти</button></form>
+  <form id="search"><input id="q" type="search" enterkeyhint="search" placeholder="Ник или адрес" autocomplete="off" autocapitalize="off"><button type="submit" aria-label="Найти">Найти</button></form>
 </div>
 
 <div id="zoom" class="panel">
@@ -112,7 +146,7 @@
   <div id="join-gate">
     <h2>Стань жителем города</h2>
     <p>Жители Mini KR — участники нашего Telegram-канала. Вступи, создай своего персонажа и заселись: в твоём окне будет гореть свет, а у подъезда будешь гулять ты.</p>
-    <div class="actions"><button id="join-ch">Вступить в канал</button><button id="join-check" style="background:#f3e3c2">Я вступил(а)</button></div>
+    <div class="actions"><button id="join-ch">Вступить в канал</button><button id="join-check">Я вступил(а)</button></div>
     <div class="note" id="join-gate-msg"></div>
   </div>
   <div id="join-out" hidden>
@@ -129,7 +163,7 @@
     <canvas id="join-prev" width="320" height="120"></canvas>
     <input id="join-name" maxlength="16" placeholder="Имя в городе (2–16 букв)" autocomplete="off">
     <div id="join-opts"></div>
-    <div class="actions"><button id="join-rand" style="background:#f3e3c2" aria-label="Случайно">🎲 Случайно</button><button id="join-save" hidden style="background:#f3e3c2">Сохранить</button><button id="join-next">Выбрать дом →</button></div>
+    <div class="actions"><button id="join-rand" aria-label="Случайно">🎲 Случайно</button><button id="join-save" hidden>Сохранить</button><button id="join-next">Выбрать дом →</button></div>
     <div class="note" id="join-msg"></div>
     <p class="note">Твой дом, этаж и улицу увидят все игроки, номер дома — нет. Выбирать настоящий дом не обязательно. Переезд — раз в неделю.</p>
   </div>
@@ -160,7 +194,7 @@
   <div class="row" id="card-coins-row"><span>Монеты</span><span id="card-coins"></span></div>
   <div class="row"><span>В городе</span><span id="card-days"></span></div>
   <div id="card-status"></div>
-  <div class="actions"><a id="card-ig" class="btn" target="_blank" rel="noopener">Профиль в Instagram</a><button id="card-edit" hidden>Изменить героя</button><button id="card-move" hidden style="background:#f3e3c2">Переехать</button></div>
+  <div class="actions"><a id="card-ig" class="btn" target="_blank" rel="noopener">Профиль в Instagram</a><button id="card-edit" hidden>Изменить героя</button><button id="card-move" hidden>Переехать</button></div>
 </div>
 
 <div id="news" class="panel"></div>
