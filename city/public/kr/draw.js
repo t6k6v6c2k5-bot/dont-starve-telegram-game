@@ -1339,10 +1339,38 @@ const BUSH_SPR = ['juniper', 'thuja', 'lilac', 'shrub', 'rosehip', 'hedge', 'spr
 // the yard's rubbish site with what usually stands beside it: a carpet rack, a pull-up frame, the domino table,
 // a shell garage or a painted tyre fence (yard bins come with n = 0, so the choice hashes the position)
 const BIN_MATES = ['vybivalka3d', 'rakushka3d', 'domino3d', 'turnik3d', 'tyres3d', 'vybivalka3d', null];
+// nothing built there and no carriageway or path within r metres (a prop's footprint is ~r wide, ~2.5 m deep)
+function spotFree(x, y, r) {
+  const ts = META.ts, i0 = Math.floor(x / ts), j0 = Math.floor(y / ts);
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const t = getTile(i0 + di, j0 + dj); if (!t || !t.blds) continue;
+    for (const b of t.blds) {
+      if (x + r < b.bb[0] - 1 || x - r > b.bb[2] + 1 || y + 1 < b.bb[1] - 1 || y - 3 > b.bb[3] + 1) continue;
+      for (const [qx, qy] of [[x - r, y], [x + r, y], [x, y], [x - r, y - 2.5], [x + r, y - 2.5], [x, y + 1]]) if (pointInRing(b.rings[0], qx, qy)) return false;
+    }
+    for (const rd of t.roads || []) {
+      const q = rd.pts, m = (rd.w || 2) / 2 + 0.8;
+      for (let k = 2; k < q.length; k += 2) {
+        const ax = q[k - 2], ay = q[k - 1], dx = q[k] - ax, dy = q[k + 1] - ay, L2 = dx * dx + dy * dy || 1;
+        for (const [qx, qy] of [[x - r, y - 1], [x + r, y - 1], [x, y - 1]]) {
+          const u = Math.max(0, Math.min(1, ((qx - ax) * dx + (qy - ay) * dy) / L2));
+          if (Math.hypot(ax + dx * u - qx, ay + dy * u - qy) < m + 1) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
 function yardBins(ctx, p) {
   const h = (Math.imul(Math.round(p.x * 4), 73856093) ^ Math.imul(Math.round(p.y * 4), 19349663) ^ p.n) >>> 0;
   const mate = BIN_MATES[(h >>> 5) % BIN_MATES.length], side = (h & 1) ? 1 : -1;
-  if (mate && SPR.info[mate]) drawSpr(ctx, mate, p.x + side * (mate === 'rakushka3d' ? 5.6 : 4.6), p.y - 1.2, { flip: ((h >>> 9) & 1) === 1 });
+  if (mate && SPR.info[mate]) {
+    const half = SPR.info[mate][4] / 2, off = 2.4 + half;
+    for (const sd of [side, -side]) {
+      const mx = p.x + sd * off, my = p.y - 1.2;
+      if (spotFree(mx, my, half + 0.4)) { drawSpr(ctx, mate, mx, my, { flip: ((h >>> 9) & 1) === 1 }); break; }
+    }
+  }
   return drawSpr(ctx, sprPick(PROP_SPR.bins, h >>> 12), p.x, p.y, { flip: ((h >>> 3) & 1) === 1 });
 }
 export function groundProp(ctx, p, s, asItem = false) {

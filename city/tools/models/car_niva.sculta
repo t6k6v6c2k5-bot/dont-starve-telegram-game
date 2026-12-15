@@ -1,0 +1,11 @@
+# dirs: 32
+# Lada Niva (VAZ-2121) 4x4 3-door 3.74 x 1.68 x 1.64, upright and boxy, black bumpers — paint is tinted at runtime (any colour)
+paint = extrude2d([(-1.86, 0.4), (1.86, 0.4), (1.87, 0.94), (0.85, 1.0), (0.75, 1.02), (-1.86, 1.06)], -1.68 / 2, 1.68 / 2) | rot(90, 0, 0) | mat("paint", color=(0.86, 0.86, 0.86), metallic=0.3, roughness=0.35)
+glass = extrude2d([(0.78, 1.0), (0.42, 1.56), (-1.8, 1.56), (-1.8, 1.0)], -(1.68 - 0.18) / 2, (1.68 - 0.18) / 2) | rot(90, 0, 0) | mat("glass", color=(0.2, 0.27, 0.34), metallic=0.5, roughness=0.1)
+paintroof = extrude2d([(0.44, 1.54), (-1.82, 1.54), (-1.82, 1.64), (0.42, 1.64)], -(1.68 - 0.3) / 2, (1.68 - 0.3) / 2) | rot(90, 0, 0) | mat("paint", color=(0.86, 0.86, 0.86), metallic=0.3, roughness=0.35)
+bumpers = [box(0.14, 1.7, 0.16, z0=0.42, at=(x, 0, 0)) for x in [1.88, -1.88]] | mat("trim", color=(0.14, 0.14, 0.15), roughness=0.7)
+wheels = [cyl(0.36, 0.22, axis="y", segs=16, at=(x, y, 0.36)) for (x, y) in [(1.12, 1.68 / 2 - 0.16), (1.12, -1.68 / 2 + 0.16), (-1.08, 1.68 / 2 - 0.16), (-1.08, -1.68 / 2 + 0.16)]] | mat("tyre", color=(0.08, 0.08, 0.09))
+grille = box(0.04, 1.0, 0.24, z0=0.64, at=(1.87, 0, 0)) | mat("grille", color=(0.2, 0.21, 0.23))
+heads = [box(0.06, 0.2, 0.2, z0=0.66, at=(1.89, y, 0)) for y in [0.62, -0.62]] | mat("headl", color=(0.95, 0.96, 0.92))
+tails = [box(0.06, 0.18, 0.26, z0=0.68, at=(-1.87, y, 0)) for y in [0.72, -0.72]] | mat("taill", color=(0.75, 0.12, 0.1))
+plates = [box(0.03, 0.52, 0.11, z0=z, at=(x, 0, 0)) for (x, z) in [(1.96, 0.45), (-1.88, 0.62)]] | mat("plate", color=(0.93, 0.93, 0.9))

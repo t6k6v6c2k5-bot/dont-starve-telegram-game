@@ -851,3 +851,4 @@ function vary(w) {
   if (R() < 0.1) w.bus = true;
   return w;
 }
+globalThis.__lifeDbg = { findBusStop, crossInfo }; // TMPDBG

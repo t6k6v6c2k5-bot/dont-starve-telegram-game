@@ -1,0 +1,10 @@
+# dirs: 32
+# ZAZ-1102 Tavria hatchback 3.71 x 1.55 x 1.41, wedge nose, steep tailgate — paint is tinted at runtime (any colour)
+paint = extrude2d([(-1.85, 0.28), (1.85, 0.28), (1.86, 0.56), (1.72, 0.66), (0.95, 0.82), (0.7, 0.86), (-1.62, 0.96), (-1.85, 0.94)], -1.55 / 2, 1.55 / 2) | rot(90, 0, 0) | mat("paint", color=(0.86, 0.86, 0.86), metallic=0.3, roughness=0.35)
+glass = extrude2d([(0.72, 0.84), (-0.05, 1.34), (-1.45, 1.36), (-1.76, 0.96), (-1.76, 0.84)], -(1.55 - 0.16) / 2, (1.55 - 0.16) / 2) | rot(90, 0, 0) | mat("glass", color=(0.2, 0.27, 0.34), metallic=0.5, roughness=0.1)
+paintroof = extrude2d([(-0.03, 1.32), (-1.47, 1.34), (-1.47, 1.41), (-0.05, 1.39)], -(1.55 - 0.3) / 2, (1.55 - 0.3) / 2) | rot(90, 0, 0) | mat("paint", color=(0.86, 0.86, 0.86), metallic=0.3, roughness=0.35)
+bumpers = [box(0.1, 1.57, 0.14, z0=0.3, at=(x, 0, 0)) for x in [1.86, -1.86]] | mat("trim", color=(0.14, 0.14, 0.15), roughness=0.7)
+wheels = [cyl(0.28, 0.22, axis="y", segs=16, at=(x, y, 0.28)) for (x, y) in [(1.15, 1.55 / 2 - 0.16), (1.15, -1.55 / 2 + 0.16), (-1.17, 1.55 / 2 - 0.16), (-1.17, -1.55 / 2 + 0.16)]] | mat("tyre", color=(0.08, 0.08, 0.09))
+heads = [box(0.06, 0.34, 0.1, z0=0.52, at=(1.84, y, 0)) for y in [0.5, -0.5]] | mat("headl", color=(0.95, 0.96, 0.92))
+tails = [box(0.06, 0.3, 0.14, z0=0.62, at=(-1.85, y, 0)) for y in [0.52, -0.52]] | mat("taill", color=(0.75, 0.12, 0.1))
+plates = [box(0.03, 0.52, 0.11, z0=z, at=(x, 0, 0)) for (x, z) in [(1.92, 0.32), (-1.88, 0.5)]] | mat("plate", color=(0.93, 0.93, 0.9))

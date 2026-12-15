@@ -22,7 +22,7 @@ function textFit(ctx, text, max, px, weight = 800) { ctx.font = `${weight} ${px}
 
 // ---------------------------------------------------------------- the church
 // a solid of revolution seen from above-front: stacked discs, the higher drawn over the lower
-function revolve(ctx, cx, cy, z0, h, prof, col, s) {
+function revolve(ctx, cx, cy, z0, h, prof, col, s, snow) {
   const steps = Math.max(10, Math.min(70, Math.ceil(h * s * 0.9)));
   let R = 0; for (let i = 0; i <= 20; i++) R = Math.max(R, prof(i / 20));
   const g = ctx.createLinearGradient(cx - R, 0, cx + R, 0);
@@ -33,8 +33,20 @@ function revolve(ctx, cx, cy, z0, h, prof, col, s) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy - z * K, r, r, 0, 0, Math.PI * 2); ctx.fill();
     if (i < steps * 0.45) { ctx.fillStyle = `rgba(60,40,10,${0.22 * (1 - t / 0.45)})`; ctx.fill(); } // the underside of the bulb in its own shadow
   }
+  // winter: snow lies on the shoulder of the bulb (the upper half up to where it turns too steep), the gold shows
+  // beneath it and on the spire; the lower edge of the cap is scalloped where it has slid and frozen
+  if (snow && s >= 2) {
+    const t0 = snow[0], t1 = snow[1], sg = ctx.createLinearGradient(cx - R, 0, cx + R, 0);
+    sg.addColorStop(0, '#ffffff'); sg.addColorStop(0.55, '#eef3f7'); sg.addColorStop(1, '#b9c6d3');
+    ctx.fillStyle = sg;
+    const n0 = Math.ceil(t0 * steps), n1 = Math.floor(t1 * steps);
+    for (let i = n0; i <= n1; i++) { const t = i / steps, r = prof(t) * 0.9; ctx.beginPath(); ctx.ellipse(cx - r * 0.06, cy - (z0 + t * h) * K - r * 0.14, r, r, 0, 0, Math.PI * 2); ctx.fill(); }
+    const rb = prof(t0) * 0.9, zb = cy - (z0 + t0 * h) * K - rb * 0.14;
+    if (s >= 4) for (let k = -3; k <= 3; k++) { const a = k / 3.6, dx = Math.sin(a) * rb, dy = Math.cos(a) * rb * 0.98; if ((k + 9) % 3 === 1) continue; ctx.beginPath(); ctx.ellipse(cx - rb * 0.06 + dx, zb + dy * 0.9, rb * 0.11, rb * 0.15, 0, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = n1 + 1; i <= steps; i++) { const t = i / steps, r = prof(t); if (r <= 0.01) continue; ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy - (z0 + t * h) * K, r, r, 0, 0, Math.PI * 2); ctx.fill(); } // the bare gold tip
+  }
   // a highlight on the upper left of the bulb
-  const tm = 0.42, rm = prof(tm);
+  const tm = snow ? 0.3 : 0.42, rm = prof(tm);
   ctx.fillStyle = 'rgba(255,255,240,.55)'; ctx.beginPath(); ctx.ellipse(cx - rm * 0.45, cy - (z0 + h * tm) * K - rm * 0.25, rm * 0.18, rm * 0.32, -0.4, 0, Math.PI * 2); ctx.fill();
 }
 const onion = R => t => t < 0.36 ? R * (0.6 + 0.4 * Math.sin(t / 0.36 * Math.PI / 2)) : R * Math.pow(Math.cos((t - 0.36) / 0.64 * Math.PI / 2), 1.7); // neck, bulge, then the concave point
@@ -63,7 +75,7 @@ const DOME_COL = { gold: ['#fff4b0', '#e3b23c', '#8d5c12'], blue: ['#9fc4ec', '#
 function dome(ctx, x, y, zBase, rDrum, hDrum, kind, s, bulb = onion) {
   cylinder(ctx, x, y, rDrum, zBase, zBase + hDrum, '#f3efe6', s, true);
   const R = rDrum * (bulb === onion ? 1.2 : 1.05), H = R * (bulb === onion ? 2.5 : 0.95);
-  revolve(ctx, x, y, zBase + hDrum, H, bulb(R), DOME_COL[kind], s);
+  revolve(ctx, x, y, zBase + hDrum, H, bulb(R), DOME_COL[kind], s, bulb === onion ? [0.5, 0.68] : [0.45, 0.92]);
   if (kind === 'blue' && s >= 4) { ctx.fillStyle = '#ffe08a'; const r = rng(Math.round(x * 7 + y)); for (let i = 0; i < 6; i++) ctx.fillRect(x - R * 0.6 + r() * R * 1.2, y - (zBase + hDrum + H * (0.2 + r() * 0.4)) * K, 0.12, 0.12); } // gold stars
   cross(ctx, x, y, zBase + hDrum + H - 0.05, Math.max(1, R * 0.9));
 }
