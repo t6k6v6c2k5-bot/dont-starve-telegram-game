@@ -15,7 +15,11 @@ const OUTLINE = [34, 30, 46];
 export function avReady(cam = 'm') { return !!(S.meta && S.cams[cam]); }
 export function loadAvatarMeta() {
   if (!S.metaP) S.metaP = fetch(BASE + 'avatar.json?v=' + ASSET_V).then(r => { if (!r.ok) throw new Error('avatar.json'); return r.json(); })
-    .then(m => (S.meta = m)).catch(e => { S.metaP = null; throw e; });
+    .then(m => {
+      S.parts = Object.values(m.cat);
+      S.keys = S.parts.map(cd => cd.key).concat(Object.keys(m.pal));
+      return S.meta = m;
+    }).catch(e => { S.metaP = null; throw e; });
   return S.metaP;
 }
 export function loadAvatarCam(cam) {
@@ -24,7 +28,7 @@ export function loadAvatarCam(cam) {
     const pix = im => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data; };
     S.camP[cam] = loadAvatarMeta().then(() => Promise.all([img(cam + '.webp'), img(cam + '_d.png')]))
       .then(([c, d]) => { S.cams[cam] = { col: pix(c), dep: pix(d), W: c.width }; return S.cams[cam]; })
-      .catch(e => { S.camP[cam] = null; S.failed = (S.failed || 0) + 1; throw e; });
+      .catch(e => { S.camP[cam] = null; if (cam === 'm') S.failed = (S.failed || 0) + 1; throw e; });
   }
   return S.camP[cam];
 }
@@ -33,7 +37,7 @@ export const avMeta = () => S.meta;
 // ---------------------------------------------------------------- looks
 const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const near = (list, hex) => {
-  if (!hex || hex[0] !== '#') return 0;
+  if (typeof hex !== 'string' || hex[0] !== '#') return 0;
   const [r, g, b] = hexRgb(hex); let bi = 0, bd = 1e9;
   list.forEach((h, i) => { const [R, G, B] = hexRgb(h), d = (R - r) ** 2 * 3 + (G - g) ** 2 * 4 + (B - b) ** 2 * 2; if (d < bd) { bd = d; bi = i; } });
   return bi;
@@ -44,7 +48,7 @@ export function cleanAv(av) {
   const M = S.meta; if (!M) return null;
   const o = { v: 1 }, a = av && typeof av === 'object' ? av : {};
   const ok = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
-  for (const cd of Object.values(M.cat)) {
+  for (const cd of S.parts) {
     o[cd.key] = ok(a[cd.key], cd.items.length) ? a[cd.key] : 0;
     if (cd.col) o[cd.col] = ok(a[cd.col], M.pal[cd.col].length) ? a[cd.col] : 0;
   }
@@ -55,13 +59,14 @@ export function cleanAv(av) {
 export function avFromLegacy(l) {
   const M = S.meta; if (!M || !l) return null;
   const P = M.pal, f = l.face;
-  const hair = { short: 'short', long: 'long', bun: 'bun', curly: 'curly', bald: 'bald', braid: 'braid', fringe: 'side', mohawk: 'mohawk' }[l.hair] || 'short';
-  const hat = { ushanka: 'ushanka', beanie: 'beanie', knit: 'beanie', cap: 'cap', hood: 'hood', platok: 'hood' }[l.hat] || 'none';
-  const top = { puffer: 'puffer', sheepskin: 'fur', parka: 'jacket', coat: 'coat' }[l.coatType] || 'puffer';
-  const shoe = { boots: 'boots', valenki: 'valenki', high: 'high', sneakers: 'sneak' }[l.boots] || 'boots';
-  const pr = l.pants ? hexRgb(l.pants) : [0, 0, 0];
+  const field = k => typeof l[k] === 'string' ? l[k] : '';
+  const hair = { short: 'short', long: 'long', bun: 'bun', curly: 'curly', bald: 'bald', braid: 'braid', fringe: 'side', mohawk: 'mohawk' }[field('hair')] || 'short';
+  const hat = { ushanka: 'ushanka', beanie: 'beanie', knit: 'beanie', cap: 'cap', hood: 'hood', platok: 'hood' }[field('hat')] || 'none';
+  const top = { puffer: 'puffer', sheepskin: 'fur', parka: 'jacket', coat: 'coat' }[field('coatType')] || 'puffer';
+  const shoe = { boots: 'boots', valenki: 'valenki', high: 'high', sneakers: 'sneak' }[field('boots')] || 'boots';
+  const pr = field('pants') ? hexRgb(l.pants) : [0, 0, 0];
   return cleanAv({
-    sk: near(P.sk, l.skin), fc: idxOf('face', { beard: 'beard', moustache: 'moust', stubble: 'stubble' }[f] || 'none'),
+    sk: near(P.sk, l.skin), fc: idxOf('face', { beard: 'beard', moustache: 'moust', stubble: 'stubble' }[field('face')] || 'none'),
     gl: idxOf('glasses', f === 'glasses' ? 'round' : 'none'), hr: idxOf('hair', hair), hc: near(P.hc, l.hairCol),
     ht: idxOf('hat', hat), htc: near(P.htc, l.hatCol), tp: idxOf('top', top), tc: near(P.tc, l.coat),
     bt: idxOf('bottom', pr[2] > pr[0] + 20 ? 'jeans' : 'slacks'), bc: near(P.bc, l.pants), sh: idxOf('shoes', shoe),
@@ -69,8 +74,13 @@ export function avFromLegacy(l) {
     sfc: near(P.sfc, l.scarf), bg: 0, bgc: 0,
   });
 }
-export function avOfLook(look) { return look && look.av ? cleanAv(look.av) : avFromLegacy(look || {}); }
-const avKey = av => Object.keys(av).sort().map(k => k + av[k]).join('');
+export function avOfLook(look) { return look && look.av && typeof look.av === 'object' && !Array.isArray(look.av) ? cleanAv(look.av) : avFromLegacy(look || {}); }
+// Fixed atlas order, independent of property order and unused fields.
+function avKey(av) {
+  let key = '';
+  for (const k of S.keys) key += ':' + av[k];
+  return key;
+}
 
 // the layers of a look: [{ key, col, head }]
 function layersOf(av) {
@@ -177,8 +187,7 @@ export function portraitCell(av, turn, fi = 0, breath = false) {
 export function portraitSize() { const P = S.meta.p; return { cw: P.cw, ch: P.ch, ay: P.ay, ppm: P.ppm }; }
 
 // the map: 4 rows (down, left, right, up) x (standing + the walking frames)
-function mapSheet(av) {
-  const key = avKey(av);
+function mapSheet(av, key = avKey(av)) {
   let cv = S.sheets.get(key);
   if (cv) { S.sheets.delete(key); S.sheets.set(key, cv); return cv; }
   const M = S.meta.m;
@@ -206,18 +215,18 @@ function tracker(key, x, y, t) {
 // a player on the map, feet at (x, y) in world units, exactly the street people's size and pixel density (life.js
 // drawPerson: disp / ppm per pixel; the callers pass scale 0.85 for players); false while the parts are still loading (draw the old figure)
 export function drawAvatar3d(ctx, x, y, look, dir, step, scale = 1) {
-  if (!avReady('m')) { if (!S.failed || S.failed < 3) loadAvatarCam('m').catch(() => {}); return false; }
+  if (!avReady('m')) { if (!S.camP.m && (!S.failed || S.failed < 3)) loadAvatarCam('m').catch(() => {}); return false; }
   const av = avOfLook(look); if (!av) return false;
   const M = S.meta.m, t = now();
   // walking or standing: from how the figure moves between frames, not from the callers' step counter (it hits 0 mid-walk,
   // and some callers build a fresh look object every frame): the figure is found again by its look near where it was
-  const tr = tracker(avKey(av), x, y, t);
+  const key = avKey(av), tr = tracker(key, x, y, t);
   const dist = Math.hypot(x - tr.x, y - tr.y);
   if (dist > 0.002 && dist < 6) { tr.mv = t; tr.ph += dist / STRIDE; }
   tr.x = x; tr.y = y; tr.t = t;
   const nw = M.nf - 1, walking = t - tr.mv < 0.3;
   const fi = walking ? 1 + (Math.floor(tr.ph * nw) % nw + nw) % nw : 0;
-  const sh = mapSheet(av), k = M.disp / M.ppm * scale / 0.85, w = M.cw * k, h = M.ch * k;
+  const sh = mapSheet(av, key), k = M.disp / M.ppm * scale / 0.85, w = M.cw * k, h = M.ch * k;
   ctx.fillStyle = 'rgba(40,55,80,.25)'; ctx.beginPath(); ctx.ellipse(x + 0.15, y, w * 0.24, w * 0.09, 0, 0, 7); ctx.fill();
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sh, fi * M.cw, (ROW[dir] || 0) * M.ch, M.cw, M.ch, x - w / 2, y - M.ay * k, w, h);
@@ -226,7 +235,7 @@ export function drawAvatar3d(ctx, x, y, look, dir, step, scale = 1) {
 }
 // a small standing figure (the bottom-left button, lists): the map frame cropped to the figure, drawn into cv
 export function drawAvatarIcon(cv, look, onReady) {
-  if (!avReady('m')) { if (onReady && !S.iconWait) { S.iconWait = 1; loadAvatarCam('m').then(() => onReady(), () => {}); } return false; }
+  if (!avReady('m')) { if (onReady && !S.iconWait) { S.iconWait = 1; loadAvatarCam('m').then(() => onReady(), () => { S.iconWait = 0; }); } return false; }
   const av = avOfLook(look); if (!av) return false;
   const M = S.meta.m, sh = mapSheet(av);
   if (cv.width !== 48) { cv.width = 48; cv.height = 93; }
