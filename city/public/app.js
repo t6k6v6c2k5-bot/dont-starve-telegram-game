@@ -46,9 +46,21 @@ if (tg && tg.initData) { tg.ready(); tg.expand(); try { tg.setHeaderColor && tg.
 // ---------------------------------------------------------------- boot
 // everything the first frame waits for is asked for at once: one round trip instead of a chain of them on a phone network
 const statePre = DEMO || BAKE ? null : fetch('/api/state', { cache: 'no-store' }).catch(() => null);
-const manifestP = fetch('assets/manifest.json').then(r => r.json());
-const peopleP = manifestP.then(m => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = m.resident.image; }));
-const [meta] = await Promise.all([loadMeta(), loadTextures(MAP_BASE), loadSprites(MAP_BASE)]);
+const manifestP = fetch('assets/manifest.json').then(r => r.ok ? r.json() : null).catch(() => null);
+const peopleP = manifestP.then(m => !m?.resident?.image ? null : new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = m.resident.image; }));
+async function bootMap() {
+  for (;;) {
+    try { return await loadMeta(); }
+    catch (e) {
+      console.warn('map', e);
+      const el = $('loading');
+      el.textContent = 'Карта не загрузилась. Нажми, чтобы повторить';
+      await new Promise(resolve => el.addEventListener('click', resolve, { once: true }));
+      el.textContent = 'Mini KR';
+    }
+  }
+}
+const [meta] = await Promise.all([bootMap(), loadTextures(MAP_BASE), loadSprites(MAP_BASE)]);
 loadVehicles(MAP_BASE); // the Sculta vehicle atlas arrives a moment later: until then the coded models drive
 const MW = meta.w, MH = meta.h, [CX, CY] = meta.center;
 const manifest = await manifestP;
@@ -88,9 +100,9 @@ function adaptDpr(dt) { // a phone that cannot hold the frame rate drops to fewe
   if (frame.manual || BAKE || VIDEO || params.has('hq')) return;
   // judged on the median frame of a 2 s window, never while loading, flying or in the first seconds (those hitches are not the phone)
   const now = performance.now();
-  if (now < 6000 || flight) { adaptDpr.win = []; adaptDpr.t0 = now; return; }
+  if (now < 6000 || flight || adaptDpr.t0 == null) { if (adaptDpr.win) adaptDpr.win.length = 0; adaptDpr.t0 = now; return; }
   const win = adaptDpr.win || (adaptDpr.win = []); win.push(dt);
-  if (now - (adaptDpr.t0 || now) < 1000 || win.length < 6) return;
+  if (now - adaptDpr.t0 < 1000 || win.length < 6) return;
   const med = win.slice().sort((a, c) => a - c)[win.length >> 1]; adaptDpr.win = []; adaptDpr.t0 = now;
   const native = Math.min(DPR_MAX, window.devicePixelRatio || 1), failed = adaptDpr.failed || (adaptDpr.failed = {});
   if (med > 0.028) { slowT++; fastT = 0; } else if (med < 0.018) { fastT++; slowT = 0; } else { slowT = 0; fastT = 0; }
@@ -131,6 +143,7 @@ canvas.addEventListener('pointermove', e => {
   p.x = e.clientX; p.y = e.clientY;
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (!d) return;
     if (!pinchStart) pinchStart = { d, z: cam.z, w: toWorld(mx, my) };
     cam.z = pinchStart.z * d / pinchStart.d; dragMoved = 99; clampCam();
     const now = toWorld(mx, my); cam.x += pinchStart.w.x - now.x; cam.y += pinchStart.w.y - now.y; // zoom around the fingers
@@ -204,14 +217,20 @@ function rebuildHomes() {
 // ---------------------------------------------------------------- raster overview tiers
 const RASTER = (meta.raster || []).slice().sort((a, b) => b.mpp - a.mpp); // coarse -> fine
 const rimg = new Map();
+let rasterPass = 0, rasterPending = false;
 function rasterTile(tier, i, j) {
   const k = tier.mpp + '/' + i + '_' + j;
   let im = rimg.get(k);
+  if (im && im.retryAt && performance.now() >= im.retryAt) im = null;
   if (!im) {
     if (!tier.set) tier.set = new Set(tier.tiles.map(t => t[0] + '_' + t[1]));
     if (!tier.set.has(i + '_' + j)) return null;
-    im = new Image(); im.decoding = 'async'; im.src = MAP_BASE + 'r/' + tier.mpp + '/' + i + '_' + j + '.webp' + (meta.v ? '?v=' + meta.v : ''); rimg.set(k, im);
+    im = new Image();
+    im.onerror = () => { im.retryAt = performance.now() + 5000; };
+    im.decoding = 'async'; im.src = MAP_BASE + 'r/' + tier.mpp + '/' + i + '_' + j + '.webp' + (meta.v ? '?v=' + meta.v : ''); rimg.set(k, im);
   }
+  im.pass = rasterPass;
+  if (!im.complete) rasterPending = true;
   return im.complete && im.naturalWidth ? im : null;
 }
 function rasterCovers(tier, v) {
@@ -222,6 +241,7 @@ function rasterCovers(tier, v) {
   return true;
 }
 function drawRaster(v, z) {
+  rasterPass++; rasterPending = false;
   const tiers = RASTER.filter(tier => !(1 / tier.mpp > z * dpr * 2.2 && tier !== RASTER[0]) && !(z >= VEC_MIN && !frame.missing && tier !== RASTER[0]));
   // the tiles are opaque: once a finer tier covers the whole screen the coarser ones under it are never seen (a phone's GPU
   // otherwise fills the screen three times over with upscaled bitmaps at the overview zooms)
@@ -234,11 +254,19 @@ function drawRaster(v, z) {
         if (im) ctx.drawImage(im, i * span, j * span, span + tier.mpp * 0.6, span + tier.mpp * 0.6);
       }
   }
+  // Keep the entire current view even on a large screen.
+  if (rimg.size > 48) for (const [key, im] of rimg) {
+    if (im.pass !== rasterPass && im.complete) rimg.delete(key);
+    if (rimg.size <= 48) break;
+  }
 }
 
 // ---------------------------------------------------------------- vector chunks
 const VEC_MIN = 0.7;
 const chunks = new Map();
+let chunkLimit = 44;
+const order = [];
+let orderX, orderY, orderW, orderH, orderZ, orderS;
 const shadowCanvas = mkCanvas(512, 512);
 let bakedThisFrame = 0, frameT0 = 0;
 const overBudget = ms => bakedThisFrame > 0 && performance.now() - frameT0 > ms; // always let one bake through, then stop at ms
@@ -272,7 +300,7 @@ function getChunk(s, cx, cy, budget = true) {
   c = mkCanvas(512, 512);
   drawGround(c.getContext('2d'), x0, y0, cm, s, { shadowCanvas, bakeBuildings: s <= 2, shadowAlpha: [0.42, 0.18, 0][lb] });
   chunks.set(key, c);
-  while (chunks.size > 44) chunks.delete(chunks.keys().next().value); // ~11 Mpx: a Telegram WebView has little memory
+  while (chunks.size > chunkLimit) chunks.delete(chunks.keys().next().value);
   return c;
 }
 
@@ -318,7 +346,11 @@ function buildingSprite(b, s, mode, budget = false) {
   sp = { c, X0, Y0, w: X1 - X0, h: Y1 - Y0 };
   sprites.set(key, sp); spritePx += c.width * c.height;
   const sk = b.id + '|' + mode; (spriteScales.get(sk) || spriteScales.set(sk, new Set()).get(sk)).add(s);
-  while (spritePx > 1.4e7 && sprites.size > 10) { const [k0, v0] = sprites.entries().next().value; sprites.delete(k0); spritePx -= v0.c.width * v0.c.height; const [id0, s0, m0] = k0.split('|'); spriteScales.get(id0 + '|' + m0)?.delete(+s0); }
+  while (spritePx > 1.4e7 && sprites.size > 10) {
+    const [k0, v0] = sprites.entries().next().value; sprites.delete(k0); spritePx -= v0.c.width * v0.c.height;
+    const [id0, s0, m0] = k0.split('|'), k = id0 + '|' + m0, scales = spriteScales.get(k);
+    scales.delete(+s0); if (!scales.size) spriteScales.delete(k);
+  }
   return sp;
 }
 
@@ -393,7 +425,7 @@ function pickHouseAt(p, sy) {
   if (!hb) { closeHouse(); return; }
   showHouse(hb); if (!$('hcard').hidden && sy > $('hcard').getBoundingClientRect().top - 30) fitHouse(hb);
 }
-let house = null;
+let house = null, cardRequest = 0;
 function showHouse(b, mark = 0) {
   closeCard(); closeHouse();
   const sides = houseSides(b);
@@ -406,8 +438,8 @@ function showHouse(b, mark = 0) {
   const n = (b.ents || []).length;
   $('hcard-ents').textContent = n ? n + ' (точно)' : sides[0].ents ? sides[0].ents + ' (примерно)' : '—';
   $('hcard-res').textContent = (homesByBld.get(b.id) || []).length || 'пока никто не заселился';
-  drawHouseSide();
-  $('hcard').hidden = false; syncBack(); buzz();
+  $('hcard').hidden = false;
+  drawHouseSide(); syncBack(); buzz();
 }
 function plural(n, a, b, c) { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; }
 function drawHouseSide() {
@@ -417,17 +449,24 @@ function drawHouseSide() {
   drawElevation($('hcard-view'), house.b, sd, wallHeight(house.b), nightAmount(), house.mark);
   if (picking && (!settle || settle.k !== house.k || settle.b !== house.b)) renderSettle();
 }
-function closeHouse() { house = null; $('hcard').hidden = true; $('hcard-settle').hidden = true; syncBack(); }
+addEventListener('resize', () => { if (house) drawHouseSide(); });
+function closeHouse() { cardRequest++; house = null; $('hcard').hidden = true; $('hcard-settle').hidden = true; syncBack(); }
 function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; const open = !$('hcard').hidden || !$('card').hidden; open ? tg.BackButton.show() : tg.BackButton.hide(); }
 function buzz(kind = 'light') { try { const hf = tg && tg.initData && tg.HapticFeedback; if (!hf) return; kind === 'ok' ? hf.notificationOccurred('success') : kind === 'err' ? hf.notificationOccurred('error') : kind === 'sel' ? hf.selectionChanged() : hf.impactOccurred(kind); } catch (e) {} }
-if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(() => { closeHouse(); closeCard(); });
+function closeCards() { closeHouse(); closeCard(); }
+if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(closeCards);
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.defaultPrevented && (!$('hcard').hidden || !$('card').hidden)) closeCards();
+});
 $('hcard-close').onclick = closeHouse;
 $('hcard-prev').onclick = () => { if (house) { house.k = (house.k + house.sides.length - 1) % house.sides.length; drawHouseSide(); buzz('sel'); } };
 $('hcard-next').onclick = () => { if (house) { house.k = (house.k + 1) % house.sides.length; drawHouseSide(); buzz('sel'); } };
 async function select(name, fly = true) {
   const r = byName.get(String(name).toLowerCase().replace(/^@/, ''));
   if (!r) return false;
+  const request = ++cardRequest;
   if (!r.tg) await requestHomes(r.p);
+  if (request !== cardRequest) return null;
   const h = r.tg ? r.h : homeFor(r.p);
   if (!h) return false;
   r.home = h; selected = r;
@@ -460,10 +499,10 @@ function showCard(r) {
 }
 function districtAt(x, y) { let best = '', bd = 4e3; for (const [lx, ly, name] of meta.labels || []) { const d = Math.hypot(lx - x, ly - y); if (d < bd) { bd = d; best = name; } } return best; } // the nearest place name on the map
 function shortSt(s) { return String(s).replace(/^вулиця\s/i, 'вул. ').replace(/^проспект\s/i, 'пр. ').replace(/\sпроспект$/i, ' пр.').replace(/^провулок\s/i, 'пров. ').replace(/^бульвар\s/i, 'бул. ').replace(/^площа\s/i, 'пл. '); }
-function closeCard() { selected = null; $('card').hidden = true; syncBack(); }
+function closeCard() { cardRequest++; selected = null; $('card').hidden = true; syncBack(); }
 $('card-close').onclick = closeCard;
 // ---------------------------------------------------------------- address search: "Металургів 15 п.3", "пр. Миру 7а"
-let addrIdx = null, pin = null;
+let addrIdx = null, addrLoading = null, pin = null;
 // pre-2016 names people still use (decommunisation renamings); keys are skel() forms
 const ALIAS = { 'карла маркса': 'Поштовий', 'к маркса': 'Поштовий', 'мира': 'Миру' };
 const STREET_WORDS = new Set('вулиця вул улица ул проспект просп пр пр-т пр-кт бульвар бул б-р площа площадь пл провулок переулок пров пер майдан шосе шоссе мікрорайон микрорайон мкр м-н'.split(' '));
@@ -486,9 +525,15 @@ async function findAddress(q0) {
   q = q.replace(/[,\s]*(?:кв|квартира)\.?\s*№?\s*\d+\s*$/iu, '').replace(/[,\s]*(?:эт|этаж|поверх)\.?\s*\d+\s*$/iu, ''); // a flat number is not a house number
   const m = q.match(/^(.*?)[,\s]+(\d+(?:\s*[-/]?\s*[\p{L}\d]{1,3})??)(?:[,\s]*(?:п|под|подъезд|під['ʼ’`]?їзд|пiд'?їзд|під)\.?\s*№?\s*(\d+))?\s*$/iu);
   if (!m || !/\p{L}{3}/u.test(m[1])) return false;
+  const request = ++cardRequest;
   if (!addrIdx) {
-    const raw = await fetch(MAP_BASE + 'addr.json' + (meta.v ? '?v=' + meta.v : '')).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-    addrIdx = Object.entries(raw).map(([st, list]) => ({ st, k: skel(st), t: typeOf(st), list }));
+    if (!addrLoading) addrLoading = fetch(MAP_BASE + 'addr.json' + (meta.v ? '?v=' + meta.v : ''))
+      .then(r => r.ok ? r.json() : null)
+      .then(raw => raw && Object.entries(raw).map(([st, list]) => ({ st, k: skel(st), t: typeOf(st), list })))
+      .catch(() => null).finally(() => { addrLoading = null; });
+    addrIdx = await addrLoading;
+    if (request !== cardRequest) return true;
+    if (!addrIdx) { toast('Не удалось загрузить адреса. Попробуй ещё раз'); return true; }
   }
   const want = skel(ALIAS[skel(m[1])] || m[1]), wtype = typeOf(m[1]), num = normNum(m[2]), ent = m[3] ? +m[3] : 0;
   const ww = want.split(' '), wordHit = k => { const kw = k.split(' '); return ww.every(w => kw.some(x => x.startsWith(w) || (w.length > 4 && lev(w, x) <= 1))); };
@@ -515,6 +560,7 @@ async function findAddress(q0) {
   // once the tile is here: stand the pin on the right staircase, above the roof line
   let tries = 0;
   const settle = () => {
+    if (request !== cardRequest) return;
     const t = getTile(ti, tj); if (!t) return ++tries < 60 && setTimeout(settle, 300);
     const b = t.blds[bi]; if (!b || pin?.label !== label) return;
     let px = x, py = y;
@@ -579,7 +625,9 @@ $('search').addEventListener('submit', async e => {
   if (!q) return;
   $('q').blur(); // the soft keyboard would cover the card
   if (/\d/.test(q) && /\p{L}{3}.*\s.*\d|\p{L}{3}\s*,?\s*\d/u.test(q) && !q.startsWith('@') && await findAddress(q)) return;
-  if (await select(q)) { buzz('ok'); return; }
+  const found = await select(q);
+  if (found === null) return;
+  if (found) { buzz('ok'); return; }
   closeCard(); buzz('err');
   if (/\s/.test(q) || /\d/.test(q) && /\p{L}{3}/u.test(q)) toast('Не нашёл «' + q + '». Адрес пиши так: Металургів 15 п.3, ник — без пробелов', 5000);
   else toast('@' + q.replace(/^@/, '') + ' ещё не живёт здесь. Подпишись в Instagram — квартиру выдадим в течение часа', 5000);
@@ -608,8 +656,13 @@ $('news').onclick = () => { const m = $('news').textContent.match(/@([a-z0-9._]+
 let last = performance.now(), lastCam = { x: cam.x, y: cam.y, z: cam.z }, fps = 60;
 const tlStart = performance.now() + 600;
 
+let frameId = null;
+function scheduleFrame() {
+  if (!BAKE && !frame.manual && frameId === null) frameId = requestAnimationFrame(frame);
+}
 function frame(now) {
-  if (!frame.manual && !BAKE && !VIDEO && !TIMELAPSE && !appVisible()) { frame.paused = true; return; } // minimised or in the background: no frames until it is back (onAppVisibility below)
+  frameId = null;
+  if (!frame.manual && !BAKE && !VIDEO && !TIMELAPSE && !appVisible()) return; // minimised or in the background: no frames until it is back (onAppVisibility below)
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; adaptDpr(dt); fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
   const time = now / 1000;
   if (flight) {
@@ -648,10 +701,15 @@ function frame(now) {
   if (z >= VEC_MIN) {
     const cm = 512 / s;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "medium"; // soft pixels
-    const order = []; // bake from the middle of the screen outwards: what you look at appears first
-    for (let cy = Math.floor(v.y0 / cm); cy <= Math.floor(v.y1 / cm); cy++)
-      for (let cx = Math.floor(v.x0 / cm); cx <= Math.floor(v.x1 / cm); cx++) if (!(cx < 0 || cy < 0 || cx * cm > MW || cy * cm > MH)) order.push([cx, cy, Math.hypot((cx + 0.5) * cm - cam.x, (cy + 0.5) * cm - cam.y)]);
-    order.sort((a, b) => a[2] - b[2]);
+    if (orderX !== cam.x || orderY !== cam.y || orderW !== W || orderH !== H || orderZ !== z || orderS !== s) {
+      orderX = cam.x; orderY = cam.y; orderW = W; orderH = H; orderZ = z; orderS = s;
+      order.length = 0; // bake from the middle outwards
+      for (let cy = Math.floor(v.y0 / cm); cy <= Math.floor(v.y1 / cm); cy++)
+        for (let cx = Math.floor(v.x0 / cm); cx <= Math.floor(v.x1 / cm); cx++) if (!(cx < 0 || cy < 0 || cx * cm > MW || cy * cm > MH)) order.push([cx, cy, Math.hypot((cx + 0.5) * cm - cam.x, (cy + 0.5) * cm - cam.y)]);
+      order.sort((a, b) => a[2] - b[2]);
+    }
+    // A smaller LRU than the visible set would evict the next chunk on every frame.
+    chunkLimit = Math.max(44, order.length);
     for (const [cx, cy] of order) {
         const c = getChunk(s, cx, cy, !BAKE && !frame.force && !VIDEO);
         if (c) { if (s >= 12 && s <= z * dpr + 0.01) blit(c, cx * cm, cy * cm, cm, cm); else ctx.drawImage(c, cx * cm, cy * cm, cm + 0.5 / z, cm + 0.5 / z); continue; }
@@ -659,7 +717,9 @@ function frame(now) {
         standIn(s, cx, cy, cm);
       }
   }
-  frame.missing = missing;
+  if (z < VEC_MIN) chunkLimit = 44;
+  while (chunks.size > chunkLimit) chunks.delete(chunks.keys().next().value);
+  frame.missing = missing || (z < VEC_MIN && rasterPending);
 
   // ---- living layer
   { const hr = kyivHour(); life.density = hr < 5 ? 0.3 : hr < 6.5 ? 0.55 : hr < 9.5 ? 1.35 : hr < 16.5 ? 1 : hr < 19.5 ? 1.35 : hr < 22 ? 0.85 : 0.5; } // rush hours and the empty night streets
@@ -879,7 +939,7 @@ function frame(now) {
     g.imageSmoothingEnabled = false; g.drawImage(roomImage(hash(selected.u), time, night, null, selected.look && roomColours(selected.look)), 0, 0, cr.width, cr.height);
   }
   lastCam = { x: cam.x, y: cam.y, z: cam.z };
-  if (!frame.manual) requestAnimationFrame(frame);
+  scheduleFrame();
 }
 
 // a tree's place in the draw order among the blocks around it (kr/draw.js treeSortY), worked out once its yard is
@@ -1289,7 +1349,8 @@ $('settle-go').onclick = async () => {
   if (!r.ok) { $('settle-msg').textContent = errText(r.d); $('settle-go').disabled = false; buzz('err'); if (r.d.error === 'not a member') { endPick(); closeHouse(); openJoin(); } return; }
   buzz('ok'); endPick(); closeHouse();
   toast('Добро пожаловать домой, ' + me.player.name + '!', 3500);
-  setTimeout(() => select('tg:' + me.player.name, true), 300);
+  const request = cardRequest;
+  setTimeout(() => { if (request === cardRequest) select('tg:' + me.player.name, true); }, 300);
 };
 
 // ---------------------------------------------------------------- timelapse (promo videos)
@@ -1325,11 +1386,19 @@ async function bakeTile(mpp, i, j) {
 }
 // render one frame on demand, waiting for the map data under the camera (videos, screenshots)
 async function renderReady(maxMs = 8000) {
-  frame.manual = true; frame.force = true;
-  const t0 = performance.now();
-  do { frame(performance.now()); if (!frame.missing) break; await new Promise(r => setTimeout(r, 60)); } while (performance.now() - t0 < maxMs);
-  frame.force = false; frame.manual = false;
-  requestAnimationFrame(frame);
+  if (frameId !== null) { cancelAnimationFrame(frameId); frameId = null; }
+  frame.manual = (frame.manual || 0) + 1; frame.force = true;
+  try {
+    const t0 = performance.now();
+    do {
+      frame(performance.now());
+      const left = maxMs - (performance.now() - t0);
+      if (!frame.missing || !(left > 0)) break;
+      await new Promise(r => setTimeout(r, Math.min(60, left)));
+    } while (performance.now() - t0 < maxMs);
+  } finally {
+    if (!--frame.manual) { frame.force = false; scheduleFrame(); }
+  }
 }
 
 // ---------------------------------------------------------------- start
@@ -1340,14 +1409,18 @@ if (!TIMELAPSE && !BAKE) {
   const startName = params.get('u') || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || (tgUser && byName.has(tgUser.toLowerCase()) ? tgUser : null);
   cam.z = parseFloat(params.get('z') || '2.2');
   if (params.get('x')) { cam.x = parseFloat(params.get('x')); cam.y = parseFloat(params.get('y')); }
-  if (startName && await select(startName, false)) { cam.z = 1.2; const h = selected.home; cam.x = h.x; cam.y = flatY(h); setTimeout(() => select(startName, true), 700); }
+  if (startName && await select(startName, false)) {
+    cam.z = 1.2; const h = selected.home; cam.x = h.x; cam.y = flatY(h);
+    const request = cardRequest;
+    setTimeout(() => { if (request === cardRequest) select(startName, true); }, 700);
+  }
   else if (!params.get('z')) cam.z = 3.2;
   if (!DEMO) setInterval(() => { if (appVisible()) loadState(); }, 60000);
 }
 $('loading').remove();
 if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
-if (!BAKE) requestAnimationFrame(frame);
-onAppVisibility(() => { if (frame.paused && appVisible()) { frame.paused = false; last = performance.now(); requestAnimationFrame(frame); } });
+scheduleFrame();
+onAppVisibility(() => { if (appVisible()) { last = performance.now(); scheduleFrame(); } });
 window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts, control };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
 $('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });

@@ -15,6 +15,7 @@ export function onAppVisibility(fn) {
 
 export async function loadMeta() {
   const r = await fetch(MAP_BASE + 'meta.json', { cache: 'no-cache' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
   META = await r.json();
   META.tileSet = new Set(META.tiles.map(t => t[0] + '_' + t[1]));
   const big = await fetch(MAP_BASE + 'big.json' + (META.v ? '?v=' + META.v : '')).then(r => r.ok ? r.json() : []).catch(() => []);
@@ -61,6 +62,15 @@ function bboxOf(r, b = [Infinity, Infinity, -Infinity, -Infinity]) {
 }
 function signedArea(r) { let a = 0; for (let i = 0, n = r.length; i < n; i += 2) { const j = (i + 2) % n; a += r[i] * r[j + 1] - r[j] * r[i + 1]; } return a / 2; }
 
+const retryAt = new Map();
+async function mapJson(path) {
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const r = await fetch(MAP_BASE + path + (META.v ? '?v=' + META.v : ''), { signal: controller.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
 const tiles = new Map();   // key -> tile | Promise
 export function tileKey(i, j) { return i + '_' + j; }
 export function getTile(i, j) {
@@ -73,11 +83,13 @@ export function hasTile(i, j) { return META.tileSet.has(tileKey(i, j)); }
 export function requestTile(i, j) {
   const k = tileKey(i, j);
   if (tiles.has(k) || !hasTile(i, j)) return tiles.get(k) || null;
-  const p = fetch(MAP_BASE + 't/' + k + '.json' + (META.v ? '?v=' + META.v : '')).then(r => r.json()).then(raw => {
+  // Keep the tile missing during cooldown: never bake a hole into the ground.
+  if (retryAt.has(k) && performance.now() < retryAt.get(k)) return null;
+  const p = mapJson('t/' + k + '.json').then(raw => {
     const t = decodeTile(i, j, raw);
-    tiles.set(k, t);
+    retryAt.delete(k); tiles.set(k, t);
     return t;
-  }).catch(e => { console.warn('tile', k, e); tiles.delete(k); return null; });
+  }).catch(e => { console.warn('tile', k, e); tiles.delete(k); retryAt.set(k, performance.now() + 5000); return null; });
   tiles.set(k, p);
   return p;
 }
@@ -340,8 +352,10 @@ export function homeFor(plot) {
 export function requestHomes(plot) {
   const pg = Math.floor(plot / META.homePage);
   if (homePages.has(pg)) return homePages.get(pg);
-  const p = fetch(MAP_BASE + 'homes/' + pg + '.json' + (META.v ? '?v=' + META.v : '')).then(r => r.json()).then(d => { homePages.set(pg, d); return d; })
-    .catch(() => { homePages.delete(pg); return null; });
+  const p = mapJson('homes/' + pg + '.json').then(d => {
+    if (!d?.h || !d.b) throw new Error('Invalid home page');
+    homePages.set(pg, d); return d;
+  }).catch(() => { homePages.delete(pg); return null; });
   homePages.set(pg, p);
   return p;
 }

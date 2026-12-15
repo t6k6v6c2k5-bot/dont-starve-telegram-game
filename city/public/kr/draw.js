@@ -119,9 +119,9 @@ const THIN_SPR = /^(swing|slide|turnik|vybivalka|carousel|goal|hoop|laundry|domi
 function spriteAt(name, s, wm, flip) {
   const k = name + '|' + s + '|' + wm + (flip ? 'f' : '');
   let c = SPR.cache.get(k);
-  if (c !== undefined) { if (c) { SPR.cache.delete(k); SPR.cache.set(k, c); } return c; }
+  if (c) { SPR.cache.delete(k); SPR.cache.set(k, c); return c; }
   const d = SPR.info[name];
-  if (!d) { SPR.cache.set(k, null); return null; }
+  if (!d) return null;
   const [sx, sy, sw, sh, w0] = d, W = wm || w0, px = Math.max(1, Math.round(W * s)), py = Math.max(1, Math.round(px * sh / sw));
   // step down by halves for a clean box filter
   // the filtering runs on CPU-backed canvases (the atlas is one too, see loadSprites): reading pixels back from a
@@ -145,7 +145,7 @@ function spriteAt(name, s, wm, flip) {
   const out = mkCanvas(px, py); out.getContext('2d').putImageData(id, 0, 0); // the sprite that is drawn every frame stays an ordinary canvas
   c = { c: out, w: px / s, h: py / s };
   SPR.cache.set(k, c); SPR.px = (SPR.px || 0) + px * py;
-  while (SPR.px > 4e6 && SPR.cache.size > 50) { const [k0, v0] = SPR.cache.entries().next().value; SPR.cache.delete(k0); if (v0) SPR.px -= v0.c.width * v0.c.height; }
+  while (SPR.px > 4e6 && SPR.cache.size > 50) { const [k0, v0] = SPR.cache.entries().next().value; SPR.cache.delete(k0); SPR.px -= v0.c.width * v0.c.height; }
   return c;
 }
 // draw a sprite with its bottom centre on (x, y); returns false if the sprite is missing
