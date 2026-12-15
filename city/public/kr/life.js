@@ -1,6 +1,6 @@
 // Life on the streets: walkers who slip on ice, kids' snowball fights, cars, trams, smoke,
 // fireworks, falling snow, and the cut-away flats where residents watch TV on the sofa.
-import { stepCars, stepCrossers, stepPolice, onCarriageway, lanesOf, laneOffset, project } from './traffic.js';
+import { dwellingAt, stepCars, stepCrossers, stepPolice, onCarriageway, lanesOf, laneOffset, project } from './traffic.js';
 import { drawVehicle, drawTramModel, truckKind, G } from './vehicles.js';
 import { stepIndustry, railNext } from './industry.js';
 import { hash, pointAt, getTile, tilesIn, liftAt } from './data.js';
@@ -269,7 +269,7 @@ export class Life {
         const B = w.waitBus; B.t += dt; w.idle = true; w.dx = B.fx; w.dy = B.fy;
         if ((B.scan -= dt) <= 0) {
           B.scan = 0.5;
-          const bus = this.cars.find(c => (c.type === 'bus' || c.type === 'trolley') && c.dwell > 0 && Math.abs(c.x - w.x) < 22 && Math.abs(c.y - w.y) < 22 && Math.min(...[-5, 0, 5].map(k => Math.hypot(c.x + c.dx * k - w.x, c.y + c.dy * k - w.y))) < 15);
+          const bus = this.cars.find(c => (c.type === 'bus' || c.type === 'trolley') && Math.abs(c.x - w.x) < 22 && Math.abs(c.y - w.y) < 22 && dwellingAt(c, B.stop));
           if (bus) { // walk up to the door on the kerb side
             const sd = ((w.x - bus.x) * -bus.dy + (w.y - bus.y) * bus.dx) > 0 ? 1 : -1, [gx, gy] = G(bus, (R() - 0.3) * 3, sd * 1.7);
             if (blocked(w, w.x, w.y, gx, gy)) continue;
@@ -1015,7 +1015,7 @@ function findBusStop(w) {
   const x = b.x - b.dy * off, y = b.y + b.dx * off;
   if (onCarriageway(x, y, 0.3) || blocked(w, w.x, w.y, x, y) || crossInfo(w.x, w.y, x, y, 1.5)) return null;
   w.bus = false; // one try per walker
-  return { x, y, fx: b.dy * sg, fy: -b.dx * sg, ret: { x: w.x, y: w.y } };
+  return { x, y, road: nr, side: sg, px: best.x, py: best.y, fx: b.dy * sg, fy: -b.dx * sg, ret: { x: w.x, y: w.y } };
 }
 // who is out: most just walk; some carry an ATB bag, a few walk in pairs, the elderly take it slow; some are off to the bus
 function vary(w) {
