@@ -7,6 +7,7 @@ import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrance
 import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
 import { bumpsOf } from './traffic.js';
 import { ASSET_V } from './assetv.js';
+import { yardGround, yardRoads, yardProp } from './yard.js';
 
 export const K = 0.8;
 export function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
@@ -1132,6 +1133,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
     ctx.fill(g.path);
   }
   if (s >= 2) for (const g of plots) if (!g.type) drawFence(ctx, g, s);
+  yardGround(ctx, ts, x0, y0, cm, s, opts); // close-up snow, trodden paths, playground and bin pads (kr/yard.js)
   // rivers
   for (const t of ts) for (const r of t.rivers) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -1194,6 +1196,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
       ctx.lineCap = 'round';
     }
   }
+  yardRoads(ctx, roads, s, x0, y0, cm); // asphalt grain, kerb stones (close up)
   // rails
   for (const t of ts) for (const r of t.rails) {
     if (r.flags & 2) continue;
@@ -1470,6 +1473,7 @@ function yardBins(ctx, p) {
 export function groundProp(ctx, p, s, asItem = false) {
   const x = p.x, y = p.y, n = p.n;
   if (TALL.has(p.kind) && !asItem) return;
+  if ((p.kind === 'trail' || p.kind === 'garden' || p.yard) && yardProp(ctx, p, s)) return; // footways, front gardens, drying poles (kr/yard.js)
   if (!asItem && s >= 4 && animOf(p)) return; // drawn live
   if (p.kind === 'lamp' && asItem) return;
   if (p.kind === 'signal') return; // drawn live by traffic.js on the kerbs
