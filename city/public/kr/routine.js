@@ -394,6 +394,34 @@ function route(H, h, dest, pois, state) {
   route.ms = performance.now() - t0;
   return res;
 }
+// a stroll round the yard: out of the door, three points 20-60 m off in different directions, home again (a few variants per entrance)
+function strollLoop(H, h, seed) {
+  const key = 'loop:' + (seed % 4);
+  if (H.paths.has(key)) return H.paths.get(key);
+  const G = H.G, sx = h.ex + h.nx * 2.2, sy = h.ey + h.ny * 2.2;
+  let res = null;
+  for (const RR of [60, 38, 24]) { if (res || G.inBld(sx, sy)) break; // nearer points if the far ones lead round the block
+    const a = G.anchor('d' + Math.round(sx) + '_' + Math.round(sy), sx, sy), pick = [];
+    for (let sec = 0; sec < 3; sec++) { // one point per third of the circle, turning the same way round
+      const a0 = ((seed % 360) / 360 + sec / 3) * Math.PI * 2;
+      let best = -1, bs = -1e9;
+      for (let i = 0; i < G.X.length; i++) {
+        const dx = G.X[i] - sx, dy = G.Y[i] - sy, d = Math.hypot(dx, dy); if (d < RR * 0.35 || d > RR) continue;
+        const da = Math.abs(((Math.atan2(dy, dx) - a0) % 6.283 + 9.425) % 6.283 - 3.1416); if (da > 1.05) continue;
+        const sc = -da * 20 - Math.abs(d - RR * 0.65) + ((i * 2654435761 ^ seed) >>> 0) % 7; if (sc > bs) { bs = sc; best = i; }
+      }
+      if (best >= 0) pick.push(best);
+    }
+    if (a >= 0 && pick.length >= 2) {
+      const P = [[h.ex, h.ey, 0]], add = (x, y, pause = 0) => { const L = P[P.length - 1]; let t = L[2] + Math.hypot(x - L[0], y - L[1]) / (WALK * 0.8); if (pause) { P.push([L[0], L[1], L[2] + pause]); t += pause; } P.push([x, y, t]); };
+      let at = a, ok = true;
+      for (const b of [...pick, a]) { const ids = G.path(at, b); if (!ids) { ok = false; break; } for (let k = 1; k < ids.length; k++) add(G.X[ids[k]], G.Y[ids[k]]); if (b !== a) P.push([P[P.length - 1][0], P[P.length - 1][1], P[P.length - 1][2] + 4]); at = b; } // a look round at each point
+      if (ok) { add(h.ex, h.ey); const T = P[P.length - 1][2]; if (strollLoop.dbg) strollLoop.dbg.push([RR, Math.round(T * WALK * 0.8), Math.round(Math.max(...P.map(q => Math.hypot(q[0] - sx, q[1] - sy)))), pick.length]); if (T * WALK * 0.8 < 320 && P.every(q => Math.hypot(q[0] - sx, q[1] - sy) < 80)) res = { P, T }; }
+    }
+  }
+  H.paths.set(key, res);
+  return res;
+}
 function offset(G, p, dx, dy) {
   if (!dx && !dy) return;
   if (G.inBld(p.x + dx, p.y + dy)) {
@@ -464,6 +492,11 @@ export class Routine {
       const T = 16 + seed % 9, ph = ((ms - a.a0) / 1000) / T * Math.PI * 2 - Math.PI / 2; // starts at the door side and paces
       const tx = -h.ny, ty = h.nx, along = 4.5 * Math.sin(ph), v = Math.cos(ph), out = Math.min(1, (ms - a.a0) / 2500, (a.a1 - ms) / 2500);
       if (!H.G) { startHome(H, h); return null; }
+      const lp = strollLoop(H, h, seed);
+      if (lp && lp.T > 20) { // round the yard and back to the door, again and again
+        const q = posAt(lp.P, ((ms - a.a0) / 1000) % lp.T);
+        return { ...base, x: q.x, y: q.y, dir: q.moving || q.look ? dirOf(q.dx || 0.01, q.dy) : 'down', step: q.moving ? step : 0, alpha: Math.min(1, out * 2), atDest: true };
+      }
       const pause = Math.abs(v) < 0.25;
       const p = { ...base, x: h.ex, y: h.ey, dir: pause ? 'down' : dirOf(tx * v, ty * v), step: pause ? 0 : step, alpha: Math.min(1, out * 2), atDest: true };
       offset(H.G, p, (h.nx * 2.4 + tx * along) * out, (h.ny * 2.4 + ty * along) * out);
@@ -592,3 +625,4 @@ export function drawDog(ctx, a, time) {
 }
 // for tests and other modules (hangouts): a walking route from a home's entrance to a place on a given graph
 export const _route = (G, h, dest) => route({ G, paths: new Map() }, h, dest, [dest], {});
+export const _stroll = (G, h, seed, dbg) => { strollLoop.dbg = dbg; const r = strollLoop({ G, paths: new Map() }, h, seed); strollLoop.dbg = null; return r; }; // tests
