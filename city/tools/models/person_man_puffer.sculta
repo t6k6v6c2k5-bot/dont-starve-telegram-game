@@ -2,12 +2,14 @@
 # A man in a quilted puffer jacket, jeans, a knit beanie with a pompom, winter boots.
 _A = 24
 _hz = 0.86 + _bob
-_sk = (0.93, 0.76, 0.64)
-legs = union([leg(-0.09, _hz, 0.43, 0.42, 0.072, lega(_A), legk(30, 1), "legs_denim", (0.62, 0.64, 0.7), "fix_boot", (0.16, 0.13, 0.11)), leg(0.09, _hz, 0.43, 0.42, 0.072, -lega(_A), legk(30, -1), "legs_denim", (0.62, 0.64, 0.7), "fix_boot", (0.16, 0.13, 0.11))])
-jacket = loft([(_hz - 0.12, ell(0.2, 0.15)), (_hz + 0.05, ell(0.215, 0.16)), (_hz + 0.35, ell(0.235, 0.165)), (_hz + 0.55, ell(0.22, 0.15)), (_hz + 0.62, ell(0.14, 0.11))]) | mat("coat_puffer", color=(0.72, 0.72, 0.74))
-collar = cyl(0.085, 0.1, segs=14, z0=_hz + 0.58) | mat("coat_puffer", color=(0.72, 0.72, 0.74))
-arms = union([arm(-0.25, _hz + 0.52, 0.3, 0.28, 0.07, lega(-_A * 0.8), "coat_puffer", (0.72, 0.72, 0.74), "fix_glove", (0.18, 0.16, 0.16), o=6), arm(0.25, _hz + 0.52, 0.3, 0.28, 0.07, lega(_A * 0.8), "coat_puffer", (0.72, 0.72, 0.74), "fix_glove", (0.18, 0.16, 0.16), o=-6)])
-head = face(_hz + 0.8, 0.125, _sk)
-eye = eyes(_hz + 0.8, 0.125)
-hat = revolve([(0.14, _hz + 0.83), (0.142, _hz + 0.89), (0.125, _hz + 0.96), (0.075, _hz + 1.0), (0, _hz + 1.01)], segs=16) | mat("hat_knit", color=(0.75, 0.75, 0.75))
-pom = sphere(0.05, segs=10, at=(0, 0.01, _hz + 0.97)) | mat("hat_knit", color=(0.75, 0.75, 0.75))
+_r = 0.135
+_hd = _hz + 0.8
+_C = (0.72, 0.72, 0.74)
+legs = union([leg(-0.09, _hz, 0.43, 0.42, 0.08, lega(_A), legk(30, 1), "legs_denim", (0.62, 0.64, 0.7), "fix_boot", (0.16, 0.13, 0.11)), leg(0.09, _hz, 0.43, 0.42, 0.08, -lega(_A), legk(30, -1), "legs_denim", (0.62, 0.64, 0.7), "fix_boot", (0.16, 0.13, 0.11))])
+jacket = torso(_hz - 0.14, _hz + 0.56, 0.235, 0.165, "coat_puffer", _C)
+collar = cyl(0.09, 0.1, segs=14, z0=_hz + 0.56) | mat("coat_puffer", color=_C)
+arms = union([arm(-0.235, _hz + 0.5, 0.3, 0.27, 0.078, lega(-_A * 0.8), "coat_puffer", _C, "fix_glove", (0.18, 0.16, 0.16), o=5), arm(0.235, _hz + 0.5, 0.3, 0.27, 0.078, lega(_A * 0.8), "coat_puffer", _C, "fix_glove", (0.18, 0.16, 0.16), o=-5)])
+head = face(_hd, _r, (0.93, 0.76, 0.64))
+eye = eyes(_hd, _r)
+hairs = hair(_hd, _r, "hair_x", (0.35, 0.25, 0.18), fr=0.1, k=1.04)
+hat = union([beanie(_hd, _r, "hat_knit", (0.75, 0.75, 0.75)), pompom(_hd, _r, "hat_knit", (0.75, 0.75, 0.75))])

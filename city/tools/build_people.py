@@ -36,7 +36,7 @@ PUB = os.path.join(ROOT, 'public', 'assets')
 PPM = 26          # px per model metre
 DISP = 1.5        # drawn 1.5x life-size, like the old sheet
 WALK = 6
-BOX = (0.62, 2.02, 0.3)  # cell: half-width, above / below the anchor, metres (model)
+BOX = (0.62, 2.0, 0.45)  # cell: half-width, above / below the anchor, metres (model)
 DIRS = [('down', 0.0), ('left', -np.pi / 2), ('right', np.pi / 2), ('up', np.pi)]
 REGIONS = {'fix': 0, 'coat': 1, 'hat': 2, 'legs': 3, 'acc': 4, 'hair': 5, 'skin': 6, 'hue': 7, 'coat2': 8}
 # texture: (metres the source picture covers, colour map?, contrast, quantisation levels)
