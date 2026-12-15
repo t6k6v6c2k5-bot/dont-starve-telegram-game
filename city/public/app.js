@@ -11,6 +11,7 @@ import { drawAvatarIcon } from './kr/avatar3d.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
+import { yardReady } from './kr/yard.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
@@ -238,7 +239,7 @@ function needTiles(x0, y0, cm) {
     const st = tileState(i, j);
     if (st === 'missing') { requestTile(i, j); ok = false; } else if (st === 'loading') ok = false;
   }
-  return ok;
+  return ok && yardReady(x0, y0, cm); // the courtyards are planned before the ground is baked (kr/yard.js)
 }
 function getChunk(s, cx, cy, budget = true) {
   const nt = nightAmount(), lb = nt > 0.6 ? 2 : nt > 0.15 ? 1 : 0; // sun shadows only by day, faint at dusk

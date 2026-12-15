@@ -7,7 +7,7 @@ import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrance
 import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
 import { bumpsOf } from './traffic.js';
 import { ASSET_V } from './assetv.js';
-import { yardGround, yardRoads, yardProp } from './yard.js';
+import { yardGround, yardRoads, yardProp, roofSnow } from './yard.js';
 
 export const K = 0.8;
 export function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
@@ -833,6 +833,7 @@ function flatRoof(ctx, b, hk, s) {
       for (let i = 0, n = Math.min(60, (x1 - x0) * (y1 - y0) / 30); i < n; i++) { const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0) - hk, l = 1 + r() * 4; ctx.moveTo(x, y); ctx.lineTo(x + l, y - l * 0.25); }
       ctx.stroke();
     }
+    if (b.kind !== 'ind' && b.kind !== 'tank') roofSnow(ctx, b, hk, s); // close-up grain and parapet drifts (kr/yard.js)
     ctx.beginPath(); for (const rr of b.rings) ringPath(ctx, rr, hk);
   }
   ctx.restore();

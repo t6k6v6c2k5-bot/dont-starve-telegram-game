@@ -6,6 +6,7 @@ import { stepIndustry, railNext } from './industry.js';
 import { hash, pointAt, getTile, tilesIn, liftAt } from './data.js';
 import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
 import { ASSET_V } from './assetv.js';
+import { carSnow } from './yard.js';
 
 const rng = seed => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const R = Math.random;
@@ -389,7 +390,7 @@ export function drawTram(ctx, t) { if (t.z) { ctx.save(); ctx.translate(0, -t.z 
 export function drawParkedCar(ctx, p) {
   const a = (p.n / 256) * Math.PI, dx = p.dx !== undefined ? p.dx : Math.cos(a), dy = p.dy !== undefined ? p.dy : Math.sin(a), L = Math.hypot(dx, dy);
   const c = { x: p.x, y: p.y, dx: dx / L, dy: dy / L, type: 'car', col: pick(CAR_COLS, p.n), snowy: true };
-  c.seed = p.n; drawVehicle(ctx, c, 0);
+  c.seed = p.n; drawVehicle(ctx, c, 0); carSnow(ctx, c, p.n); // the night's snow on the roof (kr/yard.js)
 }
 export function drawSnowman(ctx, x, y, n) {
   ctx.fillStyle = 'rgba(40,55,80,.2)'; ctx.beginPath(); ctx.ellipse(x + 0.5, y, 0.9, 0.35, 0, 0, 7); ctx.fill();

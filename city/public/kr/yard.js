@@ -458,7 +458,7 @@ export function yardRoads(ctx, roads, s, x0, y0, cm) {
 }
 
 // ---------------------------------------------------------------- props
-const FENCE_COL = ['#3f6b4a', '#3d5f88', '#5f6a72', '#a07a2a'];
+const FENCE_COL = ['#2f5e3d', '#2f5384', '#4d585f', '#2f6a6a'];
 function dk(hex, k) { const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
 // a low pipe fence in front of a garden: posts every 2 m with a cap of snow, two rails, hoops on the ones facing us,
 // and its thin shadow on the snow (the low sun stretches it to the north-east)
@@ -466,7 +466,8 @@ function palisade(ctx, x1, y1, x2, y2, h, col, s) {
   const L = dist(x1, y1, x2, y2); if (L < 0.3) return;
   const ux = (x2 - x1) / L, uy = (y2 - y1) / L, sx = SUN.sx * h * 0.9, sy = SUN.sy * h * 0.9;
   if (SHADOW > 0.01) { ctx.fillStyle = `rgba(70,92,128,${0.28 * SHADOW})`; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x2 + sx, y2 + sy); ctx.lineTo(x1 + sx, y1 + sy); ctx.closePath(); ctx.fill(); }
-  const pw = Math.max(0.07, 1.2 / s), rw = Math.max(0.05, 1 / s), face = Math.abs(ux) > 0.45;
+  const pw = Math.max(0.09, 2 / s), rw = Math.max(0.06, 1.5 / s), face = Math.abs(ux) > 0.45;
+  ctx.fillStyle = 'rgba(250,252,253,.95)'; ctx.beginPath(); ctx.moveTo(x1 - uy * 0.22, y1 + ux * 0.22); ctx.lineTo(x2 - uy * 0.22, y2 + ux * 0.22); ctx.lineTo(x2 + uy * 0.22, y2 - ux * 0.22); ctx.lineTo(x1 + uy * 0.22, y1 - ux * 0.22); ctx.closePath(); ctx.fill(); // snow banked along its foot
   ctx.strokeStyle = col; ctx.lineWidth = rw; ctx.beginPath();
   for (const z of [h, h * 0.45]) { ctx.moveTo(x1, y1 - z * K); ctx.lineTo(x2, y2 - z * K); }
   ctx.stroke();
@@ -480,7 +481,7 @@ function palisade(ctx, x1, y1, x2, y2, h, col, s) {
     const px = x1 + ux * L * i / np, py = y1 + uy * L * i / np;
     ctx.fillStyle = col; ctx.fillRect(px - pw / 2, py - h * K - 0.04, pw, h * K + 0.04);
     ctx.fillStyle = dk(col, 0.7); ctx.fillRect(px + pw * 0.15, py - h * K, pw * 0.35, h * K);
-    ctx.fillStyle = '#f7fafc'; ctx.fillRect(px - pw * 0.8, py - h * K - 0.1, pw * 1.6, 0.08);
+    ctx.fillStyle = '#f7fafc'; ctx.fillRect(px - pw, py - h * K - 0.12, pw * 2, 0.1);
   }
   ctx.fillStyle = 'rgba(247,250,252,.9)'; // a line of snow on the top rail
   ctx.beginPath(); ctx.moveTo(x1, y1 - h * K - 0.03); ctx.lineTo(x2, y2 - h * K - 0.03); ctx.lineTo(x2, y2 - h * K + 0.02); ctx.lineTo(x1, y1 - h * K + 0.02); ctx.closePath(); ctx.fill();
@@ -491,7 +492,7 @@ const SHRUBS = new Map();
 function shrubCanvas(seed, ppm) {
   const key = seed + '@' + ppm; let c = SHRUBS.get(key); if (c) return c;
   let st = (seed * 2654435761 >>> 0) || 1; const r = () => { st ^= st << 13; st >>>= 0; st ^= st >>> 17; st ^= st << 5; st >>>= 0; return st / 4294967296; };
-  const Wm = 1.1 + r() * 0.7, Hm = (0.8 + r() * 0.5) * K, W = Math.max(3, Math.round(Wm * ppm)), H = Math.max(3, Math.round((Hm + 0.15) * ppm));
+  const Wm = 1.4 + r() * 0.8, Hm = (1.0 + r() * 0.5) * K, W = Math.max(3, Math.round(Wm * ppm)), H = Math.max(3, Math.round((Hm + 0.15) * ppm));
   c = mkCanvas(W, H); const g = c.getContext('2d'), bx = W / 2, by = H - Math.max(1, Math.round(0.08 * ppm));
   const P = (x, y, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), 1, 1); };
   const tw = ['#4a3c36', '#5c4a41', '#6d5a4e'], tips = [];
@@ -564,7 +565,7 @@ export function yardProp(ctx, p, s) {
 function garden(ctx, p, s) {
   const L = dist(p.x1, p.y1, p.x2, p.y2), ux = (p.x2 - p.x1) / L, uy = (p.y2 - p.y1) / L, D = 2.9, n = p.n;
   // untouched snow inside, a shade brighter than the trodden yard
-  ctx.fillStyle = 'rgba(246,249,252,.85)'; ctx.beginPath(); ctx.moveTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2); ctx.lineTo(p.x2 + p.nx * D, p.y2 + p.ny * D); ctx.lineTo(p.x1 + p.nx * D, p.y1 + p.ny * D); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.moveTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2); ctx.lineTo(p.x2 + p.nx * D, p.y2 + p.ny * D); ctx.lineTo(p.x1 + p.nx * D, p.y1 + p.ny * D); ctx.closePath(); ctx.fill();
   const items = [];
   for (let t = 0.8, i = 0; t < L - 0.5; t += 1.5, i++) {
     if (hash2(n, i) % 10 < 3) continue;
@@ -598,9 +599,22 @@ export function carSnow(ctx, c, seed) {
   const [L, W] = dims, hb = (seed >>> 5) & 3; if (hb === 0 && (seed & 64)) return; // one in eight was swept this morning
   const S = (a, b, z) => { const p = G(c, a, b); return [p[0], p[1] - z * K]; };
   const poly = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); };
-  const roofZ = model === 'niva' || model === 'tucson' ? 1.62 : 1.43, rf = L * 0.2, rr = -L * 0.2, rw = W * 0.78;
-  poly([S(rf, -rw, roofZ), S(rf, rw, roofZ), S(rr, rw, roofZ), S(rr, -rw, roofZ)], '#dfe7ee');
-  poly([S(rf - 0.06, -rw + 0.08, roofZ + 0.07), S(rf - 0.06, rw - 0.08, roofZ + 0.07), S(rr + 0.06, rw - 0.08, roofZ + 0.07), S(rr + 0.06, -rw + 0.08, roofZ + 0.07)], '#f7fafc');
-  if (hb !== 1) { const bf = L / 2 - 0.25, bb = L * 0.3, bz = 0.95; poly([S(bf, -W * 0.7, bz), S(bf, W * 0.7, bz), S(bb, W * 0.75, bz + 0.05), S(bb, -W * 0.75, bz + 0.05)], 'rgba(244,248,251,.92)'); }
-  if (hb !== 2) { const kf = -L * 0.33, kb = -L / 2 + 0.2, kz = 0.98; poly([S(kf, -W * 0.72, kz), S(kf, W * 0.72, kz), S(kb, W * 0.68, kz - 0.05), S(kb, -W * 0.68, kz - 0.05)], 'rgba(244,248,251,.9)'); }
+  const roofZ = model === 'niva' || model === 'tucson' ? 1.6 : 1.42, rf = L * 0.17, rr = -L * 0.19, rw = W * 0.7;
+  poly([S(rf, -rw, roofZ), S(rf, rw, roofZ), S(rr, rw, roofZ), S(rr, -rw, roofZ)], '#c9d4df');
+  poly([S(rf - 0.05, -rw + 0.06, roofZ + 0.06), S(rf - 0.05, rw - 0.06, roofZ + 0.06), S(rr + 0.05, rw - 0.06, roofZ + 0.06), S(rr + 0.05, -rw + 0.06, roofZ + 0.06)], '#f4f7fa');
+  if (hb === 3) { const kf = -L * 0.36, kb = -L / 2 + 0.25, kz = 0.98; poly([S(kf, -W * 0.55, kz), S(kf, W * 0.55, kz), S(kb, W * 0.5, kz - 0.04), S(kb, -W * 0.5, kz - 0.04)], 'rgba(244,248,251,.75)'); } // and on the boot
+}
+}
+// close up, a flat roof is not a blank sheet: grained snow, drifts banked against the parapet, a hatch, vent stacks
+export function roofSnow(ctx, b, hk, s) {
+  if (s < 8) return;
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = detailPat(ctx, snowDetail(s), s); ctx.fillRect(b.bb[0] - 1, b.bb[1] - hk - 1, b.bb[2] - b.bb[0] + 2, b.bb[3] - b.bb[1] + 2);
+  ctx.lineJoin = 'round';
+  for (const r of b.rings) { // the drift along the inside of the parapet: a soft ridge, light on top, its lee in blue
+    ctx.beginPath(); for (let i = 0; i < r.length; i += 2) ctx[i ? 'lineTo' : 'moveTo'](r[i], r[i + 1] - hk); ctx.closePath();
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = 'rgba(160,178,200,.35)'; ctx.lineWidth = 2.3; ctx.setLineDash([0.9, 0.5, 2.2, 0.7]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
 }
