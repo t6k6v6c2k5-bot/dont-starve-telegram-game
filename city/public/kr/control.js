@@ -670,6 +670,7 @@ export class Control {
     ctx.font = '700 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const o of this.riders || []) ui(o.x, o.y - 4, () => { const t = (o.veh && o.veh.t === 'trolley' ? '🚎 ' : o.veh && o.veh.t === 'car' ? '🚗 ' : '🚌 ') + o.r.n; const w = ctx.measureText(t).width + 14; ctx.fillStyle = 'rgba(22,26,48,.88)'; rr(ctx, -w / 2, -24, w, 18, 9); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(t, 0, -15); });
     { const c = this.myCar(); // my car, where it stands: a small yellow tag
+      const C = this.car; if (C) { ctx.strokeStyle = 'rgba(255,196,70,.95)'; ctx.lineWidth = Math.max(0.15, 2 / z); ctx.beginPath(); ctx.ellipse(C.x, C.y - 0.7, 2.9, 1.7, 0, 0, 7); ctx.stroke(); ui(C.x, C.y - 3, () => { const t = '▼ Вы'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -22, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -13); }); }
       if (c && !c.drive && z >= 2 && c.x > v.x0 - 5 && c.x < v.x1 + 5 && c.y > v.y0 - 5 && c.y < v.y1 + 10) ui(c.x, c.y - 2.4, () => { const t = '🚗 Моя'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -22, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -13); }); }
     if (!this.active) return;
     // the way ahead
