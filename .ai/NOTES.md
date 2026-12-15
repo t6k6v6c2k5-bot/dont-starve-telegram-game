@@ -14,3 +14,10 @@
 - Открытки: `kr/cards.js`, localStorage `kr_cards_v1`; a new card posts `/api/me/outing` (fun +7, once in 20 min, table `outings`).
 - Telegram Back: one handler in app.js closes one layer; editor and chat handle their own.
 - Deploy: if `wrangler deploy` fails with 500 on /deployments (code 10013), the version is already uploaded: `npx wrangler versions list`, then `npx wrangler versions deploy <id>@100% -y`.
+
+## Scenes and economy (Dec 15)
+- Scenes over the city: `kr/home.js` (flat, guests), `kr/shop.js` (ATB). While one is open `frame()` in app.js does not draw the city. Telegram Back closes one layer (order in app.js).
+- Wallet: `worker/flat.js` (300 at start, +12/h, cap 5000); `/api/flat/get` returns the body itself (`{patch, month, coins}`), not `{d: …}`. Mock it that way in Playwright.
+- Car dealers: `kr/dealers.js` (real OSM shop=car buildings → `b.dealer`, forecourt cars `kind:'car', clean:1, real:true`); menu "🚗 Выбрать машину" → `phone.open('cars')`; `/api/car/shop|buy`.
+- ATB: `/api/shop/buy` (`worker/shop.js`, catalogue `kr/groceries.js`, server prices); food purchase → needs event in chat.js loadEvents.
+- `tools/deploy.sh` retries `wrangler deploy` 4 times (the API answers 500 now and then).
