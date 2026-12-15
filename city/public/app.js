@@ -2,7 +2,7 @@
 // Followers of the Instagram account live in its flats; zoom in to see them at home.
 import { LM_PAD, drawClockDial } from './kr/landmarks.js';
 import { drawOfficer, drawBelaz, drawRailCar, loadVehicles } from './kr/vehicles.js';
-import { drawLiftGate } from './kr/industry.js';
+import { drawLiftGate, drawIndustryLights } from './kr/industry.js';
 import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, drawAvatar, drawAvatarPreview, roomColours } from './kr/avatar.js';
@@ -757,6 +757,7 @@ function frame(now) {
       ctx.fillStyle = `rgba(255,236,190,${night})`; ctx.fillRect(lx - 0.35, ly, 0.7, 0.25);
     }
     for (const c of life.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
+    drawIndustryLights(ctx, life, night, time, inV);
     // the steelworks at night: floodlit stacks, the plume lit orange from below, red aviation lights blinking on the tall ones
     for (const [x, y, hgt, big] of smokeSrc) { if (!big) continue;
       const top = y - hgt * K, blink = Math.floor(time * 0.9 + x * 0.01) % 2 === 0;
