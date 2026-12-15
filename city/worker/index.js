@@ -233,9 +233,15 @@ async function savePlayer(request, env, ctx, url) {
   if (row && home !== row.home) {
     const c = await db.prepare('UPDATE players SET name = ?, look = ?, home = ?, moved_at = ?, pois = NULL, active = 1, checked_at = ? WHERE tg_id = ? AND home IS ?').bind(name, look, home, moved, now, u.id, row.home).run();
     if (!c.meta || !c.meta.changes) return json({ error: 'home changed' }, 409);
-  } else if (row) await db.prepare('UPDATE players SET name = ?, look = ?, active = 1, checked_at = ? WHERE tg_id = ?').bind(name, look, now, u.id).run();
+  } else if (row) { try { await db.prepare('UPDATE players SET name = ?, look = ?, active = 1, checked_at = ? WHERE tg_id = ?').bind(name, look, now, u.id).run(); } catch (e) { if (/UNIQUE/i.test(String(e && e.message))) return json({ error: 'name taken' }, 409); throw e; } }
   else {
-    await db.prepare('INSERT INTO players (tg_id, name, look, home, moved_at, joined_at, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(u.id, name, look, home, moved, now, now).run();
+    try { await db.prepare('INSERT INTO players (tg_id, name, look, home, moved_at, joined_at, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(u.id, name, look, home, moved, now, now).run(); }
+    catch (e) { // two saves at once: the same player twice (a double tap) is fine, someone else with this name is not
+      if (!/UNIQUE/i.test(String(e && e.message))) throw e;
+      const again = await db.prepare('SELECT tg_id FROM players WHERE tg_id = ?').bind(u.id).first();
+      if (!again) return json({ error: 'name taken' }, 409);
+      return json({ ok: true, player: playerOut(await db.prepare('SELECT * FROM players WHERE tg_id = ?').bind(u.id).first()) });
+    }
   }
   if (!row || (body.home !== undefined && !row.home)) {
     const h = home && JSON.parse(home);
