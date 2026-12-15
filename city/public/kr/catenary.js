@@ -3,7 +3,7 @@
 // trolleybus = two wires 0.6 m apart over each direction's lane at 5.8 m, steel poles on both kerbs every
 // ~34 m with a cross-span between them and droppers to the wires; tram = one wire over each track on
 // bracket arms from poles beside the track.
-import { onCarriageway } from './traffic.js';
+import { laneOffset, onCarriageway } from './traffic.js';
 const K = 0.8, ZW = 5.8, ZS = 7.3, ZP = 8.2, SPAN = 34;
 
 function offsetLine(p, o) { // polyline offset to the right by o (y-down screen coords)
@@ -28,18 +28,19 @@ export function catenaryOf(t) {
   const nearCrossing = (x, y) => t.pts.some(q => (q.kind === 'crossing' || q.kind === 'crossing_sig') && Math.abs(q.x - x) < 5 && Math.abs(q.y - y) < 5);
   for (const r of t.roads) {
     if (!(r.flags & 4) || r.flags & 2) continue;
-    const lane = Math.max(1.6, r.w / 4);
-    for (const o of [-lane - 0.3, -lane + 0.3, lane - 0.3, lane + 0.3]) wires.push(offsetLine(r.pts, o));
+    const lane = laneOffset(r, 0), offsets = [lane - 0.3, lane + 0.3];
+    if (!(r.flags & 8)) offsets.unshift(-lane - 0.3, -lane + 0.3);
+    for (const o of offsets) wires.push(offsetLine(r.pts, o));
     for (let d = 12; d < r.len - 4; d += SPAN) {
       const q = along(r.pts, d), kb = r.w / 2 + 0.7;
       const L = [q.x + q.dy * kb, q.y - q.dx * kb], Rr = [q.x - q.dy * kb, q.y + q.dx * kb];
       if (nearCrossing(q.x, q.y)) continue;
       const okL = !onCarriageway(L[0], L[1], 0.2), okR = !onCarriageway(Rr[0], Rr[1], 0.2);
       if (!okL && !okR) continue;
-      const drops = [-lane - 0.3, -lane + 0.3, lane - 0.3, lane + 0.3].map(o => [q.x - q.dy * o, q.y + q.dx * o]);
+      const drops = offsets.map(o => [q.x - q.dy * o, q.y + q.dx * o]);
       if (okL && okR) { poles.push({ x: L[0], y: L[1] }, { x: Rr[0], y: Rr[1] }); spans.push({ a: L, b: Rr, drops }); }
       else { // one kerb is the other half of a dual carriageway: a cantilever bracket from the free side, as on the real prospects
-        const a = okL ? L : Rr, far = okL ? lane + 0.6 : -lane - 0.6;
+        const a = okL ? L : Rr, far = okL ? lane + 0.6 : offsets[0] - 0.3;
         poles.push({ x: a[0], y: a[1] }); spans.push({ a, b: [q.x - q.dy * far, q.y + q.dx * far], drops, cant: true });
       }
     }

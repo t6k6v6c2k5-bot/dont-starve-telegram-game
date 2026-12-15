@@ -6,7 +6,7 @@
 // a number of their street (deterministic: the same street, the same number) that keep to the main road.
 // The vehicles still run on the sim's own rules (lights, give way, IDM, body physics) and call at every stop pole.
 import { getTile, hasTile, requestTile, tilesIn, pointAt, MAP_BASE } from './data.js';
-import { nextBusStop, continueOnto, laneOffset, project, drivable } from './traffic.js';
+import { dwellingAt, nextBusStop, continueOnto, laneOffset, project, drivable } from './traffic.js';
 
 const KIND = { trolley: ['троллейбус', '🚎'], bus: ['автобус', '🚌'], mini: ['маршрутка', '🚐'] };
 const GC = 50; // grid cell (m) of the line index
@@ -178,13 +178,7 @@ export class Transit {
     const name = this.stopName(p.x, p.y, lines[0] && lines[0].L);
     return (p._ti = { p, x: kx, y: ky, px: p.x, py: p.y, fx, fy, name, lines, road, side, ready: this.ready, syn: road && road.name ? String(201 + hashS(road.name) % 79) : null });
   }
-  // is vehicle c standing with open doors at stop S?
-  dwellingAt(c, S) {
-    if (!(c.dwell > 0) || !c.served || !c.r) return false;
-    if (S.road === c.r && S.side !== Math.sign(c.served.side)) return false;
-    const p = pointAt(c.r.pts, c.served.d), off = (c.r.w / 2 + 1.6) * Math.sign(c.served.side);
-    return Math.hypot(p.x - p.dy * off - S.px, p.y + p.dx * off - S.py) < 10; // the kerb on its side: not the stop across the road
-  }
+  dwellingAt(c, S) { return dwellingAt(c, S); }
   // what comes to stop S: [{ c, lab, eta (s), dist, here }], nearest first
   arrivals(S, life) {
     const out = [];

@@ -1,7 +1,7 @@
 // Traffic: real signalised junctions and crossings from the map (OSM highway=traffic_signals,
 // crossing=traffic_signals, zebras), working lights, cars that queue at the stop line on red,
 // give way to people on a zebra, and pedestrians who cross on green.
-import { getTile, hasTile, tilesIn, pointAt, liftAt } from './data.js';
+import { getTile, hasTile, tileKey, onTileLoaded, tilesIn, pointAt, liftAt } from './data.js';
 
 const K = 0.8;
 export const CYCLE = 36; // seconds
@@ -17,6 +17,24 @@ export function laneOffset(r, k) {
 export const drivable = r => CAR_CLS.has(r.cls) && !(r.flags & 2) && !(r.flags & 16); // 16: private / driveway / parking aisle
 const RANK = { pri: 4, sec: 3, ter: 2, res: 1 };
 const isRing = r => (r.flags & 32) || (r.pts.length > 6 && Math.hypot(r.pts[0] - r.pts[r.pts.length - 2], r.pts[1] - r.pts[r.pts.length - 1]) < 0.5);
+// Remember incomplete road lookups until the missing tile arrives, including cached nulls.
+const pendingRoads = new Map();
+function trafficTile(i, j, r) {
+  const t = getTile(i, j);
+  if (!t && hasTile(i, j)) {
+    const k = tileKey(i, j);
+    if (!pendingRoads.has(k)) pendingRoads.set(k, new Set());
+    pendingRoads.get(k).add(r);
+  }
+  return t;
+}
+onTileLoaded(t => {
+  const roads = pendingRoads.get(t.key);
+  if (!roads) return;
+  pendingRoads.delete(t.key);
+  // Both junctions cache signal status from the road's stop lines.
+  for (const r of roads) r._stops = r._j0 = r._j1 = undefined;
+});
 // the far end of a road piece is a junction when other drivable pieces meet there (OSM splits ways at junctions,
 // or a side street ends on the main road's interior); pieces cut by the tile edge are not junctions
 function junctionAt(r, end) {
@@ -25,7 +43,7 @@ function junctionAt(r, end) {
   const n = r.pts.length, x = end ? r.pts[n - 2] : r.pts[0], y = end ? r.pts[n - 1] : r.pts[1];
   let deg = 0, onInterior = false, w = 0, ring = false;
   for (const [i, j] of tilesIn(x - 2, y - 2, x + 2, y + 2)) {
-    const t = getTile(i, j); if (!t) continue;
+    const t = trafficTile(i, j, r); if (!t) continue;
     for (const o of t.roads) {
       if (o === r || !drivable(o)) continue;
       const m = o.pts.length, e0 = Math.hypot(o.pts[0] - x, o.pts[1] - y) < 1.2, e1 = Math.hypot(o.pts[m - 2] - x, o.pts[m - 1] - y) < 1.2;
@@ -176,7 +194,7 @@ function stopsOf(r) {
   for (let i = 0; i < r.pts.length; i += 2) { x0 = Math.min(x0, r.pts[i]); x1 = Math.max(x1, r.pts[i]); y0 = Math.min(y0, r.pts[i + 1]); y1 = Math.max(y1, r.pts[i + 1]); }
   const st = [];
   for (const [i, j] of tilesIn(x0 - 30, y0 - 30, x1 + 30, y1 + 30)) {
-    const t = getTile(i, j); if (!t) continue;
+    const t = trafficTile(i, j, r); if (!t) continue;
     for (const c of controllersOf(t)) {
       const q = project(r.pts, c.x, c.y);
       if (q.dist > r.w / 2 + 9 || st.some(s => s.ctrl && Math.abs(s.d - q.d) < 5)) continue;
@@ -335,7 +353,8 @@ export function stepCars(life, dt, inV) {
     // junction reservation (no lights there): the turn is chosen in advance; the car enters only when its curve
     // crosses no curve of a car already in the junction, and no car that has waited longer at another mouth wants a crossing one
     let blocked = false;
-    if (c.bz || !J || isRing(c.r) || (c.jplan && (c.jplan.r0 !== c.r || c.jplan.dirn0 !== c.dirn || c.jplan.J !== J))) c.jplan = null;
+    // Road and direction identify the approach even after a tile refresh.
+    if (c.bz || !J || isRing(c.r) || (c.jplan && (c.jplan.r0 !== c.r || c.jplan.dirn0 !== c.dirn))) c.jplan = null;
     if (J && !c.bz && !isRing(c.r) && !signalled) {
       const toEntry = toEnd - Math.max(3, J.w / 2 + 1);
       if (toEntry < Math.max(8, c.v * 2.5)) {
@@ -476,7 +495,7 @@ function planTurn(c, J) {
   if (!after) return null;
   const ed = Math.max(0, Math.min(c.r.len, c.dirn > 0 ? c.r.len - clear : clear)), p = pointAt(c.r.pts, ed), off = c.lane * c.dirn;
   const bz = buildBz(p.x - p.dy * off, p.y + p.dx * off, p.dx * c.dirn, p.dy * c.dirn, after);
-  return bz ? { J, jk: jkey(J), r0: c.r, dirn0: c.dirn, after, bz } : null;
+  return bz ? { jk: jkey(J), r0: c.r, dirn0: c.dirn, after, bz } : null;
 }
 // onto the planned curve from where the car is now
 function commitTurn(c, pl) {
@@ -539,6 +558,13 @@ export function busStopsOf(r) {
     }
   }
   return (r._bs = out);
+}
+// is vehicle c standing with open doors at stop S?
+export function dwellingAt(c, S) {
+  if (!(c.dwell > 0) || !c.served || !c.r) return false;
+  if (S.road === c.r && S.side !== Math.sign(c.served.side)) return false;
+  const p = pointAt(c.r.pts, c.served.d), off = (c.r.w / 2 + 1.6) * Math.sign(c.served.side);
+  return Math.hypot(p.x - p.dy * off - S.px, p.y + p.dx * off - S.py) < 10; // the kerb on its side: not the stop across the road
 }
 // Both the driver and the arrival forecast use the same front bumper and duplicate-pole rule.
 export function nextBusStop(r, d, dirn, served) {

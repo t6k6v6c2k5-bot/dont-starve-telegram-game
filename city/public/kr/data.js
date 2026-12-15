@@ -72,6 +72,8 @@ async function mapJson(path) {
   } finally { clearTimeout(timer); }
 }
 const tiles = new Map();   // key -> tile | Promise
+const tileListeners = new Set();
+export function onTileLoaded(fn) { tileListeners.add(fn); }
 export function tileKey(i, j) { return i + '_' + j; }
 export function getTile(i, j) {
   const k = tileKey(i, j);
@@ -88,6 +90,7 @@ export function requestTile(i, j) {
   const p = mapJson('t/' + k + '.json').then(raw => {
     const t = decodeTile(i, j, raw);
     retryAt.delete(k); tiles.set(k, t);
+    for (const fn of tileListeners) fn(t);
     return t;
   }).catch(e => { console.warn('tile', k, e); tiles.delete(k); retryAt.set(k, performance.now() + 5000); return null; });
   tiles.set(k, p);
