@@ -112,6 +112,7 @@ export async function loadSprites(base) {
     SPR.img = c; SPR.ready = true;
   } catch (e) { console.warn('sprites', e); }
 }
+const THIN_SPR = /^(swing|slide|turnik|vybivalka|carousel|goal|hoop|laundry|domino|rocket|dome|tyres|sandbox)/;
 // a sprite pre-scaled for s px/m (box-filtered once, then drawn 1:1 without smoothing)
 function spriteAt(name, s, wm, flip) {
   const k = name + '|' + s + '|' + wm + (flip ? 'f' : '');
@@ -133,7 +134,9 @@ function spriteAt(name, s, wm, flip) {
   g.drawImage(src, cx, cy, cw, ch, 0, 0, px, py);
   // hard alpha: keep the pixel-art edge crisp
   const id = g.getImageData(0, 0, px, py), a = id.data;
-  for (let i = 3; i < a.length; i += 4) a[i] = a[i] > 110 ? 255 : 0;
+  // (line-art play equipment keeps its thin poles and chains: a lower cut, or the box filter fades them to nothing)
+  const cut = THIN_SPR.test(name) ? 28 : 110;
+  for (let i = 3; i < a.length; i += 4) a[i] = a[i] > cut ? 255 : 0;
   g.putImageData(id, 0, 0);
   c = { c: out, w: px / s, h: py / s };
   SPR.cache.set(k, c); SPR.px = (SPR.px || 0) + px * py;
@@ -230,10 +233,20 @@ export function drawTree(ctx, x, y, type, size, s, n = 0, r = 0, opts = {}) {
 }
 // one sun for everything: shadow offset per metre of height (ground plane), azimuth about 215°
 export const SUN = { sx: 1.6, sy: -1.32 }; // a low December sun from the south-west (~20° at noon in Kryvyi Rih)
+const SUN_L = Math.hypot(SUN.sx, SUN.sy), SUN_UX = SUN.sx / SUN_L, SUN_UY = SUN.sy / SUN_L, SUN_A = Math.atan2(SUN.sy, SUN.sx);
+// a tree's shadow on the ground, cast along the same sun as the buildings': it starts at the trunk base (a thin
+// trunk wedge), the crown's soft oval lies along the sun direction. An 8-12 m tree, a short visual length (~1.1 H)
+// so the shadow still reads as belonging to its tree. Drawn as one path (no double darkening where they overlap).
 export function treeShadow(ctx, x, y, size, r = 0) {
-  const R = r ? Math.min(7, r * 1.05) : 2 + size * 0.7, H = R * 1.8; // the crown sits about 1.8 R above the ground
-  ctx.beginPath(); ctx.ellipse(x + H * SUN.sx * 0.9, y + H * SUN.sy * 0.9, R * 1.05, R * 0.6, -0.68, 0, 7); ctx.fill();
-  ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + H * SUN.sx * 0.5, y + H * SUN.sy * 0.5); ctx.stroke(); // the trunk
+  const R = r ? Math.min(6, Math.max(1.4, r * 0.95)) : 1.8 + size * 0.6, H = Math.max(7, Math.min(12, R * 2.8));
+  const L = H * 1.1, cx = x + SUN_UX * L * 0.62, cy = y + SUN_UY * L * 0.62, ax = L * 0.36, by = R * 0.85, nx = -SUN_UY, ny = SUN_UX;
+  ctx.beginPath();
+  ctx.moveTo(x + nx * 0.25, y + ny * 0.25); ctx.lineTo(cx + nx * by * 0.5 - SUN_UX * ax * 0.6, cy + ny * by * 0.5 - SUN_UY * ax * 0.6);
+  ctx.lineTo(cx - nx * by * 0.5 - SUN_UX * ax * 0.6, cy - ny * by * 0.5 - SUN_UY * ax * 0.6); ctx.lineTo(x - nx * 0.25, y - ny * 0.25); ctx.closePath();
+  ctx.fill();
+  const a0 = ctx.globalAlpha; // soft edge: a faint wider penumbra, then the core
+  ctx.globalAlpha = a0 * 0.45; ctx.beginPath(); ctx.ellipse(cx, cy, ax * 1.18, by * 1.25, SUN_A, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = a0; ctx.beginPath(); ctx.ellipse(cx, cy, ax, by, SUN_A, 0, Math.PI * 2); ctx.fill();
 }
 export function treeType(seed, kind) {
   const r = seed % 100;
@@ -999,7 +1012,11 @@ export function buildingShadow(ctx, b) {
   ctx.beginPath(); ringPath(ctx, r, 0); ctx.fill();
   ctx.save(); ctx.translate(dx, dy); ctx.beginPath(); ringPath(ctx, r, 0); ctx.fill(); ctx.restore();
   ctx.beginPath();
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = r[2 * i], ay = r[2 * i + 1], bx = r[2 * j], by = r[2 * j + 1]; ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(bx + dx, by + dy); ctx.lineTo(ax + dx, ay + dy); ctx.closePath(); }
+  for (let i = 0; i < n; i++) { // every quad wound the same way, or the front and back quads cancel under nonzero and leave a hole
+    const j = (i + 1) % n; let ax = r[2 * i], ay = r[2 * i + 1], bx = r[2 * j], by = r[2 * j + 1];
+    if ((bx - ax) * dy - (by - ay) * dx < 0) { const tx = ax, ty = ay; ax = bx; ay = by; bx = tx; by = ty; }
+    ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(bx + dx, by + dy); ctx.lineTo(ax + dx, ay + dy); ctx.closePath();
+  }
   ctx.fill('nonzero');
 }
 
@@ -1056,6 +1073,18 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
     if (a.cls === 'water') { drawWater(ctx, a, s, pat); continue; }
     if (a.cls === 'quarry') { drawQuarry(ctx, a, s, pat); continue; }
     if (a.cls === 'wood' && s < 4) { ctx.fillStyle = pat('woodFar'); ctx.fill(a.path, 'evenodd'); continue; }
+    if (a.cls === 'ind' && TEX.ready && s > TEX.ppm) { // close up the ore-dust texels would blow up into pink speckle: a flat dusty base, the texture faint and smoothed
+      ctx.fillStyle = '#d3c5bf'; ctx.fill(a.path, 'evenodd');
+      ctx.save(); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.45; ctx.fillStyle = pat('ind'); ctx.fill(a.path, 'evenodd'); ctx.restore();
+      continue;
+    }
+    if (a.cls === 'play' && s >= 2) { // the playground: fresh snow inside a low painted border, trodden along the inside of it
+      ctx.fillStyle = pat('snow'); ctx.fill(a.path, 'evenodd');
+      ctx.save(); ctx.clip(a.path, 'evenodd'); ctx.strokeStyle = 'rgba(196,207,219,.7)'; ctx.lineWidth = 2.6; ctx.stroke(a.path); ctx.restore();
+      ctx.strokeStyle = '#f7fafc'; ctx.lineWidth = 0.5; ctx.stroke(a.path);
+      ctx.strokeStyle = '#4f7d5a'; ctx.lineWidth = Math.max(0.14, 1 / s); ctx.setLineDash([1.2, 0.6]); ctx.stroke(a.path); ctx.setLineDash([]);
+      continue;
+    }
     ctx.fillStyle = pat(AREA_STYLE[a.cls] || 'snow');
     ctx.fill(a.path, 'evenodd');
     if ((a.cls === 'school' || a.cls === 'pitch' || a.cls === 'cem' || a.cls === 'allot') && s >= 2) { // fences
@@ -1149,7 +1178,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   drawBridges(ctx, bridges, rb, s, pat);
   if (s >= 4) bakeCemeteries(ctx, areas, x0, y0, cm, s, inPath);
   // forest trees (baked) at close range
-  if (s >= 4) bakeTrees(ctx, areas, x0, y0, cm, s);
+  if (s >= 4) bakeTrees(ctx, areas, x0, y0, cm, s, roads);
   // fences, walls, hedges, pipelines (real OSM lines)
   if (s >= 2) {
     const ls = [];
@@ -1161,6 +1190,9 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   const pts = [];
   for (const t of ts) for (const p of t.pts) if (p.x > x0 - 9 && p.x < x0 + cm + 9 && p.y > y0 - 6 && p.y < y0 + cm + 14) pts.push(p);
   pts.sort((a, b) => a.y - b.y);
+  if (s >= 2) for (const p of pts) if (p.kind === 'swing' || p.kind === 'slide' || p.kind === 'play') { // trodden snow round the play equipment
+    ctx.fillStyle = 'rgba(190,201,214,.55)'; ctx.beginPath(); ctx.ellipse(p.x, p.y - 0.3, 2.2, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
   if (s >= 2) for (const p of pts) groundProp(ctx, p, s);
   // building shadows
   const blds = [];
@@ -1261,6 +1293,17 @@ function drawWater(ctx, a, s, pat) {
   ctx.strokeStyle = '#9fb6c4'; ctx.lineWidth = Math.max(0.3, 1.5 / s); ctx.stroke(a.path);
 }
 function drawQuarry(ctx, a, s, pat) {
+  if (a.area < 20000) { // a small borrow pit: dug red earth with snow lying in it, a snowy lip, the cut face in shade on the south side
+    ctx.fillStyle = '#8f5a44'; ctx.fill(a.path, 'evenodd');
+    ctx.save(); ctx.clip(a.path, 'evenodd');
+    if (TEX.ready && TEX.mods.gr_quarry) { ctx.imageSmoothingEnabled = s > TEX.ppm; ctx.fillStyle = pat('quarry'); ctx.fill(a.path, 'evenodd'); }
+    else { ctx.fillStyle = pat('quarry'); ctx.fill(a.path, 'evenodd'); }
+    ctx.globalAlpha = 0.5; ctx.fillStyle = pat('scrub'); ctx.fill(a.path, 'evenodd'); ctx.globalAlpha = 1; // snow in drifts over the spoil
+    ctx.translate(0, -1.6); ctx.strokeStyle = 'rgba(60,34,26,.45)'; ctx.lineWidth = 3; ctx.stroke(a.path); ctx.translate(0, 1.6); // the cut face
+    ctx.strokeStyle = 'rgba(244,247,250,.95)'; ctx.lineWidth = 1.6; ctx.stroke(a.path); // the snowy rim
+    ctx.restore();
+    return;
+  }
   // stepped benches following the pit outline down to the bottom: loess and grey overburden near the rim, red iron
   // quartzite and grey-green schist deeper; each bench top carries snow, each face is in shade on the sunny side
   ctx.fillStyle = '#5e3a2e'; ctx.fill(a.path, 'evenodd');
@@ -1284,8 +1327,26 @@ function drawQuarry(ctx, a, s, pat) {
   ctx.restore();
 }
 
-function bakeTrees(ctx, areas, x0, y0, cm, s) {
-  const trees = [];
+// is a spot on a paved surface: a carriageway or service drive (plus m metres), a pedestrian path's tread, or a car park
+function pavedSpot(segs, parks, x, y, m) {
+  for (const q of segs) {
+    if (x < q[4] - m || x > q[5] + m || y < q[6] - m || y > q[7] + m) continue;
+    const dx = q[2] - q[0], dy = q[3] - q[1], L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - q[0]) * dx + (y - q[1]) * dy) / L2));
+    if (Math.hypot(q[0] + dx * u - x, q[1] + dy * u - y) < q[8] + m) return true;
+  }
+  for (const a of parks) if (x > a.bb[0] && x < a.bb[2] && y > a.bb[1] && y < a.bb[3] && inPath(a.path, x, y)) return true;
+  return false;
+}
+function bakeTrees(ctx, areas, x0, y0, cm, s, roads = []) {
+  const trees = [], segs = [], parks = areas.filter(a => a.cls === 'parking');
+  for (const r of roads) {
+    const hw = r.cls === 'path' || r.cls === 'foot' || r.cls === 'trk' ? r.w / 2 : r.w / 2 + 0.8, p = r.pts;
+    for (let i = 2; i < p.length; i += 2) {
+      const ax = p[i - 2], ay = p[i - 1], bx = p[i], by = p[i + 1], m = hw + 2;
+      if (Math.max(ax, bx) < x0 - 10 - m || Math.min(ax, bx) > x0 + cm + 10 + m || Math.max(ay, by) < y0 - 10 - m || Math.min(ay, by) > y0 + cm + 20 + m) continue;
+      segs.push([ax, ay, bx, by, Math.min(ax, bx) - hw, Math.max(ax, bx) + hw, Math.min(ay, by) - hw, Math.max(ay, by) + hw, hw]);
+    }
+  }
   for (const a of areas) {
     const dens = a.cls === 'wood' ? 4.2 : a.cls === 'park' ? 7.5 : a.cls === 'scrub' ? 9 : a.cls === 'cem' ? 5.5 : 0;
     if (!dens) continue;
@@ -1296,6 +1357,7 @@ function bakeTrees(ctx, areas, x0, y0, cm, s) {
       const x = (gx + ((h >>> 4) & 255) / 255) * dens, y = (gy + ((h >>> 12) & 255) / 255) * dens;
       if (x < a.bb[0] || x > a.bb[2] || y < a.bb[1] || y > a.bb[3]) continue;
       if (!inPath(a.path, x, y)) continue;
+      if (pavedSpot(segs, parks, x, y, 0.7)) continue; // a drive or a car park through the wood keeps clear
       trees.push({ h, x, y, t: a.cls === 'scrub' ? 'oak' : treeType(h >>> 20, a.cls === 'wood' ? 'wood' : 'park'), sz: a.cls === 'scrub' ? 0 : (h >>> 8) % 4 });
     }
   }

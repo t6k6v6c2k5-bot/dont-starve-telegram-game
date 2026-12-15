@@ -233,6 +233,7 @@ export function stepCars(life, dt, inV) {
   const occ = new Map(); // junction cell -> cars on their curve through it
   for (const c of cars) if (c.bz && c.bz.jk) addTo(occ, c.bz.jk, c);
   const waitPrev = life._jwait || new Map(), waitNext = new Map(); life._jwait = waitNext; // cars waiting at a junction mouth
+  for (const c of cars) c.jw0 = c.jwait || 0; // waiting times as of the frame start: the priority order between two waiting cars must not flip mid-frame
   for (const c of cars) {
     if (c.v === undefined) c.v = c.sp;
     const hx = c.dx || 1, hy = c.dy || 0, ang = Math.atan2(hy, hx);
@@ -336,7 +337,7 @@ export function stepCars(life, dt, inV) {
         if (pl) {
           const pr = c.jwait || 0;
           blocked = near(occ, pl.jk).some(o => o !== c && o.bz && !(o.r === pl.after.r && o.dirn === pl.after.dirn) && crosses(pl.bz.s, o.bz.s, o.bz.t - 0.15))
-            || near(waitPrev, pl.jk).some(o => o !== c && o.jplan && o.jblk && !o.gone && ((o.jwait || 0) > pr || ((o.jwait || 0) === pr && (o.seed | 0) < (c.seed | 0))) && crosses(pl.bz.s, o.jplan.bz.s));
+            || near(waitPrev, pl.jk).some(o => o !== c && o.jplan && o.jblk && !o.gone && (o.jw0 > c.jw0 || (o.jw0 === c.jw0 && (o.seed | 0) < (c.seed | 0))) && crosses(pl.bz.s, o.jplan.bz.s));
           if (blocked && pr > 25) blocked = false; // last resort: it has waited long enough, it goes
           if (blocked) {
             standAt(Math.max(giveWayAt, toEntry - nose - 0.5));

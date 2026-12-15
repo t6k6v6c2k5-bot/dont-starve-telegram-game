@@ -761,6 +761,7 @@ function nextPavement(w) {
           if (onCarriageway(px, py, 0.6)) continue;
           const sp = pavementSpan(r, side, dd + dirn * 1); if (!sp) continue;
           const ci = crossInfo(x, y, px, py, 2); // no jaywalking: over a big road only at a zebra
+          { const S = globalThis.__np || (globalThis.__np = { all: 0, cross: 0, minor: 0, zebra: 0 }); S.all++; if (ci) { S.cross++; if (ci.minor) S.minor++; if (ci.zebra) S.zebra++; } } // TMPDBG
           if (ci && !ci.minor && !ci.zebra) continue;
           cands.push({ r, side, d: dd, dirn, sp, px, py, D, w8: (fwd + 1.2) / (1 + D * 0.15) * (ci ? 0.25 : 1) });
         }
