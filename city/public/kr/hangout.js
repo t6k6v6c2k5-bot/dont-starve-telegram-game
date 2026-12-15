@@ -284,7 +284,7 @@ export class Hangouts {
       const pool = hg.k === 'coffee' ? ['☕', '😄', '💬', '🙂'] : hg.k === 'drink' ? ['🙂', '😄', '💬', '🎵'] : ['🌳', '😄', '❄️', '💬'];
       const e = pool[Math.floor((now + side * P / 2) / P + hg.id) % pool.length];
       if (this.o.chat && this.o.chat.speaking(r.n)) continue;
-      textBubble(ctx, a.x, a.y - HEAD - 0.4, e, z, Math.max(0, Math.min(1, t / 0.2, (2.8 - t) / 0.3)), t);
+      textBubble(ctx, a.x, a.y - HEAD - 0.4, e, z, Math.max(0, Math.min(1, t / 0.2, (2.8 - t) / 0.3)), t, 'h' + r.n, 0);
     }
   }
 

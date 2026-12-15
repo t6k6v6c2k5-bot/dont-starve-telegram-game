@@ -4,6 +4,7 @@
 // only for the unread counter and for the speech bubbles over the speakers' characters on the map.
 // Every piece of user text is put into the page with textContent (never innerHTML) or drawn on the canvas.
 import { avatarSprite, cleanLook, randomLook } from './avatar.js';
+import { queueBubble } from './bubbles.js';
 
 const ERR = {
   'too fast': 'Не так быстро — подожди пару секунд', 'day limit': 'На сегодня хватит сообщений', repeat: 'Это уже отправлено',
@@ -11,7 +12,6 @@ const ERR = {
   'no player': 'Писать могут жители: создай персонажа', 'not a member': 'Ты больше не в канале города', 'no district': 'Сначала выбери дом — тогда будет чат района',
   'no such player': 'Этот житель уехал', 'bad initData': 'Открой город заново из Telegram', empty: 'Напиши что-нибудь',
 };
-const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 const HEAD = 3.2;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const btn = (cls, text, label) => { const b = el('button', cls, text); b.type = 'button'; if (label) b.setAttribute('aria-label', label); return b; };
@@ -253,41 +253,15 @@ export class Chat {
       if (t > 6.2) { this.bubbles.delete(n); continue; }
       const a = cur.get(n); if (!a) continue;
       if (a.x < v.x0 - 20 || a.x > v.x1 + 20 || a.y < v.y0 - 5 || a.y > v.y1 + 30) continue;
-      textBubble(ctx, a.x, a.y - HEAD - 0.4, b.text, z, Math.max(0, Math.min(1, t / 0.2, (6 - t) / 0.4)), t);
+      textBubble(ctx, a.x, a.y - HEAD - 0.4, b.text, z, Math.max(0, Math.min(1, t / 0.2, (6 - t) / 0.4)), t, 'c' + n);
     }
   }
 }
 
-// a speech bubble with up to two lines of text (cut with "…"), constant size on screen; tail at (x, y)
-export function textBubble(ctx, x, y, text, z, alpha, t) {
-  if (alpha <= 0) return;
-  ctx.save(); ctx.translate(x, y); ctx.scale(1 / z, 1 / z);
-  const pop = Math.min(1, t / 0.18); ctx.globalAlpha = alpha; ctx.scale(0.7 + 0.3 * pop, 0.7 + 0.3 * pop);
-  ctx.font = `600 12px Inter, system-ui, sans-serif, ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const lines = wrap(ctx, String(text), 150, 2), lh = 15;
-  const w = Math.max(30, ...lines.map(l => ctx.measureText(l).width)) + 16, h = lines.length * lh + 10, y0 = -h - 7;
-  ctx.fillStyle = 'rgba(255,255,255,.97)'; ctx.strokeStyle = 'rgba(22,26,48,.2)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, y0, w, h, 11) : ctx.rect(-w / 2, y0, w, h);
-  ctx.moveTo(-5, y0 + h - 0.5); ctx.lineTo(0, -1); ctx.lineTo(5, y0 + h - 0.5);
-  ctx.fill(); ctx.stroke();
-  ctx.fillRect(-4.5, y0 + h - 2, 9, 2.5);
-  ctx.fillStyle = '#161a30';
-  lines.forEach((l, i) => ctx.fillText(l, 0, y0 + 5 + lh / 2 + i * lh + 0.5));
-  ctx.restore();
-}
-function wrap(ctx, text, maxW, maxLines) {
-  const words = text.split(' '), out = [];
-  let cur = '';
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i], next = cur ? cur + ' ' + w : w;
-    if (ctx.measureText(next).width <= maxW) { cur = next; continue; }
-    if (cur) out.push(cur); cur = w;
-    while (ctx.measureText(cur).width > maxW) { let k = cur.length - 1; while (k > 1 && ctx.measureText(cur.slice(0, k)).width > maxW) k--; out.push(cur.slice(0, k)); cur = cur.slice(k); }
-    if (out.length >= maxLines) { cur = ''; out.length = maxLines; out[maxLines - 1] = out[maxLines - 1].replace(/.{0,1}$/, '…'); return out; }
-  }
-  if (cur) out.push(cur);
-  if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] += '…'; }
-  return out;
+// a speech bubble with up to two lines of text (cut with "…"), constant size on screen; tail at (x, y).
+// Laid out with every other bubble of the frame (kr/bubbles.js)
+export function textBubble(ctx, x, y, text, z, alpha, t, key = null, prio = 3) {
+  queueBubble(ctx, x, y, text, { style: 'text', alpha, t, key, prio });
 }
 
 // ---- ?demo_life=1: canned answers so the sheet can be seen (and screenshotted) outside Telegram

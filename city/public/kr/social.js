@@ -4,6 +4,7 @@
 import { K } from './draw.js';
 import { hash } from './data.js';
 import { avatarSprite, cleanLook } from './avatar.js';
+import { queueBubble } from './bubbles.js';
 
 // "did" is in the present tense on purpose: it needs no grammatical gender ("Оля машет тебе")
 export const ACTS = {
@@ -24,7 +25,6 @@ const ERR = {
   'too many friends': 'Слишком много соседей',
 };
 const AMBIENT = ['👋', '🙂', '😄', '❄️', '☕', '🎄', '👍', '✨'];
-const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 const HEAD = 3.2; // the top of a character's head above its feet, m
 
 function ago(t) {
@@ -254,8 +254,8 @@ export class Social {
         const ph = hash(A.r.n + '|' + B.r.n), P = 14, t = time + (ph % 1000) / 1000 * P, slot = Math.floor(t / P), k = t - slot * P;
         if ((hash(ph + ':' + slot) % 2) || k > 4) continue;
         const e1 = AMBIENT[hash(slot + 'a' + ph) % AMBIENT.length], e2 = AMBIENT[hash(slot + 'b' + ph) % AMBIENT.length];
-        if (k < 2) bubble(ctx, A.x, A.y - HEAD - 0.4, e1, z, fade(k, 2), k);
-        if (k > 1.4 && k < 3.8) bubble(ctx, B.x, B.y - HEAD - 0.4, e2, z, fade(k - 1.4, 2.4), k);
+        if (k < 2) bubble(ctx, A.x, A.y - HEAD - 0.4, e1, z, fade(k, 2), k, false, 'g' + A.r.n, 0);
+        if (k > 1.4 && k < 3.8) bubble(ctx, B.x, B.y - HEAD - 0.4, e2, z, fade(k - 1.4, 2.4), k, false, 'g' + B.r.n, 0);
       }
     }
     // effects of real interactions
@@ -305,24 +305,10 @@ function covered(p, v, z) { // under the open card at the bottom of the screen
   return !!(c && !c.hidden && (p.y - v.y0) * z > c.getBoundingClientRect().top - 30);
 }
 const fade = (t, d) => Math.max(0, Math.min(1, t / 0.18, (d - t) / 0.35));
-// a speech bubble with an emoji, constant size on screen; its tail points down at (x, y)
-function bubble(ctx, x, y, text, z, alpha, t, wiggle = false) {
-  if (alpha <= 0) return;
-  ctx.save();
-  ctx.translate(x, y); ctx.scale(1 / z, 1 / z);
-  const pop = Math.min(1, t / 0.18), s = 0.6 + 0.4 * pop + (pop < 1 ? 0 : 0.04 * Math.sin(t * 9) * Math.exp(-t * 2));
-  ctx.globalAlpha = alpha; ctx.scale(s, s);
-  ctx.font = `15px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const w = Math.max(28, ctx.measureText(text).width + 14), h = 26, y0 = -h - 7;
-  ctx.fillStyle = 'rgba(255,255,255,.96)'; ctx.strokeStyle = 'rgba(22,26,48,.18)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, y0, w, h, 13) : ctx.rect(-w / 2, y0, w, h);
-  ctx.moveTo(-5, y0 + h - 0.5); ctx.lineTo(0, -1); ctx.lineTo(5, y0 + h - 0.5);
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.96)'; ctx.fillRect(-4.5, y0 + h - 2, 9, 2.5); // hide the seam between the tail and the body
-  ctx.fillStyle = '#161a30';
-  if (wiggle) { ctx.translate(0, y0 + h / 2); ctx.rotate(Math.sin(t * 14) * 0.25); ctx.fillText(text, 0, 1); }
-  else ctx.fillText(text, 0, y0 + h / 2 + 1);
-  ctx.restore();
+// a speech bubble with an emoji, constant size on screen; its tail points down at (x, y). Laid out with every
+// other bubble of the frame (kr/bubbles.js)
+function bubble(ctx, x, y, text, z, alpha, t, wiggle = false, key = null, prio = 2) {
+  queueBubble(ctx, x, y, text, { style: 'emoji', alpha, t, wiggle, key, prio });
 }
 function heart(ctx, x, y, col) { // a pixel heart, 7 x 6 screen px
   const rows = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];

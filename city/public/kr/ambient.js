@@ -17,6 +17,7 @@ import { onCarriageway } from './traffic.js';
 import { WEATHER } from './weather.js';
 import { triggerSound } from './sound.js';
 import { ASSET_V } from './assetv.js';
+import { queueBubble } from './bubbles.js';
 
 const R = Math.random;
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
@@ -109,7 +110,18 @@ const KID_SAY = ['Догони!', 'Не поймаешь!', 'Ура, снег!',
 const OLD_SAY = ['Ох, ноги мои…', 'Здравствуй, сынок', 'Цены-то какие…', 'Шапку надень!', 'Голубей кормлю'];
 const SMOKE_SAY = ['Последняя, честно', 'Морозно…', 'Здорово!'];
 const pickSay = (l, s) => l[(s >>> 3) % l.length];
-function say(ref, text, time, hgt = 2.9) { for (let i = SAY.length - 1; i >= 0; i--) if (SAY[i].ref === ref) SAY.splice(i, 1); SAY.push({ ref, text, t0: time, T: 3.4, hgt }); if (SAY.length > 4) SAY.shift(); }
+const REPLY = ['Ага…', 'И не говори!', 'Точно', 'Ну да', 'Здрасьте!', 'Да уж…', 'Ой, не начинай', 'Согласна', 'Ага, и я'];
+const PENDING = [];            // an answer from the one standing next to them, a moment later
+let sayN = 0;
+// where a speaker is now: a walker, or a scene person (ref is its persistent state; .p is this frame's figure)
+const spk = ref => ref.p || ref;
+// a tap starts a little dialogue: whoever was talking nearby falls quiet, only the tapped one speaks
+function say(ref, text, time, hgt = 2.9, reply = false) {
+  const a = spk(ref);
+  for (let i = SAY.length - 1; i >= 0; i--) { const b = SAY[i], o = spk(b.ref); if (b.ref === ref || (!reply && Math.hypot(o.x - a.x, o.y - a.y) < 7)) SAY.splice(i, 1); }
+  if (!reply) for (let i = PENDING.length - 1; i >= 0; i--) { const o = spk(PENDING[i].ref); if (Math.hypot(o.x - a.x, o.y - a.y) < 7) PENDING.splice(i, 1); }
+  SAY.push({ ref, text, t0: time, T: reply ? 3 : 3.6, hgt, reply, id: ++sayN }); if (SAY.length > 6) SAY.shift();
+}
 const st = (key, init) => { let s = ST.get(key); if (!s) { s = init(); ST.set(key, s); } s.seen = lastTime; return s; };
 
 // ---------------------------------------------------------------- per frame: the scenes in view
@@ -147,6 +159,7 @@ function scenes(tilesV, v, z, night, time, life) {
 // ---------------------------------------------------------------- step (after life.update)
 export function ambientStep(life, dt, v, z, night, time, tilesV) {
   lastTime = time; dbgLife = life; if (OFF) return;
+  stepSay(time);
   const inV = (x, y, m = 10) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
   HOOKS.walker = drawWalkerAct; HOOKS.car = carExtras;
   // walkers who stop for a while: the phone, or a wave when tapped
@@ -300,7 +313,7 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
       }
     }
   }
-  for (const p of people) items.push({ y: Math.max(p.y, p.scene.dy || -1e9), fn: p.draw });
+  for (const p of people) { p.S.p = p; items.push({ y: Math.max(p.y, p.scene.dy || -1e9), fn: p.draw }); }
   if (cat) { const c = cat, k = c.t / c.T; items.push({ y: c.y0 + (c.y1 - c.y0) * k, fn: ctx => drawRunningCat(ctx, c, time) }); }
 }
 function feederStep(s, S, dt, time, life) {
@@ -512,30 +525,27 @@ export function drawAmbientScreen(ctx, W, H, dt, night, time, camDx = 0, camDy =
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
 }
-// speech bubbles, on top of everything (called with the world transform set)
+// speech bubbles, queued for the shared layout over everything (kr/bubbles.js); called with the world transform set
 export function drawAmbientTop(ctx, time) {
-  if (!SAY.length) return;
-  const m = ctx.getTransform(), dpr = ctx.canvas.width / Math.max(1, innerWidth);
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.font = `600 ${Math.round(12 * dpr)}px system-ui, -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (let i = SAY.length - 1; i >= 0; i--) {
     const b = SAY[i], e = time - b.t0; if (e > b.T) { SAY.splice(i, 1); continue; }
-    const r = b.ref, wx = r.x, wy = r.y - b.hgt * (r.s || 1);
-    const sx = m.a * wx + m.c * wy + m.e, sy = m.b * wx + m.d * wy + m.f, a = Math.min(1, e / 0.15, (b.T - e) / 0.3), pop = 1 + Math.max(0, 0.15 - e) * 1.5;
-    const tw = ctx.measureText(b.text).width + 14 * dpr, th = 22 * dpr, x0 = sx - tw / 2, y0 = sy - th - 8 * dpr - (1 - Math.min(1, e / 0.2)) * 4 * dpr;
-    ctx.globalAlpha = a; ctx.save(); ctx.translate(sx, sy); ctx.scale(pop, pop); ctx.translate(-sx, -sy);
-    ctx.fillStyle = 'rgba(20,28,40,.25)'; rr(ctx, x0 + 1.5 * dpr, y0 + 2 * dpr, tw, th, 9 * dpr); ctx.fill();
-    ctx.fillStyle = '#fffdf6'; rr(ctx, x0, y0, tw, th, 9 * dpr); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(sx - 5 * dpr, y0 + th - 1); ctx.lineTo(sx, y0 + th + 7 * dpr); ctx.lineTo(sx + 4 * dpr, y0 + th - 1); ctx.fill();
-    ctx.fillStyle = '#1d2533'; ctx.fillText(b.text, sx, y0 + th / 2 + 0.5 * dpr);
-    ctx.restore();
+    const r = spk(b.ref), wx = r.x, wy = r.y - b.hgt * (r.s || 1);
+    queueBubble(ctx, wx, wy, b.text, { style: 'say', alpha: Math.min(1, e / 0.15, (b.T - e) / 0.3), t: e, prio: b.reply ? 2 : 3, key: 'a' + b.id });
   }
-  ctx.restore();
 }
-function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 // the buildings whose lit windows were drawn this frame (for a tap on a window)
 export function noteLitBuildings(list) { winBlds = list; }
 
+// the nearest one standing with the tapped person answers after a moment (one answer, never a chorus)
+function answer(ref, x, y, time) {
+  let best = null, bd = 3.4;
+  for (const q of people) { if (q.S === ref) continue; const d = Math.hypot(q.x - x, q.y - y); if (d > 0.3 && d < bd) { bd = d; best = { ref: q.S, hgt: q.hitLift ? 2.3 : 2.9, say: q.kid ? KID_SAY : REPLY, seed: q.scene.seed } } }
+  if (!best && dbgLife) for (const w of dbgLife.walkers) { if (w === ref) continue; const d = Math.hypot(w.x - x, w.y - y); if (d > 0.3 && d < Math.min(bd, 2.4)) { bd = d; best = { ref: w, hgt: 2.9, say: REPLY, seed: w.seed } } }
+  if (best) PENDING.push({ ref: best.ref, text: pickSay(best.say, ((best.seed >>> 0) + Math.floor(time * 7)) >>> 0), hgt: best.hgt, at: time + 1.5 });
+}
+function stepSay(time) {
+  for (let i = PENDING.length - 1; i >= 0; i--) { const q = PENDING[i]; if (time < q.at) continue; PENDING.splice(i, 1); say(q.ref, q.text, time, q.hgt, true); }
+}
 // ---------------------------------------------------------------- taps
 export function ambientTap(p, z, life, time, night = 0) {
   if (z < 2.5) return false;
@@ -548,8 +558,10 @@ export function ambientTap(p, z, life, time, night = 0) {
   if (best) {
     if (best.w) {
       const w = best.w; w._act = { a: 'wave', t: 0, T: 2.4, x: w.x, y: w.y, d: w.d }; say(w, pickSay(w.old ? OLD_SAY : PHRASES, (w.seed + Math.floor(time)) >>> 0), time);
+      answer(w, w.x, w.y, time);
     } else {
-      const pp = best.scene; pp.S.wave = time + 2.2; say(pp, pickSay(pp.say, (pp.scene.seed + Math.floor(time * 3)) >>> 0), time, pp.hitLift ? 2.3 : 2.9);
+      const pp = best.scene; pp.S.wave = time + 2.2; say(pp.S, pickSay(pp.say, (pp.scene.seed + Math.floor(time * 3)) >>> 0), time, pp.hitLift ? 2.3 : 2.9);
+      answer(pp.S, pp.x, pp.y, time);
       if (pp.flock) scare(pp.flock);
     }
     return true;

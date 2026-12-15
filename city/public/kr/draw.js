@@ -7,7 +7,7 @@ import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrance
 import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
 import { bumpsOf } from './traffic.js';
 import { ASSET_V } from './assetv.js';
-import { yardGround, yardRoads, yardProp, roofSnow, snowGrain } from './yard.js';
+import { yardGround, yardRoads, yardProp, roofSnow, snowGrain, playArea } from './yard.js';
 
 export const K = 0.8;
 export function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
@@ -242,19 +242,33 @@ export function drawTree(ctx, x, y, type, size, s, n = 0, r = 0, opts = {}) {
 // one sun for everything: shadow offset per metre of height (ground plane), azimuth about 215°
 export const SUN = { sx: 1.6, sy: -1.32 }; // a low December sun from the south-west (~20° at noon in Kryvyi Rih)
 const SUN_L = Math.hypot(SUN.sx, SUN.sy), SUN_UX = SUN.sx / SUN_L, SUN_UY = SUN.sy / SUN_L, SUN_A = Math.atan2(SUN.sy, SUN.sx);
-// a tree's shadow on the ground, cast along the same sun as the buildings': it starts at the trunk base (a thin
-// trunk wedge), the crown's soft oval lies along the sun direction. An 8-12 m tree, a short visual length (~1.1 H)
-// so the shadow still reads as belonging to its tree. Drawn as one path (no double darkening where they overlap).
-export function treeShadow(ctx, x, y, size, r = 0) {
+// a tree's shadow on the ground, cast along the same sun as the buildings': a thin trunk line from the foot, then
+// the crown's shape. A bare winter tree lets most of the light through: a faint fan of twigs and a few soft dapples;
+// a fir throws a darker, slim, ragged spindle. An 8-12 m tree, a short visual length (~1.1 H) so the shadow still
+// reads as belonging to its tree.
+export function treeShadow(ctx, x, y, size, r = 0, type = 'oak', n = 0) {
   const R = r ? Math.min(6, Math.max(1.4, r * 0.95)) : 1.8 + size * 0.6, H = Math.max(7, Math.min(12, R * 2.8));
-  const L = H * 1.05, cx = x + SUN_UX * L * 0.62, cy = y + SUN_UY * L * 0.62, ax = L * 0.34, by = R * 0.78, nx = -SUN_UY, ny = SUN_UX;
-  ctx.beginPath();
-  ctx.moveTo(x + nx * 0.25, y + ny * 0.25); ctx.lineTo(cx + nx * by * 0.5 - SUN_UX * ax * 0.6, cy + ny * by * 0.5 - SUN_UY * ax * 0.6);
-  ctx.lineTo(cx - nx * by * 0.5 - SUN_UX * ax * 0.6, cy - ny * by * 0.5 - SUN_UY * ax * 0.6); ctx.lineTo(x - nx * 0.25, y - ny * 0.25); ctx.closePath();
-  ctx.fill();
-  const a0 = ctx.globalAlpha; // soft edge: a faint wider penumbra, then the core
-  ctx.globalAlpha = a0 * 0.4; ctx.beginPath(); ctx.ellipse(cx, cy, ax * 1.12, by * 1.16, SUN_A, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = a0; ctx.beginPath(); ctx.ellipse(cx, cy, ax, by, SUN_A, 0, Math.PI * 2); ctx.fill();
+  const L = H * 1.05, ux = SUN_UX, uy = SUN_UY, nx = -uy, ny = ux, a0 = ctx.globalAlpha, pine = type === 'pine';
+  let sd = (Math.imul((n | 0) + 1, 2654435761) ^ Math.imul(Math.round(x * 7), 40503) ^ Math.round(y * 13)) >>> 0;
+  const rnd = () => { sd = (Math.imul(sd ^ (sd >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return sd / 4294967296; };
+  const at = (t, o) => [x + ux * L * t + nx * o, y + uy * L * t + ny * o];
+  const t0 = pine ? 0.22 : 0.4; // where the crown starts along the shadow
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.globalAlpha = a0 * (pine ? 0.75 : 0.6); ctx.lineWidth = Math.min(0.32, 0.12 + R * 0.03);
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(...at(t0 + 0.05, 0)); ctx.stroke();
+  if (pine) { // tiers: wide at the foot of the crown, to a point at the top, the edge saw-toothed
+    const w = Math.min(R * 0.62, 2.6), N = 6, side = sg => { for (let i = 0; i <= N; i++) { const f = i / N, t = t0 + (1 - t0) * 0.95 * f, tooth = i % 2 ? 0.62 : 1; ctx.lineTo(...at(t, sg * w * (1 - f * 0.92) * tooth * (0.9 + rnd() * 0.2))); } };
+    ctx.globalAlpha = a0 * 0.72; ctx.beginPath(); ctx.moveTo(...at(t0, 0)); side(1); for (let i = N; i >= 0; i--) { const f = i / N, t = t0 + (1 - t0) * 0.95 * f, tooth = i % 2 ? 0.62 : 1; ctx.lineTo(...at(t, -w * (1 - f * 0.92) * tooth * (0.9 + rnd() * 0.2))); } ctx.closePath(); ctx.fill();
+  } else { // twigs fanning out from the fork, then a few soft dapples of the denser crown
+    const cx = t0 + (1 - t0) * 0.5, ax = (1 - t0) * 0.5, bw = R * 0.62, [fx, fy] = at(t0, 0);
+    ctx.globalAlpha = a0 * 0.34; ctx.lineWidth = 0.1; ctx.beginPath();
+    for (let i = 0; i < 9; i++) { const a = (i / 8 - 0.5) * 2.2 + (rnd() - 0.5) * 0.3, k = 0.6 + rnd() * 0.4, [ex, ey] = at(cx + Math.cos(a) * ax * k, Math.sin(a) * bw * k); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(...at(t0 + (cx - t0 + Math.cos(a) * ax * k) * 0.5, Math.sin(a) * bw * k * 0.35), ex, ey); }
+    ctx.stroke();
+    ctx.globalAlpha = a0 * 0.18; ctx.beginPath();
+    for (let i = 0; i < 7; i++) { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 0.8, [ex, ey] = at(cx + Math.cos(a) * ax * d, Math.sin(a) * bw * d), rr = 0.35 + rnd() * R * 0.16; ctx.moveTo(ex + rr, ey); ctx.ellipse(ex, ey, rr, rr * 0.7, SUN_A, 0, Math.PI * 2); }
+    ctx.fill();
+  }
+  ctx.globalAlpha = a0;
 }
 export function treeType(seed, kind) {
   const r = seed % 100;
@@ -896,6 +910,53 @@ function flatRoof(ctx, b, hk, s) {
     ctx.strokeStyle = '#d9a72c'; ctx.lineWidth = 0.18; ctx.beginPath(); ctx.moveTo(cx, cy - R * 3.1); ctx.lineTo(cx, cy - R * 3.1 - 1.6); ctx.moveTo(cx - 0.5, cy - R * 3.1 - 1.1); ctx.lineTo(cx + 0.5, cy - R * 3.1 - 1.1); ctx.stroke();
   }
 }
+// trees keep clear of the walls: the nearest point of a footprint's outline to (x, y), the distance to it (negative
+// inside) and the way out (unit vector from the wall towards the outside)
+export function wallGap(r, x, y) {
+  let bd = Infinity, qx = 0, qy = 0, ex = 0, ey = 0;
+  for (let i = 0, n = r.length / 2, j = n - 1; i < n; j = i++) {
+    const ax = r[2 * j], ay = r[2 * j + 1], bx = r[2 * i], by = r[2 * i + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)), cx = ax + dx * u, cy = ay + dy * u, d = Math.hypot(x - cx, y - cy);
+    if (d < bd) { bd = d; qx = cx; qy = cy; ex = dx; ey = dy; }
+  }
+  const inside = pointInRing(r, x, y);
+  let ux = x - qx, uy = y - qy; const L = Math.hypot(ux, uy);
+  if (L > 1e-6) { ux /= L; uy /= L; if (inside) { ux = -ux; uy = -uy; } }
+  else { const el = Math.hypot(ex, ey) || 1; ux = ey / el; uy = -ex / el; if (pointInRing(r, qx + ux * 0.05, qy + uy * 0.05)) { ux = -ux; uy = -uy; } }
+  return { d: inside ? -bd : bd, qx, qy, ux, uy };
+}
+// how far a tree's trunk stays from any wall: most of its crown, never less than 2 m
+export const treeClear = r => Math.max(2, Math.min(6, r || 2.4) * 0.7);
+// the draw order of a tree among the buildings: in front of a block (south of its outline under the crown) it is
+// drawn after the whole block even when the block reaches further south elsewhere; behind it, before
+function ringSpanY(r, x) { // the footprint's north and south edge at column x
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0, n = r.length / 2, j = n - 1; i < n; j = i++) {
+    const xi = r[2 * i], yi = r[2 * i + 1], xj = r[2 * j], yj = r[2 * j + 1];
+    if ((xi <= x) !== (xj <= x)) { const y = yi + (yj - yi) * (x - xi) / (xj - xi); if (y < lo) lo = y; if (y > hi) hi = y; }
+  }
+  return [lo, hi];
+}
+// blds: the blocks round the tree (any whose outline reaches south of it). A block it stands in front of pulls it
+// after that block; a block standing wholly in front of the tree keeps it before (that one wins when both apply)
+export function treeSortY(p, blds) {
+  const R = Math.max(1.5, Math.min(5, p.r || 2.4));
+  let key = p.y, lim = Infinity;
+  for (const b of blds) {
+    if (b.bb[3] <= p.y || p.x < b.bb[0] - R || p.x > b.bb[2] + R) continue;
+    let fy = -Infinity, south = false;
+    for (const ox of [-0.5, 0, 0.5]) {
+      const x = p.x + ox * R; if (x <= b.bb[0] || x >= b.bb[2]) continue;
+      const [lo, hi] = ringSpanY(b.rings[0], x);
+      if (hi > fy) fy = hi;
+      if (lo > p.y) south = true;
+    }
+    if (fy === -Infinity) { const [, hi] = ringSpanY(b.rings[0], Math.max(b.bb[0] + 0.01, Math.min(b.bb[2] - 0.01, p.x))); fy = hi; } // beside the block: its nearest end
+    if (south) lim = Math.min(lim, b.bb[3]);
+    else if (p.y > fy) key = Math.max(key, b.bb[3] + 0.01);
+  }
+  return key < lim ? key : p.y;
+}
 export function pointInRing(r, x, y) {
   let c = false;
   for (let i = 0, n = r.length / 2, j = n - 1; i < n; j = i++) {
@@ -1114,13 +1175,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
       ctx.save(); ctx.imageSmoothingEnabled = s > TEX.ppm; ctx.globalAlpha = 0.4; ctx.fillStyle = pat('ind'); ctx.fill(a.path, 'evenodd'); ctx.restore();
       continue;
     }
-    if (a.cls === 'play' && s >= 2) { // the playground: fresh snow inside a low painted border, trodden along the inside of it
-      ctx.fillStyle = pat('snow'); ctx.fill(a.path, 'evenodd');
-      ctx.save(); ctx.clip(a.path, 'evenodd'); ctx.strokeStyle = 'rgba(196,207,219,.7)'; ctx.lineWidth = 2.6; ctx.stroke(a.path); ctx.restore();
-      ctx.strokeStyle = '#f7fafc'; ctx.lineWidth = 0.5; ctx.stroke(a.path);
-      ctx.strokeStyle = '#4f7d5a'; ctx.lineWidth = Math.max(0.14, 1 / s); ctx.setLineDash([1.2, 0.6]); ctx.stroke(a.path); ctx.setLineDash([]);
-      continue;
-    }
+    if (a.cls === 'play' && s >= 2) { playArea(ctx, a, s); continue; } // the playground: packed snow, kerb and a low painted fence (kr/yard.js)
     ctx.fillStyle = pat(AREA_STYLE[a.cls] || 'snow');
     ctx.fill(a.path, 'evenodd');
     if ((a.cls === 'school' || a.cls === 'pitch' || a.cls === 'cem' || a.cls === 'allot') && s >= 2) { // fences
@@ -1216,7 +1271,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   drawBridges(ctx, bridges, rb, s, pat);
   if (s >= 4) bakeCemeteries(ctx, areas, x0, y0, cm, s, inPath);
   // forest trees (baked) at close range
-  if (s >= 4) bakeTrees(ctx, areas, x0, y0, cm, s, roads);
+  if (s >= 4) bakeTrees(ctx, areas, x0, y0, cm, s, roads, ts);
   // fences, walls, hedges, pipelines (real OSM lines)
   if (s >= 2) {
     const ls = [];
@@ -1228,7 +1283,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   const pts = [];
   for (const t of ts) for (const p of t.pts) if (p.x > x0 - 9 && p.x < x0 + cm + 9 && p.y > y0 - 6 && p.y < y0 + cm + 14) pts.push(p);
   pts.sort((a, b) => a.y - b.y);
-  if (s >= 2) for (const p of pts) if (p.kind === 'swing' || p.kind === 'slide' || p.kind === 'play') { // trodden snow round the play equipment
+  if (s >= 2) for (const p of pts) if ((p.kind === 'swing' || p.kind === 'slide' || p.kind === 'play') && !p.yard) { // trodden snow round the play equipment (a planned playground has its own surface)
     ctx.fillStyle = 'rgba(190,201,214,.55)'; ctx.beginPath(); ctx.ellipse(p.x, p.y - 0.3, 2.2, 1.5, 0, 0, Math.PI * 2); ctx.fill();
   }
   if (s >= 2) for (const p of pts) groundProp(ctx, p, s);
@@ -1242,13 +1297,13 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
     g.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
     g.fillStyle = '#5d7396'; g.strokeStyle = '#5d7396';
     for (const b of blds) buildingShadow(g, b);
-    if (s >= 2) for (const p of pts) if (p.kind === 'tree' || p.kind === 'yard_tree') treeShadow(g, p.x, p.y, (p.n & 3), p.r);
+    if (s >= 2) for (const p of pts) if (p.kind === 'tree' || p.kind === 'yard_tree') treeShadow(g, p.x, p.y, (p.n & 3), p.r, treeType(p.n, 'street'), p.n);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = opts.shadowAlpha ?? 0.42; ctx.drawImage(sh, 0, 0); ctx.restore();
   }
   // buildings and trees baked in at far range
   if (opts.bakeBuildings) {
     const items = blds.map(b => ({ y: b.bb[3], b }));
-    if (s >= 1) for (const p of pts) if (p.kind === 'tree' || p.kind === 'yard_tree' || (s >= 2 && TALL.has(p.kind))) items.push({ y: p.y, p });
+    if (s >= 1) for (const p of pts) if (p.kind === 'tree' || p.kind === 'yard_tree') items.push({ y: treeSortY(p, blds), p }); else if (s >= 2 && TALL.has(p.kind)) items.push({ y: p.y, p });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) {
       if (it.b) drawBuilding(ctx, it.b, s, 'day');
@@ -1375,8 +1430,10 @@ function pavedSpot(segs, parks, x, y, m) {
   for (const a of parks) if (x > a.bb[0] && x < a.bb[2] && y > a.bb[1] && y < a.bb[3] && inPath(a.path, x, y)) return true;
   return false;
 }
-function bakeTrees(ctx, areas, x0, y0, cm, s, roads = []) {
+function bakeTrees(ctx, areas, x0, y0, cm, s, roads = [], ts = []) {
   const trees = [], segs = [], parks = areas.filter(a => a.cls === 'parking');
+  const blds = []; for (const t of ts) for (const b of t.blds) if (!(b.bb[0] > x0 + cm + 12 || b.bb[2] < x0 - 12 || b.bb[1] > y0 + cm + 24 || b.bb[3] < y0 - 12)) blds.push(b);
+  const nearWall = (x, y, c) => blds.some(b => x > b.bb[0] - c && x < b.bb[2] + c && y > b.bb[1] - c && y < b.bb[3] + c && wallGap(b.rings[0], x, y).d < c); // a baked tree is never drawn into a block
   for (const r of roads) {
     const hw = r.cls === 'path' || r.cls === 'foot' || r.cls === 'trk' ? r.w / 2 : r.w / 2 + 0.8, p = r.pts;
     for (let i = 2; i < p.length; i += 2) {
@@ -1396,12 +1453,13 @@ function bakeTrees(ctx, areas, x0, y0, cm, s, roads = []) {
       if (x < a.bb[0] || x > a.bb[2] || y < a.bb[1] || y > a.bb[3]) continue;
       if (!inPath(a.path, x, y)) continue;
       if (pavedSpot(segs, parks, x, y, 0.7)) continue; // a drive or a car park through the wood keeps clear
+      if (nearWall(x, y, treeClear(1.8 + ((h >>> 8) % 4) * 0.6))) continue;
       trees.push({ h, x, y, t: a.cls === 'scrub' ? 'oak' : treeType(h >>> 20, a.cls === 'wood' ? 'wood' : 'park'), sz: a.cls === 'scrub' ? 0 : (h >>> 8) % 4 });
     }
   }
   trees.sort((a, b) => a.y - b.y);
   ctx.fillStyle = 'rgba(65,87,122,.16)'; ctx.strokeStyle = 'rgba(65,87,122,.16)';
-  for (const t of trees) treeShadow(ctx, t.x, t.y, t.sz);
+  for (const t of trees) treeShadow(ctx, t.x, t.y, t.sz, 0, t.t, t.h);
   for (const t of trees) drawTree(ctx, t.x, t.y, t.t, t.sz, s, t.h >>> 6);
 }
 

@@ -9,7 +9,7 @@ import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, 
 import { openAvatarEditor, drawLookPreview } from './kr/avatar_editor.js';
 import { drawAvatarIcon } from './kr/avatar3d.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
-import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
+import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, treeSortY, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { yardReady } from './kr/yard.js';
 import { drawFlat, flatLabelAt } from './kr/flatmark.js';
@@ -19,6 +19,7 @@ import {
   drawKid, drawGrannies, stepFlocks, drawFlocks, stepDogs, dogItems, crewItems, riderItems, winterKidsItems, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
 } from './kr/life.js';
 import { Social } from './kr/social.js';
+import { flushBubbles, reserveRect } from './kr/bubbles.js';
 import { Chat } from './kr/chat.js';
 import { Hangouts } from './kr/hangout.js';
 import { Routine, drawBag, drawDog, poisFor, kyivHourNow } from './kr/routine.js';
@@ -679,7 +680,8 @@ function frame(now) {
           }
           items.push({ y: p._sy, stand: p }); continue;
         }
-        if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (p.kind === 'bench' && z >= 3 && night < 0.55 && p.n % 3 !== 0) || animOf(p) || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
+        if (p.kind === 'tree' || p.kind === 'yard_tree') { items.push({ y: treeY(p, t), p }); continue; }
+        if (p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (p.kind === 'bench' && z >= 3 && night < 0.55 && p.n % 3 !== 0) || animOf(p) || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
         else if (p.kind === 'kids' && z >= 3 && p.n % 3 && night < 0.5) { for (const o of winterKidsItems(p, time)) items.push(o); }
         else if (p.kind === 'kids' && z >= 3) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
       }
@@ -846,6 +848,7 @@ function frame(now) {
   ctx.globalCompositeOperation = 'source-over';
   if (!graded) ctx.drawImage(gradeLayer(W, H, night), 0, 0, W, H); // the cool winter grade and the vignette: one cached quarter-size layer
   drawLabels(v, z, W, H);
+  flushBubbles(ctx, dpr, W, H); // every speech bubble of the frame, laid out together over the labels (kr/bubbles.js)
   if (selected && !$('card').hidden) { // a big animated portrait of the flat inside the card
     const cr = $('card-room'), g = cr.getContext('2d');
     g.imageSmoothingEnabled = false; g.drawImage(roomImage(hash(selected.u), time, night, null, selected.look && roomColours(selected.look)), 0, 0, cr.width, cr.height);
@@ -854,6 +857,19 @@ function frame(now) {
   if (!frame.manual) requestAnimationFrame(frame);
 }
 
+// a tree's place in the draw order among the blocks around it (kr/draw.js treeSortY), worked out once its yard is
+// planned (the plan has the tiles round it loaded, and may have moved the tree off a wall)
+function treeY(p, t) {
+  if (p._sy !== undefined && p._syx === p.x) return p._sy;
+  if (!t.yard) return p.y;
+  const bl = [];
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const n = getTile(t.i + di, t.j + dj);
+    if (n) for (const b of n.blds) if (b.bb[3] > p.y && b.bb[0] < p.x + 6 && b.bb[2] > p.x - 6) bl.push(b);
+  }
+  p._sy = treeSortY(p, bl); p._syx = p.x;
+  return p._sy;
+}
 // ---- atmosphere: every district has its own air. Sampled around the camera a few times a second.
 const mood = { ind: 0, priv: 0, t: 0, ti: 0, tp: 0 };
 const moodCtx = mkCanvas(1, 1).getContext('2d');
@@ -1032,7 +1048,7 @@ function drawLabels(v, z, W, H) {
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
     const t = c.r.tg ? (c.fr ? '♥ ' : '') + c.r.n + (c.r.icon ? ' ' + c.r.icon : '') : '@' + c.r.u, w = ctx.measureText(t).width + 12;
     if (!big && (used.length >= 40 || used.some(p => Math.abs(p[0] - c.x) < (p[2] + w) / 2 && Math.abs(p[1] - c.y) < ph))) continue;
-    used.push([c.x, c.y, w]);
+    used.push([c.x, c.y, w]); reserveRect(c.x - w / 2, c.y - ph + 1, w, ph + 5);
     ctx.fillStyle = big ? 'rgba(214,58,58,.95)' : c.r.tg ? (me.player && c.r.n === me.player.name ? 'rgba(42,120,70,.92)' : 'rgba(176,112,20,.9)') : 'rgba(22,28,40,.72)';
     ctx.beginPath(); ctx.roundRect(c.x - w / 2, c.y - ph + 1, w, ph, ph / 2); ctx.fill();
     ctx.beginPath(); ctx.moveTo(c.x - 4, c.y + 1); ctx.lineTo(c.x + 4, c.y + 1); ctx.lineTo(c.x, c.y + 6); ctx.fill();

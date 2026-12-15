@@ -7,7 +7,7 @@
 // asphalt grain and kerb stones, drawn at the chunk's own resolution so the ground stays sharp at full zoom.
 import { META, getTile, tileState, requestTile, tilesIn, hash2, pointAt } from './data.js';
 import { entrances } from './facade.js';
-import { SPR, drawSpr, mkCanvas, SUN } from './draw.js';
+import { SPR, drawSpr, mkCanvas, SUN, wallGap, treeClear } from './draw.js';
 import { G } from './vehicles.js';
 import { MODEL_DIMS, CAR_MODELS } from './cars.js';
 
@@ -105,6 +105,25 @@ function buildPlan(t) {
   }
   for (const n of near) for (const r of n.rails) if (!(r.flags & 2)) fillLine(r.pts, 2.5, NOYARD);
   for (const n of near) for (const l of n.lines || []) if (l.kind !== 'power' && hits(l.bb)) fillLine(l.pts, 0.6, TAKEN);
+  // trees stand clear of the walls (most of the crown, at least 2 m): an OSM tree mapped into or against a block is
+  // moved out along the nearest wall's normal, a generated one that cannot be moved onto open ground is dropped
+  {
+    const drop = new Set();
+    const clash = (x, y, c) => { for (const b of blds) { if (x < b.bb[0] - c || x > b.bb[2] + c || y < b.bb[1] - c || y > b.bb[3] + c) continue; const g = wallGap(b.rings[0], x, y); if (g.d < c) return g; } return null; };
+    for (const p of t.pts) {
+      if (p.kind !== 'tree' && p.kind !== 'yard_tree') continue;
+      const c = treeClear(p.r);
+      let g = clash(p.x, p.y, c); if (!g) continue;
+      let x = p.x, y = p.y;
+      for (let k = 0; k < 4 && g; k++) { x = g.qx + g.ux * (c + 0.15); y = g.qy + g.uy * (c + 0.15); g = clash(x, y, c); }
+      if (!g && !(at(x, y) & (ROAD | PARK | NOYARD))) { p.x = x; p.y = y; continue; }
+      if (p.real && p.r > 2.2) { // a big real tree in a tight spot: a smaller crown where it stands clear, or it goes
+        const gg = clash(p.x, p.y, 2); if (!gg) { p.r = Math.max(2.2, Math.min(p.r, 2 / 0.7)); continue; }
+      }
+      drop.add(p);
+    }
+    if (drop.size) { const keep = t.pts.filter(p => !drop.has(p)); t.pts.length = 0; for (const p of keep) t.pts.push(p); for (let i = pts.length - 1; i >= 0; i--) if (drop.has(pts[i])) pts.splice(i, 1); }
+  }
   for (const p of pts) {
     if (p.kind === 'tree' || p.kind === 'yard_tree') fillSeg(p.x, p.y, p.x, p.y, Math.max(1, Math.min(2.2, (p.r || 2) * 0.4)), TREE);
     else if (p.kind === 'trail' || p.kind === 'garden' || p.kind === 'car') continue;
@@ -256,15 +275,15 @@ function buildPlan(t) {
         const [x, y, small] = best, W = small ? 4.5 : 7, H = small ? 3.5 : 5;
         plan.pads.push({ kind: 'play', x0: x - W, y0: y - H, x1: x + W, y1: y + H, n: R() * 256 | 0 });
         plays.push([x, y]);
-        const kit = small ? [['swing', -2, -1.2], ['play', 2, 0.4, 1], ['bench', 0, 3.4]] :
-          [['swing', -4.2, -2.6], ['slide', 1.2, -2.6], ['play', -3.6, 2.3, 1], ['play', 2.6, 1.8, 0], ['play', 5.6, -1.6, R() < 0.5 ? 10 : 8], ['bench', -0.6, 4.6], ['urn', 0.9, 4.6]];
+        const kit = small ? [['swing', -2, -1.2], ['play', 2, 0.4, 1], ['bench', -1.4, H + 1.25]] : // the benches outside the fence, by the gate
+          [['swing', -4.2, -2.6], ['slide', 1.2, -2.6], ['play', -3.6, 2.3, 1], ['play', 2.6, 1.8, 0], ['play', 5.6, -1.6, R() < 0.5 ? 10 : 8], ['bench', -1.2, H + 1.25], ['bench', 4.4, H + 1.25], ['urn', 0.4, H + 1.25]];
         for (const [kind, ex, ey, idx] of kit) {
           const px = x + ex, py = y + ey;
-          if (at(px, py) & (TREE | BLD | ROAD)) continue;
+          if (at(px, py) & (TREE | BLD | ROAD) || (kind === 'bench' || kind === 'urn') && at(px, py) & (PARK | NEAR | FOOT | NOYARD)) continue;
           const n = idx !== undefined ? (idx << 3) | (R() < 0.5 ? 1 : 0) : (kind === 'urn' ? 0 : R() * 256 | 0);
           add.push({ kind, x: px, y: py, n, yard: 1 });
         }
-        take(x, y, W, H);
+        take(x, y + 1, W, H + 1);
         if (!small) add.push({ kind: 'lamp', x: x + W - 0.6, y: y - H + 0.8, yard: 1 });
       }
     }
@@ -342,7 +361,7 @@ function buildPlan(t) {
       const bend = (R() - 0.5) * Math.min(4, L * 0.06);
       for (let k2 = 0; k2 <= n; k2++) { const f = k2 / n, w = k2 && k2 < n ? (R() - 0.5) * 0.5 + bend * Math.sin(f * Math.PI) : 0; q[2 * k2] = sx + (x - sx) * f + nx * w; q[2 * k2 + 1] = sy + (y - sy) * f + ny * w; }
       // only the stretches over snow are trodden: over a drive, a car park or a pavement the path is just walked
-      const pn = R() * 65536 | 0, pw = k === 'poi' || k === 'door' ? 1.0 : 0.8;
+      const pn = R() * 65536 | 0, pw = k === 'poi' || k === 'door' ? 1.0 : 0.8; // drawn narrower than this (trodden() in yardGround)
       let run = [];
       const flush = () => {
         if (run.length >= 4) {
@@ -405,6 +424,24 @@ function asphDetail(s) {
 }
 const detailPat = (ctx, c, s) => { const p = ctx.createPattern(c, 'repeat'); p.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0])); return p; };
 
+// a path trodden across the snow: a narrow strip, ragged at the edges, thinning out at the ends
+function trodden(ctx, pts, hw, n, s) {
+  const L = [], m = pts.length / 2; // resample every ~0.6 m
+  for (let k = 1; k < m; k++) {
+    const ax = pts[2 * k - 2], ay = pts[2 * k - 1], bx = pts[2 * k], by = pts[2 * k + 1], d = Math.hypot(bx - ax, by - ay), c = Math.max(1, Math.round(d / 0.6));
+    for (let i = k === 1 ? 0 : 1; i <= c; i++) L.push([ax + (bx - ax) * i / c, ay + (by - ay) * i / c, (by - ay) / (d || 1), (bx - ax) / (d || 1)]);
+  }
+  if (L.length < 2) return;
+  const N = L.length, wid = (i, sd) => { const h = hash2(n + sd * 7919, i), e = Math.min(1, i / 3, (N - 1 - i) / 3); return hw * (0.45 + 0.35 * e + ((h & 255) / 255) * 0.5 * (0.4 + 0.6 * e)); };
+  const strip = (k, col) => {
+    ctx.fillStyle = col; ctx.beginPath();
+    for (let i = 0; i < N; i++) { const [x, y, dy, dx] = L[i], w = wid(i, 1) * k; ctx.lineTo(x - dy * w, y + dx * w); }
+    for (let i = N - 1; i >= 0; i--) { const [x, y, dy, dx] = L[i], w = wid(i, 2) * k; ctx.lineTo(x + dy * w, y - dx * w); }
+    ctx.closePath(); ctx.fill();
+  };
+  strip(1.35, 'rgba(184,198,215,.28)'); // the scuffed snow either side
+  strip(1, 'rgba(192,205,220,.8)');
+}
 // after the area fills, before the roads: close-up snow, the trodden paths, playground and bin pads
 export function yardGround(ctx, ts, x0, y0, cm, s, opts = {}) {
   SHADOW = opts.shadowAlpha ?? 0.42;
@@ -416,9 +453,7 @@ export function yardGround(ctx, ts, x0, y0, cm, s, opts = {}) {
     const y = t.yard; if (!y) continue;
     for (const p of y.paths) {
       if (!vis(p.bb)) continue;
-      ctx.beginPath(); ctx.moveTo(p.pts[0], p.pts[1]); for (let k = 2; k < p.pts.length; k += 2) ctx.lineTo(p.pts[k], p.pts[k + 1]);
-      ctx.strokeStyle = 'rgba(176,192,210,.42)'; ctx.lineWidth = p.w + 0.35; ctx.stroke();
-      ctx.strokeStyle = 'rgba(196,208,222,.9)'; ctx.lineWidth = p.w; ctx.stroke();
+      trodden(ctx, p.pts, p.w * 0.32, p.n, s);
       if (s >= 8) { // boot prints down the middle
         ctx.fillStyle = 'rgba(150,166,188,.55)';
         for (let k = 2; k < p.pts.length; k += 2) {
@@ -429,15 +464,8 @@ export function yardGround(ctx, ts, x0, y0, cm, s, opts = {}) {
     }
     for (const q of y.pads) {
       if (!vis([q.x0, q.y0, q.x1, q.y1])) continue;
-      if (q.kind === 'play') { // trodden snow inside a low painted kerb
-        ctx.fillStyle = 'rgba(200,211,223,.75)'; ctx.fillRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
-        if (s >= 4) { ctx.fillStyle = 'rgba(170,186,204,.35)'; for (let i = 0; i < 60; i++) { const a = hash2(q.n, i), x = q.x0 + 0.4 + (a & 1023) / 1023 * (q.x1 - q.x0 - 0.8), yy = q.y0 + 0.4 + ((a >>> 10) & 1023) / 1023 * (q.y1 - q.y0 - 0.8); ctx.fillRect(x, yy, 0.14, 0.1); } }
-        const kc = ['#d8a531', '#4f7d5a', '#3d6ea8', '#c4523e'][q.n & 3];
-        ctx.fillStyle = '#f6f9fb'; ctx.fillRect(q.x0 - 0.12, q.y0 - 0.12 - 0.12, q.x1 - q.x0 + 0.24, 0.12); // the snow on the north kerb
-        ctx.fillStyle = kc; ctx.fillRect(q.x0 - 0.12, q.y0 - 0.12, q.x1 - q.x0 + 0.24, 0.12); ctx.fillRect(q.x0 - 0.12, q.y1, q.x1 - q.x0 + 0.24, 0.16);
-        ctx.fillRect(q.x0 - 0.12, q.y0 - 0.12, 0.12, q.y1 - q.y0 + 0.28); ctx.fillRect(q.x1, q.y0 - 0.12, 0.12, q.y1 - q.y0 + 0.28);
-        ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(q.x0 - 0.12, q.y1, q.x1 - q.x0 + 0.24, 0.05);
-      } else if (q.kind === 'bins') { // a concrete slab, swept
+      if (q.kind === 'play') playPad(ctx, q, s);
+      else if (q.kind === 'bins') { // a concrete slab, swept
         ctx.fillStyle = '#a9b0b7'; ctx.fillRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
         ctx.fillStyle = '#8f979f'; ctx.fillRect(q.x0, q.y1 - 0.15, q.x1 - q.x0, 0.15);
         if (s >= 4) { ctx.fillStyle = 'rgba(236,241,245,.7)'; for (let i = 0; i < 14; i++) { const a = hash2(i, 77 + Math.round(q.x0)); ctx.fillRect(q.x0 + (a & 255) / 255 * (q.x1 - q.x0 - 0.3), q.y0 + ((a >>> 8) & 255) / 255 * (q.y1 - q.y0 - 0.2), 0.3, 0.12); } }
@@ -516,6 +544,73 @@ function palisade(ctx, x1, y1, x2, y2, h, col, s) {
   ctx.beginPath(); ctx.moveTo(x1, y1 - h * K - 0.03); ctx.lineTo(x2, y2 - h * K - 0.03); ctx.lineTo(x2, y2 - h * K + 0.02); ctx.lineTo(x1, y1 - h * K + 0.02); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#f4f7fa'; ctx.beginPath(); ctx.moveTo(x1, y1 + 0.06); ctx.lineTo(x2, y2 + 0.06); ctx.lineTo(x2, y2 - 0.12); ctx.lineTo(x1, y1 - 0.12); ctx.closePath(); ctx.fill(); // drifted at the foot
 }
+// ---- the playground: packed snow over rubber crumb, scuffed through under the swings and the slide, boot prints,
+// a concrete kerb and a low painted pipe fence on posts with a gap for the gate (the benches stand outside it)
+const PLAY_FENCE = ['#d8a531', '#3d6ea8', '#c4523e', '#4f7d5a'];
+const CRUMB = ['rgba(164,87,74,.72)', 'rgba(79,127,92,.72)', 'rgba(90,111,154,.72)', 'rgba(164,87,74,.72)'];
+function scuff(ctx, x, y, rx, ry, n, col, s) { // an irregular patch where the crumb shows through the snow
+  ctx.fillStyle = col; ctx.beginPath();
+  for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, k = 0.6 + ((hash2(n, i) & 255) / 255) * 0.55; ctx.lineTo(x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k); }
+  ctx.closePath(); ctx.fill();
+  if (s >= 4) { ctx.fillStyle = 'rgba(236,242,247,.75)'; for (let i = 0; i < rx * ry * 9; i++) { const h = hash2(n + 7, i); ctx.fillRect(x + ((h & 255) / 255 - 0.5) * rx * 1.5, y + (((h >>> 8) & 255) / 255 - 0.5) * ry * 1.5, 0.14, 0.08); } }
+}
+function prints(ctx, x0, y0, x1, y1, n, k) { // boot prints scattered over the packed snow
+  ctx.fillStyle = 'rgba(132,150,176,.42)';
+  for (let i = 0; i < k; i++) { const h = hash2(n, 300 + i), x = x0 + 0.3 + (h & 1023) / 1023 * (x1 - x0 - 0.6), y = y0 + 0.3 + ((h >>> 10) & 1023) / 1023 * (y1 - y0 - 0.6); ctx.fillRect(x, y, 0.12, 0.09); ctx.fillRect(x + 0.2, y + 0.3 * (((h >>> 20) & 1) ? 1 : -1), 0.12, 0.09); }
+}
+function playPad(ctx, q, s) {
+  const { x0, y0, x1, y1, n } = q, W = x1 - x0, H = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, small = W < 12, col = PLAY_FENCE[n & 3];
+  // the kerb: a concrete edge round the surface
+  ctx.fillStyle = '#aeb6be'; ctx.fillRect(x0 - 0.25, y0 - 0.25, W + 0.5, H + 0.5);
+  ctx.fillStyle = '#8b949d'; ctx.fillRect(x0 - 0.25, y1 + 0.13, W + 0.5, 0.12); // its south face
+  ctx.fillStyle = '#eef3f7'; ctx.fillRect(x0 - 0.25, y0 - 0.25, W + 0.5, 0.1); // snow on the north kerb
+  // packed snow, a shade darker than the yard, lighter at the edges where nobody runs
+  ctx.fillStyle = '#c9d3de'; ctx.fillRect(x0, y0, W, H);
+  ctx.fillStyle = 'rgba(232,238,244,.8)'; ctx.fillRect(x0, y0, W, 0.35); ctx.fillRect(x0, y0, 0.3, H); ctx.fillRect(x1 - 0.3, y0, 0.3, H);
+  if (s >= 2) {
+    const cr = CRUMB[(n >> 2) & 3];
+    const spots = small ? [[-2, -1.2, 1.3, 0.7], [2, 0.6, 1.1, 0.8]] : [[-4.2, -2.4, 1.6, 0.8], [0.3, -2.3, 1.2, 0.9], [2.6, 1.9, 1.6, 1.1], [5.6, -1.4, 1.1, 0.8]];
+    spots.forEach(([ox, oy, rx, ry], i) => scuff(ctx, cx + ox, cy + oy, rx, ry, n * 13 + i, cr, s));
+    // a ring trodden round the carousel
+    if (!small) { ctx.strokeStyle = 'rgba(170,186,206,.6)'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.ellipse(cx + 2.6, cy + 1.9, 1.9, 1.3, 0, 0, 7); ctx.stroke(); }
+    if (s >= 4) prints(ctx, x0, y0, x1, y1, n, W * H * 0.5);
+  }
+  if (s < 2) return;
+  // the fence: the far side and the ends first, then the near side with the gate gap; the benches stand outside it
+  const h = 0.7, o = 0.12, gx = cx + (small ? 1.6 : 1.9), gw = 0.8;
+  palisade(ctx, x0 - o, y0 - o, x1 + o, y0 - o, h, col, s);
+  palisade(ctx, x0 - o, y0 - o, x0 - o, y1 + o, h, col, s);
+  palisade(ctx, x1 + o, y0 - o, x1 + o, y1 + o, h, col, s);
+  palisade(ctx, x0 - o, y1 + o, gx - gw, y1 + o, h, col, s);
+  palisade(ctx, gx + gw, y1 + o, x1 + o, y1 + o, h, col, s);
+  ctx.fillStyle = 'rgba(178,192,210,.7)'; ctx.fillRect(gx - gw + 0.1, y1, gw * 2 - 0.2, 1.3); // trodden through the gate
+}
+// an OSM playground: the same surface and fence along its outline
+export function playArea(ctx, a, s) {
+  const n = (Math.round(a.bb[0] * 7 + a.bb[1] * 13) >>> 0) & 0xffff, col = PLAY_FENCE[n & 3], r = a.rings[0];
+  ctx.save(); ctx.lineJoin = 'miter';
+  ctx.strokeStyle = '#aeb6be'; ctx.lineWidth = 0.5; ctx.stroke(a.path);
+  ctx.fillStyle = '#c9d3de'; ctx.fill(a.path, 'evenodd');
+  if (s >= 2) {
+    ctx.save(); ctx.clip(a.path, 'evenodd');
+    ctx.strokeStyle = 'rgba(232,238,244,.8)'; ctx.lineWidth = 0.7; ctx.stroke(a.path);
+    const w = a.bb[2] - a.bb[0], hh = a.bb[3] - a.bb[1], cr = CRUMB[(n >> 2) & 3];
+    for (let i = 0; i < Math.min(8, 1 + w * hh / 60); i++) { const g = hash2(n, 50 + i); scuff(ctx, a.bb[0] + 1.5 + (g & 255) / 255 * (w - 3), a.bb[1] + 1.5 + ((g >>> 8) & 255) / 255 * (hh - 3), 1.1 + (g >>> 16 & 3) * 0.2, 0.8, n + i, cr, s); }
+    if (s >= 4) prints(ctx, a.bb[0], a.bb[1], a.bb[2], a.bb[3], n, Math.min(400, w * hh * 0.5));
+    ctx.restore();
+    // the fence, far edges first; a gate in the middle of the nearest long edge
+    const segs = [], m = r.length / 2;
+    for (let i = 0; i < m; i++) { const j = (i + 1) % m; segs.push([r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1]]); }
+    let gi = -1, gy = -1e9; segs.forEach((g, i) => { const L = dist(g[0], g[1], g[2], g[3]), my = (g[1] + g[3]) / 2; if (L > 4 && my > gy) { gy = my; gi = i; } });
+    segs.sort((p, q2) => (p[1] + p[3]) - (q2[1] + q2[3]));
+    for (const g of segs) {
+      const L = dist(g[0], g[1], g[2], g[3]);
+      if ((g[1] + g[3]) / 2 === gy && gi >= 0) { const f0 = (L / 2 - 0.8) / L, f1 = (L / 2 + 0.8) / L; palisade(ctx, g[0], g[1], g[0] + (g[2] - g[0]) * f0, g[1] + (g[3] - g[1]) * f0, 0.7, col, s); palisade(ctx, g[0] + (g[2] - g[0]) * f1, g[1] + (g[3] - g[1]) * f1, g[2], g[3], 0.7, col, s); }
+      else palisade(ctx, g[0], g[1], g[2], g[3], 0.7, col, s);
+    }
+  }
+  ctx.restore();
+}
 // a bare deciduous shrub under snow, drawn pixel by pixel at the scale it is shown at (a few tiny rose hips on some)
 const SHRUBS = new Map();
 function shrubCanvas(seed, ppm) {
@@ -571,7 +666,7 @@ function footway(ctx, p, s) {
   const len = p.fl ?? p.len, x1 = p.fx ?? (p.x - p.dx * p.len / 2), y1 = p.fy ?? (p.y - p.dy * p.len / 2), ux = p.dx, uy = p.dy, x2 = x1 + ux * len, y2 = y1 + uy * len;
   const q = (o0, o1, a = 0, b = len) => { ctx.beginPath(); ctx.moveTo(x1 + ux * a - uy * o0, y1 + uy * a + ux * o0); ctx.lineTo(x1 + ux * b - uy * o0, y1 + uy * b + ux * o0); ctx.lineTo(x1 + ux * b - uy * o1, y1 + uy * b + ux * o1); ctx.lineTo(x1 + ux * a - uy * o1, y1 + uy * a + ux * o1); ctx.closePath(); ctx.fill(); };
   if (p.paved === false || p.fl === undefined) { // trodden snow only
-    ctx.fillStyle = 'rgba(190,203,218,.85)'; q(-0.5, 0.5);
+    trodden(ctx, new Float32Array([x1, y1, x2, y2]), 0.34, p.n | 0, s);
     if (s >= 4) { ctx.fillStyle = 'rgba(150,166,188,.5)'; for (let i = 0; i < len / 0.36; i++) { const sd = i & 1 ? 0.13 : -0.13; ctx.fillRect(x1 + ux * (0.3 + i * 0.36) - uy * sd - 0.06, y1 + uy * (0.3 + i * 0.36) + ux * sd - 0.04, 0.12, 0.09); } }
     return;
   }
