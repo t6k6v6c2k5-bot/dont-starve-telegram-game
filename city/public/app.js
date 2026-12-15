@@ -355,7 +355,8 @@ function showHouse(b, mark = 0) {
   if (!sides.length) return;
   house = { b, sides, k: 0, mark };
   const an = archOf(b), A = an && ARCH[an];
-  $('hcard-name').textContent = b.hn ? (b.st ? shortSt(b.st) + ', ' : 'дом ') + b.hn : (A ? A.name[0].toUpperCase() + A.name.slice(1) : 'Здание');
+  const tgHere = (homesByBld.get(b.id) || []).some(({ r }) => r.tg); // a player lives here: never show the house number
+  $('hcard-name').textContent = b.hn && !tgHere ? (b.st ? shortSt(b.st) + ', ' : 'дом ') + b.hn : (A ? A.name[0].toUpperCase() + A.name.slice(1) : 'Здание');
   $('hcard-type').textContent = (b.kind === 'church' ? 'храм' : b.kind === 'apt' && b.lv <= 2 ? 'малоэтажный дом' : A ? A.name : b.kind === 'com' ? 'нежилое' : 'здание') + (b.lv > 1 && b.kind !== 'church' ? ', ' + b.lv + ' эт.' : '');
   const n = (b.ents || []).length;
   $('hcard-ents').textContent = n ? n + ' (точно)' : sides[0].ents ? sides[0].ents + ' (примерно)' : '—';

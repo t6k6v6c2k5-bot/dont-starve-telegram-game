@@ -228,8 +228,13 @@ export function marketVault(ctx, b, s, wallH) {
   strips.sort((a, c) => a.y - c.y);
   for (const st of strips) {
     const A = at(0, st.p0), B = at(or.len, st.p0), C = at(or.len, st.p1), D = at(0, st.p1);
-    ctx.fillStyle = `rgb(${200 * st.light + 40 | 0},${210 * st.light + 38 | 0},${222 * st.light + 30 | 0})`;
+    const sn = Math.sin((st.p0 + st.p1) / 2); // winter: the gentle crown of the vault holds a blanket of snow, the steep flanks shed it
+    ctx.fillStyle = sn > 0.8 ? `rgb(${226 + 26 * st.light | 0},${232 + 21 * st.light | 0},${238 + 16 * st.light | 0})` : `rgb(${200 * st.light + 40 | 0},${210 * st.light + 38 | 0},${222 * st.light + 30 | 0})`;
     ctx.beginPath(); ctx.moveTo(...A); ctx.lineTo(...B); ctx.lineTo(...C); ctx.lineTo(...D); ctx.closePath(); ctx.fill();
+    if (s >= 4 && sn > 0.55 && sn <= 0.8) { // the ragged edge of the snow and the icicle streaks below it
+      ctx.fillStyle = 'rgba(244,247,250,.75)';
+      for (let a = 0.6; a < or.len - 0.6; a += 1.1) { const q0 = at(a, sn > 0 && st.p0 < Math.PI / 2 ? st.p1 : st.p0), r0 = 0.25 + 0.2 * Math.abs(Math.sin(a * 2.7)); ctx.beginPath(); ctx.ellipse(q0[0], q0[1], r0 * 1.4, r0, 0, 0, Math.PI * 2); ctx.fill(); }
+    }
   }
   if (s >= 2) { ctx.strokeStyle = 'rgba(90,105,125,.35)'; ctx.lineWidth = 0.1; for (let a = 3; a < or.len; a += 6) { ctx.beginPath(); for (let i = 0; i <= n; i++) ctx.lineTo(...at(a, Math.PI * i / n)); ctx.stroke(); } } // the ribs
   // the end gables (half discs) that face us

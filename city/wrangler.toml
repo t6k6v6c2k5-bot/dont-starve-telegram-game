@@ -2,6 +2,7 @@ name = "pixel-city"
 main = "worker/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+keep_vars = true # variables set in the dashboard (TG_CHANNEL, BOT_NAME) survive a deploy
 
 [[d1_databases]]
 binding = "DB"
