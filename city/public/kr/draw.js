@@ -597,6 +597,7 @@ function sprOnWall(ctx, name, w, t, z, wm, flip) {
 // the entrances (pidyezd) of a block: a generated door with its canopy at each real staircase
 function entranceDoors(ctx, b, walls, s) {
   const door = ['door_grey', 'door_green', 'door_grey', 'door_white'][(b.seed >>> 9) % 4];
+  b._doors = [];
   for (const w of walls) {
     if (w.inner || w.L < 6 || Math.abs((w.x2 - w.x1) / w.L) < 0.35) continue;
     const en = entrances(b, w);
@@ -606,6 +607,7 @@ function entranceDoors(ctx, b, walls, s) {
       ctx.moveTo(w.x1 + ux * (t - 1.2), w.y1 + uy * (t - 1.2)); ctx.lineTo(w.x1 + ux * (t + 1.2), w.y1 + uy * (t + 1.2));
       ctx.lineTo(w.x1 + ux * (t + 1.2) + w.nx * 0.9, w.y1 + uy * (t + 1.2) + w.ny * 0.9); ctx.lineTo(w.x1 + ux * (t - 1.2) + w.nx * 0.9, w.y1 + uy * (t - 1.2) + w.ny * 0.9); ctx.closePath(); ctx.fill();
       sprOnWall(ctx, door, w, t, 0, 2.2);
+      b._doors.push({ x: w.x1 + ux * t + w.nx * 0.5, y: w.y1 + uy * t + w.ny * 0.5, nx: w.nx, ny: w.ny }); // residents come out here
     }
   }
 }

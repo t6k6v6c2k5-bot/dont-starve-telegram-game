@@ -74,7 +74,7 @@ export class Life {
     // walkers
     const wantW = z >= 2.5 ? Math.min(45, Math.round(area / 2600) + 2) : 0; // a few people about, not a crowd
     this.walkers = this.walkers.filter(w => inV(w.x, w.y, 80));
-    if (this.walkers.length < wantW) {
+    if (this.walkers.length < (this.started && z >= 3 ? wantW * 0.5 : wantW)) { // once the scene is set, most people come out of the entrances
       const routes = this.routesNear(v, ['res', 'ter', 'sec', 'pri', 'foot', 'ped', 'path']);
       for (let k = 0; k < 6 && routes.length && this.walkers.length < wantW; k++) {
         const r = routes[R() * routes.length | 0], side = r.cls === 'foot' || r.cls === 'path' || r.cls === 'ped' ? (R() - 0.5) * r.w * 0.6 : (R() < 0.5 ? -1 : 1) * (r.w / 2 + (r.cls === 'res' ? 1.3 : 2.4));
@@ -92,14 +92,38 @@ export class Life {
         this.walkers.push({ r, side, d, d0, d1, dirn: R() < 0.5 ? 1 : -1, sp: kind === 'janitor' ? 0.3 : 0.9 + R() * 0.6, seed: (R() * 4e9) >>> 0, x, y, kind, slip: 0, slipT: 8 + R() * 40, fall: R() < 0.5 ? 1 : -1 });
       }
     }
+    // residents come out of their entrances and set off to the street
+    if (z >= 3 && this.walkers.length < wantW && (this.doorT = (this.doorT || 0) - dt) <= 0) {
+      this.doorT = 0.6 + R() * 1.2;
+      const doors = [];
+      for (const [i, j] of tilesIn(v.x0, v.y0, v.x1, v.y1)) { const t = getTile(i, j); if (t) for (const b of t.blds) if (b._doors) for (const d of b._doors) if (inV(d.x, d.y, -10)) doors.push(d); }
+      for (let tries = 0; tries < 4 && doors.length; tries++) {
+        const d = doors[R() * doors.length | 0];
+        const w = { x: d.x, y: d.y, dx: d.nx, dy: d.ny, sp: 0.9 + R() * 0.5, seed: (R() * 4e9) >>> 0, kind: R() < 0.06 ? 'dog' : 'walk', slip: 0, slipT: 20 + R() * 40, fall: R() < 0.5 ? 1 : -1, a: 0, side: 1e9 };
+        const ox = d.x + d.nx * 2.5, oy = d.y + d.ny * 2.5; // first a few steps away from the door
+        w.x = ox; w.y = oy;
+        if (nextPavement(w)) { w.link = { x0: d.x, y0: d.y, x1: w.link ? w.link.x1 : ox, y1: w.link ? w.link.y1 : oy, len: 0, t: 0 }; w.link.len = Math.hypot(w.link.x1 - d.x, w.link.y1 - d.y) || 1; w.x = d.x; w.y = d.y; this.walkers.push(w); break; }
+      }
+    }
     for (const w of this.walkers) {
       if (w.slip > 0) { w.slip += dt; if (w.slip > 2.6) { w.slip = 0; w.slipT = 15 + R() * 50; } continue; }
       if (w.kind === 'janitor') { w.work = (w.work || 0) + dt; if (w.work % 9 > 7) continue; } // a breather now and then, leaning on the scraper
       w.slipT -= dt;
       if (w.slipT <= 0 && w.kind === 'walk') { w.slip = 0.001; this.fx.push({ t: 0, x: w.x, y: w.y, kind: 'ice' }); continue; }
+      w.a = Math.min(1, (w.a ?? 0) + dt); // fade in where they appear
+      if (w.link) { // walking over to the next pavement: round the corner, or across the street
+        const L = w.link; L.t += w.sp * dt / L.len;
+        const k = Math.min(1, L.t); w.x = L.x0 + (L.x1 - L.x0) * k; w.y = L.y0 + (L.y1 - L.y0) * k; w.dx = (L.x1 - L.x0) / L.len; w.dy = (L.y1 - L.y0) / L.len;
+        if (L.t >= 1) w.link = null;
+        continue;
+      }
       w.d += w.dirn * w.sp * dt;
       const lo = w.d0 ?? 0, hi = w.d1 ?? w.r.len;
-      if (w.d < lo || w.d > hi) { w.dirn *= -1; w.d = Math.max(lo, Math.min(hi, w.d)); }
+      if (w.d < lo || w.d > hi) {
+        w.d = Math.max(lo, Math.min(hi, w.d));
+        if (!nextPavement(w)) w.dirn *= -1; // a dead end: only then back the way they came
+        if (w.link) continue;
+      }
       const p = pointAt(w.r.pts, w.d);
       w.x = p.x - p.dy * w.side; w.y = p.y + p.dx * w.side; w.dx = p.dx * w.dirn; w.dy = p.dy * w.dirn;
     }
@@ -259,6 +283,11 @@ export function drawStack(ctx, x, y, h) { // red-and-white factory chimney
 }
 
 export function drawWalker(ctx, w, time) {
+  const a = w.a ?? 1; if (a < 1) ctx.globalAlpha = a;
+  drawWalker0(ctx, w, time);
+  ctx.globalAlpha = 1;
+}
+function drawWalker0(ctx, w, time) {
   if (w.slip > 0) {
     const t = w.slip, k = Math.min(1, t / 0.45);
     const rot = w.fall * (t < 1.9 ? k * k * 1.45 : Math.max(0, 1.45 * (1 - (t - 1.9) / 0.7)));
@@ -652,4 +681,47 @@ export function winterKidsItems(p, time) {
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------- pedestrians keep going: at the end of a pavement they turn the corner
+// onto the next street, or cross over, instead of pacing back and forth
+const WALK_CLS = new Set(['res', 'ter', 'sec', 'pri', 'foot', 'ped', 'path', 'svc']);
+function pavementSpan(r, side, d) {
+  const ok = (dd, m) => { const q = pointAt(r.pts, dd); return !onCarriageway(q.x - q.dy * side, q.y + q.dx * side, m); };
+  if (!ok(d, 0.6)) return null;
+  let d0 = d, d1 = d;
+  while (d0 > 3 && ok(d0 - 3, 0.6)) d0 -= 3;
+  while (d1 < r.len - 3 && ok(d1 + 3, 0.6)) d1 += 3;
+  return d1 - d0 >= 6 ? [d0, d1] : null;
+}
+const sideOf = r => r.cls === 'foot' || r.cls === 'path' || r.cls === 'ped' ? 0 : r.w / 2 + (r.cls === 'res' || r.cls === 'svc' ? 1.3 : 2.4);
+function nextPavement(w) {
+  const x = w.x, y = w.y, hx = w.dx || 0, hy = w.dy || 0, cands = [];
+  for (const [i, j] of tilesIn(x - 25, y - 25, x + 25, y + 25)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const r of t.roads) {
+      if (!WALK_CLS.has(r.cls) || r.len < 10 || (r.flags & 2)) continue;
+      for (const sg of r.cls === 'foot' || r.cls === 'path' || r.cls === 'ped' ? [0] : [-1, 1]) {
+        const side = sg * sideOf(r);
+        for (const [dd, dirn] of [[2, 1], [r.len - 2, -1]]) {
+          if (r === w.r && Math.abs(side - w.side) < 0.1) continue;
+          const q = pointAt(r.pts, dd), px = q.x - q.dy * side, py = q.y + q.dx * side, ex = px - x, ey = py - y, D = Math.hypot(ex, ey);
+          if (D > (w.r ? 22 : 40) || D < 0.3) continue;
+          const fwd = (q.dx * dirn) * hx + (q.dy * dirn) * hy; // prefer going on, not doubling back
+          if (fwd < -0.5) continue;
+          if (onCarriageway(px, py, 0.6)) continue;
+          const sp = pavementSpan(r, side, dd + dirn * 1); if (!sp) continue;
+          cands.push({ r, side, d: dd, dirn, sp, px, py, D, w8: (fwd + 1.2) / (1 + D * 0.15) });
+        }
+      }
+    }
+  }
+  if (!cands.length) return false;
+  let tot = 0; for (const c of cands) tot += c.w8;
+  let k = R() * tot, c = cands[0]; for (const o of cands) { k -= o.w8; if (k <= 0) { c = o; break; } }
+  w.r = c.r; w.side = c.side; w.d = c.d; w.dirn = c.dirn; w.d0 = c.sp[0]; w.d1 = c.sp[1];
+  w.d = Math.max(w.d0, Math.min(w.d1, w.d));
+  const q = pointAt(c.r.pts, w.d), tx = q.x - q.dy * c.side, ty = q.y + q.dx * c.side, L = Math.hypot(tx - x, ty - y);
+  if (L > 0.4) w.link = { x0: x, y0: y, x1: tx, y1: ty, len: L, t: 0 };
+  return true;
 }
