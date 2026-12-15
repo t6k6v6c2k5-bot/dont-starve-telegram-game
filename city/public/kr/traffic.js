@@ -236,7 +236,7 @@ export function stepCars(life, dt, inV) {
         for (const o of cars) {
           if (o === c || o.r === c.r) continue;
           const jx = J.x - o.x, jy = J.y - o.y, dj = jx * o.dx + jy * o.dy, lj = Math.abs(jx * o.dy - jy * o.dx), dist = Math.hypot(jx, jy);
-          if (dist < J.w / 2 + 1 && o.v > 0.3 && (o.dx * hx + o.dy * hy) < 0.8) { yieldTo = true; break; } // someone is in the junction now
+          if (dist < J.w / 2 + 1 && o.v > 0.3 && (o.dx * hx + o.dy * hy) < 0.8 && c.wait < 20) { yieldTo = true; break; } // someone is in the junction now
           if (dj < 0 || dj > 40 || lj > J.w / 2 + 3 || o.v < 0.5) continue;                       // not heading through it
           if (Math.abs(o.dx * hx + o.dy * hy) > 0.85 && (o.dx * hx + o.dy * hy) > 0) continue;     // going my way
           const theirs = isRing(o.r) ? 9 : RANK[o.r.cls] || 1;
@@ -247,11 +247,18 @@ export function stepCars(life, dt, inV) {
         if (yieldTo) { target = Math.min(target, brake(stopAt)); if (c.v < 0.5) c.wait += dt; } else c.wait = 0;
       }
     }
-    c.stuck = c.v < 0.3 ? (c.stuck || 0) + dt : 0;
+    c.stuck = c.v < 0.3 && !c.hold ? (c.stuck || 0) + dt : 0;
     if (c.stuck > 45 && !inV(c.x, c.y, 5)) { c.gone = true; continue; } // a jam nobody sees clears itself
-    c.v += Math.max(-9 * dt, Math.min(2.6 * dt, target - c.v));
+    if (c.stuck > 30) { c.fade = (c.fade ?? 1) - dt / 1.5; if (c.fade <= 0) { c.gone = true; continue; } } // a deadlock on screen: the car turns off into a yard
+    c.v += Math.max(-6 * dt, Math.min((c.type === 'bus' || c.type === 'trolley' ? 0.8 : 1.4) * dt, target - c.v)); // winter: gentle starts, no hard stops on snow
     c.v = Math.max(0, c.v);
+    const d0 = c.d;
     c.d += c.dirn * c.v * dt;
+    if (isRing(c.r)) { // on the roundabout: leave by a chosen exit after some way round
+      c.ringRun = (c.ringRun || 0) + Math.abs(c.d - d0);
+      if (c.ringGoal === undefined) c.ringGoal = 12 + Math.random() * Math.max(10, c.r.len * 0.75);
+      if (c.ringRun > c.ringGoal && takeExit(c)) { c.ringRun = 0; c.ringGoal = undefined; c.wait = 0; continue; }
+    } else c.ringRun = 0;
     if (c.d < 0 || c.d > c.r.len) { if (!continueOnto(c)) { c.gone = true; continue; } }
     const p = pointAt(c.r.pts, Math.max(0, Math.min(c.r.len, c.d)));
     const off = c.lane * c.dirn;
@@ -260,6 +267,27 @@ export function stepCars(life, dt, inV) {
     c.z = liftAt(c.r, c.d);
   }
   life.cars = cars.filter(c => !c.gone && inV(c.x, c.y, 150));
+}
+// roads that leave a roundabout from where the car is now (their end touches the ring)
+function takeExit(c) {
+  const p = pointAt(c.r.pts, Math.max(0, Math.min(c.r.len, c.d)));
+  for (const [i, j] of tilesIn(p.x - 8, p.y - 8, p.x + 8, p.y + 8)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const r of t.roads) {
+      if (r === c.r || isRing(r) || !drivable(r)) continue;
+      if (c.type === 'trolley' && !(r.flags & 4)) continue;
+      const n = r.pts.length;
+      for (const [ex, ey, dn] of [[r.pts[0], r.pts[1], 1], [r.pts[n - 2], r.pts[n - 1], -1]]) {
+        if (Math.hypot(ex - p.x, ey - p.y) > 3.5) continue;
+        if ((r.flags & 8) && dn < 0) continue; // a one-way that runs into the ring is an entry
+        if (r.len < 12) continue;
+        c.r = r; c.d = dn > 0 ? 0.5 : r.len - 0.5; c.dirn = dn;
+        c.lane = r.flags & 8 ? 0 : Math.max(1.2, r.w / 4); if (c.laneT !== undefined && !c.pull) c.laneT = c.lane;
+        return true;
+      }
+    }
+  }
+  return false;
 }
 // at the end of a road piece carry on along the next one (straight on, or turning)
 function continueOnto(c) {

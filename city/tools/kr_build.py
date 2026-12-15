@@ -215,6 +215,9 @@ def tiles_for_bounds(b, m=0):
 
 
 # ---------------------------------------------------------------- main
+OLDTOWN = [(14400, 24300, 700), (15098, 25033, 450), (13318, 23168, 500), (10696, 23387, 450)]
+
+
 def main(src, out):
     raw = json.load(open(src, encoding="utf-8"))
     global SAT_BLD
@@ -297,6 +300,7 @@ def main(src, out):
         print("trolleybus ways", len(tw))
     # ---- roads
     road_lines, road_meta = [], []
+    carr_lines = []  # every carriageway with its width: nothing may stand in a lane
     for r in raw["roads"]:
         t = r["tags"]
         cls, wid = ROAD[t["highway"]]
@@ -322,6 +326,8 @@ def main(src, out):
             flags |= 32  # 32: a roundabout: traffic on the ring has priority
         if trolley_buf is not None and cls in ("pri", "sec", "ter", "res", "svc") and ln.intersection(trolley_buf).length > 0.6 * ln.length:
             flags |= 4  # trolleybus contact wires over this road
+        if cls in ("pri", "sec", "ter", "res", "svc") and not (flags & 2):
+            carr_lines.append((ln, wid))
         if cls in ("pri", "sec", "ter", "res") and name:
             road_lines.append(ln)
             road_meta.append((cls, name))
@@ -330,6 +336,26 @@ def main(src, out):
                 nid = name_id((i, j), name) if name and cls in ("pri", "sec", "ter", "res", "ped") else -1
                 tiles[(i, j)]["r"].append([["pri", "sec", "ter", "res", "ped", "svc", "trk", "foot", "path"].index(cls), round(wid * 2), flags, nid] + enc(part.coords, i * TS, j * TS))
     road_tree = STRtree(road_lines)
+    carr_tree = STRtree([l for l, _ in carr_lines])
+
+    def in_lane(x, y, margin=0.3):
+        q = Point(x, y)
+        for k in carr_tree.query(q.buffer(12)):
+            ln, w = carr_lines[k]
+            if ln.distance(q) < w / 2 + margin:
+                return ln, w
+        return None
+
+    def to_kerb(x, y, extra=1.8):  # a stop node drawn on the road centreline goes to the pavement beside it
+        hit = in_lane(x, y)
+        if not hit:
+            return x, y
+        ln, w = hit
+        q = Point(x, y); c = ln.interpolate(ln.project(q))
+        dx, dy = x - c.x, y - c.y; d = math.hypot(dx, dy)
+        if d < 0.05:
+            a = ln.interpolate(min(ln.length, ln.project(q) + 1)); dx, dy = -(a.y - c.y), a.x - c.x; d = math.hypot(dx, dy) or 1
+        return c.x + dx / d * (w / 2 + extra), c.y + dy / d * (w / 2 + extra)
     all_road_geoms, axis_lines = [], []
     for r in raw["roads"]:
         cls, wid = ROAD[r["tags"]["highway"]]
@@ -496,6 +522,8 @@ def main(src, out):
                 levels = 1 if v < 1.8 else 2
             else:
                 levels = max(1, min(12, round(v)))
+                if bt not in ("apartments", "office", "hotel") and (a < 600 or not (9 <= short_side <= 16)):
+                    levels = min(levels, 3)  # a shadow running over a neighbour's roof made sheds into towers
         if levels is None:
             r = rnd("lv", idx)
             if kind == "apt":  # no measurement: the most common series for the size, never a random tower
@@ -531,6 +559,9 @@ def main(src, out):
             roof = 0
         elif rs in ("hipped", "gabled") and rect > 0.85 and short_side < 18:
             roof = 1 | (4 if rs == "hipped" else 0)
+        # the old towns (Sotsmisto, the centre, Dovhyntseve): low apartment blocks there are stalinkas under hipped roofs
+        if kind == "apt" and 2 <= levels <= 5 and not rs and any(math.hypot(rp.x - ox_, rp.y - oy_) < r_ for ox_, oy_, r_ in OLDTOWN):
+            roof = 1 | 4 | 8
         variant = h32("v", idx) % 8
         flags = roof
         i, j = tile_of(rp.x, rp.y)
@@ -666,6 +697,8 @@ def main(src, out):
         elif t.get("man_made") in ("tower", "mast") and t.get("tower:type") == "communication" and num(t.get("height")) >= 100:
             kind = "tvtower"
         elif nat == "tree":
+            if in_lane(x, y, 0.8):
+                continue  # mapped in the middle of the carriageway
             real_trees.append((x, y))
             kind, hgt0 = "tree", h32("rt", x, y) % 256
         elif hw == "street_lamp":
@@ -763,6 +796,8 @@ def main(src, out):
             kind = "shop"
         if not kind:
             continue
+        if kind in ("bus_stop", "tram_stop"):
+            x, y = to_kerb(x, y)
         i, j = tile_of(x, y)
         if 0 <= i < NX and 0 <= j < NY:
             hgt = 0
@@ -771,7 +806,9 @@ def main(src, out):
                     hgt = int(float(t.get("height", "0").split()[0]))
                 except ValueError:
                     hgt = 0
-                hgt = hgt or (60 + h32("ch", x, y) % 120)
+                if not hgt:
+                    lu_c = landuse_at(Point(x, y))
+                    hgt = (60 + h32("ch", x, y) % 60) if lu_c in ("ind", "quarry") else (24 + h32("ch", x, y) % 12)
             tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), hgt])
 
     # ---- linear details: fences, walls, hedges, tree rows, power lines, pipelines
@@ -785,6 +822,8 @@ def main(src, out):
             d = 3.0
             while d < ln.length:
                 pt = ln.interpolate(d); d += 6.5 + rnd("trw", pt.x, pt.y) * 2
+                if in_lane(pt.x, pt.y, 0.8):
+                    continue
                 real_trees.append((pt.x, pt.y))
                 put_xy = tile_of(pt.x, pt.y)
                 if 0 <= put_xy[0] < NX and 0 <= put_xy[1] < NY:

@@ -204,10 +204,31 @@ function yardify(t) {
     for (let d = 4, side = 1; d < rd.len - 4; d += 5.2, side = -side) {
       if (R() > 0.42) continue;
       const p = pointAt(rd.pts, d), o = rd.w / 2 + 1.3, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
-      if (t.blds.some(b => x > b.bb[0] - 1 && x < b.bb[2] + 1 && y > b.bb[1] - 1 && y < b.bb[3] + 1)) continue;
+      if (noParking(t, x, y, rd)) continue;
       add({ kind: 'car', x, y, n: (R() * 256) | 0, dx: p.dx, dy: p.dy });
     }
   }
+}
+// a parked car needs a free spot: not in a house (of this tile or a loaded neighbour), not in another road's lane,
+// and not on a cemetery, in a park or in a works yard
+function noParking(t, x, y, rd) {
+  const near = [t];
+  for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const n = getTile(t.i + di, t.j + dj); if (n && n.blds) near.push(n); }
+  for (const tt of near) for (const b of tt.blds) {
+    if (x < b.bb[0] - 2.5 || x > b.bb[2] + 2.5 || y < b.bb[1] - 2.5 || y > b.bb[3] + 2.5) continue;
+    if (inRing(b.rings[0], x, y) || inRing(b.rings[0], x + 1.6, y) || inRing(b.rings[0], x - 1.6, y) || inRing(b.rings[0], x, y + 1.6) || inRing(b.rings[0], x, y - 1.6)) return true;
+  }
+  for (const r of t.roads) {
+    if (r === rd || r.cls === 'foot' || r.cls === 'path' || r.cls === 'ped') continue;
+    const p = r.pts;
+    for (let i = 2; i < p.length; i += 2) {
+      const ax = p[i - 2], ay = p[i - 1], bx = p[i], by = p[i + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      if (Math.hypot(ax + dx * u - x, ay + dy * u - y) < r.w / 2 + 1.0) return true;
+    }
+  }
+  for (const a of t.areas) if ((a.cls === 'cem' || a.cls === 'park' || a.cls === 'ind' || a.cls === 'quarry') && x > a.bb[0] && x < a.bb[2] && y > a.bb[1] && y < a.bb[3] && inRing(a.rings[0], x, y)) return true;
+  return false;
 }
 function reverseRing(r) { const o = new Float32Array(r.length); for (let i = 0, n = r.length / 2; i < n; i++) { o[2 * i] = r[2 * (n - 1 - i)]; o[2 * i + 1] = r[2 * (n - 1 - i) + 1]; } return o; }
 // quarry benches: band count and bench width from the pit's inradius (~2A/P), benches all the way to the bottom

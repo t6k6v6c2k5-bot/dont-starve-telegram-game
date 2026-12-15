@@ -110,10 +110,12 @@ export class Life {
       for (let k = 0; k < 8 && routes.length && this.cars.length < wantC; k++) {
         const pool = major.length && R() < 0.8 ? major : routes, r = pool[R() * pool.length | 0], dirn = r.flags & 8 ? 1 : R() < 0.5 ? 1 : -1; // one-way: only along the way
         const type = (r.flags & 4) && R() < 0.3 ? 'trolley' : R() < 0.12 && r.cls !== 'res' ? 'bus' : R() < 0.06 ? 'truck' : 'car';
-        let d0 = R() * r.len; { const p0 = pointAt(r.pts, d0); if (this.started && inV(p0.x, p0.y, 0)) continue; } // after the first frame new cars drive in from off screen
+        if (r.len < 30) continue;
+        // never inside a junction or just past a stop line
+        let d0 = 14 + R() * (r.len - 28); { const p0 = pointAt(r.pts, d0); if (this.started && inV(p0.x, p0.y, 0)) continue; } // after the first frame new cars drive in from off screen
         { const p1 = pointAt(r.pts, d0); if (this.cars.some(o => Math.abs(o.x - p1.x) < 12 && Math.abs(o.y - p1.y) < 12)) continue; } // never on top of another car
         this.cars.push({ r, d: d0, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, seed: (R() * 1e6) | 0, col: pick(CAR_COLS, (R() * 1e6) | 0), lane: laneFor(r, dirn), x: 0, y: 0, dx: 1, dy: 0 });
-        { const c = this.cars[this.cars.length - 1], p = pointAt(r.pts, c.d), off = c.lane * dirn; c.dx = p.dx * dirn; c.dy = p.dy * dirn; c.x = p.x - p.dy * off; c.y = p.y + p.dx * off; c.v = c.sp; }
+        { const c = this.cars[this.cars.length - 1], p = pointAt(r.pts, c.d), off = c.lane * dirn; c.dx = p.dx * dirn; c.dy = p.dy * dirn; c.x = p.x - p.dy * off; c.y = p.y + p.dx * off; c.v = c.sp * 0.6; }
       }
     }
     stepPolice(this, dt, v, z, inV);
@@ -195,7 +197,7 @@ function burst(f) {
 }
 
 // ---------------------------------------------------------------- drawable pieces
-export function drawCar(ctx, c, night) { if (c.z) { ctx.save(); ctx.translate(0, -c.z * 0.8); } drawVehicle(ctx, c, night); if (c.z) ctx.restore(); }
+export function drawCar(ctx, c, night) { const f = c.fade !== undefined && c.fade < 1; if (c.z || f) { ctx.save(); if (c.z) ctx.translate(0, -c.z * 0.8); if (f) ctx.globalAlpha = Math.max(0, c.fade); } drawVehicle(ctx, c, night); if (c.z || f) ctx.restore(); }
 // lateral offset (to the right of the driving direction): two-way roads use the right half; a one-way carriageway
 // spreads cars over all its lanes
 export function laneFor(r, dirn) {

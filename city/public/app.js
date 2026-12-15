@@ -285,7 +285,7 @@ function showHouse(b) {
   $('hcard-ents').textContent = n ? n + ' (по карте OSM)' : sides[0].ents ? sides[0].ents + ' (примерно)' : '—';
   $('hcard-res').textContent = (homesByBld.get(b.id) || []).length || 'пока никого';
   drawHouseSide();
-  $('hcard').hidden = false;
+  $('hcard').hidden = false; syncBack(); buzz();
 }
 function drawHouseSide() {
   if (!house) return;
@@ -293,7 +293,10 @@ function drawHouseSide() {
   $('hcard-sidename').textContent = 'Сторона: ' + sideName(sd) + (sd.ents ? ' · подъездов ' + sd.ents : '') + ' (' + (house.k + 1) + '/' + house.sides.length + ')';
   drawElevation($('hcard-view'), house.b, sd, wallHeight(house.b), nightAmount());
 }
-function closeHouse() { house = null; $('hcard').hidden = true; }
+function closeHouse() { house = null; $('hcard').hidden = true; syncBack(); }
+function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; const open = !$('hcard').hidden || !$('card').hidden; open ? tg.BackButton.show() : tg.BackButton.hide(); }
+function buzz(kind = 'light') { try { tg && tg.initData && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(kind); } catch (e) {} }
+if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(() => { closeHouse(); closeCard(); });
 $('hcard-close').onclick = closeHouse;
 $('hcard-prev').onclick = () => { if (house) { house.k = (house.k + house.sides.length - 1) % house.sides.length; drawHouseSide(); } };
 $('hcard-next').onclick = () => { if (house) { house.k = (house.k + 1) % house.sides.length; drawHouseSide(); } };
@@ -322,9 +325,9 @@ function showCard(r) {
   $('card-days').textContent = days === 0 ? 'новосёл' : 'с ' + new Date(r.t).toLocaleDateString('ru', { day: 'numeric', month: 'short' });
   $('card-status').textContent = r.a ? '' : 'Уехал(а) из города — квартира пустует';
   $('card-ig').href = 'https://instagram.com/' + encodeURIComponent(r.u);
-  $('card').hidden = false;
+  $('card').hidden = false; syncBack(); buzz();
 }
-function closeCard() { selected = null; $('card').hidden = true; }
+function closeCard() { selected = null; $('card').hidden = true; syncBack(); }
 $('card-close').onclick = closeCard;
 // ---------------------------------------------------------------- address search: "Металургів 15 п.3", "пр. Миру 7а"
 let addrIdx = null, pin = null;
@@ -438,7 +441,7 @@ function frame(now) {
   clampCam();
   const z = cam.z, W = innerWidth, H = innerHeight;
   const v = { x0: cam.x - W / 2 / z, y0: cam.y - H / 2 / z, x1: cam.x + W / 2 / z, y1: cam.y + H / 2 / z };
-  const night = nightAmount() * (z < VEC_MIN ? 0.85 : 1); // keep the overview readable at night
+  const night = nightAmount() * (0.85 + 0.15 * Math.max(0, Math.min(1, (z - 0.45) / 0.5))); // keep the overview readable at night
   bakedThisFrame = 0; frameT0 = performance.now();
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -814,3 +817,5 @@ if (!TIMELAPSE && !BAKE) {
 $('loading').remove();
 if (!BAKE) requestAnimationFrame(frame);
 window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life };
+// inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
+$('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });

@@ -353,7 +353,8 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   if (emi) return;
   if (b.signs && s >= 4) drawSigns(ctx, b, walls);
   // roof
-  if ((b.flags & 1) && (b.kind !== 'apt' || (b.flags & 4))) pitchedRoof(ctx, b, outer, wallH, s);
+  if (b.flags & 8) polyHipRoof(ctx, b, outer, wallH, s);
+  else if ((b.flags & 1) && (b.kind !== 'apt' || (b.flags & 4))) pitchedRoof(ctx, b, outer, wallH, s);
   else flatRoof(ctx, b, hk, s);
 }
 
@@ -693,6 +694,66 @@ function roofMaterial(b) {
     m = mx - mn < 22 ? 'roof_slate' : r >= g && r > bl ? 'roof_metal_red' : g >= r && g > bl ? 'roof_metal_green' : 'roof_slate';
   }
   return (b._rm = m);
+}
+// A hipped roof over any footprint (the L- and U-shaped stalinkas): every eave slopes up at the same pitch to the
+// footprint shrunk by half the wing width, so wings get their own ridges and the corners their valleys.
+function insetRing(r, d) {
+  const n = r.length / 2, out = [];
+  // the outer ring is clockwise on screen (y down): the inside is to the right of each edge
+  const off = i => { const j = (i + 1) % n, dx = r[2 * j] - r[2 * i], dy = r[2 * j + 1] - r[2 * i + 1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; return [r[2 * i] + nx * d, r[2 * i + 1] + ny * d, dx / L, dy / L]; };
+  for (let i = 0; i < n; i++) {
+    const a = off((i + n - 1) % n), b = off(i);
+    const den = a[2] * b[3] - a[3] * b[2];
+    if (Math.abs(den) < 1e-4) { out.push(b[0], b[1]); continue; }
+    const t = ((b[0] - a[0]) * b[3] - (b[1] - a[1]) * b[2]) / den;
+    let x = a[0] + a[2] * t, y = a[1] + a[3] * t;
+    const vx = r[2 * i], vy = r[2 * i + 1], m = Math.hypot(x - vx, y - vy);
+    if (m > d * 3) { x = vx + (x - vx) * d * 3 / m; y = vy + (y - vy) * d * 3 / m; } // sharp corners: keep the hip from shooting out
+    out.push(x, y);
+  }
+  return out;
+}
+function polyHipRoof(ctx, b, outer, wallH, s) {
+  const n = outer.length / 2;
+  let A = 0, per = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += outer[2 * i] * outer[2 * j + 1] - outer[2 * j] * outer[2 * i + 1]; per += Math.hypot(outer[2 * j] - outer[2 * i], outer[2 * j + 1] - outer[2 * i + 1]); }
+  const d = Math.max(2.5, Math.min(7.5, 0.92 * Math.abs(A / 2) / per)), rh = d * 0.58, z = wallH, zr = wallH + rh; // 30 degree pitch
+  const inner = insetRing(outer, d);
+  const P = (x, y, zz) => [x, y - zz * K];
+  const roofCol = b.roofCol || ROOF_COL[(b.v + (b.seed >>> 5)) % ROOF_COL.length];
+  const faces = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, x1 = outer[2 * i], y1 = outer[2 * i + 1], x2 = outer[2 * j], y2 = outer[2 * j + 1];
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ny = -dx / L, nx = dy / L; // outward normal
+    faces.push({ pts: [P(x1, y1, z), P(x2, y2, z), P(inner[2 * j], inner[2 * j + 1], zr), P(inner[2 * i], inner[2 * i + 1], zr)], ny, nx, ey: (y1 + y2) / 2 });
+  }
+  faces.sort((a, c) => a.ey - c.ey);
+  const poly = pts => { ctx.beginPath(); ctx.moveTo(...pts[0]); for (let k = 1; k < pts.length; k++) ctx.lineTo(...pts[k]); ctx.closePath(); };
+  // the ridge strip first (it lies under every slope), then the slopes from the back to the front
+  ctx.fillStyle = '#e9eff5'; ctx.beginPath();
+  for (let i = 0; i < n; i++) { const q = P(inner[2 * i], inner[2 * i + 1], zr); i ? ctx.lineTo(...q) : ctx.moveTo(...q); }
+  ctx.closePath(); ctx.fill();
+  ctx.lineJoin = 'round';
+  for (const f of faces) {
+    const sun = -0.57 * f.nx + 0.82 * f.ny; // the low south-west sun on the snow
+    const c = sun > 0.3 ? '#f3f7fa' : sun > -0.3 ? '#dfe7ef' : '#c9d4e2';
+    poly(f.pts); ctx.fillStyle = ctx.strokeStyle = c; ctx.lineWidth = 0.05; ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = roofCol; ctx.lineWidth = Math.max(0.25, 1.5 / s); // the eave: slate or rusty tin under the snow
+    ctx.beginPath(); ctx.moveTo(...f.pts[0]); ctx.lineTo(...f.pts[1]); ctx.stroke();
+    if (s >= 4) { ctx.strokeStyle = 'rgba(120,130,150,.35)'; ctx.lineWidth = Math.max(0.08, 0.6 / s); ctx.beginPath(); ctx.moveTo(...f.pts[1]); ctx.lineTo(...f.pts[2]); ctx.stroke(); } // hip line
+  }
+  // dormers and chimneys of a stalinka roof
+  if (s >= 2) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, x1 = outer[2 * i], y1 = outer[2 * i + 1], x2 = outer[2 * j], y2 = outer[2 * j + 1], L = Math.hypot(x2 - x1, y2 - y1);
+    if (L < 16 || (y2 - y1) * 0 + -(x2 - x1) / L < 0.3) continue; // dormers on the long fronts facing the viewer
+    for (let t = L / 4; t < L; t += L / 2) {
+      const u = t / L, mx = x1 + (x2 - x1) * u, my = y1 + (y2 - y1) * u, ix = inner[2 * i] + (inner[2 * j] - inner[2 * i]) * u, iy = inner[2 * i + 1] + (inner[2 * j + 1] - inner[2 * i + 1]) * u;
+      const px = mx + (ix - mx) * 0.4, py = my + (iy - my) * 0.4, pz = z + rh * 0.4;
+      ctx.fillStyle = '#7c8288'; ctx.fillRect(px - 0.6, py - (pz + 0.9) * K, 1.2, 0.9 * K);
+      ctx.fillStyle = '#2f3a44'; ctx.fillRect(px - 0.3, py - (pz + 0.75) * K, 0.6, 0.55 * K);
+      ctx.fillStyle = '#f3f7fa'; ctx.beginPath(); ctx.moveTo(px - 0.75, py - (pz + 0.9) * K); ctx.lineTo(px, py - (pz + 1.5) * K); ctx.lineTo(px + 0.75, py - (pz + 0.9) * K); ctx.closePath(); ctx.fill();
+    }
+  }
 }
 function pitchedRoof(ctx, b, outer, wallH, s) {
   const or = orientedRect(outer);

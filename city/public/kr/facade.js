@@ -116,6 +116,7 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
     w.ux = (w.x2 - w.x1) / w.L; w.uy = (w.y2 - w.y1) / w.L;
     const sunDot = -0.57 * w.nx + 0.82 * w.ny, light = 0.66 + 0.36 * Math.max(0, sunDot); // low winter sun from the south-west: lit faces warm, the others in cool shade
     const wc = shade(base, light * (w.inner ? 0.9 : 1));
+    if (Math.abs(w.ux) * w.L < 0.6) { if (!emi) fq(ctx, wc, w, 0, w.L, 0, top); continue; } // seen edge-on: a sliver of wall, no windows to flicker
     if (!emi) {
       fq(ctx, wc, w, 0, w.L, 0, top);
       if (sunDot < 0.25) fq(ctx, 'rgba(70,92,135,.13)', w, 0, w.L, 0, top); else fq(ctx, 'rgba(255,236,205,.07)', w, 0, w.L, 0, top); // sky-blue shade / warm sun
