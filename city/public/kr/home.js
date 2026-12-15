@@ -1,9 +1,10 @@
 // "Я дома": my own flat as a scene of its own. While it is open the city does not draw at all.
-import { flatPlan, drawFlat, stairPlan, drawStair, pathIn, walkGrid, CATALOG } from './interior.js';
+import { flatBase } from './flatbase.js';
+import { hashStr as hash } from './schedule.js';
+import { applyPatch, flatPlan, drawFlat, stairPlan, drawStair, pathIn, walkGrid, CATALOG } from './interior.js';
 import { drawAvatar } from './avatar.js';
 
 const S = 12, TOP = 56; // interior.js: pixels per half-metre cell, wall height above row 0
-const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const DO = { // what tapping a piece of furniture does
   sofa: 'Отдыхаю на диване 🛋', bed: n => n ? 'Сплю 😴' : 'Валяюсь на кровати', tv: 'Смотрю телевизор 📺', stove: 'Готовлю ужин 🍳', kettle: 'Ставлю чайник ☕',
   fridge: 'Ищу, что поесть 🧀', desk: 'Сижу за компьютером 💻', cat: 'Глажу кота 🐈', bath: 'Набираю ванну 🛁', sink: 'Умываюсь', wc: 'Занято 🚽',
@@ -30,10 +31,11 @@ export class HomeScene {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const el = this.el = document.createElement('div'); el.id = 'home'; el.hidden = true;
     el.innerHTML = '<canvas></canvas><div class="hm-top"><div><b class="hm-h">🏠 Дома</b><small class="hm-sub"></small></div><div class="hm-clk"><b class="hm-t"></b><small class="hm-w"></small></div></div>'
-      + '<div class="hm-bot"><div class="hm-st"></div><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="out">🚪 На улицу</button></div><div class="hm-fl" hidden></div>';
+      + '<div class="hm-bot"><div class="hm-st"></div><button class="sec" data-k="edit" aria-label="Обустройство">🛠</button><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="out">🚪 На улицу</button></div><div class="hm-fl" hidden></div>';
     document.body.appendChild(el);
     this.cv = el.querySelector('canvas'); this.g = this.cv.getContext('2d');
     el.querySelector('[data-k=out]').onclick = () => { if (this.opt.onOut) this.opt.onOut(); else this.close(true); };
+    el.querySelector('[data-k=edit]').onclick = () => this.o.edit && this.o.edit();
     el.querySelector('[data-k=phone]').onclick = () => this.o.phone && this.o.phone();
     let down = null; // drag pans a flat wider than the screen; a short touch is a tap
     this.cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, cx: this.cx, moved: false }; });
@@ -47,9 +49,13 @@ export class HomeScene {
   open(home, opt = {}) {
     if (!home) return false;
     this.build(); this.opt = opt; this.home = home; this.figs = new Map();
-    const id = home.ti + '_' + home.tj + ':' + home.bi, f = (home.floor | 0) + 1, lv = home.levels | 0, owner = opt.owner || (this.o.who ? this.o.who() : ''), h = hash(id + ':' + f + ':' + owner);
-    const series = lv <= 2 ? 'private' : lv >= 9 ? 'panel9' : lv <= 4 ? 'stalinka' : 'khrushchevka', month = this.o.kyiv().getMonth() + 1;
-    this.flat = () => flatPlan(id + '#' + f + '#' + h, { rooms: 1 + h % 3, series, floor: f, levels: Math.max(lv, f), month });
+    const id = home.ti + '_' + home.tj + ':' + home.bi, f = (home.floor | 0) + 1, lv = home.levels | 0, owner = opt.owner || (this.o.who ? this.o.who() : '');
+    const { seed, opts } = this.base = flatBase(home, owner, opt.month || this.o.kyiv().getMonth() + 1);
+    this.flat = () => {
+      const p = flatPlan(seed, opts);
+      return (opt.patch && applyPatch(p, opt.patch)) || p;
+    };
+    this.el.querySelector('[data-k=edit]').hidden = !!opt.owner;
     this.el.querySelector('.hm-h').textContent = opt.title || '🏠 Дома';
     this.el.querySelector('[data-k=out]').textContent = opt.outLabel || '🚪 На улицу';
     this.el.querySelector('.hm-sub').textContent = [home.street, home.floor != null ? f + ' этаж' : '', home.district].filter(Boolean).join(' · ');
