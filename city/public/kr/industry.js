@@ -121,7 +121,7 @@ function loopDelta(rt, from, to) { const L = rt.len; return ((to - from) % L + L
 function quarryPlan(a) {
   if (a._plan) return a._plan;
   const routes = benchRoutes(a), cx = (a.bb[0] + a.bb[2]) / 2, cy = (a.bb[1] + a.bb[3]) / 2;
-  const j = routes.length > 1 ? Math.min(routes.length - 1, 2) : 0, r0 = routes[0], rj = routes[j];
+  const j = routes.length > 1 ? 1 : 0, r0 = routes[0], rj = routes[j];
   const out = (p, k) => { const ox = p.x - cx, oy = p.y - cy, L = Math.hypot(ox, oy) || 1; return { x: p.x + ox / L * k, y: p.y + oy / L * k, ox: ox / L, oy: oy / L }; };
   // work sites around the pit, each a short haul: a ramp, a shovel or two on the deep bench, a tipping point on the rim
   const sites = [], ns = Math.max(1, Math.min(4, Math.round(r0.len / 1500)));
@@ -195,7 +195,7 @@ function stepBelaz(life, dt, v, z, R, inV) {
       const rt = P.routes[b.ri];
       // keep distance behind a truck ahead going the same way (the queue at a shovel or at the tipping point)
       let gap = Infinity;
-      for (const o of trucks) if (o !== b && o.ri === b.ri && (o.ph !== 'ramp') && (o.dirn === b.dirn || o.ph !== 'drive')) { const f = b.dirn > 0 ? loopDelta(rt, b.d, o.d) : loopDelta(rt, o.d, b.d); if (f > 0 && f < gap) gap = f; }
+      for (const o of trucks) if (o !== b && o.ri === b.ri && o.ph === 'drive' && o.dirn === b.dirn) { const f = b.dirn > 0 ? loopDelta(rt, b.d, o.d) : loopDelta(rt, o.d, b.d); if (f > 0 && f < gap) gap = f; }
       const st = b.then === 'load' ? b.exc && b.exc.truck && b.exc.truck !== b : b.then === 'dump' ? b.site.dump.busy && b.site.dump.busy !== b : false;
       let lim = gap - 16; if (st) lim = Math.min(lim, b.left - 20);
       const step = Math.max(0, Math.min(sp * dt, lim, b.left));
