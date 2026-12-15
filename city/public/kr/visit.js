@@ -1,0 +1,103 @@
+// Mini KR: going to see a neighbour (worker/visit.js). The intercom lists the players living in the house (name and
+// floor, never the flat number); a ring reaches the host through the chat poll; let in, the guest climbs the
+// stairwell (kr/home.js) and knocks, then both stand in the host's flat and see each other move (a poll every 1.5 s).
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const CSS = `#icom{position:fixed;left:50%;bottom:calc(var(--bot, 0px) + 12px);transform:translateX(-50%);width:min(380px,calc(100% - 20px));z-index:9;padding:14px;border-radius:22px;background:#2e2a36;color:#f1ead8;font:600 14px system-ui;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#icom h3{margin:0 0 4px;font-size:17px}#icom .sub{opacity:.7;font-weight:500;font-size:12px;margin-bottom:10px}
+#icom .ls{display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto}
+#icom button{min-height:44px;border:0;border-radius:14px;padding:0 14px;font:600 15px system-ui;text-align:left;background:#46404f;color:#f1ead8;display:flex;align-items:center;gap:10px}
+#icom button small{margin-left:auto;opacity:.7;font-weight:500}#icom .ic-x{margin-top:10px;justify-content:center;background:#ffd27a;color:#3a2a20;width:100%}
+#icom .ring{font-size:40px;text-align:center;animation:icr .5s ease-in-out infinite alternate}@keyframes icr{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
+#icom .msg{text-align:center;margin:6px 0 2px;font-size:15px}
+#vask{position:fixed;left:50%;top:calc(var(--top, 0px) + 70px);transform:translateX(-50%);width:min(360px,calc(100% - 20px));z-index:41;padding:14px;border-radius:20px;background:#2e2a36;color:#f1ead8;font:600 15px system-ui;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#vask .a{display:flex;gap:8px;margin-top:10px}#vask button{flex:1;min-height:44px;border:0;border-radius:14px;font:700 15px system-ui;background:#46404f;color:#f1ead8}#vask button.y{background:#ffd27a;color:#3a2a20}`;
+const ERR = { offline: '🔕 Дома никого — не отвечают. Можно написать в сообщения', out: '🚶 Хозяин сейчас гуляет по городу — попробуй позже', busy: '🏠 Там уже полно гостей', no: '🚪 Сейчас не могут принять. Попробуй позже', 'too often': 'Подожди немного и позвони ещё раз', 'no such player': 'Такого жильца уже нет' };
+
+export class Visit {
+  // o: { api, toast, buzz, home: () => HomeScene, myHome: () => home, resident: name => { home, look } | null, me: () => name, chat: name => void }
+  constructor(o) { this.o = o; this.cur = null; this.hosting = new Map(); this.asked = new Set(); this.timer = 0; }
+  css() { if (this.styled) return; this.styled = true; const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); }
+  // the intercom panel of a house: L = [{ n, floor }] players living there (not me)
+  intercom(title, L) {
+    this.css(); this.closePanel();
+    const el = this.panel = document.createElement('div'); el.id = 'icom';
+    el.innerHTML = `<h3>🔔 Домофон</h3><div class="sub">${esc(title)} · кому позвонить?</div><div class="ls">${L.map((r, i) => `<button data-i="${i}">👤 ${esc(r.n)}<small>${r.floor != null ? r.floor + 1 + ' этаж' : ''}</small></button>`).join('')}</div><button class="ic-x" data-k="x">Отмена</button>`;
+    el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k === 'x') return this.cancel(); const r = L[+b.dataset.i]; if (r) this.ring(r.n); };
+    document.body.appendChild(el);
+  }
+  closePanel() { if (this.panel) { this.panel.remove(); this.panel = null; } }
+  panelMsg(html, btn = 'Отмена') { if (!this.panel) return; this.panel.innerHTML = html + `<button class="ic-x" data-k="x">${btn}</button>`; }
+  async ring(name) {
+    if (this.cur) return;
+    this.cur = { n: name, st: 'ring', t0: Date.now() };
+    this.panelMsg(`<div class="ring">🔔</div><div class="msg">Звоню: ${esc(name)}…</div><div class="sub" style="text-align:center">Ждём, пока откроют</div>`);
+    const r = await this.o.api('/api/visit/ring', { to: name });
+    if (!this.cur) return;
+    if (!r.ok || r.d.error || !r.d.id) { const e = r.d && r.d.error; this.cur = null; this.panelMsg(`<div class="msg">${esc(ERR[e] || 'Домофон не работает — нет связи')}</div>`, 'Закрыть'); if (this.o.buzz) this.o.buzz('err'); return; }
+    this.cur.id = r.d.id; this.poll(true);
+  }
+  cancel() { if (this.cur && this.cur.id && this.cur.st === 'ring') this.o.api('/api/visit/end', { id: this.cur.id }); if (this.cur && this.cur.st === 'ring') this.cur = null; this.closePanel(); }
+  // the poll: my visit as a guest, and the guests in my flat as a host
+  poll(now = false) {
+    clearTimeout(this.timer);
+    if (!this.cur && !this.hosting.size) return;
+    this.timer = setTimeout(() => this.tick(), now ? 50 : this.cur && this.cur.st === 'ring' ? 2000 : 1500);
+  }
+  async tick() {
+    const H = this.o.home(), me = H && H.isOpen() && H.mode === 'flat' ? H.av : null, a = H ? H.act : '';
+    const pos = me ? { x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, a } : {};
+    const c = this.cur;
+    if (c && c.id) {
+      const r = await this.o.api('/api/visit/pos', { id: c.id, ...(c.st === 'in' ? pos : {}) });
+      if (this.cur === c && r.ok && r.d.st) {
+        const st = r.d.st; c.other = r.d.other;
+        if (c.st === 'ring' && st === 'in') this.letIn(c);
+        else if (c.st === 'ring' && (st === 'no' || st === 'missed' || st === 'gone')) { this.cur = null; this.panelMsg(`<div class="msg">${esc(st === 'no' ? ERR.no : '🔕 Никто не открыл')}</div>`, 'Закрыть'); if (this.o.buzz) this.o.buzz('err'); }
+        else if (c.st === 'in' && st !== 'in') { this.cur = null; this.o.toast('👋 Хозяин проводил тебя — визит окончен', 3500); if (H && H.isOpen()) H.close(true); }
+        else c.st = st;
+      }
+    }
+    for (const [id, g] of [...this.hosting]) {
+      const r = await this.o.api('/api/visit/pos', { id, ...pos });
+      if (!r.ok || !r.d.st) continue;
+      if (r.d.st !== 'in') { this.hosting.delete(id); this.o.toast('👋 ' + g.n + ' ушёл(а) из гостей', 3000); continue; }
+      g.other = r.d.other;
+    }
+    this.poll();
+  }
+  // let in: the stairwell, a knock, the host's flat
+  letIn(c) {
+    c.st = 'in'; this.closePanel(); if (this.o.buzz) this.o.buzz('ok');
+    const R = this.o.resident(c.n); if (!R || !R.home) { this.o.toast('Не нашёл квартиру — попробуй ещё раз'); this.leave(); return; }
+    this.o.home().open(R.home, { owner: c.n, title: '🏠 В гостях · ' + c.n, outLabel: '🚪 Уйти', onOut: () => this.leave(), others: () => c.other && c.other.x != null && c.other.age < 90e3 ? [{ n: c.n, x: c.other.x, y: c.other.y, look: c.other.look || R.look }] : [],
+      stairs: { text: c.n + ' открывает дверь', then: () => this.o.toast('🏠 Ты в гостях · ' + c.n + '. «Уйти» — выйти на улицу', 3500) } });
+  }
+  leave() {
+    const c = this.cur; this.cur = null;
+    if (c && c.id) this.o.api('/api/visit/end', { id: c.id });
+    const H = this.o.home(); if (H && H.isOpen()) H.close(true);
+  }
+  // the host: a guest at the intercom (from the chat poll)
+  onRing(r) {
+    if (!r || this.asked.has(r.id)) return; this.asked.add(r.id);
+    this.css(); if (this.ask) this.ask.remove();
+    const el = this.ask = document.createElement('div'); el.id = 'vask';
+    el.innerHTML = `🔔 <b>${esc(r.n)}</b> звонит тебе в домофон. Впустить в гости?<div class="a"><button data-y="0">Не сейчас</button><button class="y" data-y="1">Впустить</button></div>`;
+    if (this.o.buzz) this.o.buzz('medium');
+    const T = setTimeout(() => { if (this.ask === el) { el.remove(); this.ask = null; } }, 55e3);
+    el.onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return; clearTimeout(T); el.remove(); this.ask = null;
+      const yes = b.dataset.y === '1', res = await this.o.api('/api/visit/answer', { id: r.id, yes });
+      if (!yes) return;
+      if (!res.ok) { this.o.toast('Гость уже ушёл', 2500); return; }
+      const g = { n: r.n, look: r.look, other: null }; this.hosting.set(r.id, g);
+      const H = this.o.home();
+      if (!H.isOpen() || H.opt.owner) { const h = this.o.myHome(); if (h) H.open(h, { others: () => this.guests() }); } else H.opt.others = () => this.guests();
+      this.o.toast('🚪 ' + r.n + ' поднимается к тебе', 3500); this.poll(true);
+    };
+    document.body.appendChild(el);
+  }
+  guests() { const L = []; for (const g of this.hosting.values()) if (g.other && g.other.x != null && g.other.age < 90e3) L.push({ n: g.n, x: g.other.x, y: g.other.y, look: g.other.look || g.look }); return L; }
+  // the host leaves the flat: the guests are seen out
+  hostOut() { for (const id of this.hosting.keys()) this.o.api('/api/visit/end', { id }); this.hosting.clear(); }
+}

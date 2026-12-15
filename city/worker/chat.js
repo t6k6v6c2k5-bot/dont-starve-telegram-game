@@ -10,6 +10,7 @@
 // (and for everyone after 3 reports). Nothing here ever reveals a Telegram id or a house number.
 import { kyivTime } from '../public/kr/schedule.js';
 import { needsAt, moodOf, asleepAt } from '../public/kr/needs.js';
+import { pendingRing } from './visit.js';
 
 export const CHAT_LIMITS = { len: 300, gap: 2000, min: 30, day: 600, newDm: 15, reportsToHide: 3 };
 export const HG_LIMITS = { day: 6, minAhead: 10 * 60e3, maxAhead: 26 * 3600e3, maxDist: 3500, farDist: 30000 };
@@ -108,7 +109,7 @@ async function chatPoll(request, env, ctx, H) {
         ORDER BY m.id DESC LIMIT 60`).bind(myId, room, after)
     : db.prepare(`SELECT m.id, m.ts, m.text, m.from_id, pl.name, pl.look FROM chat_messages m JOIN players pl ON pl.tg_id = m.from_id
         WHERE m.room = ?2 AND m.id > ?3 AND m.ts > ?4 AND ${VISIBLE} ORDER BY m.id DESC LIMIT 60`).bind(myId, room, after, now - KEEP.room);
-  const [rows, unread] = await Promise.all([q.all(), me ? unreadDm(db, myId) : { total: 0, by: {} }]);
+  const [rows, unread, ring] = await Promise.all([q.all(), me ? unreadDm(db, myId) : { total: 0, by: {} }, me ? pendingRing(db, myId, now).catch(() => null) : null]); // ring: a guest at my intercom (worker/visit.js)
   const msgs = rows.results.reverse().map(r => msgOut(r, myId));
   if (other && msgs.length) { // reading a thread marks it read
     const last = msgs[msgs.length - 1].id;
@@ -116,7 +117,7 @@ async function chatPoll(request, env, ctx, H) {
     delete unread.by[other.name]; unread.total = Object.values(unread.by).reduce((s, n) => s + n, 0);
   }
   const h = me && home(me.home);
-  return H.json({ msgs, room: room0, district: h && h.district || null, unread: unread.total, threads: unread.by, player: !!me, ...(other ? { with: { n: other.name, look: look(other.look) } } : {}) });
+  return H.json({ msgs, room: room0, district: h && h.district || null, unread: unread.total, threads: unread.by, player: !!me, ring, ...(other ? { with: { n: other.name, look: look(other.look) } } : {}) });
 }
 async function unreadDm(db, id) {
   const r = await db.prepare(`SELECT pl.name, COUNT(*) AS n FROM chat_messages m JOIN players pl ON pl.tg_id = m.from_id

@@ -3,9 +3,10 @@
 // and the hourly economy cron. Map data © OpenStreetMap contributors (ODbL).
 import STATIC from './static.gen.js';
 import { savePois, encounters, MEET_TEXT } from './meet.js';
-import { postPos, postOuting, getPresence, carOf, adminCar, arrivalsCron } from './presence.js'; // players walking their own character (public/kr/control.js)
+import { postPos, postOuting, getPresence, carOf, adminCar, arrivalsCron, ensurePresence } from './presence.js'; // players walking their own character (public/kr/control.js)
 import { kyivOffset } from '../public/kr/schedule.js';
-import { lifeRoute, lifeCallback, lifeCron } from './chat.js'; // chat, hangouts, needs
+import { visitRoute } from './visit.js'; // going to see another player at home
+import { lifeRoute, lifeCallback, lifeCron, ensureLife } from './chat.js'; // chat, hangouts, needs
 import { lookJson } from './avatar.js';
 
 const JOBS = {
@@ -638,6 +639,7 @@ export default {
       if (url.pathname === '/api/social/friend' && request.method === 'POST') return await socialFriend(request, env, ctx);
       if (url.pathname === '/api/social/ignore' && request.method === 'POST') return await socialIgnore(request, env);
       if (url.pathname === '/api/social/prefs' && request.method === 'POST') return await socialPrefs(request, env);
+      if (url.pathname.startsWith('/api/visit/') && request.method === 'POST') { await ensurePlayers(env.DB); await ensureSocial(env.DB); await ensurePresence(env.DB); await ensureLife(env.DB); return await visitRoute(request, env, ctx, url.pathname, LIFE_H); }
       if (url.pathname.startsWith('/api/chat/') || url.pathname.startsWith('/api/hangout/') || url.pathname === '/api/life/pulse') { await ensurePlayers(env.DB); await ensureSocial(env.DB); return await lifeRoute(request, env, ctx, url, LIFE_H); } // worker/chat.js
       if (url.pathname === '/api/config' && request.method === 'GET') return json({ tg: !!(env.BOT_TOKEN && env.TG_CHANNEL), channel: channelUrl(env), bot: env.BOT_NAME || null });
       if (url.pathname === '/tg/webhook' && request.method === 'POST') return await webhook(request, env, ctx);

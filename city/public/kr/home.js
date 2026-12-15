@@ -1,5 +1,5 @@
 // "Я дома": my own flat as a scene of its own. While it is open the city does not draw at all.
-import { flatPlan, drawFlat, pathIn, walkGrid, CATALOG } from './interior.js';
+import { flatPlan, drawFlat, stairPlan, drawStair, pathIn, walkGrid, CATALOG } from './interior.js';
 import { drawAvatar } from './avatar.js';
 
 const S = 12, TOP = 56; // interior.js: pixels per half-metre cell, wall height above row 0
@@ -19,20 +19,21 @@ const CSS = `#home{position:fixed;inset:0;z-index:4;background:#1d1a28;touch-act
 #home .hm-st{flex:1;min-width:0;padding:10px 14px;border-radius:999px;background:rgba(40,30,38,.78);color:#ffe9c7;font:600 14px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #home button{min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#ffd27a;color:#3a2a20;font:700 15px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #home button.sec{width:44px;padding:0;background:rgba(255,233,199,.92);font-size:20px}
+#home .hm-fl{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:14px 22px;border-radius:18px;background:rgba(40,30,38,.85);color:#ffe9c7;font:700 22px system-ui;pointer-events:none}
 #toast{z-index:40}`;
 
 export class HomeScene {
-  constructor(o) { this.o = o; this.p = null; this.raf = 0; this.av = null; this.path = null; this.act = ''; this.frame = this.frame.bind(this); }
+  constructor(o) { this.o = o; this.opt = {}; this.p = null; this.raf = 0; this.av = null; this.path = null; this.act = ''; this.frame = this.frame.bind(this); }
   isOpen() { return !!this.p; }
   build() {
     if (this.el) return;
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const el = this.el = document.createElement('div'); el.id = 'home'; el.hidden = true;
-    el.innerHTML = '<canvas></canvas><div class="hm-top"><div><b>🏠 Дома</b><small class="hm-sub"></small></div><div class="hm-clk"><b class="hm-t"></b><small class="hm-w"></small></div></div>'
-      + '<div class="hm-bot"><div class="hm-st"></div><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="out">🚪 На улицу</button></div>';
+    el.innerHTML = '<canvas></canvas><div class="hm-top"><div><b class="hm-h">🏠 Дома</b><small class="hm-sub"></small></div><div class="hm-clk"><b class="hm-t"></b><small class="hm-w"></small></div></div>'
+      + '<div class="hm-bot"><div class="hm-st"></div><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="out">🚪 На улицу</button></div><div class="hm-fl" hidden></div>';
     document.body.appendChild(el);
     this.cv = el.querySelector('canvas'); this.g = this.cv.getContext('2d');
-    el.querySelector('[data-k=out]').onclick = () => this.close(true);
+    el.querySelector('[data-k=out]').onclick = () => { if (this.opt.onOut) this.opt.onOut(); else this.close(true); };
     el.querySelector('[data-k=phone]').onclick = () => this.o.phone && this.o.phone();
     let down = null; // drag pans a flat wider than the screen; a short touch is a tap
     this.cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, cx: this.cx, moved: false }; });
@@ -42,25 +43,51 @@ export class HomeScene {
     addEventListener('resize', () => this.p && this.fit());
   }
   // home: { ti, tj, bi, floor, levels, street, district }
-  open(home) {
+  // opt: { owner: whose flat (its look), title, outLabel, onOut, others: () => [{ n, x, y, look, a }], stairs: { door, then } }
+  open(home, opt = {}) {
     if (!home) return false;
-    this.build();
-    const id = home.ti + '_' + home.tj + ':' + home.bi, f = (home.floor | 0) + 1, lv = home.levels | 0, h = hash(id + ':' + f + ':' + (this.o.who ? this.o.who() : ''));
+    this.build(); this.opt = opt; this.home = home; this.figs = new Map();
+    const id = home.ti + '_' + home.tj + ':' + home.bi, f = (home.floor | 0) + 1, lv = home.levels | 0, owner = opt.owner || (this.o.who ? this.o.who() : ''), h = hash(id + ':' + f + ':' + owner);
     const series = lv <= 2 ? 'private' : lv >= 9 ? 'panel9' : lv <= 4 ? 'stalinka' : 'khrushchevka', month = this.o.kyiv().getMonth() + 1;
-    this.p = flatPlan(id + '#' + f + '#' + h, { rooms: 1 + h % 3, series, floor: f, levels: Math.max(lv, f), month });
-    this.grid = walkGrid(this.p); this.fx = this.p.items.length;
-    const d = this.p.doors[0]; this.door = [d[0], d[1]];
-    this.av = { x: d[0], y: d[1], dir: 'up', step: 0 }; this.path = null; this.act = '';
-    const inn = this.near(d[0], d[1] - 3); if (inn) this.go(inn, null);
+    this.flat = () => flatPlan(id + '#' + f + '#' + h, { rooms: 1 + h % 3, series, floor: f, levels: Math.max(lv, f), month });
+    this.el.querySelector('.hm-h').textContent = opt.title || '🏠 Дома';
+    this.el.querySelector('[data-k=out]').textContent = opt.outLabel || '🚪 На улицу';
     this.el.querySelector('.hm-sub').textContent = [home.street, home.floor != null ? f + ' этаж' : '', home.district].filter(Boolean).join(' · ');
-    this.el.hidden = false; this.last = performance.now(); this.cx = null; this.panT = 0; this.fit(); this.status('Дома. Нажми на мебель — займёшься делом');
+    if (opt.stairs && lv > 1) this.enterStairs(id, lv, f, opt.stairs); else this.enterFlat();
+    this.el.hidden = false; this.last = performance.now();
     if (!this.raf) this.raf = requestAnimationFrame(this.frame);
     if (this.o.changed) this.o.changed(true);
     return true;
   }
+  setPlan(p) { this.p = p; this.grid = walkGrid(p); this.cx = null; this.panT = 0; this.path = null; this.pending = null; this.act = ''; }
+  enterFlat() {
+    this.mode = 'flat'; this.setPlan(this.flat());
+    const d = this.p.doors[0]; this.door = [d[0], d[1]];
+    this.av = { x: d[0], y: d[1], dir: 'up', step: 0 };
+    const inn = this.near(d[0], d[1] - 3); if (inn) this.go(inn, null);
+    this.fit(); this.status(this.opt.owner ? 'В гостях. Нажми на мебель — займёшься делом' : 'Дома. Нажми на мебель — займёшься делом');
+  }
+  // the stairwell: in at the street door, up the flights floor by floor (a counter), along the landing to the door, a knock
+  enterStairs(id, lv, f, st) {
+    this.mode = 'stairs'; this.setPlan(stairPlan(id + '#stairs', { levels: lv }));
+    const P = this.p, n = P.doors.length - 3, di = 3 + hash(id + ':' + f) % n, dd = P.doors[di];
+    this.av = { x: P.doors[0][0], y: P.doors[0][1], dir: 'up', step: 0 }; this.fit();
+    const fl = this.el.querySelector('.hm-fl'), wait = ms => new Promise(r => setTimeout(r, ms)), walk = to => new Promise(r => { this.go(to, null); this.arrived = r; if (!this.path) r(); });
+    this.status('Подъезд. Поднимаюсь на ' + f + ' этаж…');
+    (async () => {
+      await walk([9, 7]);
+      for (let k = 2; k <= f && this.mode === 'stairs'; k++) { fl.hidden = false; fl.textContent = '⬆ ' + k + ' этаж'; this.av.y = 7; await wait(f > 6 ? 450 : 750); }
+      fl.hidden = true; if (this.mode !== 'stairs') return;
+      await walk([dd[0], 1]); if (this.mode !== 'stairs') return;
+      this.av.dir = 'up'; this.status('Тук-тук-тук… 🚪'); if (this.o.buzz) this.o.buzz('medium');
+      await wait(1600); if (this.mode !== 'stairs') return;
+      this.status(st.text || 'Дверь открывается'); await wait(700); if (this.mode !== 'stairs') return;
+      this.enterFlat(); if (st.then) st.then();
+    })();
+  }
   close(out) {
     if (!this.p) return;
-    this.p = null; this.el.hidden = true; cancelAnimationFrame(this.raf); this.raf = 0;
+    this.p = null; this.mode = null; this.el.hidden = true; this.el.querySelector('.hm-fl').hidden = true; cancelAnimationFrame(this.raf); this.raf = 0;
     if (this.o.changed) this.o.changed(false, out);
   }
   fit() {
@@ -94,7 +121,7 @@ export class HomeScene {
     return hit;
   }
   tap(px, py) {
-    if (!this.p) return;
+    if (!this.p || this.mode !== 'flat') return;
     const [x, y] = this.cellAt(px, py), it = this.itemAt(x, y);
     if (it) {
       const c = CATALOG[it[0]], [w, h] = it[3] % 2 ? [c.h, c.w] : [c.w, c.h], at = [Math.round(this.av.x), Math.round(this.av.y)];
@@ -121,11 +148,11 @@ export class HomeScene {
     const dt = Math.min(0.1, (now - this.last) / 1000), t = now / 1000; this.last = now;
     const a = this.av;
     if (this.path) { // 2.6 cells (1.3 m) a second
-      let left = dt * 2.6;
+      let left = dt * (this.mode === "stairs" ? 4.2 : 2.6);
       while (left > 0 && this.path) {
         const [tx, ty] = this.path[this.pi], dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy);
         if (d > 1e-4) a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-        if (d <= left) { a.x = tx; a.y = ty; left -= d; if (++this.pi >= this.path.length) this.path = null; }
+        if (d <= left) { a.x = tx; a.y = ty; left -= d; if (++this.pi >= this.path.length) { this.path = null; if (this.arrived) { const r = this.arrived; this.arrived = null; r(); } } }
         else { a.x += dx / d * left; a.y += dy / d * left; left = 0; }
       }
       a.step = this.path ? 1 + Math.floor(t * 8) % 4 : 0;
@@ -139,7 +166,15 @@ export class HomeScene {
     g.fillStyle = night > 0.5 ? '#16131f' : '#2a2433'; g.fillRect(0, 0, innerWidth, innerHeight);
     drawFlat(g, this.p, { scale: s * 2 * S, ox: this.ox, oy: this.oy, night, snow: this.o.snow(), time: t });
     g.save(); g.translate(this.ox, this.oy); g.scale(s, s); g.imageSmoothingEnabled = false;
-    drawAvatar(g, (a.x + 0.5) * S, (a.y + 0.8) * S, this.o.look(), a.dir, a.step, 12.5);
+    const figs = this.opt.others && this.mode === 'flat' ? this.opt.others() : null, items = [[a.y, () => drawAvatar(g, (a.x + 0.5) * S, (a.y + 0.8) * S, this.o.look(), a.dir, a.step, 12.5)]];
+    if (figs) for (const o of figs) { // the others in the flat: they glide to their reported cell
+      if (!Number.isFinite(o.x)) continue;
+      let F = this.figs.get(o.n); if (!F) this.figs.set(o.n, F = { x: o.x, y: o.y, dir: 'down', step: 0 });
+      const dx = o.x - F.x, dy = o.y - F.y, d = Math.hypot(dx, dy), v = Math.min(d, dt * 2.6);
+      if (d > 0.02) { F.x += dx / d * v; F.y += dy / d * v; F.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); F.step = 1 + Math.floor(t * 8) % 4; } else F.step = 0;
+      items.push([F.y, () => { drawAvatar(g, (F.x + 0.5) * S, (F.y + 0.8) * S, o.look, F.dir, F.step, 12.5); g.font = '600 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,38,.75)'; const w = g.measureText(o.n).width + 8; g.fillRect((F.x + 0.5) * S - w / 2, (F.y + 0.8) * S - 52, w, 12); g.fillStyle = '#ffe9c7'; g.fillText(o.n, (F.x + 0.5) * S, (F.y + 0.8) * S - 43); }]);
+    }
+    items.sort((p, q) => p[0] - q[0]); for (const it of items) it[1]();
     g.restore();
     if (night > 0.3) { // a warm lamp-lit vignette in the evening
       const r = Math.max(innerWidth, innerHeight), gr = g.createRadialGradient(innerWidth / 2, innerHeight / 2, r * 0.2, innerWidth / 2, innerHeight / 2, r * 0.75);

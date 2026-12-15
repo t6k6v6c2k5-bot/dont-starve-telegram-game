@@ -245,7 +245,7 @@ export class Chat {
     const first = tab === 'dm' ? !this.dmLast.has(to) : this.last[tab] == null;
     this.player = !!d.player;
     const prevU = this.unread;
-    this.unread = d.unread || 0; this.byThread = d.threads || {};
+    this.unread = d.unread || 0; this.byThread = d.threads || {}; if (d.ring && this.o.onRing) this.o.onRing(d.ring); // a guest at my intercom (kr/visit.js)
     this.badge();
     if (this.unread > prevU && !(this.isOpen() && this.tab === 'dms')) {
       const who = Object.keys(this.byThread)[0];
