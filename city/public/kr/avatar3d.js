@@ -226,7 +226,17 @@ export function drawAvatar3d(ctx, x, y, look, dir, step, scale = 1) {
   tr.x = x; tr.y = y; tr.t = t;
   const nw = M.nf - 1, walking = t - tr.mv < 0.3;
   const fi = walking ? 1 + (Math.floor(tr.ph * nw) % nw + nw) % nw : 0;
-  const sh = mapSheet(av, key), k = M.disp / M.ppm * scale / 0.85, w = M.cw * k, h = M.ch * k;
+  return drawMapFrame(ctx, x, y, mapSheet(av, key), dir, fi, scale);
+}
+// Indoor scenes can cache the sheet and advance the walk cycle themselves.
+export function indoorAvatar(look, scale) {
+  if (!avReady('m')) return null;
+  const av = avOfLook(look); if (!av) return null;
+  const sheet = mapSheet(av), frames = S.meta.m.nf - 1;
+  return (ctx, x, y, dir, step) => drawMapFrame(ctx, x, y, sheet, dir, step ? 1 + Math.floor((step - 1) * frames / 4) : 0, scale);
+}
+function drawMapFrame(ctx, x, y, sh, dir, fi, scale) {
+  const M = S.meta.m, k = M.disp / M.ppm * scale / 0.85, w = M.cw * k, h = M.ch * k;
   ctx.fillStyle = 'rgba(40,55,80,.25)'; ctx.beginPath(); ctx.ellipse(x + 0.15, y, w * 0.24, w * 0.09, 0, 0, 7); ctx.fill();
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sh, fi * M.cw, (ROW[dir] || 0) * M.ch, M.cw, M.ch, x - w / 2, y - M.ay * k, w, h);
