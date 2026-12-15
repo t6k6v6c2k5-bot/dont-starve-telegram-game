@@ -62,6 +62,42 @@ function lamps(ctx, c, len, w, zf, night, braking) {
   }
 }
 
+// ---- vehicles modelled in Sculta (tools/models, rendered by tools/render3d.py): one picture per 360/n degrees of heading,
+// anchored at the centre; cars carry a paint mask so one model takes any body colour
+export const VEH = { ready: false, info: {}, img: null, tint: new Map() };
+export async function loadVehicles(base) {
+  try {
+    VEH.info = await fetch(base + 'veh/veh.json').then(r => r.json());
+    const img = new Image(); img.src = base + 'veh/atlas.webp'; await img.decode();
+    VEH.img = img; VEH.ready = true;
+  } catch (e) { console.warn('vehicles', e); }
+}
+function vehFrame(name, c, col) {
+  const m = VEH.ready && VEH.info[name]; if (!m) return null;
+  const n = m.f.length, k = ((Math.round(-Math.atan2(c.dy, c.dx) / (Math.PI * 2) * n) % n) + n) % n, f = m.f[k];
+  if (!f) return null;
+  const [x, y, w, h, mx, my] = f;
+  if (!col || mx < 0) return { src: VEH.img, sx: x, sy: y, w, h, ppm: m.ppm };
+  const key = name + k + col;
+  let cv = VEH.tint.get(key);
+  if (!cv) { // the grey body, the colour multiplied in through the paint mask
+    cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d'); g.drawImage(VEH.img, x, y, w, h, 0, 0, w, h);
+    const l = document.createElement('canvas'); l.width = w; l.height = h;
+    const lg = l.getContext('2d'); lg.fillStyle = col; lg.fillRect(0, 0, w, h); lg.globalCompositeOperation = 'destination-in'; lg.drawImage(VEH.img, mx, my, w, h, 0, 0, w, h);
+    g.globalCompositeOperation = 'multiply'; g.drawImage(l, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(VEH.img, x, y, w, h, 0, 0, w, h);
+    VEH.tint.set(key, cv); if (VEH.tint.size > 600) VEH.tint.delete(VEH.tint.keys().next().value);
+  }
+  return { src: cv, sx: 0, sy: 0, w, h, ppm: m.ppm };
+}
+// draw a Sculta vehicle centred on (x, y); false if not loaded
+export function drawVeh(ctx, name, c, col) {
+  const fr = vehFrame(name, c, col); if (!fr) return false;
+  const W = fr.w / fr.ppm, H = fr.h / fr.ppm;
+  ctx.drawImage(fr.src, fr.sx, fr.sy, fr.w, fr.h, c.x - W / 2, c.y - H / 2, W, H);
+  return true;
+}
+
 // ---- passenger cars: lofted models (cars.js) baked into sprites per model, colour, heading (64 steps) and scale
 const carSprites = new Map(); let carPx = 0;
 const HB = 64;
@@ -100,7 +136,8 @@ export function drawVehicle(ctx, c, night, now = performance.now() / 1000) {
   carShadow(ctx, c, L - 0.2, W - 0.05, 1.2);
   const m = ctx.getTransform(), scr = Math.hypot(m.a, m.b);
   let d = null;
-  if (scr > 60 && c.v > 0.05) { // close up and moving: drawn live, every degree of a turn (parked cars stay sprites)
+  if (drawVeh(ctx, police ? 'car_police' : 'car_' + model, c, police ? null : col)) { /* the Sculta model */ }
+  else if (scr > 60 && c.v > 0.05) { // close up and moving: drawn live, every degree of a turn (parked cars stay sprites)
     ctx.save(); ctx.translate(c.x, c.y);
     d = police ? drawPolicePrius(ctx, c, now) : drawCarBody(ctx, model, { dx: c.dx, dy: c.dy, snowy: c.snowy }, col);
     ctx.restore();
@@ -138,7 +175,7 @@ function lightBar(ctx, c, f1, r1, z, now) {
 }
 function marshrutka(ctx, c, night) { // Bogdan A092 on the Isuzu chassis, in the city's yellow
   shadowOf(ctx, c, 7.05, 1.2);
-  ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 'a092', c); ctx.restore();
+  if (!drawVeh(ctx, 'bus_a092', c)) { ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 'a092', c); ctx.restore(); }
   lamps(ctx, c, 7.05, 1.0, 0.8, night, c.v !== undefined && c.v < 2);
 }
 function truck(ctx, c, night) {
@@ -151,13 +188,13 @@ function truck(ctx, c, night) {
 // trolleybus: LAZ E183, 12 m, its two poles trailing back and up to the pair of contact wires at 5.8 m
 function trolleybus(ctx, c, night) {
   shadowOf(ctx, c, 12, 1.35);
-  ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 'laz', c); ctx.restore();
+  if (!drawVeh(ctx, 'bus_laz', c)) { ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 'laz', c); ctx.restore(); }
   lamps(ctx, c, 12, 1.05, 0.9, night, c.v !== undefined && c.v < 2);
 }
 export function drawTramModel(ctx, t) { // Tatra T3SU, 14 m, cream and red, the pantograph to the single wire
   const c = { x: t.x, y: t.y, dx: t.dx, dy: t.dy }, L = 14;
   shadowOf(ctx, c, L, 1.35);
-  ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 't3', c); ctx.restore();
+  if (!drawVeh(ctx, 'tram_t3', c)) { ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 't3', c); ctx.restore(); }
   // the driver in the front cab window (a woman in a red-orange vest, as most Kryvyi Rih tram drivers), passengers inside
   if (!(c.dy > 0.02)) return; const dr = S(G(c, L / 2 - 1.0, 0), 2.2); // only through the windscreen we see ctx.fillStyle = '#e8c3a0'; ctx.fillRect(dr[0] - 0.16, dr[1] - 0.32, 0.32, 0.3); ctx.fillStyle = '#e0602a'; ctx.fillRect(dr[0] - 0.24, dr[1] - 0.03, 0.48, 0.35);
 }
@@ -186,6 +223,10 @@ function drawOfficer0(ctx, o, now) {
 export function drawBelaz(ctx, t) {
   const c = { x: t.x, y: t.y, dx: t.dx, dy: t.dy }, L = 11.5, W = 3.2;
   shadowOf(ctx, c, L, W + 0.2);
+  if (drawVeh(ctx, 'belaz', c)) { // the Sculta model; the ore heap goes on live
+    if (t.loaded) { const p = S(G(c, -1.5, 0), 6.0); ctx.fillStyle = '#7f3e29'; ctx.beginPath(); ctx.ellipse(p[0], p[1], 3.9, 2.6, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill(); ctx.fillStyle = '#9b4a2f'; ctx.beginPath(); ctx.ellipse(p[0], p[1] - 0.6, 2.8, 1.7, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(240,244,248,.5)'; ctx.beginPath(); ctx.ellipse(p[0] - 0.4, p[1] - 0.9, 1.5, 0.8, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill(); }
+    return;
+  }
   ctx.fillStyle = '#111316'; // six huge tyres, 3.2 m
   for (const a of [3.6, -2.6, -4.3]) for (const b of [-W + 0.5, W - 0.5]) { const p = S(G(c, a, b), 1.6); ctx.beginPath(); ctx.ellipse(p[0], p[1], 1.55, 1.35, 0, 0, 7); ctx.fill(); }
   block(ctx, c, L / 2, -L / 2, W - 0.4, L / 2, -L / 2, W - 0.4, 1.0, 2.6, '#3a3d40', null);                 // chassis

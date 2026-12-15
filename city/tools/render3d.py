@@ -19,7 +19,8 @@ MODELS = os.path.join(ROOT, 'tools', 'models')
 OUT = os.path.join(ROOT, 'assets', 'gen', 'spr3d')
 SCULTA = os.environ.get('SCULTA', 'sculta')
 K = 0.8
-PPM = 24          # output pixels per metre
+PPM = 24          # output pixels per metre (vehicles: VPPM)
+VPPM = 16
 SS = 3            # supersampling
 SUN = np.array([-0.5, -0.55, 0.67])  # towards the sun in (east, north, up): low, from the south-west
 SUN /= np.linalg.norm(SUN)
@@ -71,22 +72,24 @@ def glb_meshes(path):
                     col = list(col)
                     col = [c ** (1 / 2.2) for c in col[:3]] + [col[3] if len(col) > 3 else 1.0]  # back to display sRGB
                     if mt.get('emissiveFactor') and max(mt['emissiveFactor']) > 0.3: col.append('emi')
+                    if mt.get('name', '').startswith('paint'): col.append('paint')
                 out.append((tri, col))
         for c in node.get('children', []): walk(c, M)
     for r in js['scenes'][js.get('scene', 0)]['nodes']: walk(r, np.eye(4))
     return out
 
 
-def raster(meshes, heading=None, snow=True):
+def raster(meshes, heading=None, snow=True, ppm=None):
+    ppm = ppm or PPM
     tris, cols = [], []
     for tri, col in meshes:
         tris.append(tri); cols += [col] * len(tri)
     T = np.concatenate(tris)
     if heading is not None:  # turn about the centre for vehicles
-        c = (T.reshape(-1, 3).min(0) + T.reshape(-1, 3).max(0)) / 2; c[2] = 0
+        c = np.zeros(3)  # vehicles are modelled about their centre, front toward +x
         a = heading; R = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
         T = (T - c) @ R.T
-    s = PPM * SS
+    s = ppm * SS
     X = T[..., 0] * s; Y = (-T[..., 1] - T[..., 2] * K) * s; D = -T[..., 1] * K + T[..., 2]
     up = lambda v: np.ceil(v / SS) * SS
     m = up(max(-X.min(), X.max()) + 2)
@@ -97,7 +100,7 @@ def raster(meshes, heading=None, snow=True):
         m = up(max(-Y.min(), Y.max()) + 2)
         y0, y1 = -m, m
     W, H = int(x1 - x0), int(y1 - y0)
-    img = np.zeros((H, W, 4)); zb = np.full((H, W), -1e9)
+    img = np.zeros((H, W, 4)); zb = np.full((H, W), -1e9); pm = np.zeros((H, W))
     e1 = T[:, 1] - T[:, 0]; e2 = T[:, 2] - T[:, 0]; N = np.cross(e1, e2)
     nl = np.linalg.norm(N, axis=1); N = N / np.maximum(nl[:, None], 1e-12)
     for i in range(len(T)):
@@ -121,7 +124,7 @@ def raster(meshes, heading=None, snow=True):
         if not w.any(): continue
         col = cols[i]
         c = np.array(col[:3], float)
-        if len(col) > 4:  # emissive: unlit
+        if 'emi' in col[4:]:  # emissive: unlit
             sh = c
         else:
             ndl = max(0.0, float(n @ SUN)); up = max(0.0, n[2])
@@ -131,6 +134,7 @@ def raster(meshes, heading=None, snow=True):
         sub[w] = dd[w]
         reg = img[by0:by1 + 1, bx0:bx1 + 1]
         reg[w, :3] = np.clip(sh, 0, 1); reg[w, 3] = col[3]
+        pm[by0:by1 + 1, bx0:bx1 + 1][w] = 1.0 if 'paint' in col[4:] else 0.0
     # a dark outline where depth jumps (the pixel-art contour), then downsample
     a = img[..., 3] > 0
     edge = np.zeros_like(a)
@@ -144,7 +148,10 @@ def raster(meshes, heading=None, snow=True):
     alpha = im[..., 3].mean((1, 3))
     rgb = (im[..., :3] * im[..., 3:4]).sum((1, 3)) / np.maximum(im[..., 3].sum((1, 3))[..., None], 1e-6)
     out = np.dstack([rgb, alpha])
-    return Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), 'RGBA'), ww / s
+    msk = pm[:hh, :ww].reshape(hh // SS, SS, ww // SS, SS).mean((1, 3))
+    im_ = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8), 'RGBA')
+    mk = Image.fromarray((np.clip(msk, 0, 1) * 255).astype(np.uint8), 'L') if pm.any() else None
+    return im_, ww / s, mk
 
 
 def build(name):
@@ -157,16 +164,53 @@ def build(name):
     first = open(src).readline()
     os.makedirs(OUT, exist_ok=True)
     made = []
-    if first.startswith('# dirs:'):
+    if first.startswith('# dirs:'):  # vehicles: frames go to their own atlas (build/map/veh)
         n = int(first.split(':')[1])
+        frames = []
         for k in range(n):
-            im, wm = raster(meshes, heading=k * 2 * np.pi / n)
-            im.save(os.path.join(OUT, f'{name}_{k}.png')); made.append((f'{name}_{k}', wm))
-    else:
-        im, wm = raster(meshes)
-        im.save(os.path.join(OUT, name + '.png')); made.append((name, wm))
-    print('ok', name, len(made), made[0][1])
+            im, wm, mk = raster(meshes, heading=k * 2 * np.pi / n, snow=False, ppm=VPPM)
+            frames.append((im, mk))
+        VEH[name] = frames
+        print('ok', name, n, 'dirs', frames[0][0].size)
+        return []
+    im, wm, _ = raster(meshes)
+    im.save(os.path.join(OUT, name + '.png')); made.append((name, wm))
+    print('ok', name, wm)
     return made
+
+
+VEH = {}
+def pack_vehicles():
+    """build/map/veh/atlas.webp + veh.json: {name: {"ppm":20, "f":[[x,y,w,h,mx,my]...]}} (mx<0: no paint mask); frame k = heading k*360/n
+    counter-clockwise from east in map terms (north up), anchored at the picture centre"""
+    outd = os.path.join(ROOT, 'build', 'map', 'veh'); os.makedirs(outd, exist_ok=True)
+    tiles = []
+    for name, frames in VEH.items():
+        for k, (im, mk) in enumerate(frames):
+            bb = im.getbbox() or (0, 0, 1, 1)
+            # crop symmetric about the centre so the anchor stays in the middle
+            cx, cy = im.width / 2, im.height / 2
+            hx = max(cx - bb[0], bb[2] - cx); hy = max(cy - bb[1], bb[3] - cy)
+            box = (int(cx - hx), int(cy - hy), int(np.ceil(cx + hx)), int(np.ceil(cy + hy)))
+            tiles.append((name, k, im.crop(box), mk.crop(box) if mk else None))
+    tiles.sort(key=lambda t: -t[2].height)
+    AW, x, y, rowh, pos = 2048, 0, 0, 0, []
+    for name, k, im, mk in tiles:
+        for part in ([im, mk] if mk else [im]):
+            if x + part.width > AW: x, y, rowh = 0, y + rowh + 2, 0
+            pos.append((x, y)); x += part.width + 2; rowh = max(rowh, part.height)
+    atlas = Image.new('RGBA', (AW, y + rowh), (0, 0, 0, 0))
+    meta, i = {}, 0
+    for name, k, im, mk in tiles:
+        px, py = pos[i]; i += 1; atlas.paste(im, (px, py))
+        mx = my = -1
+        if mk:
+            mx, my = pos[i]; i += 1
+            a = Image.new('RGBA', mk.size, (255, 255, 255, 0)); a.putalpha(mk); atlas.paste(a, (mx, my))
+        meta.setdefault(name, {'ppm': VPPM, 'f': [None] * len(VEH[name])})['f'][k] = [px, py, im.width, im.height, mx, my]
+    atlas.save(os.path.join(outd, 'atlas.webp'), quality=88, method=6)
+    json.dump(meta, open(os.path.join(outd, 'veh.json'), 'w'), separators=(',', ':'))
+    print('veh atlas', atlas.size, os.path.getsize(os.path.join(outd, 'atlas.webp')) // 1024, 'KB')
 
 
 if __name__ == '__main__':
@@ -177,3 +221,4 @@ if __name__ == '__main__':
     for n in names:
         for nm, wm in build(n): widths[nm] = round(wm, 3)
     json.dump(widths, open(wf, 'w'), indent=0, sort_keys=True)
+    if VEH: pack_vehicles()

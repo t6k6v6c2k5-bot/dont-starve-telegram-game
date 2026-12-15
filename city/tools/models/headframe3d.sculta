@@ -1,0 +1,7 @@
+# a Kryvbas mine headframe (kopior): a steel A-frame tower, the sheave wheels on top, the hoist house beside, red-white
+legs = [tube([(x, 1.0, 0), (x * 0.35, 4.0, 34)], r=0.35) for x in [-5, 5]] + [tube([(x, 9.0, 0), (x * 0.35, 4.0, 34)], r=0.35) for x in [-5, 5]] | mat("steel", color=(0.62, 0.2, 0.17))
+braces = [tube([(-5 + 3.25 * k / 6, 1.0 + 3.0 * k / 34 * 6, 34 * k / 6), (5 - 3.25 * k / 6, 1.0 + 3.0 * k / 34 * 6, 34 * k / 6)], r=0.15) for k in range(1, 6)] | mat("white", color=(0.9, 0.9, 0.88))
+deck = box(4.4, 4.4, 1.2, z0=34, at=(0, 4.0, 0)) | mat("deckh", color=(0.55, 0.57, 0.6))
+sheaves = [torus(2.2, 0.18, segs=24, rings=6) | rot(90, 0, 0) | move(x, 4.0, 37.2) for x in [-1.1, 1.1]] | mat("sheave", color=(0.2, 0.21, 0.23))
+house = box(14, 10, 12, z0=0, at=(0, 15, 0)) | mat("brick", color=(0.66, 0.38, 0.28))
+roofh = box(14.4, 10.4, 0.5, z0=12, at=(0, 15, 0)) | mat("roofh", color=(0.45, 0.47, 0.5))

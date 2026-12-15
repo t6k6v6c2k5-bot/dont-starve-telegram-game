@@ -1,0 +1,10 @@
+# dirs: 32
+# Bogdan A092 marshrutka (Isuzu chassis) 7.05 x 2.28 x 2.90, the city's yellow
+body = extrude2d([(-3.525, 0.4), (3.525, 0.4), (3.525, 1.12), (3.2, 2.45), (3.1, 2.8), (-3.525, 2.75)], -1.14, 1.14) | rot(90, 0, 0) | mat("yellow", color=(0.95, 0.76, 0.19), roughness=0.4)
+band = box(5.3, 2.3, 1.0, z0=1.3, at=(-0.65, 0, 0)) | mat("glass", color=(0.17, 0.22, 0.28), metallic=0.5, roughness=0.1)
+screen = extrude2d([(3.56, 1.15), (3.24, 2.4), (3.17, 2.4), (3.49, 1.15)], -1.05, 1.05) | rot(90, 0, 0) | mat("glass", color=(0.17, 0.22, 0.28), metallic=0.5, roughness=0.1)
+display = box(0.08, 1.4, 0.25, z0=2.45, at=(3.17, 0, 0)) | mat("disp", color=(0.95, 0.6, 0.15), emissive=(0.4, 0.2, 0))
+door = box(0.95, 0.03, 1.85, z0=0.45, at=(1.5, -1.15, 0)) | mat("door", color=(0.17, 0.2, 0.24))
+bumper = [box(0.1, 2.3, 0.3, z0=0.4, at=(x, 0, 0)) for x in [3.55, -3.55]] | mat("bump", color=(0.2, 0.2, 0.22))
+wheels = [cyl(0.385, 0.28, axis="y", segs=16, at=(x, y, 0.385)) for (x, y) in [(2.3, 0.98), (2.3, -0.98), (-1.515, 0.98), (-1.515, -0.98)]] | mat("tyre", color=(0.08, 0.08, 0.09))
+heads = [box(0.05, 0.4, 0.16, z0=0.78, at=(3.53, y, 0)) for y in [0.75, -0.75]] | mat("headl", color=(0.95, 0.96, 0.92))

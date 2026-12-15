@@ -1,0 +1,6 @@
+# a memorial stele with the eternal flame bowl in front
+slab = box(4.0, 1.0, 7.0, z0=0.6, at=(0, 4.0, 0)) | mat("stone", color=(0.78, 0.76, 0.72))
+plinth = box(7.0, 6.0, 0.6, z0=0, at=(0, 3.0, 0)) | mat("granite", color=(0.42, 0.4, 0.42))
+plaque = box(2.6, 0.06, 1.6, z0=3.0, at=(0, 3.48, 0)) | mat("bronze", color=(0.55, 0.42, 0.25), metallic=0.8)
+star = cyl(0.8, 0.5, segs=5, z0=0.6, at=(0, 1.4, 0)) | mat("granite2", color=(0.3, 0.28, 0.3))
+flame = cone(0.35, 0.0, 0.9, segs=8, z0=1.1, at=(0, 1.4, 0)) | mat("flame", color=(1.0, 0.62, 0.15), emissive=(1.0, 0.5, 0.1))

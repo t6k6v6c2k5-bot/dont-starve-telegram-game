@@ -1,0 +1,13 @@
+# dirs: 32
+# LAZ E183 trolleybus 11.97 x 2.50 x 3.05: white with a blue skirt, the roof pod and the two poles up to the wires at 5.8 m
+body = extrude2d([(-5.985, 0.32), (5.985, 0.32), (5.985, 1.0), (5.82, 2.66), (5.76, 2.98), (-5.985, 2.95)], -1.25, 1.25) | rot(90, 0, 0) | mat("white", color=(0.91, 0.92, 0.91), roughness=0.4)
+skirt = box(11.9, 2.52, 0.3, z0=0.32, at=(0, 0, 0)) | mat("blue", color=(0.18, 0.43, 0.71))
+band = box(9.7, 2.52, 1.48, z0=1.12, at=(-0.75, 0, 0)) | mat("glass", color=(0.16, 0.21, 0.27), metallic=0.5, roughness=0.1)
+cab = box(1.2, 2.52, 1.6, z0=1.0, at=(5.1, 0, 0)) | mat("glass", color=(0.16, 0.21, 0.27), metallic=0.5, roughness=0.1)
+screen = extrude2d([(6.02, 1.0), (5.86, 2.6), (5.79, 2.6), (5.95, 1.0)], -1.15, 1.15) | rot(90, 0, 0) | mat("glass", color=(0.16, 0.21, 0.27), metallic=0.5, roughness=0.1)
+display = box(0.06, 1.6, 0.26, z0=2.66, at=(5.86, 0, 0)) | mat("disp", color=(0.95, 0.6, 0.15), emissive=(0.4, 0.2, 0))
+doors = [box(1.0, 0.03, 2.2, z0=0.34, at=(x, -1.26, 0)) for x in [5.1, 0.0, -3.9]] | mat("door", color=(0.17, 0.2, 0.24))
+pod = box(5.1, 1.9, 0.45, z0=2.98, at=(-1.65, 0, 0)) | mat("pod", color=(0.85, 0.87, 0.89))
+poles = [tube([(0.5, y, 3.44), (-4.9, y, 5.8)], r=0.045) for y in [-0.3, 0.3]] | mat("pole", color=(0.13, 0.15, 0.17))
+wheels = [cyl(0.48, 0.3, axis="y", segs=16, at=(x, y, 0.48)) for (x, y) in [(3.36, 1.06), (3.36, -1.06), (-2.49, 1.06), (-2.49, -1.06)]] | mat("tyre", color=(0.08, 0.08, 0.09))
+heads = [box(0.05, 0.3, 0.17, z0=0.55, at=(6.0, y, 0)) for y in [0.9, -0.9]] | mat("headl", color=(0.95, 0.96, 0.92))

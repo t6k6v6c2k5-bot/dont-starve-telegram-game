@@ -1,0 +1,6 @@
+# a T-34 tank on a pedestal (the war memorials of Kryvyi Rih)
+ped = box(7.5, 4.6, 1.6, z0=0, at=(0, 2.3, 0)) | mat("granite", color=(0.45, 0.43, 0.44))
+hull = extrude2d([(-3.0, 1.6), (3.0, 1.6), (3.3, 2.3), (2.4, 2.9), (-2.8, 2.9), (-3.1, 2.3)], -1.5, 1.5) | rot(90, 0, 0) | move(0, 2.3, 0) | mat("green", color=(0.27, 0.34, 0.22))
+tracks = [box(6.4, 0.55, 0.85, z0=1.6, at=(0, 2.3 + y, 0)) for y in [-1.3, 1.3]] | mat("track", color=(0.2, 0.21, 0.2))
+turret = cyl(1.15, 0.8, segs=8, z0=2.9, at=(-0.3, 2.3, 0)) | mat("green", color=(0.27, 0.34, 0.22))
+gun = cyl(0.1, 3.0, axis="x", at=(1.9, 2.3, 3.3)) | mat("green", color=(0.27, 0.34, 0.22))

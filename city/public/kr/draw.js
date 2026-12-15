@@ -1226,8 +1226,8 @@ const PROP_SPR = {
   ore_pile: ['ore_pile'], pipes: ['pipes'], crane: ['crane'], scrap: ['belaz', 'flatcar', 'hopper', 'conveyor'],
   bus_stop: ['bus_stop3d'], tram_stop: ['bus_stop3d'], kiosk: ['kiosk3d'], shed: ['shed_a', 'shed_c', 'shed_bins'], laundry: ['laundry'], well: ['well'],
   dovecote: ['dovecote'], billboard: ['billboard', 'billboard_l'], signal: ['signal'], pylon: ['pylon'], pole: ['pole_c', 'pole_w', 'pole_c'],
-  headframe: ['headframe'], tvtower: ['tvtower'],
-  memorial: ['obelisk', 'stele', 'statue', 'flame', 'obelisk', 'stele', 'statue', 'tank'], urn: ['urn', 'bin'], gazebo: ['gazebo3d', 'gazebo3d', 'pergola'],
+  headframe: ['headframe3d'], tvtower: ['tvtower'],
+  memorial: ['obelisk3d', 'stele3d', 'statue', 'tank3d', 'obelisk3d', 'stele3d', 'statue', 'flame'], urn: ['urn', 'bin'], gazebo: ['gazebo3d', 'gazebo3d', 'pergola'],
 };
 export const TALL = new Set(['pylon', 'pole', 'memorial', 'billboard', 'lamp', 'headframe', 'tvtower']);
 const BUSH_SPR = ['juniper', 'thuja', 'lilac', 'shrub', 'rosehip', 'hedge', 'spruce_s', 'shrub'];

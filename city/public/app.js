@@ -1,7 +1,7 @@
 // Pixel Kryvyi Rih: the real city from OpenStreetMap in a winter pixel style.
 // Followers of the Instagram account live in its flats; zoom in to see them at home.
 import { LM_PAD, drawClockDial } from './kr/landmarks.js';
-import { drawOfficer, drawBelaz, drawRailCar } from './kr/vehicles.js';
+import { drawOfficer, drawBelaz, drawRailCar, loadVehicles } from './kr/vehicles.js';
 import { drawLiftGate } from './kr/industry.js';
 import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
@@ -33,6 +33,7 @@ if (tg && tg.initData) { tg.ready(); tg.expand(); try { tg.setHeaderColor && tg.
 // ---------------------------------------------------------------- boot
 const meta = await loadMeta();
 await Promise.all([loadTextures(MAP_BASE), loadSprites(MAP_BASE)]);
+loadVehicles(MAP_BASE); // the Sculta vehicle atlas arrives a moment later: until then the coded models drive
 const MW = meta.w, MH = meta.h, [CX, CY] = meta.center;
 const manifest = await fetch('assets/manifest.json').then(r => r.json());
 const peopleImg = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = manifest.resident.image; });

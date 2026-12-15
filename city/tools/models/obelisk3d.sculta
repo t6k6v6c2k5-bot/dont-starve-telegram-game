@@ -1,0 +1,5 @@
+# the soviet glory obelisk on a stepped granite base
+base = [box(6 - k * 1.4, 6 - k * 1.4, 0.5, z0=k * 0.5, at=(0, 3, 0)) for k in range(3)] | mat("granite", color=(0.42, 0.4, 0.42))
+shaft = loft([(1.5, [(-1.0, 2.0), (1.0, 2.0), (1.0, 4.0), (-1.0, 4.0)]), (17, [(-0.45, 2.55), (0.45, 2.55), (0.45, 3.45), (-0.45, 3.45)])]) | mat("stone", color=(0.82, 0.8, 0.76))
+tip = cone(0.6, 0.0, 1.6, segs=4, z0=0) | rot(0, 0, 45) | move(0, 3, 17) | mat("gold", color=(0.85, 0.66, 0.25), metallic=0.8)
+star = cyl(0.9, 0.15, segs=5, z0=6, at=(0, 1.95, 0)) | rot(0, 0, 0) | mat("red", color=(0.75, 0.12, 0.1))
