@@ -14,7 +14,7 @@ import { pointInRing } from './draw.js';
 import { drawAvatar } from './avatar.js';
 import { Transit, bindTransit } from './transit.js';
 
-export const CONTROL_ON = false; // the feature switch: false = nothing of this module shows or runs unless the URL has ?ctl=1
+export const CONTROL_ON = true; // the feature switch: false = nothing of this module shows or runs unless the URL has ?ctl=1
 const WALK = 1.45, RUN_K = 1.25; // m/s
 const MAIN = new Set(['pri', 'sec', 'ter']);
 const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
