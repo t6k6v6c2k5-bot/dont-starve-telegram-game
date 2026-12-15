@@ -5,6 +5,7 @@ import { drawLandmark, drawLandmarkOverlay, LM_HEIGHT } from './landmarks.js';
 import { bakeCemeteries } from './scenery.js';
 import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrances } from './facade.js';
 import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
+import { drawDealer } from './dealers.js';
 import { bumpsOf } from './traffic.js';
 import { ASSET_V } from './assetv.js';
 import { yardGround, yardRoads, yardProp, roofSnow, snowGrain, playArea } from './yard.js';
@@ -376,6 +377,7 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   if (b.lm && drawLandmark(ctx, b, walls, s, emi)) return;
   const roof = () => { if (b.flags & 8 || (b.kind === 'church' && !(b.flags & 1))) polyHipRoof(ctx, b, outer, wallH, s); else if (b.flags & 1) pitchedRoof(ctx, b, outer, wallH, s); else flatRoof(ctx, b, hk, s); };
   if (b.kind === 'church' && s >= 1) { drawChurch(ctx, b, walls, s, emi, wallH, roof); return; }
+  if (b.dealer && s >= 1) { drawDealer(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
   if (b.atb && s >= 1) { if (!atbFacade(ctx, b, walls, s, emi, wallH)) drawAtb(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
   const fst = s >= 1 && !b.lm && b.kind !== 'church' && facadeStyle(b);
   if (fst) { // walls dressed in the generated facade pictures, the real entrances as door sprites on top

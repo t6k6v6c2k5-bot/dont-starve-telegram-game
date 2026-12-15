@@ -317,8 +317,9 @@ export class Control {
     if (!door) { const r = B.rings[0]; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length, x0 = r[i], y0 = r[i + 1], dx = r[j] - x0, dy = r[j + 1] - y0, L2 = dx * dx + dy * dy || 1, k = Math.max(0, Math.min(1, ((a.x - x0) * dx + (a.y - y0) * dy) / L2)), x = x0 + dx * k, y = y0 + dy * k, d = Math.hypot(x - a.x, y - a.y); if (d < bd) { bd = d; door = { x, y }; } } }
     if (!door) return false;
     const info = this.o.bldInfo ? this.o.bldInfo(B) : {}, s = B.atb ? null : (B.signs || []).find(q => q.name && q.name.length > 1);
-    const [ico, kind] = info.mine ? ['🏠', 'Мой дом'] : B.atb ? ['🛒', 'Супермаркет'] : s ? (SIGN[s.k] || SIGN.other) : ['🏢', B.kind === 'church' ? 'Храм' : B.lv > 2 ? B.lv + '-этажный дом' : 'Здание'];
-    const title = info.mine ? 'Мой дом' : B.atb ? 'АТБ' : s ? s.name : short(B.st) || kind, sub = (info.mine ? short(B.st) : s || B.atb ? kind + (B.st ? ' · ' + short(B.st) : '') : '') + (info.players ? (info.mine ? '' : ' · ') + 'жильцов-игроков: ' + info.players : ''); // never the house number
+    const D = B.dealer;
+    const [ico, kind] = info.mine ? ['🏠', 'Мой дом'] : D ? ['🚗', 'Автосалон'] : B.atb ? ['🛒', 'Супермаркет'] : s ? (SIGN[s.k] || SIGN.other) : ['🏢', B.kind === 'church' ? 'Храм' : B.lv > 2 ? B.lv + '-этажный дом' : 'Здание'];
+    const title = info.mine ? 'Мой дом' : D ? D.n : B.atb ? 'АТБ' : s ? s.name : short(B.st) || kind, sub = D ? 'Автосалон · ' + D.sub : (info.mine ? short(B.st) : s || B.atb ? kind + (B.st ? ' · ' + short(B.st) : '') : '') + (info.players ? (info.mine ? '' : ' · ') + 'жильцов-игроков: ' + info.players : ''); // never the house number
     const tx = door.x, ty = door.y, far = Math.hypot(tx - a.x, ty - a.y) > 300;
     const go = () => { if (far) this.offerWays(tx, ty, info.mine ? { home: true } : { place: title }, title); else this.walkTo(tx, ty, info.mine ? { home: true } : null); };
     this.homePlan = null; this.afterAlight = null; this.wantBoard = null; this.o.buzz('light');
@@ -326,7 +327,8 @@ export class Control {
     const acts = [];
     if (info.mine) acts.push(['🚪 Зайти домой', () => { if (Math.hypot(tx - a.x, ty - a.y) < 30 || !this.active) this.o.enterHome && this.o.enterHome(); else this.o.toast('🚶 Иду домой — зайду, как только дойду', 3000); }, true]);
     else if (info.players) acts.push(['🔔 Домофон', () => { if (Math.hypot(tx - a.x, ty - a.y) < 40 || !this.active) this.o.intercom(B); else { const th = { place: title, icom: B }; if (far) this.offerWays(tx, ty, th, title); else this.walkTo(tx, ty, th); this.o.toast('🚶 Иду к подъезду — там позвоню в домофон', 3000); } }, true]);
-    if (s || B.atb) acts.push([B.atb ? '🛒 Зайти' : '🚪 Зайти', () => this.o.toast(`${ico} Скоро: внутри ${B.atb ? 'АТБ' : title} можно будет что-то купить`, 3000), !info.players]);
+    if (D) acts.push(['🚗 Выбрать машину', () => this.o.openCars && this.o.openCars(), true]);
+    else if (s || B.atb) acts.push([B.atb ? '🛒 Зайти' : '🚪 Зайти', () => this.o.toast(`${ico} Скоро: внутри ${B.atb ? 'АТБ' : title} можно будет что-то купить`, 3000), !info.players]);
     acts.push(['🚶 Подойти', () => go(), false]);
     if (!far && acts.length < 2) return true; // nothing special: just walk there
     this.showCtx(ico, title, sub, acts);

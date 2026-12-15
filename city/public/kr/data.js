@@ -2,6 +2,7 @@
 // Map data © OpenStreetMap contributors (ODbL).
 
 import { entrances } from './facade.js';
+import { dealerOf, dealerLot } from './dealers.js';
 export const MAP_BASE = (new URLSearchParams(location.search).get('map') || '/map/');
 export let META = null;
 // the app is on screen: the tab is visible and Telegram has not minimised the Mini App (Bot API 8 isActive / deactivated)
@@ -190,6 +191,8 @@ function decodeTile(i, j, raw) {
   t.plots = (raw.g || []).map(g => { const ring = ringOf(g[2], ox, oy, q); return { type: g[0], n: g[1], ring, path: pathOf([ring], true), bb: bboxOf(ring) }; });
   yardify(t);
   clearPaved(t);
+  // the real car showrooms (kr/dealers.js): their own dress and clean cars on the forecourt
+  for (const b of t.blds) if (!b.lm && !b.atb && b.lv <= 3) { const d = dealerOf(b); if (d) { b.dealer = d; b._wh = d.h; for (const c of dealerLot(t, b, d, (x, y) => !noParking(t, x, y, null, true))) t.pts.push(c); } }
   return t;
 }
 // trees and small yard props never stand on a carriageway or in a car park: OSM tree points and generated yard
@@ -275,7 +278,7 @@ function yardify(t) {
 }
 // a parked car needs a free spot: not in a house (of this tile or a loaded neighbour), not in another road's lane,
 // and not on a cemetery, in a park or in a works yard
-function noParking(t, x, y, rd) {
+function noParking(t, x, y, rd, lot = false) {
   const near = [t];
   for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const n = getTile(t.i + di, t.j + dj); if (n && n.blds) near.push(n); }
   for (const tt of near) for (const b of tt.blds) {
@@ -291,6 +294,7 @@ function noParking(t, x, y, rd) {
       if (Math.hypot(ax + dx * u - x, ay + dy * u - y) < r.w / 2 + 1.0) return true;
     }
   }
+  if (lot) return false;
   for (const a of t.areas) if ((a.cls === 'cem' || a.cls === 'park' || a.cls === 'ind' || a.cls === 'quarry') && x > a.bb[0] && x < a.bb[2] && y > a.bb[1] && y < a.bb[3] && inRing(a.rings[0], x, y)) return true;
   return false;
 }
