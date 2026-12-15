@@ -1203,7 +1203,7 @@ async function loadMe() {
   if (me.conf.tg && inTg()) { const r = await api('/api/me'); if (r.ok) { me.member = !!r.d.member; me.player = r.d.player; me.channel = r.d.channel; me.car = r.d.car || null; } }
   me.channel = me.channel || me.conf.channel;
   updateMeBtn(); $('mebtn').hidden = VIDEO || TIMELAPSE;
-  social.start(); syncPois(); if (!VIDEO && !TIMELAPSE) { chat.start(); hangouts.start(); }
+  social.start(); syncPois(); focusMe(); if (!VIDEO && !TIMELAPSE) { chat.start(); hangouts.start(); }
 }
 // the places near my home (kr/routine.js) go to the server once, so its cron knows where I go and whom I meet
 async function syncPois() {
@@ -1423,6 +1423,20 @@ async function renderReady(maxMs = 8000) {
 }
 
 // ---------------------------------------------------------------- start
+let startFocus = false; // a link or ?x= chose the view; otherwise the camera goes to where I live (or where I am now)
+function focusMe() {
+  const p = me.player; if (startFocus || !p || !p.home) return;
+  const r = byName.get(('tg:' + p.name).toLowerCase()), h = (r && r.home) || p.home; if (!h) return;
+  const hx = h.ex ?? h.x, hy = h.ey ?? (h.y != null ? flatY(h) : null); if (hx == null || hy == null) return;
+  flyTo(hx, hy, Math.max(cam.z, 4.5), 1400);
+  let n = 0; const k = p.name.toLowerCase(), look = () => { // out in the city: follow the character once it is drawn
+    if (startFocus || ++n > 16) return;
+    const a = social.cur.get(k) || social.prev.get(k);
+    if (a && Math.hypot(a.x - hx, a.y - hy) > 25) { flyTo(a.x, a.y, Math.max(cam.z, 4.5), 1200); return; }
+    setTimeout(look, 500);
+  };
+  setTimeout(look, 1600);
+}
 if (TIMELAPSE) shownN = 0;
 await loadState(statePre);
 if (!TIMELAPSE && !BAKE) {
@@ -1430,8 +1444,9 @@ if (!TIMELAPSE && !BAKE) {
   const startName = params.get('u') || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || (tgUser && byName.has(tgUser.toLowerCase()) ? tgUser : null);
   cam.z = parseFloat(params.get('z') || '2.2');
   if (params.get('x')) { cam.x = parseFloat(params.get('x')); cam.y = parseFloat(params.get('y')); }
+  if (params.get('x')) startFocus = true;
   if (startName && await select(startName, false)) {
-    cam.z = 1.2; const h = selected.home; cam.x = h.x; cam.y = flatY(h);
+    startFocus = true; cam.z = 1.2; const h = selected.home; cam.x = h.x; cam.y = flatY(h);
     const request = cardRequest;
     setTimeout(() => { if (request === cardRequest) select(startName, true); }, 700);
   }
