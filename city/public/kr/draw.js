@@ -6,6 +6,7 @@ import { bakeCemeteries } from './scenery.js';
 import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrances } from './facade.js';
 import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
 import { bumpsOf } from './traffic.js';
+import { ASSET_V } from './assetv.js';
 
 export const K = 0.8;
 export function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
@@ -82,8 +83,8 @@ export const TEX = { ready: false, mods: {}, pats: new Map(), fac: {} };
 const GEN_GROUND = { snow: 'gr_snow', trod: 'gr_trodden', slush: 'gr_asphalt', slushLight: 'gr_asphalt', sidewalk: 'gr_sidewalk', ice: 'gr_ice', quarry: 'gr_quarry', ind: 'gr_ore', plot: 'gr_snow' };
 export async function loadTextures(base) {
   try {
-    const meta = await fetch(base + 'tex/tex.json').then(r => r.json());
-    const img = new Image(); img.src = base + 'tex/atlas.webp'; await img.decode();
+    const meta = await fetch(base + 'tex/tex.json?v=' + ASSET_V).then(r => r.json());
+    const img = new Image(); img.src = base + 'tex/atlas.webp?v=' + ASSET_V; await img.decode();
     const cut = ([x, y, w, h]) => { const c = mkCanvas(w, h); c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h); return c; };
     for (const [name, d] of Object.entries(meta.fac)) { TEX.fac[name] = { col: d.col }; for (const k of Object.keys(d)) if (k !== 'col') TEX.mods[name + ':' + k] = cut(d[k]); }
     for (const [name, r] of Object.entries(meta.sur)) TEX.mods[name] = cut(r);
@@ -94,8 +95,8 @@ export async function loadTextures(base) {
 export const SPR = { ready: false, info: {}, img: null, cache: new Map() };
 export async function loadSprites(base) {
   try {
-    SPR.info = await fetch(base + 'spr/spr.json').then(r => r.json());
-    const img = new Image(); img.src = base + 'spr/atlas.webp'; await img.decode();
+    SPR.info = await fetch(base + 'spr/spr.json?v=' + ASSET_V).then(r => r.json());
+    const img = new Image(); img.src = base + 'spr/atlas.webp?v=' + ASSET_V; await img.decode();
     // December: the bare deciduous trees keep no coloured leaves. Warm saturated pixels (the dry-leaf dots) on their
     // sprites become grey-brown twigs.
     const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0);

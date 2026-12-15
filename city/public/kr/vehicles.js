@@ -2,6 +2,7 @@
 // Body box, tapered glass house, wheels, lights, plates; marshrutka, bus, truck, trolleybus with its two poles,
 // tram, and the Patrol Police (white with the blue band and the light bar).
 import { drawHeavy } from './heavy.js';
+import { ASSET_V } from './assetv.js';
 import { drawCarBody, drawPolicePrius, drawLightBar, CAR_MODELS, MODEL_DIMS } from './cars.js';
 const K = 0.8;
 const DARK = '#1f262e';
@@ -67,9 +68,9 @@ function lamps(ctx, c, len, w, zf, night, braking) {
 export const VEH = { ready: false, info: {}, pages: [], tint: new Map() };
 export async function loadVehicles(base) {
   try {
-    VEH.info = await fetch(base + 'veh/veh.json').then(r => r.json());
+    VEH.info = await fetch(base + 'veh/veh.json?v=' + ASSET_V).then(r => r.json());
     const n = VEH.info._pages || 1;
-    for (let i = 0; i < n; i++) { const img = new Image(); img.src = base + 'veh/atlas' + (i ? i : '') + '.webp'; img.decode().then(() => { VEH.pages[i] = img; VEH.ready = true; }, () => {}); }
+    for (let i = 0; i < n; i++) { const img = new Image(); img.src = base + 'veh/atlas' + (i ? i : '') + '.webp?v=' + ASSET_V; img.decode().then(() => { VEH.pages[i] = img; VEH.ready = true; }, () => {}); }
   } catch (e) { console.warn('vehicles', e); }
 }
 function vehFrame(name, c, col) {
