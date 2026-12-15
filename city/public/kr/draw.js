@@ -113,7 +113,7 @@ export async function loadSprites(base) {
 function spriteAt(name, s, wm, flip) {
   const k = name + '|' + s + '|' + wm + (flip ? 'f' : '');
   let c = SPR.cache.get(k);
-  if (c !== undefined) return c;
+  if (c !== undefined) { if (c) { SPR.cache.delete(k); SPR.cache.set(k, c); } return c; }
   const d = SPR.info[name];
   if (!d) { SPR.cache.set(k, null); return null; }
   const [sx, sy, sw, sh, w0] = d, W = wm || w0, px = Math.max(1, Math.round(W * s)), py = Math.max(1, Math.round(px * sh / sw));
@@ -133,14 +133,15 @@ function spriteAt(name, s, wm, flip) {
   for (let i = 3; i < a.length; i += 4) a[i] = a[i] > 110 ? 255 : 0;
   g.putImageData(id, 0, 0);
   c = { c: out, w: px / s, h: py / s };
-  SPR.cache.set(k, c);
+  SPR.cache.set(k, c); SPR.px = (SPR.px || 0) + px * py;
+  while (SPR.px > 4e6 && SPR.cache.size > 50) { const [k0, v0] = SPR.cache.entries().next().value; SPR.cache.delete(k0); if (v0) SPR.px -= v0.c.width * v0.c.height; }
   return c;
 }
 // draw a sprite with its bottom centre on (x, y); returns false if the sprite is missing
 export function drawSpr(ctx, name, x, y, opts = {}) {
   if (!SPR.ready) return false;
-  const s = Math.max(1, Math.round(Math.abs(ctx.getTransform().a)));
-  const c = spriteAt(name, Math.min(16, s), opts.w, opts.flip);
+  const a = Math.abs(ctx.getTransform().a), s = a <= 1.5 ? 1 : a <= 3 ? 2 : a <= 6 ? 4 : a <= 12 ? 8 : 16; // a few scales only: zooming bakes little
+  const c = spriteAt(name, s, opts.w && Math.round(opts.w * 4) / 4, opts.flip);
   if (!c) return false;
   ctx.drawImage(c.c, x - c.w / 2, y - c.h + (opts.sink || 0) * c.h, c.w, c.h);
   return true;

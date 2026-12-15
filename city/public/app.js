@@ -63,19 +63,23 @@ function adaptDpr(dt) { // a phone that cannot hold the frame rate drops to fewe
   if (frame.manual || BAKE || VIDEO || params.has('hq')) return;
   // judged on the median frame of a 2 s window, never while loading, flying or in the first seconds (those hitches are not the phone)
   const now = performance.now();
-  if (now < 6000 || flight || frame.missing || pointers.size) { adaptDpr.win = []; return; }
+  if (now < 6000 || flight) { adaptDpr.win = []; adaptDpr.t0 = now; return; }
   const win = adaptDpr.win || (adaptDpr.win = []); win.push(dt);
-  if (win.length < 90) return;
-  const med = win.slice().sort((a, c) => a - c)[win.length >> 1]; adaptDpr.win = [];
-  const native = Math.min(2, window.devicePixelRatio || 1);
-  if (med > 0.026) { slowT++; fastT = 0; } else if (med < 0.019) { fastT++; slowT = 0; }
-  if (slowT >= 2 && dprCap > 1) { dprCap = dprCap > 1.5 ? 1.5 : 1; slowT = 0; resize(); }
-  else if (fastT >= 3 && dprCap < native) { dprCap = Math.min(native, dprCap + 0.5); fastT = 0; resize(); }
+  if (now - (adaptDpr.t0 || now) < 1000 || win.length < 6) return;
+  const med = win.slice().sort((a, c) => a - c)[win.length >> 1]; adaptDpr.win = []; adaptDpr.t0 = now;
+  const native = Math.min(2, window.devicePixelRatio || 1), failed = adaptDpr.failed || (adaptDpr.failed = {});
+  if (med > 0.028) { slowT++; fastT = 0; } else if (med < 0.018) { fastT++; slowT = 0; } else { slowT = 0; fastT = 0; }
+  if (slowT >= 2 && dprCap > 1) { failed[dprCap] = now; dprCap = dprCap > 1.5 ? 1.5 : 1; slowT = 0; resize(); }
+  else if (fastT >= 5 && dprCap < native && !pointers.size && !frame.missing) {
+    const up = Math.min(native, dprCap + 0.5);
+    if (!(now - (failed[up] || -1e9) < 60000)) { dprCap = up; fastT = 0; resize(); } // a level that failed within a minute stays off
+  }
 }
 function resize() {
   dpr = Math.min(dprCap, window.devicePixelRatio || 1);
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px';
+  canvas.style.imageRendering = dpr < (window.devicePixelRatio || 1) - 0.01 ? 'pixelated' : 'auto'; // fewer pixels than the screen: keep them square, not blurred
 }
 addEventListener('resize', resize); resize();
 const minZoom = () => Math.min(innerWidth / MW, innerHeight / MH) * 0.95;
@@ -213,26 +217,48 @@ function getChunk(s, cx, cy, budget = true) {
   let c = chunks.get(key);
   if (c) { chunks.delete(key); chunks.set(key, c); return c; }
   const cm = 512 / s, x0 = cx * cm, y0 = cy * cm;
-  if (!needTiles(x0, y0, cm) || (budget && overBudget(7))) return null;
+  if (!needTiles(x0, y0, cm) || (budget && (overBudget(7) || (flight && performance.now() - flight.start < flight.ms * 0.85)))) return null;
   bakedThisFrame++;
   c = mkCanvas(512, 512);
   drawGround(c.getContext('2d'), x0, y0, cm, s, { shadowCanvas, bakeBuildings: s <= 2, shadowAlpha: [0.42, 0.18, 0][lb] });
   chunks.set(key, c);
-  while (chunks.size > 80) chunks.delete(chunks.keys().next().value);
+  while (chunks.size > 44) chunks.delete(chunks.keys().next().value); // ~11 Mpx: a Telegram WebView has little memory
   return c;
 }
 
+// a missing chunk borrows from cached chunks at any other scale: the nearest coarser one, else finer ones drawn down
+const SCALES = [1, 2, 4, 6, 8];
+function standIn(s, cx, cy, cm) {
+  const nt = nightAmount(), lb = nt > 0.6 ? 2 : nt > 0.15 ? 1 : 0;
+  const X0 = cx * cm, Y0 = cy * cm, X1 = X0 + cm, Y1 = Y0 + cm;
+  for (const s2 of SCALES.filter(q => q < s).reverse()) {
+    const cm2 = 512 / s2, ox = Math.floor(X0 / cm2), oy = Math.floor(Y0 / cm2);
+    if (X1 > (ox + 1) * cm2 + 0.01 || Y1 > (oy + 1) * cm2 + 0.01) continue; // not wholly inside one coarser chunk
+    const c2 = chunks.get(s2 + ':' + ox + ':' + oy + ':' + lb);
+    if (c2) { ctx.drawImage(c2, (X0 - ox * cm2) * s2, (Y0 - oy * cm2) * s2, cm * s2, cm * s2, X0, Y0, cm, cm); return true; }
+  }
+  for (const s2 of SCALES.filter(q => q > s)) {
+    const cm2 = 512 / s2; let any = false;
+    for (let oy = Math.floor(Y0 / cm2); oy * cm2 < Y1; oy++) for (let ox = Math.floor(X0 / cm2); ox * cm2 < X1; ox++) {
+      const c2 = chunks.get(s2 + ':' + ox + ':' + oy + ':' + lb);
+      if (c2) { ctx.drawImage(c2, ox * cm2, oy * cm2, cm2, cm2); any = true; }
+    }
+    if (any) return true;
+  }
+  return false;
+}
 // ---------------------------------------------------------------- building sprites
-const sprites = new Map(); let spritePx = 0;
+const sprites = new Map(), spriteScales = new Map(); let spritePx = 0, spritesThisFrame = 0;
 function buildingSprite(b, s, mode, budget = false) {
   const key = b.id + '|' + s + '|' + mode;
   let sp = sprites.get(key);
   if (sp) { sprites.delete(key); sprites.set(key, sp); return sp; }
-  if (budget && overBudget(10)) { // out of time this frame: a cached sprite at another scale stands in, or the building waits a frame
-    for (const s2 of [s / 2, s * 2, s / 4, s * 4]) { const o = sprites.get(b.id + '|' + s2 + '|' + mode); if (o) return o; }
+  if (budget && (spritesThisFrame >= 2 && performance.now() - frameT0 > 10 || flight && spritesThisFrame >= 1)) { // out of time: any cached scale stands in
+    const sc = spriteScales.get(b.id + '|' + mode);
+    if (sc) for (const s2 of [...sc].sort((p, q) => Math.abs(Math.log(p / s)) - Math.abs(Math.log(q / s)))) { const o = sprites.get(b.id + '|' + s2 + '|' + mode); if (o) return o; }
     return null;
   }
-  bakedThisFrame++;
+  spritesThisFrame++; bakedThisFrame++;
   const h = wallHeight(b) + 6 + (b.kind === 'church' ? 16 : 0);
   const pad = LM_PAD[b.lm] || 1.5, X0 = b.bb[0] - pad, X1 = b.bb[2] + pad, Y0 = b.bb[1] - h * K - 1 - (b.lm ? pad : 0), Y1 = b.bb[3] + 1 + (b.lm ? pad : 0);
   const ss = Math.min(s, 1800 / Math.max(X1 - X0, Y1 - Y0));
@@ -241,7 +267,8 @@ function buildingSprite(b, s, mode, budget = false) {
   drawBuilding(g, b, ss, mode, 0.42);
   sp = { c, X0, Y0, w: X1 - X0, h: Y1 - Y0 };
   sprites.set(key, sp); spritePx += c.width * c.height;
-  while (spritePx > 3.2e7 && sprites.size > 10) { const [k0, v0] = sprites.entries().next().value; sprites.delete(k0); spritePx -= v0.c.width * v0.c.height; }
+  const sk = b.id + '|' + mode; (spriteScales.get(sk) || spriteScales.set(sk, new Set()).get(sk)).add(s);
+  while (spritePx > 1.4e7 && sprites.size > 10) { const [k0, v0] = sprites.entries().next().value; sprites.delete(k0); spritePx -= v0.c.width * v0.c.height; const [id0, s0, m0] = k0.split('|'); spriteScales.get(id0 + '|' + m0)?.delete(+s0); }
   return sp;
 }
 
@@ -515,7 +542,7 @@ function frame(now) {
   const z = cam.z, W = innerWidth, H = innerHeight;
   const v = { x0: cam.x - W / 2 / z, y0: cam.y - H / 2 / z, x1: cam.x + W / 2 / z, y1: cam.y + H / 2 / z };
   const night = nightAmount() * (0.85 + 0.15 * Math.max(0, Math.min(1, (z - 0.45) / 0.5))); // keep the overview readable at night
-  bakedThisFrame = 0; frameT0 = performance.now();
+  bakedThisFrame = 0; spritesThisFrame = 0; frameT0 = performance.now();
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#e6edf3'; ctx.fillRect(0, 0, W, H);
@@ -534,11 +561,7 @@ function frame(now) {
         const c = getChunk(s, cx, cy, !BAKE && !frame.force && !VIDEO);
         if (c) { ctx.drawImage(c, cx * cm, cy * cm, cm + 0.5 / z, cm + 0.5 / z); continue; }
         missing = true;
-        for (const s2 of [s / 2, s / 4, s * 2]) { // a coarser (or finer) cached chunk as a stand-in
-          if (s2 < 1 || s2 > 8) continue;
-          const cm2 = 512 / s2, ox = Math.floor(cx * cm / cm2), oy = Math.floor(cy * cm / cm2), c2 = chunks.get(s2 + ':' + ox + ':' + oy);
-          if (c2 && s2 < s) { ctx.drawImage(c2, (cx * cm - ox * cm2) * s2, (cy * cm - oy * cm2) * s2, cm * s2, cm * s2, cx * cm, cy * cm, cm, cm); break; }
-        }
+        standIn(s, cx, cy, cm);
       }
   }
   frame.missing = missing;
@@ -688,16 +711,13 @@ function frame(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (SNOW > 0) snowfall.draw(ctx, W, H, dt, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z, SNOW, night);
   atmosphere(W, H, z, night, tilesV, now);
-  ctx.globalCompositeOperation = 'soft-light';
-  ctx.fillStyle = night > 0.5 ? 'rgba(30,50,110,.15)' : 'rgba(150,185,230,.25)'; ctx.fillRect(0, 0, W, H);
+
   if (night > 0.3) { // low cloud lit orange from below by the town and the steelworks
     ctx.globalCompositeOperation = 'lighter'; const sg = ctx.createLinearGradient(0, 0, 0, H * 0.6);
     sg.addColorStop(0, `rgba(255,140,70,${0.10 * night * (0.4 + 0.6 * mood.ind)})`); sg.addColorStop(1, 'rgba(255,140,70,0)'); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H * 0.6); ctx.globalCompositeOperation = 'source-over';
   }
   ctx.globalCompositeOperation = 'source-over';
-  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.hypot(W, H) * 0.62);
-  vg.addColorStop(0, 'rgba(10,20,40,0)'); vg.addColorStop(1, `rgba(10,20,40,${0.28 + 0.15 * night})`);
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(gradeLayer(W, H, night), 0, 0, W, H); // the cool winter grade and the vignette: one cached quarter-size layer
   drawLabels(v, z, W, H);
   if (selected && !$('card').hidden) { // a big animated portrait of the flat inside the card
     const cr = $('card-room'), g = cr.getContext('2d');
@@ -775,6 +795,17 @@ function atmosphere(W, H, z, night, tilesV, now) {
   }
 }
 
+function gradeLayer(W, H, night) {
+  const nb = Math.round(night * 8), key = W + 'x' + H + ':' + nb;
+  if (gradeLayer.key === key) return gradeLayer.c;
+  const n = nb / 8, w = Math.ceil(W / 4), h = Math.ceil(H / 4), c = gradeLayer.c && gradeLayer.c.width === w && gradeLayer.c.height === h ? gradeLayer.c : mkCanvas(w, h), g = c.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = n > 0.5 ? 'rgba(30,50,110,.07)' : 'rgba(150,185,230,.09)'; g.fillRect(0, 0, w, h);
+  const vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.42, w / 2, h / 2, Math.hypot(w, h) * 0.62);
+  vg.addColorStop(0, 'rgba(10,20,40,0)'); vg.addColorStop(1, `rgba(10,20,40,${0.28 + 0.15 * n})`);
+  g.fillStyle = vg; g.fillRect(0, 0, w, h);
+  gradeLayer.key = key; gradeLayer.c = c; return c;
+}
 function lampGlow() {
   return lampGlow.c || (lampGlow.c = (() => { const c = mkCanvas(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,150,60,1)'); gr.addColorStop(0.4, 'rgba(255,130,40,.4)'); gr.addColorStop(1, 'rgba(255,120,30,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c; })());
 }

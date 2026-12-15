@@ -75,7 +75,7 @@ function carSprite(model, col, police, snowy, hb, sc) {
   if (police) drawPolicePrius(g, c, 0); else drawCarBody(g, model, c, col);
   sp = { cv, X0, Y0, w, h };
   carSprites.set(key, sp); carPx += cv.width * cv.height;
-  while (carPx > 1.6e7 && carSprites.size > 20) { const [k0, v0] = carSprites.entries().next().value; carSprites.delete(k0); carPx -= v0.cv.width * v0.cv.height; }
+  while (carPx > 4e6 && carSprites.size > 20) { const [k0, v0] = carSprites.entries().next().value; carSprites.delete(k0); carPx -= v0.cv.width * v0.cv.height; }
   return sp;
 }
 function carShadow(ctx, c, L, W, h) { // the footprint and its copy pushed along the sun, joined: a long low-sun shadow
@@ -99,12 +99,12 @@ export function drawVehicle(ctx, c, night, now = performance.now() / 1000) {
   carShadow(ctx, c, L - 0.2, W - 0.05, 1.2);
   const m = ctx.getTransform(), scr = Math.hypot(m.a, m.b);
   let d = null;
-  if (scr > 36) { // close up: drawn live, every degree of a turn
+  if (scr > 60 && c.v > 0.05) { // close up and moving: drawn live, every degree of a turn (parked cars stay sprites)
     ctx.save(); ctx.translate(c.x, c.y);
     d = police ? drawPolicePrius(ctx, c, now) : drawCarBody(ctx, model, { dx: c.dx, dy: c.dy, snowy: c.snowy }, col);
     ctx.restore();
   } else {
-    const sc = Math.max(2, Math.pow(2, Math.round(Math.log2(scr) * 2) / 2));
+    const sc = Math.min(64, Math.max(2, Math.pow(2, Math.round(Math.log2(scr))))); // octaves: far fewer sprites to bake
     const hb = ((Math.round(Math.atan2(c.dy, c.dx) / (Math.PI * 2) * HB) % HB) + HB) % HB;
     const sp = carSprite(model, col, police, !!c.snowy, hb, sc);
     ctx.drawImage(sp.cv, c.x + sp.X0, c.y + sp.Y0, sp.w, sp.h);
