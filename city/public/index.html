@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Mini KR — Кривой Рог в кармане</title>
-<meta name="description" content="Mini KR — пиксельный Кривой Рог в кармане, где каждый подписчик — житель. Найди свою квартиру.">
+<meta name="description" content="Mini KR — пиксельный Кривой Рог в кармане, где каждый подписчик — житель. Выбери дом для своего персонажа.">
 <script src="https://telegram.org/js/telegram-web-app.js" defer></script><!-- defer: still runs before the module scripts below, but no longer stops the page from fetching them -->
 <link rel="stylesheet" href="kr/chat.css">
 <style>
@@ -177,7 +177,7 @@
 </div>
 
 <button id="mebtn" hidden><canvas id="mebtn-av" width="12" height="23"></canvas><span id="mebtn-t">Заселиться</span></button>
-<div id="pickbar" class="panel" hidden><span>Нажми на свой дом (или любой другой)</span><button id="pick-cancel">Отмена</button></div>
+<div id="pickbar" class="panel" hidden><span>Нажми на любой жилой дом — можно не свой</span><button id="pick-cancel">Отмена</button></div>
 <div id="join" class="panel" hidden>
   <button id="join-close" aria-label="Закрыть">✕</button>
   <div id="join-gate">
@@ -218,6 +218,7 @@
     <div class="optrow"><span>Подъезд</span><div class="chips" id="settle-ent"></div></div>
     <div class="optrow"><span>Этаж</span><div class="chips" id="settle-floor"></div></div>
     <div class="msg" id="settle-msg"></div>
+    <p class="note">Все увидят дом на карте, улицу, район и этаж — номер дома нет. Переезд — раз в неделю.</p>
     <div class="actions" style="display:flex;gap:6px"><button id="settle-go">Заселиться сюда</button></div>
   </div>
 </div>

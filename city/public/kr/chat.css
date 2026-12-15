@@ -24,6 +24,8 @@ body.video #chatbtn, body.picking #chatbtn, body:has(#card:not([hidden])) #chatb
 .ch-x { display: block; }
 .ch-t { display: block; font-size: 10.5px; color: #8d92a6; text-align: right; margin-top: 1px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ch-msg.me .ch-t { color: rgba(255,255,255,.55); }
+.ch-b { position: relative; } .ch-msg:not(.me) .ch-b { padding-right: 28px; }
+.ch-more { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: transparent; color: #8d92a6; font-size: 16px; line-height: 1; }
 .ch-acts { display: flex; gap: 6px; margin: 4px 0 2px; flex-wrap: wrap; }
 .ch-form { display: flex; gap: 6px; flex: none; padding-top: 8px; border-top: 1px solid var(--line); }
 .ch-form[hidden] { display: none !important; }

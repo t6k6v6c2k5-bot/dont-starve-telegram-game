@@ -663,7 +663,7 @@ function showNews() {
   const ev = evs.length ? evs[newsI++ % evs.length] : null;
   $('news').textContent = ev ? ev[1] : (n ? 'В Кривом Роге уже ' + n + ' жителей' : 'Кривой Рог ждёт первых жителей');
 }
-setInterval(showNews, 4000);
+setInterval(() => { if (appVisible()) showNews(); }, 4000);
 $('news').onclick = () => { const m = $('news').textContent.match(/@([a-z0-9._]+)/i); if (m) select(m[1]); };
 
 // ---------------------------------------------------------------- render

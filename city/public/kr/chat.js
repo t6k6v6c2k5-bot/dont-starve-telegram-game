@@ -138,7 +138,7 @@ export class Chat {
       prevN = m.n;
       const b = el('div', 'ch-b'); b.appendChild(el('span', 'ch-x', m.x)); b.appendChild(el('span', 'ch-t', when(m.t)));
       row.appendChild(b);
-      if (!m.me) b.onclick = () => this.actions(row, m);
+      if (!m.me) { b.onclick = () => this.actions(row, m); const mo = btn('ch-more', '⋯', 'Действия с сообщением'); mo.onclick = e => { e.stopPropagation(); this.actions(row, m); }; b.appendChild(mo); }
       L.appendChild(row);
     }
     if (scroll || keep) L.scrollTop = L.scrollHeight;
@@ -154,7 +154,7 @@ export class Chat {
       r.disabled = true;
       const res = await this.api('/api/chat/report', { id: m.id });
       if (!res.ok) { r.disabled = false; this.o.toast(ERR[res.d.error] || 'Не получилось', 2500); return; }
-      this.drop(m.id); this.o.toast('Спасибо! Сообщение скрыто', 2500); this.o.buzz('ok');
+      this.drop(m.id); this.o.toast('Жалоба отправлена. Ты больше не видишь это сообщение', 3000); this.o.buzz('ok');
     };
     a.appendChild(r); row.appendChild(a);
   }

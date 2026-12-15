@@ -61,7 +61,7 @@ export function onWeather(fn) { listeners.add(fn); return () => listeners.delete
 
 let timer = 0, pending = null;
 export function loadWeather() {
-  if (!timer && typeof setInterval === 'function') timer = setInterval(loadWeather, REFRESH_MS);
+  if (!timer && typeof setInterval === 'function') timer = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) loadWeather(); }, REFRESH_MS);
   if (!pending) pending = refreshWeather().finally(() => { pending = null; });
   return pending;
 }
