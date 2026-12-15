@@ -219,10 +219,10 @@ export function treeSprite(type, size, s) {
   return t;
 }
 const TREE_SPR = { pine: ['spruce_a', 'spruce_b', 'pine'], birch: ['birch'], oak: ['bare_a', 'bare_b', 'bare_c'] };
-export function drawTree(ctx, x, y, type, size, s, n = 0, r = 0) {
+export function drawTree(ctx, x, y, type, size, s, n = 0, r = 0, opts = {}) {
   if (SPR.ready && s >= 2) {
     const name = sprPick(TREE_SPR[type] || TREE_SPR.oak, n >>> 2), w = SPR.info[name] && (r ? Math.min(16, r * 2.2) : SPR.info[name][4] * (0.7 + size * 0.17)); // real crown size from the satellite
-    if (drawSpr(ctx, name, x, y, { w: Math.round(w * 4) / 4, sink: 0.04 })) return;
+    if (opts.time != null ? drawSway(ctx, name, x, y, windAt(x, y, opts.time) * (type === 'pine' ? 0.6 : 1), { w: Math.round(w * 4) / 4, sink: 0.04 }) : drawSpr(ctx, name, x, y, { w: Math.round(w * 4) / 4, sink: 0.04 })) return;
   }
   const t = treeSprite(type, size, s);
   ctx.drawImage(t.c, x - t.ox, y - t.oy, t.w, t.h);
@@ -316,6 +316,7 @@ export function windowLit(seed, i, f, frac) { return rand2(seed + i * 7919, f * 
 // Draw one building into ctx (world transform already set). mode: 'day' | 'emi'(lit windows only)
 export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   const emi = mode === 'emi';
+  if (emi) b._tv = [];
   const wallH = wallHeight(b), hk = wallH * K;
   const col = wallColor(b), detail = s >= 2;
   const outer = b.rings[0];
@@ -460,6 +461,79 @@ function texFill(ctx, w, mod, key, t0, t1, z0, z1, zTop, ph, vScale) {
   p.setTransform(new DOMMatrix([ux * k, uy * k, 0, K * vScale, w.x1 - ux * ph, w.y1 - uy * ph - zTop * K]));
   ctx.fillStyle = p; ctx.beginPath(); wq(ctx, w, t0, t1, z0, z1); ctx.fill();
 }
+// the glass of a lit facade module: window centres and sill rows, in module pixels
+const WINS = new Map();
+function windowsOf(key) {
+  let r = WINS.get(key); if (r) return r;
+  r = []; const c = TEX.mods[key];
+  if (c) {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, W = c.width, H = c.height, col = new Array(W).fill(0), bot = new Array(W).fill(0);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 100) { col[x]++; bot[x] = y; }
+    for (let x = 0; x < W;) {
+      if (col[x] < H * 0.12) { x++; continue; }
+      let x1 = x, b = 0; while (x1 < W && col[x1] >= H * 0.12) { b = Math.max(b, bot[x1]); x1++; }
+      if (x1 - x > 3) r.push({ c: (x + x1) / 2, b: b + 1, w: x1 - x });
+      x = x1;
+    }
+  }
+  WINS.set(key, r); return r;
+}
+// TVs at night: the glass of some lit rooms turns a flickering blue (the evening news, a film)
+function tvKey(key) {
+  const k2 = key + ':tv'; if (TEX.mods[k2]) return k2;
+  const src = TEX.mods[key]; if (!src) return null;
+  const c = mkCanvas(src.width, src.height), g = c.getContext('2d'); g.drawImage(src, 0, 0);
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#7ea6ff'; g.fillRect(0, 0, c.width, c.height);
+  TEX.mods[k2] = c; return k2;
+}
+export function drawTVs(ctx, b, time, night) {
+  if (!b._tv || !b._tv.length || night < 0.3) return;
+  ctx.save(); ctx.globalCompositeOperation = 'source-over';
+  for (const tv of b._tv) {
+    const key = tvKey(tv.key); if (!key) continue;
+    const sc = Math.floor(time * 0.6 + tv.k), cut = ((sc * 2654435761 + tv.k * 97) >>> 0) % 100 / 100; // a new shot every second or two
+    const a = (0.55 + cut * 0.35 + 0.12 * Math.sin(time * 9 + tv.k) * Math.sin(time * 3.1 + tv.k * 2)) * Math.min(1, (night - 0.3) * 3);
+    ctx.globalAlpha = Math.max(0, Math.min(0.9, a));
+    texFill(ctx, tv.w, null, key, tv.t0, tv.t1, tv.f * 3, tv.f * 3 + 3, tv.f * 3 + 3, tv.ph, 1 / TEX.ppm);
+  }
+  ctx.restore();
+}
+const CAT_COL = [['#e08a3c', '#f2b067'], ['#2a2a2e', '#3c3c44'], ['#8d8f96', '#b3b5bb'], ['#6b5a4a', '#9a836d'], ['#f2efe8', '#ffffff']];
+export function drawCat(ctx, c, time) {
+  ctx.save(); ctx.translate(c.x, c.y - c.z * K); ctx.scale(1.7, 1.7); // drawn at the scale of the people sprites
+  const [dk, lt] = CAT_COL[(c.seed >>> 4) % CAT_COL.length], x = 0, y = 0, sw = Math.sin(time * 2.2 + c.seed) * 0.12;
+  ctx.fillStyle = dk;
+  ctx.beginPath(); ctx.ellipse(x, y - 0.17, 0.15, 0.18, 0, 0, 7); ctx.fill(); // the body
+  ctx.strokeStyle = dk; ctx.lineWidth = 0.06; ctx.beginPath(); ctx.moveTo(x + 0.12, y - 0.03); ctx.quadraticCurveTo(x + 0.32, y - 0.02, x + 0.3 + sw, y - 0.22); ctx.stroke(); // the tail
+  const look = Math.sin(time * 0.37 + c.seed) > 0.6 ? 0.05 : 0, hy = y - 0.38;
+  ctx.fillStyle = lt; ctx.beginPath(); ctx.arc(x + look, hy, 0.11, 0, 7); ctx.fill(); // the head
+  ctx.beginPath(); ctx.moveTo(x + look - 0.1, hy - 0.04); ctx.lineTo(x + look - 0.07, hy - 0.17); ctx.lineTo(x + look - 0.01, hy - 0.08); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + look + 0.1, hy - 0.04); ctx.lineTo(x + look + 0.07, hy - 0.17); ctx.lineTo(x + look + 0.01, hy - 0.08); ctx.fill();
+  if ((time + c.seed % 7) % 6 > 0.15) { ctx.fillStyle = '#3d6b2a'; ctx.fillRect(x + look - 0.06, hy - 0.02, 0.03, 0.025); ctx.fillRect(x + look + 0.03, hy - 0.02, 0.03, 0.025); } // eyes, blinking now and then
+  ctx.restore();
+}
+// the school flag: blue over yellow, waving
+export function drawFlag(ctx, fl, time) {
+  const N = 10, fw = 1.6, fl0 = 0.55, x0 = fl.x + 0.06, top = fl.y - fl.h * K;
+  for (let i = 0; i < N; i++) {
+    const u0 = i / N, u1 = (i + 1) / N, w0 = Math.sin(time * 4.2 - u0 * 5 + fl.ph) * 0.16 * u0, w1 = Math.sin(time * 4.2 - u1 * 5 + fl.ph) * 0.16 * u1;
+    const sh = 0.82 + 0.18 * Math.cos(time * 4.2 - (u0 + u1) * 2.5 + fl.ph), droop = u0 * 0.06;
+    for (const [col, z0] of [['#2a5db0', 0], ['#f5cd2a', fl0]]) {
+      const c = col === '#2a5db0' ? [42, 93, 176] : [245, 205, 42];
+      ctx.fillStyle = `rgb(${c[0] * sh | 0},${c[1] * sh | 0},${c[2] * sh | 0})`;
+      ctx.beginPath();
+      ctx.moveTo(x0 + u0 * fw, top + (z0 + droop) * K + w0); ctx.lineTo(x0 + u1 * fw, top + (z0 + droop + 0.006 * N) * K + w1);
+      ctx.lineTo(x0 + u1 * fw, top + (z0 + fl0 + droop + 0.006 * N) * K + w1); ctx.lineTo(x0 + u0 * fw, top + (z0 + fl0 + droop) * K + w0); ctx.closePath(); ctx.fill();
+    }
+  }
+}
+// a sprite that sways about its foot: trees in the wind, the washing on the line
+export function drawSway(ctx, name, x, y, sh, opts) {
+  ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, sh, 1, 0, 0);
+  const ok = drawSpr(ctx, name, 0, 0, opts); ctx.restore(); return ok;
+}
+export const windAt = (x, y, time) => 0.035 * Math.sin(time * 1.1 + x * 0.05 + y * 0.03) + 0.02 * Math.sin(time * 2.3 + x * 0.11) + 0.03 * Math.max(0, Math.sin(time * 0.21 + x * 0.004)) ** 3; // a breeze with gusts rolling across the city
+
 // a wall dressed in a generated facade: ground floor, repeated floors, cornice; at night only the lit windows
 function texturedWall(ctx, b, w, wallH, s, st, emi, litFrac) {
   const light = 0.66 + 0.34 * (-w.nx * 0.55 + w.ny * 0.83);
@@ -475,6 +549,7 @@ function texturedWall(ctx, b, w, wallH, s, st, emi, litFrac) {
       if (!TEX.mods[key]) continue;
       for (let t = 0, i = 0; t < w.L; t += seg, i++) {
         if (!(f === 0 && shops) && !windowLit(b.seed, i + Math.round(w.x1), f, litFrac)) continue;
+        if (!stretch && f > 0 && b._tv && rand2(b.seed + i * 31 + Math.round(w.x1), f * 7 + 5) < 0.3) b._tv.push({ w, key, t0: t, t1: Math.min(w.L, t + seg), f, ph, k: rand2(b.seed + i, f) * 100 }); // a TV is on in this room
         if (stretch) texFill(ctx, w, null, key, t, Math.min(w.L, t + seg), 0, wallH, wallH, ph, wallH / TEX.mods[key].height);
         else texFill(ctx, w, null, key, t, Math.min(w.L, t + seg), f * 3, f * 3 + 3, f * 3 + 3, ph, k);
       }
@@ -482,6 +557,15 @@ function texturedWall(ctx, b, w, wallH, s, st, emi, litFrac) {
     return;
   }
   const col = TEX.fac[st].col;
+  if (b._cat === undefined && !blank && !stretch && !w.inner && nf >= 2 && w.ny > 0.25 && b.kind === 'apt' && w.L > 8) { // the cat on a windowsill
+    b._cat = null;
+    const wins = windowsOf(st + ':fL');
+    if (wins.length && (b.seed >>> 3) % 2 === 0) {
+      const mod = TEX.mods[st + ':fL'], W = mod.width * k, win = wins[(b.seed >>> 7) % wins.length], f = 1 + (b.seed >>> 11) % Math.min(3, nf - 1);
+      let t = -ph + win.c * k; t -= Math.floor(t / W) * W; t += W * ((b.seed >>> 13) % Math.max(1, Math.floor((w.L - t - 1) / W)));
+      if (t > 1 && t < w.L - 1) { const ux = (w.x2 - w.x1) / w.L, uy = (w.y2 - w.y1) / w.L; b._cat = { x: w.x1 + ux * t + w.nx * 0.06, y: w.y1 + uy * t + w.ny * 0.06, z: f * 3 + 3 - win.b * k, seed: b.seed, wide: win.w * k }; }
+    }
+  }
   if (blank) {
     ctx.fillStyle = shade(col, light * 0.97); ctx.beginPath(); wq(ctx, w, 0, w.L, 0, wallH); ctx.fill();
     if (s >= 4 && b.kind === 'apt') { ctx.fillStyle = 'rgba(40,40,60,.12)'; for (let f = 1; f < nf; f++) { ctx.beginPath(); wq(ctx, w, 0, w.L, f * 3 - 0.04, f * 3 + 0.04); ctx.fill(); } }
@@ -1234,10 +1318,12 @@ export function animOf(p) {
   if (!SPR.ready) return null;
   if (p.kind === 'swing' && SPR.info.swing_anim_0) return 'swing_anim';
   if (p.kind === 'play' && sprPick(PROP_SPR.play, p.n >>> 3) === 'carousel3d' && SPR.info.carousel_anim_0) return 'carousel_anim';
+  if ((p.kind === 'laundry' || (p.kind === 'rack' && (p.n & 1))) && SPR.info.laundry) return 'laundry';
   return null;
 }
 export function drawAnimProp(ctx, p, time, night = 0) {
   const a = animOf(p); if (!a) return;
+  if (a === 'laundry') { drawSway(ctx, 'laundry', p.x, p.y, windAt(p.x, p.y, time) * 2.4 + 0.02 * Math.sin(time * 3.3 + p.n), { flip: (p.n & 1) === 1 }); return; }
   // children play by day; at night the swing hangs still and the carousel stops
   const busy = night < 0.5 && ((p.n * 2654435761) >>> 0) % 5 !== 0, sp = a === 'swing_anim' ? 0.55 : 0.18;
   const k = busy ? Math.floor(((time * sp + p.n / 97) % 1) * 12) : 0;

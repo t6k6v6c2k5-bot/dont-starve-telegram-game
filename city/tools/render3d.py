@@ -173,7 +173,7 @@ def build(name):
             for k in range(n):
                 ms = sculta_meshes(f'_f = {k / n}\n' + text, td, f'{name}_{k}')
                 if ms is None: return []
-                im, wm, _ = raster(ms)
+                im, wm, _ = raster(ms, snow='nosnow' not in text[:200])
                 im.save(os.path.join(OUT, f'{name}_{k}.png')); made.append((f'{name}_{k}', wm))
         print('ok', name, n, 'frames'); return made
     with tempfile.TemporaryDirectory() as td:
@@ -191,7 +191,7 @@ def build(name):
         VEH[name] = frames
         print('ok', name, n, 'dirs', frames[0][0].size)
         return []
-    im, wm, _ = raster(meshes)
+    im, wm, _ = raster(meshes, snow='nosnow' not in text[:200])
     im.save(os.path.join(OUT, name + '.png')); made.append((name, wm))
     print('ok', name, wm)
     return made

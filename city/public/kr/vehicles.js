@@ -202,8 +202,9 @@ function marshrutka(ctx, c, night) { // Bogdan A092 on the Isuzu chassis, in the
 }
 // the city's working trucks, by seed: the snowplough-gritter (it is December), the garbage truck, the GAZelle, the ambulance
 const TRUCKS = ['truck_plow', 'truck_plow', 'truck_plow', 'truck_garbage', 'truck_garbage', 'truck_gazel', 'truck_gazel', 'truck_gazel', 'truck_amb', 'truck_plow'];
+export const truckKind = c => TRUCKS[(c.seed >>> 4) % TRUCKS.length];
 function truck(ctx, c, night) {
-  const kind = TRUCKS[(c.seed >>> 4) % TRUCKS.length], Lk = kind === 'truck_gazel' ? 5.5 : kind === 'truck_amb' ? 5.6 : 8;
+  const kind = truckKind(c), Lk = kind === 'truck_gazel' ? 5.5 : kind === 'truck_amb' ? 5.6 : 8;
   if (VEH.ready && VEH.info[kind]) {
     shadowOf(ctx, c, Lk, 1.2);
     if (kind === 'truck_plow' && c.v > 1) snowSpray(ctx, c);
@@ -232,7 +233,8 @@ export function drawTramModel(ctx, t) { // Tatra T3SU, 14 m, cream and red, the 
   shadowOf(ctx, c, L, 1.35);
   if (!drawVeh(ctx, 'tram_t3', c)) { ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 't3', c); ctx.restore(); }
   // the driver in the front cab window (a woman in a red-orange vest, as most Kryvyi Rih tram drivers), passengers inside
-  if (!(c.dy > 0.02)) return; const dr = S(G(c, L / 2 - 1.0, 0), 2.2); // only through the windscreen we see ctx.fillStyle = '#e8c3a0'; ctx.fillRect(dr[0] - 0.16, dr[1] - 0.32, 0.32, 0.3); ctx.fillStyle = '#e0602a'; ctx.fillRect(dr[0] - 0.24, dr[1] - 0.03, 0.48, 0.35);
+  if (!(c.dy > 0.02)) return; const dr = S(G(c, L / 2 - 1.0, 0), 2.2); // only through the windscreen we see
+  ctx.fillStyle = '#e8c3a0'; ctx.fillRect(dr[0] - 0.16, dr[1] - 0.32, 0.32, 0.3); ctx.fillStyle = '#e0602a'; ctx.fillRect(dr[0] - 0.24, dr[1] - 0.03, 0.48, 0.35);
 }
 // a patrol officer: navy uniform, cap, reflective stripes; facing the car window when talking
 export function drawOfficer(ctx, o, now) {

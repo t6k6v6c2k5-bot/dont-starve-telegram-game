@@ -7,12 +7,12 @@ import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, drawAvatar, drawAvatarPreview, roomColours } from './kr/avatar.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
-import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp } from './kr/draw.js';
+import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawCat, drawFlag } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
-  drawKid, drawGrannies, stepFlocks, drawFlocks, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
+  drawKid, drawGrannies, stepFlocks, drawFlocks, stepDogs, dogItems, crewItems, riderItems, winterKidsItems, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
 } from './kr/life.js';
 
 const params = new URLSearchParams(location.search);
@@ -606,6 +606,7 @@ function frame(now) {
   const tilesV = z >= VEC_MIN ? tilesIn(v.x0 - 20, v.y0 - 10, v.x1 + 20, v.y1 + 140).map(([i, j]) => getTile(i, j)).filter(Boolean) : [];
   const inV = (x, y, m = 6) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
   const ctrlSeen = new Set();
+  if (z >= 3) stepDogs(life, dt, v, z, night, (x, y) => tilesV.some(t => t.blds.some(b => x > b.bb[0] - 0.5 && x < b.bb[2] + 0.5 && y > b.bb[1] - 0.5 && y < b.bb[3] + 0.5 && pointInRing(b.rings[0], x, y))));
   if (s >= 4 && z >= VEC_MIN) {
     for (const t of tilesV) {
       for (const b of t.blds) {
@@ -642,6 +643,7 @@ function frame(now) {
           items.push({ y: p._sy, stand: p }); continue;
         }
         if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (p.kind === 'bench' && z >= 3 && night < 0.55 && p.n % 3 !== 0) || animOf(p) || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
+        else if (p.kind === 'kids' && z >= 3 && p.n % 3 && night < 0.5) { for (const o of winterKidsItems(p, time)) items.push(o); }
         else if (p.kind === 'kids' && z >= 3) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
       }
       if (z >= 4) for (const a of t.areas) if (a.cls === 'market' && !(a.bb[0] > v.x1 || a.bb[2] < v.x0 || a.bb[1] > v.y1 + 5 || a.bb[3] < v.y0)) for (const st of marketStalls(a, (x, y) => inPath(a.path, x, y) && !t.blds.some(b => x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && y > b.bb[1] - 1.5 && y < b.bb[3] + 1.5 && (pointInRing(b.rings[0], x, y) || pointInRing(b.rings[0], x + 1.5, y) || pointInRing(b.rings[0], x - 1.5, y) || pointInRing(b.rings[0], x, y + 1.5) || pointInRing(b.rings[0], x, y - 1.5))))) if (inV(st.x, st.y, 4)) items.push({ y: st.y, stall: st });
@@ -655,7 +657,8 @@ function frame(now) {
   for (const w of life.walkers) items.push({ y: w.y, w });
   for (const w of life.crossers) items.push({ y: w.y, w });
   for (const o of life.officers || []) items.push({ y: o.y, cop: o });
-  for (const c of life.cars) if (inV(c.x, c.y, 10)) items.push({ y: c.y, car: c });
+  for (const c of life.cars) if (inV(c.x, c.y, 10)) { items.push({ y: c.y, car: c }); if (z >= 3 && c.dwell > 0) for (const o of c.type === 'truck' ? crewItems(c, time) : riderItems(c, time)) items.push(o); }
+  if (z >= 3) for (const o of dogItems(life, time)) items.push(o);
   for (const t of life.trams) if (inV(t.x, t.y, 20)) items.push({ y: t.y, tram: t });
   for (const m of life.trains || []) for (const c of m.cars) if (inV(c.x, c.y, 25)) items.push({ y: c.y, rcar: c });
   for (const b of life.belaz || []) if (inV(b.x, b.y, 15)) items.push({ y: b.y, belaz: b });
@@ -674,12 +677,14 @@ function frame(now) {
       if (!sp) { frame.missing = true; continue; }
       ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h);
       if (b.lm === 3) drawClockDial(ctx, b, false); // the hands move
+      if (b._cat && z >= 4) drawCat(ctx, b._cat, time);
+      if (b._flag && z >= 3) drawFlag(ctx, b._flag, time);
       const list = homesByBld.get(b.id);
       if (list && z >= 4) for (const { r, h } of list) { drawRoomOnWall(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h); cutaways.push({ r, h }); }
       if (night > 0) winLights.push(b);
     } else if (it.p) {
       const p = it.p;
-      if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n, p.r);
+      if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n, p.r, z >= 2.5 ? { time } : undefined);
       else if (p.kind === 'snowman') drawSnowman(ctx, p.x, p.y, p.n);
       else if (p.kind === 'car') drawParkedCar(ctx, p);
       else if (animOf(p)) drawAnimProp(ctx, p, time, night);
@@ -692,6 +697,7 @@ function frame(now) {
     else if (it.cop) drawOfficer(ctx, it.cop, time);
     else if (it.cpole) drawCatPole(ctx, it.cpole);
     else if (it.sign) drawSign(ctx, it.sign);
+    else if (it.fn) it.fn(ctx);
     else if (it.w) drawWalker(ctx, it.w, time);
     else if (it.car) drawCar(ctx, it.car, night);
     else if (it.tram) drawTram(ctx, it.tram);
@@ -736,7 +742,7 @@ function frame(now) {
     ctx.setTransform(...M);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = night;
-    for (const b of winLights) { const sp = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO); if (!sp) continue; ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h); }
+    for (const b of winLights) { const sp = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO); if (!sp) continue; ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h); if (z >= 2.5) drawTVs(ctx, b, time, night); }
     ctx.globalAlpha = 1;
     for (const l of lampsVis) {
       const lx = l.x - 0.8, ly = l.y - 3.8; // the head of the lamp sprite (its arm reaches left), not the air beside it

@@ -1,7 +1,7 @@
 // Life on the streets: walkers who slip on ice, kids' snowball fights, cars, trams, smoke,
 // fireworks, falling snow, and the cut-away flats where residents watch TV on the sofa.
 import { stepCars, stepCrossers, stepPolice, onCarriageway, lanesOf, laneOffset } from './traffic.js';
-import { drawVehicle, drawTramModel } from './vehicles.js';
+import { drawVehicle, drawTramModel, truckKind, G } from './vehicles.js';
 import { stepIndustry, railNext } from './industry.js';
 import { hash, pointAt, getTile, tilesIn, liftAt } from './data.js';
 import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
@@ -16,15 +16,15 @@ const COATS = ['#2c3340', '#5a2a35', '#3b4a3a', '#6b4a33', '#24415f', '#7a2f2f',
 const HATS = ['#b8463d', '#2c3340', '#e9e2cf', '#3a6ea5', '#d9a441', '#6b4a33', '#4f7a4c', '#c0c4ca'];
 const tints = new Map();
 function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
-export function personSheet(seed) {
+export function personSheet(seed, coatOver) {
   seed = seed >>> 0;
-  const key = (seed % HATS.length) + ':' + ((seed >>> 8) % COATS.length);
+  const key = (seed % HATS.length) + ':' + (coatOver || (seed >>> 8) % COATS.length);
   let cv = tints.get(key);
   if (cv || !sheetImg) return cv || null;
   cv = mkCanvas(sheetImg.width, sheetImg.height);
   const c = cv.getContext('2d'); c.drawImage(sheetImg, 0, 0);
   const d = c.getImageData(0, 0, cv.width, cv.height), px = d.data;
-  const hat = hexRgb(HATS[seed % HATS.length]), coat = hexRgb(COATS[(seed >>> 8) % COATS.length]);
+  const hat = hexRgb(HATS[seed % HATS.length]), coat = hexRgb(coatOver || COATS[(seed >>> 8) % COATS.length]);
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] < 10) continue;
     const r = px[i], g = px[i + 1], b = px[i + 2];
@@ -40,7 +40,7 @@ export function personSheet(seed) {
 }
 const PERSON_H = 2.7; // metres covered by a sprite frame
 export function drawPerson(ctx, x, y, seed, dir, frame, opts = {}) {
-  const sh = personSheet(seed); if (!sh) return;
+  const sh = personSheet(seed, opts.coat); if (!sh) return;
   const sc = (opts.scale || 1) * PERSON_H / FH, w = FW * sc, h = FH * sc;
   const row = { down: 0, left: 1, right: 2, up: 3 }[dir] || 0;
   ctx.fillStyle = 'rgba(40,55,80,.22)'; ctx.beginPath(); ctx.ellipse(x + 0.15, y, w * 0.32, w * 0.12, 0, 0, 7); ctx.fill();
@@ -88,12 +88,13 @@ export class Life {
         while (d0 > 3 && ok(d0 - 3, 0.6)) d0 -= 3;
         while (d1 < r.len - 3 && ok(d1 + 3, 0.6)) d1 += 3;
         if (d1 - d0 < 6) continue;
-        const kind = R() < 0.1 ? 'sled' : R() < 0.08 ? 'dog' : 'walk';
-        this.walkers.push({ r, side, d, d0, d1, dirn: R() < 0.5 ? 1 : -1, sp: 0.9 + R() * 0.6, seed: (R() * 4e9) >>> 0, x, y, kind, slip: 0, slipT: 8 + R() * 40, fall: R() < 0.5 ? 1 : -1 });
+        const kind = R() < 0.1 ? 'sled' : R() < 0.08 ? 'dog' : R() < 0.07 && r.cls !== 'pri' && r.cls !== 'sec' ? 'janitor' : 'walk';
+        this.walkers.push({ r, side, d, d0, d1, dirn: R() < 0.5 ? 1 : -1, sp: kind === 'janitor' ? 0.3 : 0.9 + R() * 0.6, seed: (R() * 4e9) >>> 0, x, y, kind, slip: 0, slipT: 8 + R() * 40, fall: R() < 0.5 ? 1 : -1 });
       }
     }
     for (const w of this.walkers) {
       if (w.slip > 0) { w.slip += dt; if (w.slip > 2.6) { w.slip = 0; w.slipT = 15 + R() * 50; } continue; }
+      if (w.kind === 'janitor') { w.work = (w.work || 0) + dt; if (w.work % 9 > 7) continue; } // a breather now and then, leaning on the scraper
       w.slipT -= dt;
       if (w.slipT <= 0 && w.kind === 'walk') { w.slip = 0.001; this.fx.push({ t: 0, x: w.x, y: w.y, kind: 'ice' }); continue; }
       w.d += w.dirn * w.sp * dt;
@@ -119,7 +120,9 @@ export class Life {
       }
     }
     stepPolice(this, dt, v, z, inV);
-    stepCars(this, dt, inV); this.age = (this.age || 0) + dt; this.started = this.age > 1.5;
+    stepCars(this, dt, inV);
+    this.binScan = (this.binScan || 0) - dt;
+    if (this.binScan <= 0) { this.binScan = 0.4; for (const c of this.cars) if (c.type === 'truck' && !(c.dwell > 0) && c.binD == null && truckKind(c) === 'truck_garbage') findBins(c); } this.age = (this.age || 0) + dt; this.started = this.age > 1.5;
     stepCrossers(this, dt, v, z);
     stepIndustry(this, dt, v, z);
     // trams
@@ -274,6 +277,19 @@ export function drawWalker(ctx, w, time) {
     ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(w.x, w.y - 0.7); ctx.lineTo(bx, by - 0.2); ctx.stroke();
     ctx.fillStyle = '#b8463d'; ctx.fillRect(bx - 0.6, by - 0.25, 1.2, 0.25);
     drawPerson(ctx, bx, by - 0.15, w.seed ^ 0x5555, 'down', 0, { scale: 0.55 });
+  }
+  if (w.kind === 'janitor') { // the yard keeper in the orange vest pushing a wide scraper: a ridge of snow grows in front of it
+    const dx = w.dx || 1, dy = w.dy || 0, still = (w.work || 0) % 9 > 7, bx = w.x + dx * 0.95, by = w.y + dy * 0.95, px = -dy, py = dx;
+    const back = dy < 0; // walking away from us: the blade is behind him on screen
+    const blade = () => {
+      ctx.strokeStyle = '#6b5a45'; ctx.lineWidth = 0.06; ctx.beginPath(); ctx.moveTo(w.x + dx * 0.2, w.y - 1.0); ctx.lineTo(bx, by - 0.15); ctx.stroke();
+      ctx.fillStyle = '#eef3f8'; const hs = 0.25 + ((w.work || 0) % 9) * 0.03; ctx.beginPath(); ctx.ellipse(bx + dx * 0.25, by + dy * 0.2, 0.55 + Math.abs(dy) * 0.2, hs, 0, Math.PI, 0); ctx.fill(); // the snow ridge
+      ctx.fillStyle = '#2f6fb0'; ctx.beginPath(); ctx.moveTo(bx + px * 0.55, by + py * 0.55 - 0.05); ctx.lineTo(bx - px * 0.55, by - py * 0.55 - 0.05); ctx.lineTo(bx - px * 0.55, by - py * 0.55 - 0.38); ctx.lineTo(bx + px * 0.55, by + py * 0.55 - 0.38); ctx.closePath(); ctx.fill();
+    };
+    if (back) blade();
+    drawPerson(ctx, w.x, w.y, w.seed, dirOf(dx, dy), still ? 0 : Math.floor(time * 3 + (w.seed & 7)) % 4, { coat: '#e8772e' });
+    if (!back) blade();
+    return;
   }
   if (w.kind === 'dog') {
     const bx = w.x + (w.dx || 1) * 1.4, by = w.y + (w.dy || 0) * 1.4 + 0.3;
@@ -499,4 +515,141 @@ export function drawFlocks(ctx, life, time) {
     ctx.fillStyle = '#5d6672'; ctx.fillRect(b.x - 0.2, sy - 0.07, 0.4, 0.14);
     ctx.fillStyle = '#7d8794'; ctx.beginPath(); ctx.moveTo(b.x - 0.05, sy); ctx.lineTo(b.x - 0.45, sy - 0.35 * flap); ctx.lineTo(b.x - 0.3, sy + 0.05); ctx.moveTo(b.x + 0.05, sy); ctx.lineTo(b.x + 0.45, sy - 0.35 * flap); ctx.lineTo(b.x + 0.3, sy + 0.05); ctx.fill();
   }
+}
+
+// ---------------------------------------------------------------- the garbage round: bins by the road on the right, ahead
+function findBins(c) {
+  const hx = c.dx || 1, hy = c.dy || 0, x = c.x + hx * 14, y = c.y + hy * 14;
+  for (const [i, j] of tilesIn(x - 16, y - 16, x + 16, y + 16)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const p of t.pts) {
+      if (p.kind !== 'bins') continue;
+      const ex = p.x - c.x, ey = p.y - c.y, along = ex * hx + ey * hy, lat = -ex * hy + ey * hx;
+      if (along < 6 || along > 28 || lat < 1.5 || lat > 14) continue;
+      if ((c.done || (c.done = new Set())).has(p)) continue;
+      c.done.add(p); c.binD = c.d + c.dirn * (along + 4.2); c.gbin = { x: p.x, y: p.y, n: p.n }; return;
+    }
+  }
+}
+const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+const clamp01 = k => Math.max(0, Math.min(1, k));
+const dirTo = (a, b) => dirOf(b[0] - a[0] || 0.01, b[1] - a[1]);
+// the crew of the garbage truck: one rolls the container to the back and tips it into the hopper, the other works the lever
+export function crewItems(c, time) {
+  if (!(c.dwell > 0) || !c.gbin || !c.dwell0) return [];
+  const e = c.dwell0 - c.dwell, R0 = G(c, -4.2, 1.0), B0 = [c.gbin.x + 0.9, c.gbin.y + 0.6], P = G(c, -5.0, 0.2), L = G(c, -4.4, -1.0);
+  let a, bin = B0, z = 0, mv = true;
+  if (e < 1) { a = R0; mv = false; }
+  else if (e < 4) a = lerp(R0, B0, (e - 1) / 3);
+  else if (e < 7) { a = lerp(B0, P, (e - 4) / 3); bin = lerp(B0, P, (e - 4) / 3); a = [a[0] + 0.5, a[1] + 0.3]; }
+  else if (e < 10) { bin = P; a = [P[0] + 0.8, P[1] + 0.4]; z = Math.sin(clamp01((e - 7) / 3) * Math.PI) * 1.3; mv = false; }
+  else if (e < 13) { a = lerp(P, B0, (e - 10) / 3); bin = lerp(P, B0, (e - 10) / 3); a = [a[0] + 0.5, a[1] + 0.3]; }
+  else { a = lerp(B0, R0, clamp01((e - 13) / 2.5)); }
+  const out = [], seed = c.seed * 31 >>> 0, fr = mv ? Math.floor(time * 6) % 4 : 0;
+  const dirA = e < 4 ? dirTo(R0, B0) : e < 7 ? dirTo(B0, P) : e < 10 ? 'left' : e < 13 ? dirTo(P, B0) : dirTo(B0, R0);
+  if (bin !== B0 || e < 4 || e >= 13) out.push({ y: bin[1], fn: ctx => { if (z > 0.05) { ctx.save(); ctx.translate(bin[0], bin[1] - z * K); ctx.rotate(-z * 0.5 * Math.sign(c.dx || 1)); drawSpr(ctx, 'wbin3d', 0, 0, { w: 1.4 }); ctx.restore(); } else drawSpr(ctx, 'wbin3d', bin[0], bin[1], { w: 1.4 }); } });
+  out.push({ y: a[1], fn: ctx => drawPerson(ctx, a[0], a[1], seed, dirA, fr, { coat: '#e8772e' }) });
+  out.push({ y: L[1], fn: ctx => drawPerson(ctx, L[0], L[1], seed ^ 0x9e37, 'up', 0, { coat: '#e8772e' }) });
+  return out;
+}
+// ---------------------------------------------------------------- people getting off and on at a stop
+export function riderItems(c, time) {
+  if (!(c.dwell > 0) || !c.dwell0 || (c.type !== 'bus' && c.type !== 'trolley')) return [];
+  const e = c.dwell0 - c.dwell, doors = c.type === 'trolley' ? [4.6, 0.2, -3.6] : [2.6, -0.4], out = [];
+  const nA = 1 + c.seed % 3, nB = (c.seed >>> 3) % 4, fr = Math.floor(time * 6) % 4;
+  for (let i = 0; i < nA; i++) {
+    const t0 = 0.6 + i * 1.6, k = e - t0; if (k < 0 || k > 6) continue;
+    const ad = doors[i % doors.length], sgn = (c.seed >>> i) & 1 ? 1 : -1, D = G(c, ad, 1.3), Kb = G(c, ad + sgn * 0.6, 3.4), F = G(c, ad + sgn * 7, 3.8);
+    const p = k < 1.4 ? lerp(D, Kb, k / 1.4) : lerp(Kb, F, (k - 1.4) / 4.6), dir = k < 1.4 ? dirTo(D, Kb) : dirTo(Kb, F), sd = (c.seed * 7 + i * 101) >>> 0;
+    out.push({ y: p[1], fn: ctx => { ctx.globalAlpha = k > 5.4 ? (6 - k) / 0.6 : 1; drawPerson(ctx, p[0], p[1], sd, dir, fr); ctx.globalAlpha = 1; } });
+  }
+  for (let j = 0; j < nB; j++) {
+    const tb = 1.5 + nA * 1.6 + j * 1.6, k = e - tb; if (k > 1.6) continue;
+    const ad = doors[0], W = G(c, ad - 1.2 - j * 0.9, 3.5 + (j & 1) * 0.5), D = G(c, ad, 1.3), sd = (c.seed * 13 + j * 977) >>> 0;
+    const p = k < 0 ? W : lerp(W, D, k / 1.6), dir = k < 0 ? dirTo(W, D) : dirTo(W, D);
+    out.push({ y: p[1], fn: ctx => drawPerson(ctx, p[0], p[1], sd, dir, k < 0 ? 0 : fr) });
+  }
+  return out;
+}
+// ---------------------------------------------------------------- yard dogs: a small pack runs about, sits, scatters the pigeons
+const YARD = new Set(['bench', 'grannies', 'swing', 'play', 'sandbox', 'bins', 'kids']);
+export function stepDogs(life, dt, v, z, night, inBld) {
+  const ds = life.dogs || (life.dogs = []);
+  const inV = (x, y, m) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
+  for (let i = ds.length - 1; i >= 0; i--) if (!inV(ds[i].ax, ds[i].ay, 100)) ds.splice(i, 1);
+  const want = z >= 3 ? Math.min(6, 2 + Math.floor((v.x1 - v.x0) * (v.y1 - v.y0) / 30000)) : 0;
+  if (ds.length < want && (life.dogT = (life.dogT || 0) - dt) <= 0) {
+    life.dogT = 0.5;
+    const anchors = [];
+    for (const [i, j] of tilesIn(v.x0, v.y0, v.x1, v.y1)) { const t = getTile(i, j); if (t) for (const p of t.pts) if (YARD.has(p.kind) && inV(p.x, p.y, -5)) anchors.push(p); }
+    if (anchors.length) {
+      const a = anchors[R() * anchors.length | 0];
+      if (!ds.some(d => Math.hypot(d.ax - a.x, d.ay - a.y) < 25)) {
+        const n = 1 + (R() < 0.5 ? 1 : 0) + (R() < 0.2 ? 1 : 0);
+        for (let k = 0; k < n; k++) ds.push({ ax: a.x, ay: a.y, x: a.x + (R() - 0.5) * 4, y: a.y + 2 + R() * 2, tx: a.x, ty: a.y, st: 'sit', t: R() * 4, sp: 3.2 + R() * 1.6, face: R() < 0.5, run: 0, lead: k ? ds[ds.length - k] : null });
+      }
+    }
+  }
+  const ok = (x, y) => !onCarriageway(x, y, 1) && !inBld(x, y);
+  for (const d of ds) {
+    d.t -= dt;
+    if (d.st !== 'run' && d.t <= 0) {
+      if (d.lead && R() < 0.6) { d.tx = d.lead.x + (R() - 0.5) * 2; d.ty = d.lead.y + (R() - 0.5) * 1.5; } // following the other dog
+      else { const a = R() * 6.28, r = 3 + R() * 9; d.tx = d.ax + Math.cos(a) * r; d.ty = d.ay + Math.sin(a) * r * 0.7; }
+      if (ok(d.tx, d.ty)) d.st = 'run'; else d.t = 0.5;
+    }
+    if (d.st === 'run') {
+      const ex = d.tx - d.x, ey = d.ty - d.y, L = Math.hypot(ex, ey), st = Math.min(L, d.sp * dt);
+      if (L < 0.2) { d.st = R() < 0.55 ? 'sit' : 'sniff'; d.t = 2 + R() * 7; }
+      else { const nx = d.x + ex / L * st, ny = d.y + ey / L * st; if (ok(nx, ny)) { d.x = nx; d.y = ny; d.run += st; if (Math.abs(ex) > 0.05) d.face = ex > 0; } else { d.st = 'sniff'; d.t = 1 + R() * 2; } }
+      for (const f of life.flocks || []) if (f.st === 'ground' && Math.hypot(f.cx - d.x, f.cy - d.y) < 4) { f.st = 'fly'; f.t = 8 + R() * 8; } // up go the pigeons
+    }
+  }
+}
+export function dogItems(life, time) {
+  const out = [];
+  for (const d of life.dogs || []) out.push({ y: d.y, fn: ctx => {
+    ctx.fillStyle = 'rgba(40,55,80,.2)'; ctx.beginPath(); ctx.ellipse(d.x, d.y, 0.5, 0.15, 0, 0, 7); ctx.fill();
+    if (d.st === 'run') drawSpr(ctx, 'dog_run_' + (Math.floor(d.run * 1.6) % 6), d.x, d.y, { flip: !d.face });
+    else if (d.st === 'sit') drawSpr(ctx, 'dog_sit', d.x, d.y, { flip: !d.face });
+    else drawSpr(ctx, 'dog_run_0', d.x, d.y + (Math.sin(time * 5) > 0.5 ? 0.04 : 0), { flip: !d.face });
+  } });
+  return out;
+}
+// ---------------------------------------------------------------- the playground in winter: kids build a snowman, sled down the snow hill
+export function winterKidsItems(p, time) {
+  const out = [], v = p.n % 3;
+  if (v === 1) { // building a snowman: one rolls the big ball back and forth, it grows; another pats the snowman
+    const T = 40, e = (time + p.n * 3) % T, grow = e / T, r = 0.18 + grow * 0.3;
+    const sx = p.x, sy = p.y, u = Math.sin(e * 0.5), bx = sx - 2.4 + u * 1.2, by = sy + 0.8, fr = Math.floor(time * 5) % 4;
+    out.push({ y: sy, fn: ctx => drawSnowman(ctx, sx, sy, p.n) });
+    out.push({ y: by, fn: ctx => {
+      const g = ctx.createRadialGradient(bx - r * 0.3, by - r * 1.2, r * 0.1, bx, by - r, r); g.addColorStop(0, '#fff'); g.addColorStop(1, '#cfdbe6'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by - r, r, 0, 7); ctx.fill();
+      const dir = Math.cos(e * 0.5) > 0 ? 'right' : 'left'; drawPerson(ctx, bx + (dir === 'right' ? -r - 0.3 : r + 0.3), by + 0.05, p.n * 977 >>> 0, dir, fr, { scale: 0.68 });
+    } });
+    out.push({ y: sy + 0.3, fn: ctx => drawPerson(ctx, sx + 0.75, sy + 0.3, p.n * 131 >>> 0, 'left', Math.sin(time * 6) > 0 ? 1 : 0, { scale: 0.62 }) });
+  } else if (v === 2) { // the snow hill: down on the sled in two seconds, back up pulling the sled
+    const hx = p.x, hy = p.y + 3, H = 2.3;
+    out.push({ y: hy - 1, fn: ctx => {
+      const g = ctx.createLinearGradient(hx - 3, hy - H * K, hx + 3, hy); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#e3ebf3'); g.addColorStop(1, '#a8bacd');
+      ctx.fillStyle = 'rgba(40,55,80,.18)'; ctx.beginPath(); ctx.ellipse(hx + 0.6, hy + 0.1, 3.4, 1.2, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(hx - 3.2, hy + 0.2); ctx.quadraticCurveTo(hx - 1.6, hy - H * K * 1.4, hx - 0.6, hy - H * K); ctx.lineTo(hx - 0.1, hy - H * K); ctx.quadraticCurveTo(hx + 1.5, hy - H * K * 0.4, hx + 4.6, hy + 0.3); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(120,145,175,.55)'; ctx.lineWidth = 0.08; ctx.stroke();
+      ctx.fillStyle = 'rgba(110,135,170,.28)'; ctx.beginPath(); ctx.moveTo(hx - 3.2, hy + 0.2); ctx.quadraticCurveTo(hx - 1.6, hy - H * K * 1.4, hx - 0.6, hy - H * K); ctx.lineTo(hx - 0.9, hy + 0.25); ctx.closePath(); ctx.fill(); // the shaded steep side with the steps cut in it
+      ctx.fillStyle = 'rgba(255,255,255,.7)'; for (let k = 1; k < 5; k++) { const sx = hx - 3.2 + k * 0.55, sy = hy + 0.2 - (H * K) * k / 5.2; ctx.fillRect(sx - 0.25, sy, 0.5, 0.08); }
+      ctx.strokeStyle = 'rgba(170,200,225,.9)'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(hx - 0.3, hy - H * K + 0.1); ctx.quadraticCurveTo(hx + 1.6, hy - H * K * 0.3, hx + 4.4, hy + 0.25); ctx.stroke(); // the icy run
+    } });
+    for (let i = 0; i < 2; i++) {
+      const T = 9, e = (time + i * 4.5 + p.n) % T, sd = (p.n * 7 + i * 4099) >>> 0;
+      let x, y, onSled, dir;
+      if (e < 2) { const k = e / 2, kk = k * k; x = hx - 0.3 + kk * 6.2; y = hy - H * K * (1 - k) * (1 - k) + 0.3 + k * 0.2; onSled = true; dir = 'right'; }
+      else if (e < 3) { x = hx + 5.9; y = hy + 0.5; onSled = true; dir = 'right'; }
+      else { const k = (e - 3) / (T - 3); x = hx + 5.9 - k * 8.6; y = hy + 0.5 - Math.sin(k * Math.PI) * 0.4 - k * 0.2; if (k > 0.75) { x = hx - 2.7 + (k - 0.75) * 4 * 2.4; y = hy + 0.3 - (k - 0.75) * 4 * H * K; } onSled = false; dir = k > 0.75 ? 'right' : 'left'; }
+      const fx = x, fy = y, os = onSled, dd = dir, fr = Math.floor(time * 5 + i) % 4;
+      out.push({ y: hy + 0.6 + i * 0.01, fn: ctx => {
+        if (os) { ctx.fillStyle = i ? '#3a6ea5' : '#b8463d'; ctx.fillRect(fx - 0.55, fy - 0.22, 1.1, 0.22); drawPerson(ctx, fx, fy - 0.12, sd, dd, 0, { scale: 0.6 }); }
+        else { ctx.fillStyle = i ? '#3a6ea5' : '#b8463d'; const sx = fx + (dd === 'left' ? 1.2 : -1.2); ctx.fillRect(sx - 0.5, fy - 0.2, 1.0, 0.2); ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.moveTo(fx, fy - 0.6); ctx.lineTo(sx, fy - 0.15); ctx.stroke(); drawPerson(ctx, fx, fy, sd, dd, fr, { scale: 0.64 }); }
+      } });
+    }
+  }
+  return out;
 }

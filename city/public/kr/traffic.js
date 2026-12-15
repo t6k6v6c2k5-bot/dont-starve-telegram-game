@@ -228,9 +228,19 @@ export function stepCars(life, dt, inV) {
         if (st === c.served || Math.sign(st.side) !== c.dirn) continue;
         const ahead = (st.d - c.d) * c.dirn - myLen / 2;
         if (ahead < -2 || ahead > 45) continue;
-        if (ahead < 0.6 && c.v < 0.4) { c.dwell = 10 + Math.random() * 15; c.served = st; target = 0; break; }
+        if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 12 + Math.random() * 12; c.served = st; target = 0; break; }
         target = Math.min(target, brake(ahead));
         break;
+      }
+    }
+    // the garbage truck pulls up level with the bins of a yard: the crew rolls them out and tips them (life.js finds the bins)
+    if (c.type === 'truck') {
+      if (c.dwell > 0) { c.dwell -= dt; target = 0; if (c.dwell <= 0) c.gbin = null; }
+      else if (c.binD != null) {
+        const ahead = (c.binD - c.d) * c.dirn;
+        if (ahead < -3) c.binD = null;
+        else if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 16; c.binD = null; target = 0; }
+        else target = Math.min(target, brake(Math.max(0, ahead)));
       }
     }
     for (const o of cars) {

@@ -16,6 +16,13 @@
 "carousel_anim_7": 2.083,
 "carousel_anim_8": 2.083,
 "carousel_anim_9": 2.083,
+"dog_run_0": 1.5,
+"dog_run_1": 1.5,
+"dog_run_2": 1.5,
+"dog_run_3": 1.5,
+"dog_run_4": 1.5,
+"dog_run_5": 1.5,
+"dog_sit": 1.25,
 "gazebo3d": 3.583,
 "headframe3d": 14.5,
 "kiosk3d": 3.333,
@@ -36,5 +43,6 @@
 "swing_anim_7": 2.417,
 "swing_anim_8": 2.417,
 "swing_anim_9": 2.417,
-"tank3d": 7.583
+"tank3d": 7.583,
+"wbin3d": 1.417
 }

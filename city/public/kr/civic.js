@@ -196,7 +196,8 @@ export function schoolExtras(ctx, b, walls, s, wallH) {
   // the flagpole by the porch
   const fx = px + ux * (cw / 2 + 2.2) + main.nx * (cd + 1.5), fy = py + uy * (cw / 2 + 2.2) + main.ny * (cd + 1.5), fh = Math.min(9, wallH + 2);
   ctx.fillStyle = '#cfd5dc'; ctx.fillRect(fx - 0.06, fy - fh * K, 0.12, fh * K);
-  if (s >= 3) { const fw = 1.5, fl = 0.5; ctx.fillStyle = '#2a5db0'; ctx.fillRect(fx + 0.06, fy - fh * K, fw, fl * K); ctx.fillStyle = '#f5cd2a'; ctx.fillRect(fx + 0.06, fy - (fh - fl) * K, fw, fl * K); }
+  b._flag = { x: fx, y: fy, h: fh, ph: (b.seed % 100) / 10 };
+  if (false) { const fw = 1.5, fl = 0.5; ctx.fillStyle = '#2a5db0'; ctx.fillRect(fx + 0.06, fy - fh * K, fw, fl * K); ctx.fillStyle = '#f5cd2a'; ctx.fillRect(fx + 0.06, fy - (fh - fl) * K, fw, fl * K); }
 }
 
 // ---------------------------------------------------------------- the market hall: a barrel vault over a long box

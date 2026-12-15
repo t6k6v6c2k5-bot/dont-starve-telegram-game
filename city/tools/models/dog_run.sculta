@@ -1,0 +1,15 @@
+# frames: 6
+# nosnow: a yard dog (the usual brown-and-tan mongrel) at a run, side view along +x, phase _f
+_a = 38 * sin(2 * pi * _f)
+_b = 6 * sin(4 * pi * _f)
+body = sphere(0.2, segs=14) | scale(1.9, 0.75, 0.85) | rot(0, _b * 0.5, 0) | move(0, 0, 0.47) | mat("fur", color=(0.55, 0.36, 0.2))
+belly = sphere(0.16, segs=12) | scale(1.6, 0.7, 0.6) | move(0.02, 0, 0.4) | mat("tan", color=(0.86, 0.7, 0.48))
+neck = sphere(0.11, segs=10) | scale(1.2, 0.9, 1.4) | move(0.33, 0, 0.6) | mat("fur", color=(0.55, 0.36, 0.2))
+head = sphere(0.12, segs=12) | scale(1.15, 0.9, 0.95) | move(0.45, 0, 0.71) | mat("fur", color=(0.55, 0.36, 0.2))
+snout = sphere(0.065, segs=10) | scale(1.5, 0.9, 0.8) | move(0.59, 0, 0.67) | mat("tan", color=(0.86, 0.7, 0.48))
+nose = sphere(0.025, segs=8, at=(0.68, 0, 0.69)) | mat("nose", color=(0.08, 0.06, 0.05))
+ears = [sphere(0.05, segs=8) | scale(0.7, 0.5, 1.3) | move(0.4, d, 0.83) for d in [-0.07, 0.07]] | mat("dark", color=(0.3, 0.2, 0.12))
+eyes = [sphere(0.018, segs=6, at=(0.54, d, 0.75)) for d in [-0.06, 0.06]] | mat("eye", color=(0.05, 0.04, 0.03))
+tail = box(0.05, 0.05, 0.3, z0=0) | rot(0, -55 + _a * 0.4, 0) | move(-0.36, 0, 0.55) | mat("fur", color=(0.55, 0.36, 0.2))
+fl = [box(0.06, 0.06, 0.4, z0=-0.4) | rot(0, s * _a, 0) | move(0.25, d, 0.44) for (s, d) in [(1, -0.08), (-1, 0.08)]] | mat("leg", color=(0.5, 0.33, 0.18))
+bl = [box(0.07, 0.07, 0.4, z0=-0.4) | rot(0, -s * _a, 0) | move(-0.25, d, 0.44) for (s, d) in [(1, -0.08), (-1, 0.08)]] | mat("leg", color=(0.5, 0.33, 0.18))
