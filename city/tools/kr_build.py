@@ -316,6 +316,10 @@ def main(src, out):
             continue
         name = t.get("name") or t.get("name:uk")
         flags = (1 if t.get("bridge") else 0) | (2 if t.get("tunnel") else 0) | (8 if ow else 0)  # 8: one-way, traffic runs along the points
+        if t.get("access") in ("private", "no") or t.get("motor_vehicle") in ("no", "private") or t.get("service") in ("driveway", "parking_aisle", "drive-through", "emergency_access") or t.get("highway") == "living_street" and t.get("access") == "destination":
+            flags |= 16  # 16: no through traffic for cars (private, closed, driveways, parking aisles)
+        if t.get("junction") in ("roundabout", "circular"):
+            flags |= 32  # 32: a roundabout: traffic on the ring has priority
         if trolley_buf is not None and cls in ("pri", "sec", "ter", "res", "svc") and ln.intersection(trolley_buf).length > 0.6 * ln.length:
             flags |= 4  # trolleybus contact wires over this road
         if cls in ("pri", "sec", "ter", "res") and name:
@@ -374,6 +378,17 @@ def main(src, out):
             blds.append((p.simplify(0.25, preserve_topology=True), t, ri))
     print("buildings", len(blds))
 
+    # real entrances (OSM entrance=* nodes) with their staircase number
+    ent_pts = []
+    for poi in raw["pois"]:
+        et = poi["tags"]
+        if et.get("entrance") in ("staircase", "main", "yes", "home") or (et.get("entrance") and et.get("ref")):
+            ex, ey = proj(poi["lon"], poi["lat"])
+            ref = str(et.get("ref") or "")[:3]
+            ent_pts.append((Point(ex, ey), ref if ref.isdigit() else ""))
+    ent_tree = STRtree([q for q, _ in ent_pts]) if ent_pts else None
+    addr_idx = defaultdict(list)
+    n_ents = [0, 0]
     homes_cand = []
     house_list = []
     bld_geoms = []
@@ -569,6 +584,28 @@ def main(src, out):
             if arches:
                 n_arches[0] += 1
         tiles[(i, j)]["bx"].append([rc, entr] + arches)
+        bcol = (t.get("building:colour") or "").strip().lower()
+        bcol = {"white": "#e8e4da", "yellow": "#e0c878", "beige": "#d8c8a4", "red": "#a8503c", "brown": "#8a5a3c", "grey": "#a8a8a4", "gray": "#a8a8a4",
+                "orange": "#d89058", "pink": "#d8a8a0", "blue": "#8aa0c0", "green": "#90a888", "lightgrey": "#c8c8c4", "lightyellow": "#ece0a8"}.get(bcol, bcol)
+        mat = t.get("building:material")
+        if not (len(bcol) == 7 and bcol[0] == "#") and mat in ("brick",):
+            bcol = "#a85a40"
+        if len(bcol) == 7 and bcol[0] == "#":
+            tiles[(i, j)].setdefault("bc", []).append([bi, bcol])
+        hn, hs = (t.get("addr:housenumber") or "")[:10], (t.get("addr:street") or "")[:40]
+        if hn:
+            tiles[(i, j)].setdefault("ad", []).append([bi, hn, hs])
+            if hs:
+                addr_idx[hs].append([hn, round(rp.x, 1), round(rp.y, 1), i, j, bi])
+        if ent_tree is not None and kind in ("apt", "com", "school", "hosp", "house"):
+            ext_ring = p.exterior
+            for m in ent_tree.query(p.buffer(3)):
+                q, ref = ent_pts[m]
+                if ext_ring.distance(q) < 3:
+                    s_on = ext_ring.interpolate(ext_ring.project(q))
+                    tiles[(i, j)].setdefault("be", []).append([bi, round((s_on.x - ox) * Q), round((s_on.y - oy) * Q), int(ref) if ref else -1])
+                    n_ents[0] += 1
+                    n_ents[1] += 1 if ref else 0
         bld_geoms.append(p)
         nm = t.get("name") or t.get("name:uk")
         if nm and bt not in ("house", "apartments", "garages", "garage", "service", "ruins", "roof", "detached") and kind not in ("shed", "garage", "svc") and a > 150 and not nm.isdigit():
@@ -577,10 +614,10 @@ def main(src, out):
             bld_landmarks.append(("headframe", rp.x, rp.y))
         if kind in ("house", "dacha") and a > 25:
             house_list.append((p, kind, i, j))
-        if kind in ("apt", "house") and a > 40:
+        if kind in ("apt", "house") and a > 40 and not (t.get("shop") or t.get("office") or t.get("amenity") or bt in ("commercial", "retail", "office", "kiosk", "industrial", "warehouse")):
             homes_cand.append((idx, p, kind, levels, (i, j), bi, t.get("addr:street")))
     bld_tree = STRtree(bld_geoms)
-    print("homes candidates", len(homes_cand), "buildings with arches", n_arches[0])
+    print("homes candidates", len(homes_cand), "buildings with arches", n_arches[0], "entrances", n_ents, "addressed streets", len(addr_idx))
 
     # ---- points of interest
     PT = ["bench", "play", "chimney", "tram_stop", "bus_stop", "shop", "pharmacy", "cafe", "bins", "mast", "church", "fuel",
@@ -1046,6 +1083,9 @@ def main(src, out):
                 "h": [[remap[c[5]], c[3], c[4]] for c in chunk]}
         with open(os.path.join(out, "homes", f"{pg // PAGE}.json"), "w", encoding="utf-8") as f:
             json.dump(page, f, ensure_ascii=False, separators=(",", ":"))
+
+    with open(os.path.join(out, "addr.json"), "w", encoding="utf-8") as f:
+        json.dump(addr_idx, f, ensure_ascii=False, separators=(",", ":"))
 
     # ---- write tiles
     total = 0

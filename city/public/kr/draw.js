@@ -3,7 +3,7 @@
 import { META, hash, rand2, tilesIn, getTile, pointAt, liftAt, quarryBands } from './data.js';
 import { drawLandmark, drawLandmarkOverlay, LM_HEIGHT } from './landmarks.js';
 import { bakeCemeteries } from './scenery.js';
-import { drawFacade, archHeight, archOf, wallColorOf, ARCH } from './facade.js';
+import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf } from './facade.js';
 
 export const K = 0.8;
 export function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
@@ -225,7 +225,7 @@ export function drawTree(ctx, x, y, type, size, s, n = 0, r = 0) {
   ctx.drawImage(t.c, x - t.ox, y - t.oy, t.w, t.h);
 }
 // one sun for everything: shadow offset per metre of height (ground plane), azimuth about 215°
-export const SUN = { sx: 1.1, sy: -0.9 };
+export const SUN = { sx: 1.6, sy: -1.32 }; // a low December sun from the south-west (~20° at noon in Kryvyi Rih)
 export function treeShadow(ctx, x, y, size, r = 0) {
   const R = r ? Math.min(7, r * 1.05) : 2 + size * 0.7, H = R * 1.8; // the crown sits about 1.8 R above the ground
   ctx.beginPath(); ctx.ellipse(x + H * SUN.sx * 0.9, y + H * SUN.sy * 0.9, R * 1.05, R * 0.6, -0.68, 0, 7); ctx.fill();
@@ -649,7 +649,7 @@ function flatRoof(ctx, b, hk, s) {
     if (b.lv >= 9) { // lift machine rooms, one per entrance
       const or = orientedRect(b.rings[0]), [[ax, ay], [bx2, by2], , [dx, dy]] = or.c;
       const ux = (bx2 - ax) / or.len, uy = (by2 - ay) / or.len, vx = (dx - ax) / or.wid, vy = (dy - ay) / or.wid;
-      const A = ARCH[archOf(b)], n = Math.max(1, Math.round(or.len / ((A && A.sec) || 15))), wc = wallColor(b);
+      const A = ARCH[archOf(b)], n = A && A.sec ? sectionsOf(A, or.len) : Math.max(1, Math.round(or.len / 15)), wc = wallColor(b);
       for (let k = 0; k < n; k++) {
         const a = (k + 0.5) * or.len / n, px = ax + ux * a + vx * or.wid * 0.5, py = ay + uy * a + vy * or.wid * 0.5;
         prism(ctx, rectPts(px, py, ux, uy, 3.2, 2.6), wallHeight(b), wallHeight(b) + 2.6, wc, '#f3f6f9', '#7d8792');
@@ -910,14 +910,14 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   const blds = [];
   for (const t of ts) for (const b of t.blds) if (!(b.bb[0] > x0 + cm + 60 || b.bb[2] < x0 - 75 || b.bb[1] > y0 + cm + 75 || b.bb[3] < y0 - 10)) blds.push(b); // long winter shadows reach in from the west and the south
   const sh = opts.shadowCanvas;
-  if (sh) {
+  if (sh && (opts.shadowAlpha ?? 0.42) > 0.01) {
     const g = sh.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, sh.width, sh.height);
     g.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
     g.fillStyle = '#5d7396'; g.strokeStyle = '#5d7396';
     for (const b of blds) buildingShadow(g, b);
     if (s >= 2) for (const p of pts) if (p.kind === 'tree' || p.kind === 'yard_tree') treeShadow(g, p.x, p.y, (p.n & 3), p.r);
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.42; ctx.drawImage(sh, 0, 0); ctx.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = opts.shadowAlpha ?? 0.42; ctx.drawImage(sh, 0, 0); ctx.restore();
   }
   // buildings and trees baked in at far range
   if (opts.bakeBuildings) {

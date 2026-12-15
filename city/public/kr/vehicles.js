@@ -1,6 +1,7 @@
 // Vehicles as small polygonal models in the oblique projection (z up = -y * K): any heading, real proportions.
 // Body box, tapered glass house, wheels, lights, plates; marshrutka, bus, truck, trolleybus with its two poles,
 // tram, and the Patrol Police (white with the blue band and the light bar).
+import { drawCarBody, drawPolicePrius, drawLightBar, CAR_MODELS, MODEL_DIMS } from './cars.js';
 const K = 0.8;
 const DARK = '#1f262e';
 
@@ -60,26 +61,67 @@ function lamps(ctx, c, len, w, zf, night, braking) {
   }
 }
 
-const SEDAN = { len: 4.4, w: 0.88, z0: 0.28, zb: 0.92, zr: 1.45 };
+// ---- passenger cars: lofted models (cars.js) baked into sprites per model, colour, heading (64 steps) and scale
+const carSprites = new Map(); let carPx = 0;
+const HB = 64;
+function carSprite(model, col, police, snowy, hb, sc) {
+  const key = model + col + (police ? 'P' : '') + (snowy ? 'S' : '') + hb + '@' + sc;
+  let sp = carSprites.get(key);
+  if (sp) { carSprites.delete(key); carSprites.set(key, sp); return sp; }
+  const ang = hb / HB * Math.PI * 2, c = { dx: Math.cos(ang), dy: Math.sin(ang), snowy };
+  const X0 = -2.7, Y0 = -2.7 - 1.75 * K, w = 5.4, h = 5.4 + 1.75 * K;
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(w * sc); cv.height = Math.ceil(h * sc);
+  const g = cv.getContext('2d'); g.setTransform(sc, 0, 0, sc, -X0 * sc, -Y0 * sc);
+  if (police) drawPolicePrius(g, c, 0); else drawCarBody(g, model, c, col);
+  sp = { cv, X0, Y0, w, h };
+  carSprites.set(key, sp); carPx += cv.width * cv.height;
+  while (carPx > 1.6e7 && carSprites.size > 20) { const [k0, v0] = carSprites.entries().next().value; carSprites.delete(k0); carPx -= v0.cv.width * v0.cv.height; }
+  return sp;
+}
+function carShadow(ctx, c, L, W, h) { // the footprint and its copy pushed along the sun, joined: a long low-sun shadow
+  const sx = 1.6 * h, sy = -1.32 * h, pts = [];
+  for (const [a, b] of [[L / 2, -W], [L / 2, W], [-L / 2, W], [-L / 2, -W]]) { const p = G(c, a, b); pts.push(p, [p[0] + sx, p[1] + sy]); }
+  pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  const hull = lo.slice(0, -1).concat(up.slice(0, -1));
+  ctx.fillStyle = 'rgba(40,55,80,.26)'; ctx.beginPath(); hull.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill();
+}
 export function drawVehicle(ctx, c, night, now = performance.now() / 1000) {
   const t = c.type;
   if (t === 'trolley') return trolleybus(ctx, c, night);
   if (t === 'bus') return marshrutka(ctx, c, night);
   if (t === 'truck') return truck(ctx, c, night);
-  const police = t === 'police', hatch = police || (c.seed & 3) === 1, small = (c.seed & 7) === 5; // a Prius, a hatchback, a Lanos-sized car
-  const L = small ? 3.9 : SEDAN.len, W = small ? 0.8 : SEDAN.w, col = police ? '#f4f6f8' : (c.col || '#8a9aa8');
-  shadowOf(ctx, c, L, W + 0.1);
-  wheels(ctx, c, L, W);
-  // lower body, bonnet and boot
-  block(ctx, c, L / 2, -L / 2, W, L / 2 - 0.15, -L / 2 + 0.1, W, SEDAN.z0, SEDAN.zb, col, shade(col, 1.08));
-  if (police) { // the blue band with ПОЛІЦІЯ along the sides
-    block(ctx, c, L / 2 - 0.05, -L / 2 + 0.05, W + 0.01, L / 2 - 0.08, -L / 2 + 0.08, W + 0.01, 0.5, 0.72, '#1d4fa3', null);
+  const police = t === 'police', model = police ? 'prius' : CAR_MODELS[(c.seed >>> 3) % CAR_MODELS.length];
+  const [L, W] = MODEL_DIMS[model], col = police ? '#f6f8f9' : (c.col || '#8a9aa8');
+  carShadow(ctx, c, L - 0.2, W - 0.05, 1.2);
+  const m = ctx.getTransform(), scr = Math.hypot(m.a, m.b);
+  let d = null;
+  if (scr > 36) { // close up: drawn live, every degree of a turn
+    ctx.save(); ctx.translate(c.x, c.y);
+    d = police ? drawPolicePrius(ctx, c, now) : drawCarBody(ctx, model, { dx: c.dx, dy: c.dy, snowy: c.snowy }, col);
+    ctx.restore();
+  } else {
+    const sc = Math.max(2, Math.pow(2, Math.round(Math.log2(scr) * 2) / 2));
+    const hb = ((Math.round(Math.atan2(c.dy, c.dx) / (Math.PI * 2) * HB) % HB) + HB) % HB;
+    const sp = carSprite(model, col, police, !!c.snowy, hb, sc);
+    ctx.drawImage(sp.cv, c.x + sp.X0, c.y + sp.Y0, sp.w, sp.h);
   }
-  // glass house: tapered, set back; a hatch slopes to the very back
-  const f0 = hatch ? 0.75 : 0.65, r0 = hatch ? -L / 2 + 0.25 : -1.15, f1 = hatch ? -0.05 : 0.1, r1 = hatch ? -L / 2 + 0.55 : -0.85;
-  block(ctx, c, f0, r0, W * 0.94, f1, r1, W * 0.78, SEDAN.zb, SEDAN.zr, f => f.kind === 'side' ? shade(col, f.lit * 0.95) : '#3a4f63', c.snowy ? '#f4f7fa' : shade(col, 1.05), { glass: 2 });
-  lamps(ctx, c, L, W, 0.7, night, c.v !== undefined && c.v < 2 && c.sp > 0);
-  if (police) lightBar(ctx, c, f1, r1, SEDAN.zr, now);
+  // live: lamps at night and the brake lights, the light bar
+  const braking = c.v !== undefined && c.v < 2 && c.sp > 0;
+  if (night > 0.3 || braking) {
+    const fr = c.dy > 0.02, bk = c.dy < -0.02;
+    for (const b of [-W * 0.62, W * 0.62]) {
+      if (night > 0.3 && (fr || Math.abs(c.dy) <= 0.02)) { const p = S(G(c, L / 2, b), 0.7); ctx.fillStyle = '#fff6d8'; ctx.fillRect(p[0] - 0.12, p[1] - 0.07, 0.24, 0.14); }
+      if (bk || Math.abs(c.dy) <= 0.02) { const p = S(G(c, -L / 2, b), 0.88); ctx.fillStyle = braking ? '#ff2a1a' : '#d0281c'; ctx.fillRect(p[0] - 0.12, p[1] - 0.06, 0.24, 0.12); }
+    }
+  }
+  if (police) {
+    const P = (a, b, z) => S(G(c, a, b), z);
+    drawLightBar(ctx, c, now, { P });
+  }
 }
 function lightBar(ctx, c, f1, r1, z, now) {
   const a = (f1 + r1) / 2, mode = c.lights; // 'blue' | 'redblue' | undefined

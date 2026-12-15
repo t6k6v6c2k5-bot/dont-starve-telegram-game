@@ -37,6 +37,14 @@
   #card .row span:last-child { text-align: right; margin-left: 10px; }
   [hidden] { display: none !important; }
   #card-room { width: 100%; aspect-ratio: 2 / 1; image-rendering: pixelated; border: 3px solid #3b2a1c; border-radius: 6px; background: #6d655c; display: block; margin: 2px 0 6px; }
+  #hcard { left: 50%; transform: translateX(-50%); bottom: max(64px, calc(env(safe-area-inset-bottom) + 54px)); width: min(420px, calc(100% - 20px)); padding: 12px 14px; max-height: calc(100% - 140px); overflow: auto; }
+  #hcard h2 { margin: 0 24px 6px 0; font-size: 17px; }
+  #hcard .row { display: flex; justify-content: space-between; font-size: 14px; padding: 3px 0; border-bottom: 1px dashed #d8c7a3; }
+  #hcard .row span:first-child { color: #7a6650; } #hcard .row span:last-child { text-align: right; margin-left: 10px; }
+  #hcard-close { position: absolute; top: 6px; right: 6px; padding: 0 8px; background: #f3e3c2; }
+  #hcard-view { width: 100%; image-rendering: pixelated; border: 3px solid #3b2a1c; border-radius: 6px; display: block; margin: 2px 0 4px; }
+  #hcard-side { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #7a6650; margin-bottom: 4px; }
+  #hcard-side button { padding: 0 10px; }
   #card-rank { font-weight: 800; font-size: 13px; color: #b0413e; margin-bottom: 4px; }
   #card { max-height: calc(100% - 140px); overflow: auto; }
   #news { cursor: pointer; }
@@ -66,7 +74,7 @@
   <h1>Pixel Кривой Рог</h1>
   <div class="stat" title="Жители"><i class="ico" id="ico-people"></i><span id="pop">0</span></div>
   <div class="stat" title="Казна города"><i class="ico" id="ico-coin"></i><span id="budget">0</span></div>
-  <form id="search"><input id="q" type="search" enterkeyhint="search" placeholder="Введи свой Instagram-ник" autocomplete="off" autocapitalize="off"><button type="submit" aria-label="Найти">Найти</button></form>
+  <form id="search"><input id="q" type="search" enterkeyhint="search" placeholder="Ник или адрес: Металургів 15 п.3" autocomplete="off" autocapitalize="off"><button type="submit" aria-label="Найти">Найти</button></form>
 </div>
 
 <div id="zoom" class="panel">
@@ -75,6 +83,15 @@
   <button id="home" aria-label="К центру">⌂</button>
 </div>
 
+<div id="hcard" class="panel" hidden>
+  <button id="hcard-close" aria-label="Закрыть">✕</button>
+  <h2 id="hcard-name"></h2>
+  <canvas id="hcard-view" width="640" height="300"></canvas>
+  <div id="hcard-side"><button id="hcard-prev" aria-label="Другая сторона">◀</button><span id="hcard-sidename"></span><button id="hcard-next" aria-label="Другая сторона">▶</button></div>
+  <div class="row"><span>Дом</span><span id="hcard-type"></span></div>
+  <div class="row"><span>Подъезды</span><span id="hcard-ents"></span></div>
+  <div class="row"><span>Жители игры</span><span id="hcard-res"></span></div>
+</div>
 <div id="card" class="panel" hidden>
   <button id="card-close" aria-label="Закрыть">✕</button>
   <h2 id="card-name"></h2>

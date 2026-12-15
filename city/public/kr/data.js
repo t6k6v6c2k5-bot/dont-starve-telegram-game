@@ -147,6 +147,9 @@ function decodeTile(i, j, raw) {
     if (bx) { if (bx[0] >= 0) o.roofCol = '#' + (bx[0] | 0x1000000).toString(16).slice(1); if (bx[1] >= 0) o.entr = bx[1] / 256 * Math.PI * 2; if (bx.length > 4) { o.arches = []; for (let k = 2; k + 2 < bx.length; k += 3) o.arches.push({ x: ox + bx[k] / q, y: oy + bx[k + 1] / q, w: bx[k + 2] / 10 }); } }
     t.blds.push(o);
   });
+  if (raw.ad) for (const [bi, hn, st] of raw.ad) { const b = t.blds[bi]; if (b) { b.hn = hn; b.st = st; } }
+  if (raw.bc) for (const [bi, c] of raw.bc) { const b = t.blds[bi]; if (b) b.col = c; }
+  if (raw.be) for (const [bi, ex, ey, ref] of raw.be) { const b = t.blds[bi]; if (b) (b.ents || (b.ents = [])).push({ x: ox + ex / q, y: oy + ey / q, ref }); }
   if (raw.lm) for (const [bi, code, lx, ly] of raw.lm) { const b = t.blds[bi]; if (b) { b.lm = code; if (lx !== undefined) b.lmAt = { x: ox + lx / q, y: oy + ly / q }; } }
   if (raw.tr) { let x = 0, y = 0; for (let k = 0; k + 2 < raw.tr.length; k += 3) { x += raw.tr[k]; y += raw.tr[k + 1]; t.pts.push({ kind: 'tree', x: ox + x / q, y: oy + y / q, n: hash2(x, y) & 255, r: raw.tr[k + 2] / 10, real: true }); } }
   for (const p of raw.p) t.pts.push({ kind: META.pts[p[0]], x: ox + p[1] / q, y: oy + p[2] / q, n: p[3] });

@@ -7,6 +7,30 @@ const K = 0.8;
 export const CYCLE = 36; // seconds
 const REG = []; // every controller built so far, across tiles
 const CAR_CLS = new Set(['pri', 'sec', 'ter', 'res']);
+export const drivable = r => CAR_CLS.has(r.cls) && !(r.flags & 2) && !(r.flags & 16); // 16: private / driveway / parking aisle
+const RANK = { pri: 4, sec: 3, ter: 2, res: 1 };
+const isRing = r => (r.flags & 32) || (r.pts.length > 6 && Math.hypot(r.pts[0] - r.pts[r.pts.length - 2], r.pts[1] - r.pts[r.pts.length - 1]) < 0.5);
+// the far end of a road piece is a junction when other drivable pieces meet there (OSM splits ways at junctions,
+// or a side street ends on the main road's interior); pieces cut by the tile edge are not junctions
+function junctionAt(r, end) {
+  const key = end ? '_j1' : '_j0';
+  if (r[key] !== undefined) return r[key];
+  const n = r.pts.length, x = end ? r.pts[n - 2] : r.pts[0], y = end ? r.pts[n - 1] : r.pts[1];
+  let deg = 0, onInterior = false, w = 0, ring = false;
+  for (const [i, j] of tilesIn(x - 2, y - 2, x + 2, y + 2)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const o of t.roads) {
+      if (o === r || !drivable(o)) continue;
+      const m = o.pts.length, e0 = Math.hypot(o.pts[0] - x, o.pts[1] - y) < 1.2, e1 = Math.hypot(o.pts[m - 2] - x, o.pts[m - 1] - y) < 1.2;
+      if (e0 || e1) { if (o.cls !== r.cls || o.name !== r.name || true) { deg++; w = Math.max(w, o.w); if (isRing(o)) ring = true; } continue; }
+      const q = project(o.pts, x, y);
+      if (q.dist < Math.max(1.5, o.w / 2)) { onInterior = true; w = Math.max(w, o.w); if (isRing(o)) ring = true; }
+    }
+  }
+  // two pieces end to end (a way split, a tile seam) is a plain continuation unless a third joins
+  const j = onInterior || deg >= 2 ? { x, y, w, ring } : null;
+  return (r[key] = j);
+}
 const clock = () => Date.now() / 1000; // shared by every viewer: the same light is red for everyone
 
 // nearest point of a polyline
@@ -188,14 +212,43 @@ export function stepCars(life, dt, inV) {
       else if (s.zebra) stop = life.crossers.some(w => w.cr === s.zebra && w.state === 'cross');
       if (stop) target = Math.min(target, stopAt < 0.4 ? 0 : Math.sqrt(2 * 3.2 * stopAt));
     }
-    for (const o of cars) { // keep the distance to the car in front
+    const brake = gap => gap < 0.4 ? 0 : Math.sqrt(2 * 3.5 * gap);
+    const myLen = c.type === 'bus' || c.type === 'trolley' ? 11 : c.type === 'truck' ? 8 : 4.6;
+    for (const o of cars) {
       if (o === c) continue;
-      const ex = o.x - c.x, ey = o.y - c.y, along = ex * hx + ey * hy, lat = Math.abs(ex * hy - ey * hx);
-      if (along > 0 && along < 40 && lat < 1.6 && (o.dx * hx + o.dy * hy) > 0.5) {
-        const gap = along - (c.type === 'bus' || o.type === 'bus' ? 9 : 6.2);
-        target = Math.min(target, gap < 0.4 ? 0 : Math.sqrt(2 * 4 * gap));
+      const ex = o.x - c.x, ey = o.y - c.y;
+      if (ex * ex + ey * ey > 1600) continue;
+      const along = ex * hx + ey * hy, lat = Math.abs(ex * hy - ey * hx), hd = o.dx * hx + o.dy * hy;
+      const oLen = o.type === 'bus' || o.type === 'trolley' ? 11 : o.type === 'truck' ? 8 : 4.6;
+      if (along > 0 && along < 40 && lat < 1.7 && hd > 0.5) target = Math.min(target, brake(along - (myLen + oLen) / 2 - 2.2)); // the car in front, same way
+      else if (along > 0 && along < (myLen + oLen) / 2 + 3.5 + c.v * 0.6 && lat < 2.4 && !(-(ex * o.dx + ey * o.dy) > 0 && Math.abs(ex * o.dy - ey * o.dx) < 2.4 && (c.seed | 0) < (o.seed | 0))) target = Math.min(target, brake(along - (myLen + oLen) / 2 - 1.2)); // anything across the bonnet: never drive through it
+    }
+    // junction ahead: give way (main road over side road, a car from the right when equal, the ring over cars entering it)
+    const toEnd = c.dirn > 0 ? c.r.len - c.d : c.d;
+    const J = toEnd < 45 && !c.ignoreLights ? junctionAt(c.r, c.dirn > 0) : null;
+    if (J && !isRing(c.r)) {
+      const stopAt = toEnd - (J.w / 2 + 2.2);
+      c.wait = c.wait || 0;
+      if (stopAt > -0.5) {
+        const mine = RANK[c.r.cls] || 1, endD = c.dirn > 0 ? c.r.len : 0;
+        const signalled = J._sig ?? (J._sig = stopsOf(c.r).some(s => s.ctrl && Math.abs(s.d - endD) < 35)); // lights rule there, not priority
+        let yieldTo = false;
+        for (const o of cars) {
+          if (o === c || o.r === c.r) continue;
+          const jx = J.x - o.x, jy = J.y - o.y, dj = jx * o.dx + jy * o.dy, lj = Math.abs(jx * o.dy - jy * o.dx), dist = Math.hypot(jx, jy);
+          if (dist < J.w / 2 + 1 && o.v > 0.3 && (o.dx * hx + o.dy * hy) < 0.8) { yieldTo = true; break; } // someone is in the junction now
+          if (dj < 0 || dj > 40 || lj > J.w / 2 + 3 || o.v < 0.5) continue;                       // not heading through it
+          if (Math.abs(o.dx * hx + o.dy * hy) > 0.85 && (o.dx * hx + o.dy * hy) > 0) continue;     // going my way
+          const theirs = isRing(o.r) ? 9 : RANK[o.r.cls] || 1;
+          const fromRight = (o.x - J.x) * -hy + (o.y - J.y) * hx > 0;
+          const prio = signalled ? false : J.ring ? theirs === 9 : theirs > mine || (theirs === mine && fromRight && c.wait < 7);
+          if (prio && dj / Math.max(o.v, 1) < 5 && c.wait < 14) { yieldTo = true; break; }
+        }
+        if (yieldTo) { target = Math.min(target, brake(stopAt)); if (c.v < 0.5) c.wait += dt; } else c.wait = 0;
       }
     }
+    c.stuck = c.v < 0.3 ? (c.stuck || 0) + dt : 0;
+    if (c.stuck > 45 && !inV(c.x, c.y, 5)) { c.gone = true; continue; } // a jam nobody sees clears itself
     c.v += Math.max(-9 * dt, Math.min(2.6 * dt, target - c.v));
     c.v = Math.max(0, c.v);
     c.d += c.dirn * c.v * dt;
@@ -216,7 +269,7 @@ function continueOnto(c) {
   for (const [i, j] of tilesIn(ex - 6, ey - 6, ex + 6, ey + 6)) {
     const t = getTile(i, j); if (!t) continue;
     for (const r of t.roads) {
-      if (r === c.r || !CAR_CLS.has(r.cls) || r.flags & 2) continue;
+      if (r === c.r || !drivable(r)) continue;
       if (c.type === 'trolley' && !(r.flags & 4)) continue; // a trolleybus stays under its wires
       const q = project(r.pts, ex, ey); if (q.dist > 4) continue;
       const dot = q.dx * c.dx + q.dy * c.dy, dirn = dot >= 0 ? 1 : -1;

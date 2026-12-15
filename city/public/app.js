@@ -7,6 +7,7 @@ import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath } from './kr/draw.js';
+import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
@@ -26,7 +27,7 @@ const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 if (VIDEO) document.body.classList.add('video');
 const tg = window.Telegram && window.Telegram.WebApp;
-if (tg && tg.initData) { tg.ready(); tg.expand(); }
+if (tg && tg.initData) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {} } // dragging the map must not close the app
 
 // ---------------------------------------------------------------- boot
 const meta = await loadMeta();
@@ -57,8 +58,16 @@ function nightAmount() {
 const cam = { x: CX, y: CY, z: 3 };
 const MAXZ = 26;
 let dpr = 1;
+let dprCap = 2, slowT = 0, fastT = 0;
+function adaptDpr(dt) { // a phone that cannot hold the frame rate drops to fewer pixels; it climbs back when it can
+  if (frame.manual || BAKE || VIDEO || params.has('hq')) return;
+  if (dt > 0.024) { slowT += dt; fastT = 0; } else if (dt < 0.0175) { fastT += dt; slowT = Math.max(0, slowT - dt * 0.5); }
+  const native = Math.min(2, window.devicePixelRatio || 1);
+  if (slowT > 1.5 && dprCap > 1) { dprCap = dprCap > 1.5 ? 1.5 : 1; slowT = 0; resize(); }
+  else if (fastT > 6 && dprCap < native) { dprCap = Math.min(native, dprCap + 0.5); fastT = 0; resize(); }
+}
 function resize() {
-  dpr = Math.min(2, window.devicePixelRatio || 1);
+  dpr = Math.min(dprCap, window.devicePixelRatio || 1);
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px';
 }
@@ -77,16 +86,17 @@ let dragMoved = 0, pinchStart = null;
 canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); dragMoved = 0; flight = null; });
 canvas.addEventListener('pointermove', e => {
   const p = pointers.get(e.pointerId); if (!p) return;
-  if (pointers.size === 1) { cam.x -= (e.clientX - p.x) / cam.z; cam.y -= (e.clientY - p.y) / cam.z; dragMoved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y); }
+  if (pointers.size === 1 && !pinchStart) { cam.x -= (e.clientX - p.x) / cam.z; cam.y -= (e.clientY - p.y) / cam.z; dragMoved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y); }
   p.x = e.clientX; p.y = e.clientY;
   if (pointers.size === 2) {
-    const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
-    if (!pinchStart) pinchStart = { d, z: cam.z };
-    cam.z = pinchStart.z * d / pinchStart.d; dragMoved = 99;
+    const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (!pinchStart) pinchStart = { d, z: cam.z, w: toWorld(mx, my) };
+    cam.z = pinchStart.z * d / pinchStart.d; dragMoved = 99; clampCam();
+    const now = toWorld(mx, my); cam.x += pinchStart.w.x - now.x; cam.y += pinchStart.w.y - now.y; // zoom around the fingers
   }
   clampCam();
 });
-canvas.addEventListener('pointerup', e => { if (pointers.size === 1 && dragMoved < 6) onTap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinchStart = null; });
+canvas.addEventListener('pointerup', e => { if (pointers.size === 1 && dragMoved < 10) onTap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinchStart = null; });
 canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinchStart = null; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
@@ -154,6 +164,7 @@ function rasterTile(tier, i, j) {
 function drawRaster(v, z) {
   for (const tier of RASTER) {
     if (1 / tier.mpp > z * dpr * 2.2 && tier !== RASTER[0]) continue;
+    if (z >= VEC_MIN && !frame.missing && tier !== RASTER[0]) continue; // under a complete vector ground only the base layer guards the edges
     const span = 512 * tier.mpp;
     for (let j = Math.max(0, Math.floor(v.y0 / span)); j <= Math.floor(v.y1 / span); j++)
       for (let i = Math.max(0, Math.floor(v.x0 / span)); i <= Math.floor(v.x1 / span); i++) {
@@ -167,8 +178,9 @@ function drawRaster(v, z) {
 const VEC_MIN = 0.7;
 const chunks = new Map();
 const shadowCanvas = mkCanvas(512, 512);
-let bakedThisFrame = 0;
-function chunkScale(z) { const want = z * dpr; return want <= 1 ? 1 : want <= 2 ? 2 : want <= 4 ? 4 : 8; }
+let bakedThisFrame = 0, frameT0 = 0;
+const overBudget = ms => bakedThisFrame > 0 && performance.now() - frameT0 > ms; // always let one bake through, then stop at ms
+function chunkScale(z) { const want = z * dpr; return want <= 1 ? 1 : want <= 2 ? 2 : want <= 4 ? 4 : want <= 6 ? 6 : 8; }
 function needTiles(x0, y0, cm) {
   let ok = true;
   for (const [i, j] of tilesIn(x0 - 80, y0 - 80, x0 + cm + 80, y0 + cm + 120)) {
@@ -178,14 +190,15 @@ function needTiles(x0, y0, cm) {
   return ok;
 }
 function getChunk(s, cx, cy, budget = true) {
-  const key = s + ':' + cx + ':' + cy;
+  const nt = nightAmount(), lb = nt > 0.6 ? 2 : nt > 0.15 ? 1 : 0; // sun shadows only by day, faint at dusk
+  const key = s + ':' + cx + ':' + cy + ':' + lb;
   let c = chunks.get(key);
   if (c) { chunks.delete(key); chunks.set(key, c); return c; }
   const cm = 512 / s, x0 = cx * cm, y0 = cy * cm;
-  if (!needTiles(x0, y0, cm) || (budget && bakedThisFrame >= 2)) return null;
+  if (!needTiles(x0, y0, cm) || (budget && overBudget(7))) return null;
   bakedThisFrame++;
   c = mkCanvas(512, 512);
-  drawGround(c.getContext('2d'), x0, y0, cm, s, { shadowCanvas, bakeBuildings: s <= 2 });
+  drawGround(c.getContext('2d'), x0, y0, cm, s, { shadowCanvas, bakeBuildings: s <= 2, shadowAlpha: [0.42, 0.18, 0][lb] });
   chunks.set(key, c);
   while (chunks.size > 80) chunks.delete(chunks.keys().next().value);
   return c;
@@ -193,10 +206,15 @@ function getChunk(s, cx, cy, budget = true) {
 
 // ---------------------------------------------------------------- building sprites
 const sprites = new Map(); let spritePx = 0;
-function buildingSprite(b, s, mode) {
+function buildingSprite(b, s, mode, budget = false) {
   const key = b.id + '|' + s + '|' + mode;
   let sp = sprites.get(key);
   if (sp) { sprites.delete(key); sprites.set(key, sp); return sp; }
+  if (budget && overBudget(10)) { // out of time this frame: a cached sprite at another scale stands in, or the building waits a frame
+    for (const s2 of [s / 2, s * 2, s / 4, s * 4]) { const o = sprites.get(b.id + '|' + s2 + '|' + mode); if (o) return o; }
+    return null;
+  }
+  bakedThisFrame++;
   const h = wallHeight(b) + 6 + (b.kind === 'church' ? 16 : 0);
   const pad = LM_PAD[b.lm] || 1.5, X0 = b.bb[0] - pad, X1 = b.bb[2] + pad, Y0 = b.bb[1] - h * K - 1 - (b.lm ? pad : 0), Y1 = b.bb[3] + 1 + (b.lm ? pad : 0);
   const ss = Math.min(s, 1800 / Math.max(X1 - X0, Y1 - Y0));
@@ -214,8 +232,8 @@ function lampsOf(t) {
   if (t._lamps) return t._lamps;
   const out = [];
   for (const r of t.roads) {
-    if (r.flags & 2 || !(r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter' || r.cls === 'res')) continue;
-    const step = r.cls === 'res' ? 38 : 30, off = r.w / 2 + (r.cls === 'res' ? 1 : 1.8);
+    if (r.flags & 2 || !(r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter' || r.cls === 'res' || (r.cls === 'svc' && r.len > 30))) continue;
+    const step = r.cls === 'svc' ? 42 : r.cls === 'res' ? 32 : 30, off = r.w / 2 + (r.cls === 'res' || r.cls === 'svc' ? 1 : 1.8);
     for (let d = 8 + (hash(t.key + r.len) % 10); d < r.len - 4; d += step) { const p = pointAt(r.pts, d), x = p.x - p.dy * off, y = p.y + p.dx * off; if (!onCarriageway(x, y, 0.4)) out.push({ x, y }); } // never in a lane or a junction
   }
   for (const p of t.pts) if (p.kind === 'lamp') out.push({ x: p.x, y: p.y });
@@ -241,8 +259,44 @@ function onTap(sx, sy) {
       if (list && (pointInRing(b.rings[0], p.x, p.y + wallHeight(b) * K) || pointInRing(b.rings[0], p.x, p.y))) { select(list[0].r.u, false); return; }
     }
   }
-  closeCard();
+  // no resident here: the house itself (the front of the block hides the ground behind it, so test the roof first)
+  let hb = null, hy = -1e9;
+  for (const [i, j] of tilesIn(p.x - 1, p.y - 1, p.x + 1, p.y + 80)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const b of t.blds) {
+      if (b.kind === 'tree' || b.lv < 1) continue;
+      const hh = wallHeight(b) * K;
+      if ((pointInRing(b.rings[0], p.x, p.y + hh) || pointInRing(b.rings[0], p.x, p.y)) && b.bb[3] > hy) { hb = b; hy = b.bb[3]; }
+    }
+  }
+  if (hb) { showHouse(hb); return; }
+  closeCard(); closeHouse();
 }
+let house = null;
+function showHouse(b) {
+  closeCard();
+  const sides = houseSides(b);
+  if (!sides.length) return;
+  house = { b, sides, k: 0 };
+  const an = archOf(b), A = an && ARCH[an];
+  $('hcard-name').textContent = b.hn ? (b.st ? b.st + ', ' : '') + b.hn : (A ? A.name[0].toUpperCase() + A.name.slice(1) : 'Здание');
+  $('hcard-type').textContent = (A ? A.name : b.kind === 'com' ? 'нежилое' : 'здание') + (b.lv > 1 ? ', ' + b.lv + ' эт.' : '');
+  const n = (b.ents || []).length;
+  $('hcard-ents').textContent = n ? n + ' (по карте OSM)' : sides[0].ents ? sides[0].ents + ' (примерно)' : '—';
+  $('hcard-res').textContent = (homesByBld.get(b.id) || []).length || 'пока никого';
+  drawHouseSide();
+  $('hcard').hidden = false;
+}
+function drawHouseSide() {
+  if (!house) return;
+  const sd = house.sides[house.k];
+  $('hcard-sidename').textContent = 'Сторона: ' + sideName(sd) + (sd.ents ? ' · подъездов ' + sd.ents : '') + ' (' + (house.k + 1) + '/' + house.sides.length + ')';
+  drawElevation($('hcard-view'), house.b, sd, wallHeight(house.b), nightAmount());
+}
+function closeHouse() { house = null; $('hcard').hidden = true; }
+$('hcard-close').onclick = closeHouse;
+$('hcard-prev').onclick = () => { if (house) { house.k = (house.k + house.sides.length - 1) % house.sides.length; drawHouseSide(); } };
+$('hcard-next').onclick = () => { if (house) { house.k = (house.k + 1) % house.sides.length; drawHouseSide(); } };
 async function select(name, fly = true) {
   const r = byName.get(String(name).toLowerCase().replace(/^@/, ''));
   if (!r) return false;
@@ -256,6 +310,7 @@ async function select(name, fly = true) {
   return true;
 }
 function showCard(r) {
+  closeHouse();
   const h = r.home, days = Math.max(0, Math.floor((Date.now() - r.t) / 864e5));
   $('card-name').textContent = '@' + r.u + ' живёт здесь';
   const rank = state.residents.indexOf(r) + 1;
@@ -271,10 +326,80 @@ function showCard(r) {
 }
 function closeCard() { selected = null; $('card').hidden = true; }
 $('card-close').onclick = closeCard;
+// ---------------------------------------------------------------- address search: "Металургів 15 п.3", "пр. Миру 7а"
+let addrIdx = null, pin = null;
+const STREET_WORDS = new Set('вулиця вул улица ул проспект просп пр пр-т пр-кт бульвар бул б-р площа площадь пл провулок переулок пров пер майдан шосе шоссе мікрорайон микрорайон мкр м-н квартал кв'.split(' '));
+const skel = s => String(s).toLowerCase().replace(/ё/g, 'е').replace(/[.,]/g, ' ').split(/\s+/).filter(w => w && !STREET_WORDS.has(w)).join(' ')
+  .replace(/[іїыйи]/g, 'и').replace(/[єэ]/g, 'е').replace(/ґ/g, 'г').replace(/[ьъ'’`ʼ]/g, '').replace(/[^a-zа-я0-9 ]/g, ' ')
+  .replace(/(.)\1+/g, '$1').replace(/\s+/g, ' ').trim();
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m || !n) return m + n;
+  let prev = Array.from({ length: n + 1 }, (_, k) => k);
+  for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[n];
+}
+async function findAddress(q) {
+  const m = q.match(/^(.*?)[,\s]+(\d+[\p{L}]?(?:[/-]\d+[\p{L}]?)?)(?:[,\s]*(?:п|под|підʼ?їзд|подъезд|під)\.?\s*(\d+))?\s*$/iu);
+  if (!m || !/\p{L}{3}/u.test(m[1])) return false;
+  if (!addrIdx) {
+    const raw = await fetch(MAP_BASE + 'addr.json' + (meta.v ? '?v=' + meta.v : '')).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+    addrIdx = Object.entries(raw).map(([st, list]) => ({ st, k: skel(st), list }));
+  }
+  const want = skel(m[1]), num = m[2].toLowerCase().replace(/\s/g, ''), ent = m[3] ? +m[3] : 0;
+  let best = null, bd = 1e9;
+  for (const s of addrIdx) {
+    let d = s.k === want ? 0 : s.k.includes(want) || want.includes(s.k) ? 1 : 2 + lev(want, s.k) / Math.max(want.length, 1) * 10;
+    if (d < bd) { bd = d; best = s; }
+  }
+  if (!best || bd > 5) return false;
+  const h = best.list.find(e => String(e[0]).toLowerCase().replace(/\s/g, '') === num) || best.list.find(e => parseInt(e[0]) === parseInt(num));
+  if (!h) { toast('На ' + best.st + ' не нашёл дом ' + m[2]); return true; }
+  let [hn, x, y, ti, tj, bi] = h, label = best.st + ', ' + hn;
+  pin = { x, y, z: 0, label, until: performance.now() + 60000 };
+  flyTo(x, y, Math.max(cam.z, 9), 1800);
+  requestTile(ti, tj);
+  // once the tile is here: stand the pin on the right staircase, above the roof line
+  const settle = () => {
+    const t = getTile(ti, tj); if (!t) return setTimeout(settle, 300);
+    const b = t.blds[bi]; if (!b || pin?.label !== label) return;
+    let px = x, py = y;
+    let e = ent && b.ents && b.ents.find(q => q.ref === ent);
+    if (!e && ent && !(b.ents && b.ents.length)) { // not surveyed: the staircases as the house series has them, numbered from the left
+      for (const sd of houseSides(b)) {
+        const en = entrances(b, sd), k = en.idx.find(i => en.refs[i] === ent);
+        if (k !== undefined) { const t = en.off + (k + 0.5) * en.bay; e = { x: sd.x1 + (sd.x2 - sd.x1) / sd.L * t, y: sd.y1 + (sd.y2 - sd.y1) / sd.L * t, ref: ent, approx: true }; break; }
+      }
+    }
+    if (e) { px = e.x; py = e.y; pin.label = label + ', под. ' + ent + (e.approx ? ' (примерно)' : ''); }
+    else if (ent) pin.label = label + ' (подъезда ' + ent + ' нет на карте)';
+    pin.x = px; pin.y = py; pin.z = e ? 2.6 : wallHeight(b) + 1;
+    const zz = Math.max(cam.z, e ? 18 : 12);
+    flyTo(px, py - pin.z * K * 0.5 + innerHeight * 0.22 / zz, zz, 1400); // the house card covers the lower half: keep the pin above it
+    // the house card shows the side with this staircase (the map looks from the south and may not see it)
+    showHouse(b);
+    if (house && e) { const k = house.sides.findIndex(sd => { const ux = (sd.x2 - sd.x1) / sd.L, uy = (sd.y2 - sd.y1) / sd.L, dx = e.x - sd.x1, dy = e.y - sd.y1; return Math.abs(dx * uy - dy * ux) < 1.2 && dx * ux + dy * uy > -0.5 && dx * ux + dy * uy < sd.L + 0.5; }); if (k >= 0) { house.k = k; drawHouseSide(); } }
+  };
+  settle();
+  return true;
+}
+function drawPin(z, W, H) {
+  if (!pin || performance.now() > pin.until) return;
+  const x = (pin.x - cam.x) * z + W / 2, y = (pin.y - pin.z * K - cam.y) * z + H / 2 - 6;
+  const bob = Math.sin(performance.now() / 260) * 3;
+  ctx.font = '700 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+  const w = ctx.measureText(pin.label).width + 16;
+  ctx.fillStyle = 'rgba(214,58,58,.96)';
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - 44 + bob, w, 22, 11); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - 6, y - 23 + bob); ctx.lineTo(x + 6, y - 23 + bob); ctx.lineTo(x, y - 12 + bob); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(pin.label, x, y - 29 + bob);
+}
 $('search').addEventListener('submit', async e => {
   e.preventDefault();
   const q = $('q').value.trim();
-  if (q && !(await select(q))) toast('@' + q.replace(/^@/, '') + ' ещё не живёт здесь. Подпишись — квартиру выдадим в течение часа');
+  if (!q) return;
+  if (/\d/.test(q) && /\p{L}{3}.*\s.*\d|\p{L}{3}\s*,?\s*\d/u.test(q) && !q.startsWith('@') && await findAddress(q)) return;
+  if (!(await select(q))) toast('@' + q.replace(/^@/, '') + ' ещё не живёт здесь. Подпишись — квартиру выдадим в течение часа');
 });
 $('zin').onclick = () => flyTo(cam.x, cam.y, cam.z * 1.7, 350);
 $('zout').onclick = () => flyTo(cam.x, cam.y, cam.z / 1.7, 350);
@@ -301,7 +426,7 @@ let last = performance.now(), lastCam = { x: cam.x, y: cam.y, z: cam.z }, fps = 
 const tlStart = performance.now() + 600;
 
 function frame(now) {
-  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; adaptDpr(dt); fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
   const time = now / 1000;
   if (flight) {
     const k = Math.min(1, (now - flight.start) / flight.ms), e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
@@ -313,8 +438,8 @@ function frame(now) {
   clampCam();
   const z = cam.z, W = innerWidth, H = innerHeight;
   const v = { x0: cam.x - W / 2 / z, y0: cam.y - H / 2 / z, x1: cam.x + W / 2 / z, y1: cam.y + H / 2 / z };
-  const night = nightAmount() * (z < VEC_MIN ? 0.6 : 1); // keep the overview readable at night
-  bakedThisFrame = 0;
+  const night = nightAmount() * (z < VEC_MIN ? 0.85 : 1); // keep the overview readable at night
+  bakedThisFrame = 0; frameT0 = performance.now();
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#e6edf3'; ctx.fillRect(0, 0, W, H);
@@ -323,7 +448,7 @@ function frame(now) {
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   const s = chunkScale(z);
   let missing = false;
-  if (RASTER.length) drawRaster(v, z);
+  if (RASTER.length && (z < VEC_MIN || frame.missing !== false)) drawRaster(v, z);
   if (z >= VEC_MIN) {
     const cm = 512 / s;
     ctx.imageSmoothingEnabled = false;
@@ -406,7 +531,8 @@ function frame(now) {
   ctx.imageSmoothingEnabled = false;
   for (const it of items) {
     if (it.b) {
-      const b = it.b, sp = buildingSprite(b, s, 'day');
+      const b = it.b, sp = buildingSprite(b, s, 'day', !BAKE && !frame.force && !VIDEO);
+      if (!sp) { frame.missing = true; continue; }
       ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h);
       if (b.lm === 3) drawClockDial(ctx, b, false); // the hands move
       const list = homesByBld.get(b.id);
@@ -463,19 +589,18 @@ function frame(now) {
   if (night > 0) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = `rgb(${255 - 168 * night | 0},${255 - 158 * night | 0},${255 - 105 * night | 0})`; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = `rgb(${255 - 182 * night | 0},${255 - 172 * night | 0},${255 - 125 * night | 0})`; ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'source-over';
     ctx.setTransform(...M);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = night;
-    for (const b of winLights) { const sp = buildingSprite(b, s, 'emi'); ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h); }
+    for (const b of winLights) { const sp = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO); if (!sp) continue; ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h); }
     ctx.globalAlpha = 1;
     for (const l of lampsVis) {
       const lx = l.x + 1.1, ly = l.y - 8 * K + 0.2;
-      for (const [rr, al] of [[5.5, 0.1], [3.8, 0.13], [2.2, 0.16]]) {
-        ctx.fillStyle = `rgba(255,207,138,${al * night})`; ctx.beginPath(); ctx.ellipse(lx, l.y + 0.3, rr, rr * K * 0.6, 0, 0, 7); ctx.fill();
+      for (const [rr, al] of [[14, 0.06], [8.5, 0.11], [4.2, 0.2]]) { // sodium orange pools on the snow
+        ctx.fillStyle = `rgba(255,168,80,${al * night})`; ctx.beginPath(); ctx.ellipse(lx, l.y + 0.3, rr, rr * K * 0.6, 0, 0, 7); ctx.fill();
       }
-      ctx.fillStyle = `rgba(255,220,160,${0.12 * night})`; ctx.beginPath(); ctx.moveTo(lx - 0.3, ly); ctx.lineTo(lx + 0.3, ly); ctx.lineTo(lx + 2.2, l.y + 0.3); ctx.lineTo(lx - 2.2, l.y + 0.3); ctx.fill();
       ctx.fillStyle = `rgba(255,236,190,${night})`; ctx.fillRect(lx - 0.35, ly, 0.7, 0.25);
     }
     for (const c of life.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
@@ -490,7 +615,11 @@ function frame(now) {
   if (SNOW > 0) snowfall.draw(ctx, W, H, dt, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z, SNOW);
   atmosphere(W, H, z, night, tilesV, now);
   ctx.globalCompositeOperation = 'soft-light';
-  ctx.fillStyle = night > 0.5 ? 'rgba(60,90,170,.25)' : 'rgba(150,185,230,.25)'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = night > 0.5 ? 'rgba(30,50,110,.15)' : 'rgba(150,185,230,.25)'; ctx.fillRect(0, 0, W, H);
+  if (night > 0.3) { // low cloud lit orange from below by the town and the steelworks
+    ctx.globalCompositeOperation = 'lighter'; const sg = ctx.createLinearGradient(0, 0, 0, H * 0.6);
+    sg.addColorStop(0, `rgba(255,140,70,${0.10 * night * (0.4 + 0.6 * mood.ind)})`); sg.addColorStop(1, 'rgba(255,140,70,0)'); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H * 0.6); ctx.globalCompositeOperation = 'source-over';
+  }
   ctx.globalCompositeOperation = 'source-over';
   const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.hypot(W, H) * 0.62);
   vg.addColorStop(0, 'rgba(10,20,40,0)'); vg.addColorStop(1, `rgba(10,20,40,${0.28 + 0.15 * night})`);
@@ -521,45 +650,54 @@ function updateMood(tilesV, now) {
   mood.ti = Math.min(1, hit / n * 1.6);
   mood.tp = all > 30 ? Math.min(1, Math.max(0, house / all - 0.35) * 2.2) : mood.tp * 0.9;
 }
+// all the screen-wide grading is baked into one small overlay canvas (quarter resolution, smooth gradients),
+// rebuilt only when the light, the zoom band or the district mood changes, and laid over the frame in one draw
+const atmoC = mkCanvas(64, 64); let atmoKey = '';
 function atmosphere(W, H, z, night, tilesV, now) {
   updateMood(tilesV, now);
   mood.ind += (mood.ti - mood.ind) * 0.05; mood.priv += (mood.tp - mood.priv) * 0.05; // ease between districts
-  const day = 1 - night;
-  // aerial perspective: in the oblique view the top of the screen is farther away, so it sinks into the winter haze
-  const far = Math.min(1, 0.35 + 1.2 / Math.max(z, 0.4));
-  let g = ctx.createLinearGradient(0, 0, 0, H * 0.55);
-  g.addColorStop(0, `rgba(${200 - 150 * night | 0},${212 - 150 * night | 0},${228 - 130 * night | 0},${0.22 * far})`); g.addColorStop(1, 'rgba(210,220,232,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H * 0.55);
-  // low December sun from the south-east: warm light on that side, cold blue in the shade
-  if (day > 0.05) {
-    ctx.globalCompositeOperation = 'soft-light';
-    g = ctx.createLinearGradient(W, H, 0, 0);
-    g.addColorStop(0, `rgba(255,196,130,${0.30 * day})`); g.addColorStop(0.55, 'rgba(255,230,200,0)'); g.addColorStop(1, `rgba(90,120,190,${0.25 * day})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  // the ore district: rusty smog over plants, pits and tailings, the steelworks glowing orange at night
-  if (mood.ind > 0.02) {
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = `rgb(255,${255 - 12 * mood.ind | 0},${255 - 26 * mood.ind | 0})`; ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'source-over';
-    g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, `rgba(165,120,100,${0.16 * mood.ind * (0.5 + 0.5 * day)})`); g.addColorStop(0.6, `rgba(165,125,105,${0.04 * mood.ind})`); g.addColorStop(1, 'rgba(176,120,90,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    if (night > 0.1) {
-      ctx.globalCompositeOperation = 'lighter';
-      const ph = 0.85 + 0.15 * Math.sin(now / 1700) * Math.sin(now / 610); // a pour at the furnace flickers through the smog
-      g = ctx.createRadialGradient(W * 0.5, H * 1.15, 0, W * 0.5, H * 1.15, Math.max(W, H) * 0.9);
-      g.addColorStop(0, `rgba(255,120,40,${0.22 * mood.ind * night * ph})`); g.addColorStop(1, 'rgba(255,90,30,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'source-over';
+  const day = 1 - night, far = Math.min(1, 0.35 + 1.2 / Math.max(z, 0.4));
+  const q = v => Math.round(v * 24) / 24;
+  const key = [W, H, q(far), q(night), q(mood.ind), q(mood.priv)].join();
+  if (key !== atmoKey) {
+    atmoKey = key;
+    const w = Math.max(8, Math.ceil(W / 4)), h = Math.max(8, Math.ceil(H / 4));
+    if (atmoC.width !== w || atmoC.height !== h) { atmoC.width = w; atmoC.height = h; }
+    const g0 = atmoC.getContext('2d'), N = q(night), D = 1 - N, I = q(mood.ind), PV = q(mood.priv), F = q(far);
+    g0.clearRect(0, 0, w, h);
+    // aerial perspective: the top of the screen is farther away, so it sinks into the winter haze
+    let g = g0.createLinearGradient(0, 0, 0, h * 0.55);
+    g.addColorStop(0, `rgba(${200 - 150 * N | 0},${212 - 150 * N | 0},${228 - 130 * N | 0},${0.22 * F})`); g.addColorStop(1, 'rgba(210,220,232,0)');
+    g0.fillStyle = g; g0.fillRect(0, 0, w, h * 0.55);
+    // low December sun from the south-west: warm on that side, cold blue toward the north-east
+    if (D > 0.05) {
+      g = g0.createLinearGradient(0, h, w, 0);
+      g.addColorStop(0, `rgba(255,186,120,${0.13 * D})`); g.addColorStop(0.55, 'rgba(255,230,200,0)'); g.addColorStop(1, `rgba(80,110,180,${0.10 * D})`);
+      g0.fillStyle = g; g0.fillRect(0, 0, w, h);
+    }
+    // the ore district: rusty smog over plants, pits and tailings
+    if (I > 0.02) {
+      g = g0.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, `rgba(165,118,96,${(0.16 * (0.5 + 0.5 * D) + 0.05) * I})`); g.addColorStop(0.6, `rgba(168,124,100,${0.09 * I})`); g.addColorStop(1, `rgba(176,120,90,${0.04 * I})`);
+      g0.fillStyle = g; g0.fillRect(0, 0, w, h);
+    }
+    // the private sector: blue wood and coal smoke lying low between the houses
+    if (PV > 0.02) {
+      g = g0.createLinearGradient(0, h * 0.2, 0, h);
+      g.addColorStop(0, `rgba(170,180,195,${0.14 * PV})`); g.addColorStop(1, `rgba(150,160,180,${0.05 * PV})`);
+      g0.fillStyle = g; g0.fillRect(0, 0, w, h);
     }
   }
-  // the private sector: blue wood and coal smoke lying low between the houses
-  if (mood.priv > 0.02) {
-    g = ctx.createLinearGradient(0, H * 0.2, 0, H);
-    g.addColorStop(0, `rgba(170,180,195,${0.14 * mood.priv})`); g.addColorStop(1, `rgba(150,160,180,${0.05 * mood.priv})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low';
+  ctx.drawImage(atmoC, 0, 0, W, H);
+  // the steelworks glow at night: a pour at the furnace flickers through the smog
+  if (mood.ind > 0.02 && night > 0.1) {
+    ctx.globalCompositeOperation = 'lighter';
+    const ph = 0.85 + 0.15 * Math.sin(now / 1700) * Math.sin(now / 610);
+    ctx.globalAlpha = Math.min(1, 0.22 * mood.ind * night * ph / 0.22);
+    if (!atmosphere.glow) { const c = atmosphere.glow = mkCanvas(64, 64), gg = c.getContext('2d'), rg = gg.createRadialGradient(32, 64, 0, 32, 64, 64); rg.addColorStop(0, 'rgba(255,120,40,.22)'); rg.addColorStop(1, 'rgba(255,90,30,0)'); gg.fillStyle = rg; gg.fillRect(0, 0, 64, 64); }
+    const R = Math.max(W, H) * 0.9; ctx.drawImage(atmosphere.glow, W * 0.5 - R, H * 1.15 - R, R * 2, R);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 }
 
@@ -580,6 +718,7 @@ function farLights(tilesV, v, z, night) {
 }
 
 function drawLabels(v, z, W, H) {
+  drawPin(z, W, H);
   const sx = x => (x - cam.x) * z + W / 2, sy = y => (y - cam.y) * z + H / 2;
   ctx.textAlign = 'center'; ctx.lineJoin = 'round';
   if (z < 2.5 && !VIDEO) {
@@ -657,6 +796,7 @@ async function renderReady(maxMs = 8000) {
   const t0 = performance.now();
   do { frame(performance.now()); if (!frame.missing) break; await new Promise(r => setTimeout(r, 60)); } while (performance.now() - t0 < maxMs);
   frame.force = false; frame.manual = false;
+  requestAnimationFrame(frame);
 }
 
 // ---------------------------------------------------------------- start
@@ -673,4 +813,4 @@ if (!TIMELAPSE && !BAKE) {
 }
 $('loading').remove();
 if (!BAKE) requestAnimationFrame(frame);
-window.__city = { state: () => state, select, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life };
+window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life };

@@ -20,7 +20,7 @@ LANDUSE = {"industrial", "quarry", "residential", "allotments", "farmland", "for
 NATURAL = {"wood", "scrub", "grassland", "sand", "bare_rock", "water", "wetland", "heath"}
 LEISURE = {"park", "garden", "stadium", "pitch", "playground", "sports_centre"}
 POI_KEYS = ("amenity", "man_made", "shop", "railway", "leisure", "tourism", "historic", "public_transport", "natural", "highway",
-            "barrier", "playground", "advertising", "memorial", "office", "craft", "emergency", "power")
+            "barrier", "playground", "advertising", "memorial", "office", "craft", "emergency", "power", "entrance")
 NODE_HW = {"street_lamp", "bus_stop", "crossing", "traffic_signals", "stop"}
 
 
@@ -69,7 +69,7 @@ class Handler(osmium.SimpleHandler):
             return
         if not any(inside(*p) for p in pts):
             return
-        keep = {k: t[k] for k in ("highway", "railway", "waterway", "name", "name:uk", "lanes", "bridge", "tunnel", "layer", "service", "usage", "oneway", "junction") if k in t}
+        keep = {k: t[k] for k in ("highway", "railway", "waterway", "name", "name:uk", "lanes", "bridge", "tunnel", "layer", "service", "usage", "oneway", "junction", "access", "motor_vehicle") if k in t}
         if hw in ROADS:
             self.roads.append({"pts": pts, "tags": keep})
         elif rw:
@@ -97,7 +97,7 @@ class Handler(osmium.SimpleHandler):
         if not rings or not any(inside(*p) for r in rings for p in r["outer"]):
             return
         keep_keys = ("building", "building:levels", "levels", "name", "name:uk", "amenity", "landuse", "natural", "leisure", "water",
-                     "man_made", "shop", "religion", "addr:street", "roof:shape", "height", "industrial", "power")
+                     "man_made", "shop", "religion", "addr:street", "addr:housenumber", "roof:shape", "roof:colour", "building:colour", "building:material", "start_date", "height", "industrial", "power")
         item = {"rings": rings, "tags": {k: t[k] for k in keep_keys if k in t}}
         (self.buildings if kind == "building" else self.areas).append(item)
 

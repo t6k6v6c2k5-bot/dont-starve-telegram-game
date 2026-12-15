@@ -63,7 +63,7 @@ export class Life {
     for (const [i, j] of tilesIn(v.x0 - 60, v.y0 - 60, v.x1 + 60, v.y1 + 60)) {
       const t = getTile(i, j); if (!t) continue;
       if (kinds === 'rail') { for (const r of t.rails) if ((r.cls === 'tram' || r.cls === 'lrt') && r.len > 60 && !(r.flags & 2)) out.push(r); }
-      else for (const r of t.roads) if (kinds.includes(r.cls) && r.len > 25 && !(r.flags & 2)) out.push(r);
+      else for (const r of t.roads) if (kinds.includes(r.cls) && r.len > 25 && !(r.flags & 2) && !(r.flags & 16)) out.push(r);
     }
     return out;
   }
@@ -111,6 +111,7 @@ export class Life {
         const pool = major.length && R() < 0.8 ? major : routes, r = pool[R() * pool.length | 0], dirn = r.flags & 8 ? 1 : R() < 0.5 ? 1 : -1; // one-way: only along the way
         const type = (r.flags & 4) && R() < 0.3 ? 'trolley' : R() < 0.12 && r.cls !== 'res' ? 'bus' : R() < 0.06 ? 'truck' : 'car';
         let d0 = R() * r.len; { const p0 = pointAt(r.pts, d0); if (this.started && inV(p0.x, p0.y, 0)) continue; } // after the first frame new cars drive in from off screen
+        { const p1 = pointAt(r.pts, d0); if (this.cars.some(o => Math.abs(o.x - p1.x) < 12 && Math.abs(o.y - p1.y) < 12)) continue; } // never on top of another car
         this.cars.push({ r, d: d0, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, seed: (R() * 1e6) | 0, col: pick(CAR_COLS, (R() * 1e6) | 0), lane: laneFor(r, dirn), x: 0, y: 0, dx: 1, dy: 0 });
         { const c = this.cars[this.cars.length - 1], p = pointAt(r.pts, c.d), off = c.lane * dirn; c.dx = p.dx * dirn; c.dy = p.dy * dirn; c.x = p.x - p.dy * off; c.y = p.y + p.dx * off; c.v = c.sp; }
       }
@@ -333,6 +334,7 @@ export function drawFirework(ctx, f, night) {
 export class Snowfall {
   constructor() { this.p = []; this.wind = 0.3; }
   draw(ctx, w, h, dt, camDx, camDy, strength) {
+    camDx = Math.max(-60, Math.min(60, camDx)); camDy = Math.max(-60, Math.min(60, camDy));
     const want = Math.round(w * h / 2600 * strength);
     while (this.p.length < want) this.p.push({ x: R() * w, y: R() * h, d: 0.3 + R() * 0.7, ph: R() * 6.28 });
     this.p.length = Math.min(this.p.length, want);
@@ -341,8 +343,8 @@ export class Snowfall {
     for (const p of this.p) {
       p.y += (18 + 40 * p.d) * dt - camDy * p.d * 0.6;
       p.x += (Math.sin(t * 0.8 + p.ph) * 8 + this.wind * 25) * p.d * dt - camDx * p.d * 0.6;
-      if (p.y > h + 4) { p.y = -4; p.x = R() * w; } if (p.y < -6) p.y = h + 2;
-      if (p.x > w + 4) p.x = -4; if (p.x < -6) p.x = w + 2;
+      p.y = ((p.y + 6) % (h + 12) + (h + 12)) % (h + 12) - 6; // wrap, never bunch up after a camera jump
+      p.x = ((p.x + 6) % (w + 12) + (w + 12)) % (w + 12) - 6;
       const s = p.d > 0.8 ? 3 : p.d > 0.5 ? 2 : 1.5;
       ctx.globalAlpha = 0.45 + p.d * 0.5;
       ctx.fillRect(p.x, p.y, s, s);
@@ -362,6 +364,8 @@ const roomCanvas = new Map();
 export function roomImage(seed, time, night, name) {
   let c = roomCanvas.get(seed);
   if (!c) { c = mkCanvas(RW, RH); roomCanvas.set(seed, c); if (roomCanvas.size > 40) roomCanvas.delete(roomCanvas.keys().next().value); }
+  else if (time - (c._t || 0) < 0.25 && Math.abs(night - (c._n || 0)) < 0.05) return c; // redraw a room at most 4 times a second
+  c._t = time; c._n = night;
   const g = c.getContext('2d'), r = rng(seed);
   const px = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
   const wp = pick(WALLPAPER, seed), sofa = pick(SOFA, seed >>> 3), skin = pick(SKIN, seed >>> 5), hair = pick(HAIR, seed >>> 7), sweat = pick(SWEAT, seed >>> 9);

@@ -16,11 +16,11 @@ function mix(a, b, t) { const A = hexRgb(a), B = hexRgb(b); return '#' + ((1 << 
 // ------------------------------------------------------------------ series of the city's housing stock
 // fh: floor height, pl: plinth, par: parapet/cornice, bay: window module, sec: section (entrance) length
 export const ARCH = {
-  k5p: { name: 'хрущёвка (панель)', fh: 2.8, pl: 0.9, par: 0.5, bay: 3.2, sec: 16, walls: ['#cfcbc1', '#d6d1c5', '#c4c3bd', '#dad2bf', '#c9c7c0'], seams: true, bal: 'k5', win: [1.45, 1.45, 0.85] },
-  k5b: { name: 'хрущёвка (кирпич)', fh: 2.8, pl: 0.9, par: 0.6, bay: 3.2, sec: 16, walls: ['#e4dfd2', '#e0dbcc', '#a45e47', '#d2b98a', '#e6e1d6', '#b26a50'], brick: true, bal: 'k5', win: [1.45, 1.5, 0.85] },
-  p9: { name: 'девятиэтажка', fh: 2.8, pl: 1.2, par: 0.7, bay: 3.0, sec: 24, walls: ['#d9d6cd', '#d3cfc3', '#cfd2cf', '#dcd4c2'], accent: ['#b47f69', '#8fa4b3', '#c9a56b', '#9a9f8e', null, null], seams: true, bal: 'loggia', win: [1.5, 1.45, 0.85] },
-  p9b: { name: 'девятиэтажка (кирпич)', fh: 2.8, pl: 1.2, par: 0.8, bay: 3.0, sec: 24, walls: ['#e2ddd0', '#b8705a', '#d9c49a'], brick: true, bal: 'k5', win: [1.5, 1.45, 0.85] },
-  t16: { name: 'высотка', fh: 2.8, pl: 1.4, par: 1.0, bay: 3.0, sec: 26, walls: ['#d7d4cb', '#cdd0cf', '#d9cfbd'], accent: ['#8e6f63', '#7f93a3', '#b98d5f'], seams: true, bal: 'loggia', win: [1.5, 1.45, 0.85] },
+  k5p: { name: 'хрущёвка (панель)', fh: 2.8, pl: 0.9, par: 0.5, bay: 3.2, sec: 19.2, walls: ['#cfcbc1', '#d6d1c5', '#c4c3bd', '#dad2bf', '#c9c7c0'], seams: true, bal: 'k5', win: [1.45, 1.45, 0.85] },
+  k5b: { name: 'хрущёвка (кирпич)', fh: 2.8, pl: 0.9, par: 0.6, bay: 3.2, sec: 19.2, walls: ['#e4dfd2', '#e0dbcc', '#a45e47', '#d2b98a', '#e6e1d6', '#b26a50'], brick: true, bal: 'k5', win: [1.45, 1.5, 0.85] },
+  p9: { name: 'девятиэтажка', fh: 2.8, pl: 1.3, par: 0.7, bay: 3.2, sec: 22.4, walls: ['#d9d6cd', '#d3cfc3', '#cfd2cf', '#dcd4c2'], accent: ['#b47f69', '#8fa4b3', '#c9a56b', '#9a9f8e', null, null], seams: true, bal: 'loggia', win: [1.5, 1.45, 0.85] },
+  p9b: { name: 'девятиэтажка (кирпич)', fh: 2.8, pl: 1.3, par: 0.8, bay: 3.2, sec: 22.4, walls: ['#e2ddd0', '#b8705a', '#d9c49a'], brick: true, bal: 'k5', win: [1.5, 1.45, 0.85] },
+  t16: { name: 'высотка', fh: 2.8, pl: 1.4, par: 1.0, bay: 3.2, sec: 99, walls: ['#d7d4cb', '#cdd0cf', '#d9cfbd'], accent: ['#8e6f63', '#7f93a3', '#b98d5f'], seams: true, bal: 'loggia', win: [1.5, 1.45, 0.85] },
   st: { name: 'сталинка', fh: 3.4, f0: 4.0, pl: 0.7, par: 1.1, bay: 3.6, sec: 20, walls: ['#dcbf8d', '#d7a998', '#e5d9bf', '#cfb48c', '#e0c79e', '#c9ab92'], stucco: true, bal: 'stone', win: [1.3, 2.0, 0.9] },
   mod: { name: 'новострой', fh: 3.0, pl: 1.0, par: 0.9, bay: 3.4, sec: 22, walls: ['#e7e3da', '#b9b2a6', '#d8c3a5', '#9ea7ad'], accent: ['#7a5a48', '#55626e'], bal: 'glass', win: [1.6, 1.7, 0.7] },
   house: { name: 'частный дом', fh: 2.9, pl: 0.5, par: 0.25, bay: 2.8, sec: 0, walls: ['#ece6d8', '#e6d9b5', '#cfd9de', '#b9694f', '#d8cfb8', '#c7b08f', '#eae4d4', '#a8b8a0'], win: [1.2, 1.3, 0.9], house: true },
@@ -47,15 +47,17 @@ export function archOf(b) {
   else if (k === 'apt') {
     const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2;
     const old = META.oldtown ? META.oldtown.some(([x, y, r]) => Math.hypot(cx - x, cy - y) < r) : false;
-    if (lv >= 12) a = 't16';
-    else if (lv >= 9) a = v % 5 === 0 ? 'p9b' : 'p9';
-    else if (lv >= 6) a = v % 2 ? 'p9b' : 'mod';
     // footprint depth: the short side of the rectangle with the same area and perimeter
     let A = 0, P = 0; const r = b.rings[0], n = r.length / 2;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += r[2 * i] * r[2 * j + 1] - r[2 * j] * r[2 * i + 1]; P += Math.hypot(r[2 * j] - r[2 * i], r[2 * j + 1] - r[2 * i + 1]); }
-    A = Math.abs(A) / 2; const hp = P / 2, deep = (hp - Math.sqrt(Math.max(0, hp * hp - 4 * A))) / 2 >= 13; // khrushchyovkas are 12 m deep, stalinkas 13-15
-    if (lv <= 2) a = A > 250 ? 'st' : 'house';        // a 2-storey apartment block is a small stalinka, not a cottage
-    else if ((old || (b.flags & 4) || deep) && lv <= 5) a = 'st'; // the old town, a hipped roof or a deep 1950s footprint
+    A = Math.abs(A) / 2; const hp = P / 2, depth = (hp - Math.sqrt(Math.max(0, hp * hp - 4 * A))) / 2;
+    // OSM outlines of 1-464/1-447 include the balconies (median 12.9 m deep): only a deep AND irregular outline is a 1950s block
+    const stalin = old || (b.flags & 4) || (depth >= 14 && n > 7);
+    if (lv >= 12) a = 't16';
+    else if (lv >= 9) a = v % 5 === 0 ? 'p9b' : 'p9';
+    else if (lv >= 6) a = stalin ? 'st' : v % 2 ? 'p9b' : 'mod';
+    else if (lv <= 2) a = A > 250 ? 'st' : 'house';   // a 2-storey apartment block is a small stalinka, not a cottage
+    else if (stalin) a = 'st';
     else a = v % 2 ? 'k5b' : 'k5p';
   } else if (k === 'house' || k === 'dacha') a = 'house';
   else if (k === 'com') a = lv >= 3 ? 'office' : 'shop';
@@ -73,6 +75,7 @@ export function archHeight(b) {
   return a.pl + (a.f0 ? a.f0 + (lv - 1) * a.fh : lv * a.fh) + a.par;
 }
 export function wallColorOf(b) {
+  if (b.col) return b.col;          // OSM building:colour / material, as surveyed
   const a = ARCH[archOf(b)];
   if (!a) return '#cfcac0';
   return a.walls[(b.seed >>> 7) % a.walls.length];
@@ -131,7 +134,7 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
       if (A.seams && s >= 4) { // panel joints
         ctx.strokeStyle = 'rgba(70,70,75,.16)'; ctx.lineWidth = Math.max(0.05, 0.6 / s); ctx.beginPath();
         for (let f = 1; f < lv; f++) { const z = zf(f); const a = P(w, 0, z), c = P(w, w.L, z); ctx.moveTo(...a); ctx.lineTo(...c); }
-        for (let t = A.bay; t < w.L - 0.5; t += A.bay) { const a = P(w, t, A.pl), c = P(w, t, top - A.par); ctx.moveTo(...a); ctx.lineTo(...c); }
+        { const nb0 = Math.max(1, Math.floor((w.L - 0.6) / A.bay)), o0 = (w.L - nb0 * A.bay) / 2; for (let t = o0; t < w.L - 0.3; t += A.bay) { const a = P(w, t, A.pl), c = P(w, t, top - A.par); ctx.moveTo(...a); ctx.lineTo(...c); } } // joints between the window modules, never through a window
         ctx.stroke();
       }
       // weathering: grime washed down from the parapet, damp darkening and ambient occlusion at the foot of the wall
@@ -154,9 +157,26 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
     if (A.garage) { if (!emi) garageWall(ctx, b, w, s, light); continue; }
     if (A.shed) { if (!emi && w.L > 2.5) fq(ctx, shade('#5e4a3c', light), w, w.L / 2 - 0.5, w.L / 2 + 0.5, 0, 2); continue; }
 
+    // gable ends of a slab block: the 9- and 16-storey ones are blind, a khrushchyovka has one column of windows, no balconies
+    if (A.sec && an !== 'st' && w.L < 16) {
+      if (b._long === undefined) { let m = 0; const r = b.rings[0]; for (let k = 0; k < r.length; k += 2) m = Math.max(m, Math.hypot(r[(k + 2) % r.length] - r[k], r[(k + 3) % r.length] - r[k + 1])); b._long = m; }
+      if (w.L < b._long * 0.6) {
+        if (an === 'k5p' || an === 'k5b') {
+          const Ae = Object.assign({}, A, { bal: null });
+          for (let f = 0; f < lv; f++) { const t = w.L / 2 + ((b.seed & 1) ? 0.8 : -0.8), h = hsh(b.seed, 555 + Math.round(w.x1 * 3), f); flatWindow(ctx, b, w, t, zf(f), fhOf(f), f, 0, Ae, s, emi, litFrac, light, h, base); }
+        } else if (!emi && s >= 2) { // blind panel gable: the joints, and the tile mosaic some of them carry
+          ctx.strokeStyle = 'rgba(70,70,75,.2)'; ctx.lineWidth = Math.max(0.05, 0.6 / s); ctx.beginPath();
+          for (let t = w.L / 3; t < w.L - 0.5; t += w.L / 3) { ctx.moveTo(...P(w, t, A.pl)); ctx.lineTo(...P(w, t, top - A.par)); }
+          for (let f = 1; f < lv; f++) { ctx.moveTo(...P(w, 0, zf(f))); ctx.lineTo(...P(w, w.L, zf(f))); }
+          ctx.stroke();
+          if (accent && (b.seed & 3) === 0) fq(ctx, shade(accent, light), w, w.L * 0.2, w.L * 0.8, zf(Math.max(1, lv - 4)), zf(lv - 1)); // a coloured mosaic panel up top
+        }
+        continue;
+      }
+    }
     const arcs = archesOn(b, w), archH = arcs.length ? archHeightOf(A, lv) : 0;
     const underArch = (t, z0) => z0 < archH && arcs.some(a => Math.abs(t - a.t) < a.w / 2 + A.bay * 0.45);
-    const { nb, off, idx } = entrances(b, w);
+    const { nb, off, idx, refs } = entrances(b, w);
     const doors = new Set(idx);
     if (!A.sec && (A.house || A.shop || A.school || A.hosp || A.office) && !w.inner && w.L > 5 && (w.ny > 0.5 || w.L > 12)) doors.add(Math.floor(nb / 2));
     const shopsHere = b.signs && b.signs.length && !w.inner && w.ny > 0.4 && w.L > 10; // real shops only
@@ -167,7 +187,7 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
         const h = hsh(b.seed, i + (w.inner ? 977 : 0) + Math.round(w.x1 * 3), f);
         if (underArch(t, z0)) continue; // the passage takes this bay
         if (doors.has(i)) {
-          if (f === 0) { entrance(ctx, b, w, t, A, s, emi, light, h); continue; }
+          if (f === 0) { entrance(ctx, b, w, t, A, s, emi, light, h, refs[i]); continue; }
           stairWindow(ctx, w, t, z0 - fh * 0.5, A, s, emi, litFrac, h); continue;
         }
         if (f === 0 && (A.shop || (shopsHere && an !== 'k5p' && an !== 'k5b' ? true : shopsHere && (h % 3 === 0)))) { shopfront(ctx, w, t, z0, fh, A, s, emi, h); continue; }
@@ -243,14 +263,37 @@ function archway(ctx, w, a, ah, A, s, emi, light, base) {
   if (s >= 4) { const [x, y] = P(w, a.t, ah - 0.35, -1.5); ctx.fillStyle = '#4b4f55'; ctx.fillRect(x - 0.18, y - 0.1, 0.36, 0.14); } // the lamp in the vault
 }
 
+// how many entrances (sections) along a wall of length L: panel sections are 6 or 7 modules of 3.2 m (19.2 / 22.4 m);
+// a 16-storey tower has one
+export function sectionsOf(A, L) {
+  if (!A.sec) return 0;
+  if (A.sec >= 99) return 1;
+  if (A.bay === 3.2 && (A.sec === 19.2 || A.sec === 22.4)) {
+    let best = 1, err = 1e9;
+    for (const S of [19.2, 22.4]) { const n = Math.max(1, Math.round(L / S)), e = Math.abs(L - n * S); if (e < err) { err = e; best = n; } }
+    return best;
+  }
+  return Math.max(1, Math.round(L / A.sec));
+}
 // entrances of a block: on the courtyard side (b.entr from the map build), one per section
 export function entrances(b, w) {
   const A = ARCH[archOf(b)] || ARCH.k5p;
-  const nb = Math.max(1, Math.floor((w.L - 0.6) / A.bay)), off = (w.L - nb * A.bay) / 2, idx = [];
+  const nb = Math.max(1, Math.floor((w.L - 0.6) / A.bay)), off = (w.L - nb * A.bay) / 2, idx = [], refs = {};
+  if (b.ents && b.ents.length) { // real staircases from the map: the door goes in the bay where the entrance node lies
+    if (w.inner || w.L < 3) return { nb, off, idx, ts: [], bay: A.bay, refs };
+    const ux = (w.x2 - w.x1) / w.L, uy = (w.y2 - w.y1) / w.L;
+    for (const e of b.ents) {
+      const dx = e.x - w.x1, dy = e.y - w.y1, t = dx * ux + dy * uy, d = Math.abs(dx * uy - dy * ux);
+      if (d > 1.0 || t < -0.5 || t > w.L + 0.5) continue;
+      const k = Math.max(0, Math.min(nb - 1, Math.floor((t - off) / A.bay)));
+      if (!idx.includes(k)) { idx.push(k); if (e.ref > 0) refs[k] = e.ref; }
+    }
+    return { nb, off, idx, ts: idx.map(i => off + (i + 0.5) * A.bay), bay: A.bay, refs };
+  }
   if (A.sec && !w.inner && w.L > 9) {
     const side = b.entr === undefined || b.entr < 0 ? w.ny > 0.35 : Math.cos(Math.atan2(w.ny, w.nx) - b.entr) > 0.6;
     if (side) {
-      const arcs = archesOn(b, w), n = Math.max(1, Math.round(w.L / A.sec));
+      const arcs = archesOn(b, w), n = sectionsOf(A, w.L);
       for (let d = 0; d < n; d++) {
         let k = Math.min(nb - 1, Math.floor(((d + 0.5) / n) * nb));
         const hit = k2 => arcs.some(a => Math.abs(off + (k2 + 0.5) * A.bay - a.t) < a.w / 2 + A.bay * 0.6);
@@ -259,7 +302,10 @@ export function entrances(b, w) {
       }
     }
   }
-  return { nb, off, idx, ts: idx.map(i => off + (i + 0.5) * A.bay), bay: A.bay };
+  // numbered left to right along the entrance side, as the staircases are
+  // walls facing the street run right to left (t from x1), staircases are numbered from the left as you face them
+  idx.slice().sort((a, b) => b - a).forEach((k, n) => { refs[k] = n + 1; });
+  return { nb, off, idx, ts: idx.map(i => off + (i + 0.5) * A.bay), bay: A.bay, refs };
 }
 
 function flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, base) {
@@ -268,8 +314,8 @@ function flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, ba
   const on = rand2(b.seed + i * 7919 + Math.round(w.x1 * 3), f * 104729 + 13) < litFrac;
   const frame = FRAMES[h % FRAMES.length], cur = CURTAINS[(h >>> 5) % CURTAINS.length];
   // balcony / loggia for this flat?
-  const balK = A.bal === 'k5' ? f > 0 && ((i + (b.seed >>> 3)) % 2 === 0) && !w.inner && w.ny > 0.2 :
-    A.bal === 'loggia' ? f > 0 && ((i + (b.seed >>> 3)) % 3 !== 1) :
+  const balK = A.bal === 'k5' ? f > 0 && (i % 6 === 1 || i % 6 === 4) && !w.inner && w.ny > 0.2 : // per section, mirrored: the same two balcony columns in every 6-module section
+    A.bal === 'loggia' ? f > 0 && (i % 7 === 1 || i % 7 === 5) :
     A.bal === 'stone' ? f > 0 && f < 3 && i % 3 === 1 :
     A.bal === 'glass' ? f > 0 && i % 2 === 0 : false;
   if (emi) {
@@ -345,7 +391,7 @@ function stairWindow(ctx, w, t, zc, A, s, emi, litFrac, h) {
   fq(ctx, '#f4f7fa', w, t - 0.7, t + 0.7, z0 - 0.08, z0 + 0.02, 0.05);
 }
 
-function entrance(ctx, b, w, t, A, s, emi, light, h) {
+function entrance(ctx, b, w, t, A, s, emi, light, h, ref) {
   if (emi) { fq(ctx, 'rgba(255,214,140,.95)', w, t - 0.25, t + 0.25, 2.45, 2.6, 1.4); return; } // the lamp under the canopy
   const dc = DOOR[h % DOOR.length];
   if (A.house) { fq(ctx, shade(dc, light), w, t - 0.5, t + 0.5, A.pl, A.pl + 2.1); box(ctx, w, t - 0.9, t + 0.9, 0, A.pl, 1.2, shade('#a8a39a', light), shade('#8f8a82', light), '#eef3f7'); return; }
@@ -356,7 +402,14 @@ function entrance(ctx, b, w, t, A, s, emi, light, h) {
   if (s >= 4) { fq(ctx, '#2b2f33', w, t + 0.38, t + 0.5, 1.3, 1.55); fq(ctx, shade(dc, light * 1.2), w, t - 0.62, t - 0.56, 0.4, 2.3); }
   box(ctx, w, t - 1.05, t + 1.05, 2.58, 2.7, 1.1, shade('#8f8c86', light), shade('#7c7974', light), '#dde4ea'); // thin slab
   if (s >= 4) fq(ctx, 'rgba(60,55,50,.35)', w, t - 1.0, t + 1.0, 2.35, 2.58, 0.02); // its shadow on the wall
-  if (A.sec >= 16 && b.lv >= 9 && s >= 4) fq(ctx, '#2f3a44', w, t - 0.15, t + 0.15, 2.0, 2.2, 0.02); // house number plate
+  if (ref && s >= 3 && !A.house) { // the staircase plate over the door: white digits on blue, as painted in Kryvyi Rih
+    fq(ctx, '#2c5aa0', w, t - 0.32, t + 0.32, 2.05, 2.45, 0.03);
+    if (s >= 6) {
+      const [x0, y0] = P(w, t - 0.32, 2.45, 0.04), [x1, y1] = P(w, t + 0.32, 2.05, 0.04);
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hh = Math.abs(y1 - y0);
+      if (hh * s > 5) { ctx.fillStyle = '#f4f7fa'; ctx.font = `bold ${Math.max(1, hh * 0.9).toFixed(2)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(ref), cx, cy + hh * 0.05); }
+    }
+  }
 }
 
 function shopfront(ctx, w, t, z0, fh, A, s, emi, h) {
@@ -401,4 +454,58 @@ function garageWall(ctx, b, w, s, light) {
     if (s >= 4) { fq(ctx, shade(c, light * 0.85), w, i * sp + sp / 2 - 0.03, i * sp + sp / 2 + 0.03, 0, 2.15); if (h % 5 === 0) fq(ctx, 'rgba(140,70,40,.35)', w, i * sp + 0.3, (i + 1) * sp - 0.3, 0, 0.6); }
     fq(ctx, '#e9eef2', w, i * sp, (i + 1) * sp, 0, 0.35, 0.3); // snow shovelled to the door
   }
+}
+
+// ------------------------------------------------------------------ elevation: one side of a house seen straight on
+// The map camera looks from the south, so a north or east entrance side is never on screen. For the house card the
+// building is turned about its centre until the chosen wall faces the viewer, then that wall is drawn as on the map
+// (same series, colour, sections, real entrances and arches), so the entrance you walk into is the one you see.
+export function houseSides(b) {
+  const r = b.rings[0], n = r.length / 2, out = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, x1 = r[2 * i], y1 = r[2 * i + 1], x2 = r[2 * j], y2 = r[2 * j + 1], L = Math.hypot(x2 - x1, y2 - y1);
+    if (L < 6) continue;
+    const nx = (y2 - y1) / L, ny = -(x2 - x1) / L; // outward for a clockwise (screen) ring
+    const ents = entrances(b, { x1, y1, x2, y2, L, nx, ny, inner: false }).idx.length;
+    out.push({ x1, y1, x2, y2, L, nx, ny, ents });
+  }
+  out.sort((a, b2) => (b2.ents - a.ents) || (b2.L - a.L));
+  return out;
+}
+const COMPASS = ['восток', 'юго-восток', 'юг', 'юго-запад', 'запад', 'северо-запад', 'север', 'северо-восток'];
+export function sideName(w) { return COMPASS[Math.round(((Math.atan2(w.ny, w.nx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8]; }
+export function drawElevation(cv, b, side, wallH, night = 0) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const ang = Math.PI / 2 - Math.atan2(side.ny, side.nx); // turn the wall normal to +y (toward the viewer)
+  const cx = (side.x1 + side.x2) / 2, cy = (side.y1 + side.y2) / 2, c = Math.cos(ang), s0 = Math.sin(ang);
+  const rot = (x, y) => [cx + (x - cx) * c - (y - cy) * s0, cy + (x - cx) * s0 + (y - cy) * c];
+  const [x1, y1] = rot(side.x1, side.y1), [x2, y2] = rot(side.x2, side.y2);
+  const tb = Object.assign(Object.create(Object.getPrototypeOf(b)), b, {
+    ents: b.ents && b.ents.map(e => { const [x, y] = rot(e.x, e.y); return { ...e, x, y }; }),
+    arches: b.arches && b.arches.map(a => { const [x, y] = rot(a.x, a.y); return { ...a, x, y }; }),
+    entr: b.entr === undefined || b.entr < 0 ? b.entr : b.entr + ang,
+  });
+  const w = { x1, y1, x2, y2, L: side.L, nx: 0, ny: 1, inner: false };
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, night > 0.5 ? '#1b2440' : '#b9c8d8'); sky.addColorStop(1, night > 0.5 ? '#39405a' : '#e3e9ef');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  const sc = Math.min((W - 16) / side.L, (H - 18) / ((wallH + 1.5) * K));
+  const ox = (W - side.L * sc) / 2, base = H - 10, xl = Math.min(x1, x2);
+  g.fillStyle = '#eef2f5'; g.fillRect(0, base, W, H - base); // snow at the foot of the wall
+  g.setTransform(sc, 0, 0, sc, ox - xl * sc, base - y1 * sc);
+  g.imageSmoothingEnabled = false;
+  drawFacade(g, tb, [w], sc, false, 0, wallH);
+  if (night > 0.5) { g.globalCompositeOperation = 'multiply'; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgb(90,95,140)'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.setTransform(sc, 0, 0, sc, ox - xl * sc, base - y1 * sc); drawFacade(g, tb, [w], sc, true, 0.45, wallH); }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  // staircase numbers, big enough to read in the card
+  const ww = Object.assign({}, w, { ux: (w.x2 - w.x1) / w.L, uy: (w.y2 - w.y1) / w.L });
+  const en = entrances(tb, ww);
+  en.idx.forEach(k => {
+    const t = en.off + (k + 0.5) * en.bay, [px, py] = P(ww, t, 3.4);
+    const sx = ox + (px - xl) * sc, sy = base + (py - y1) * sc, r = 9;
+    g.fillStyle = '#2c5aa0'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(sx - r, sy - r, r * 2, r * 2, 4); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.font = 'bold 13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(en.refs[k] || '?'), sx, sy + 1);
+  });
 }
