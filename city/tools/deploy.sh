@@ -7,5 +7,6 @@ mkdir -p .prev-bundles
 B=$(curl -s "$SITE/" | grep -o 'app\.[0-9a-f]\{12\}\.js' | head -1 || true)
 if [ -n "$B" ] && [ ! -f ".prev-bundles/$B" ]; then curl -sf "$SITE/$B" -o ".prev-bundles/$B" || rm -f ".prev-bundles/$B"; fi
 ls -t .prev-bundles/app.*.js 2>/dev/null | tail -n +3 | xargs -r rm -f # the last two are enough
+node tools/check-syntax.mjs
 node tools/build-static.mjs
 npx wrangler deploy
