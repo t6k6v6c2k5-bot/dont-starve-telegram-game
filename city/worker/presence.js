@@ -21,6 +21,7 @@ export const ensurePresence = db => ready || (ready = db.prepare('CREATE TABLE I
   .then(() => db.prepare('CREATE INDEX IF NOT EXISTS outings_ts ON outings (ts)').run())
   .then(() => db.prepare('CREATE TABLE IF NOT EXISTS cars (tg_id INTEGER PRIMARY KEY, model TEXT NOT NULL, col TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, dx REAL NOT NULL, dy REAL NOT NULL, ts INTEGER NOT NULL)').run())
   .then(() => db.prepare('CREATE TABLE IF NOT EXISTS arrivals (tg_id INTEGER PRIMARY KEY, eta INTEGER NOT NULL, label TEXT, sent INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL)').run())
+  .then(() => db.prepare('CREATE INDEX IF NOT EXISTS arrivals_due ON arrivals (eta) WHERE sent = 0').run())
   .catch(e => { ready = null; throw e; }));
 
 const clean = s => String(s == null ? '' : s).replace(/[^\p{L}\p{N} .,'’«»"\-№]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 34);
@@ -63,7 +64,8 @@ export async function postPos(request, env, ctx, tgUser, json) {
       if (prev && Math.hypot(pc.x - prev.x, pc.y - prev.y) < 25 * Math.max(1, (now - prev.ts) / 1000) + 30)
         await env.DB.prepare('UPDATE cars SET x = ?, y = ?, dx = ?, dy = ?, ts = ? WHERE tg_id = ?').bind(Math.round(pc.x * 10) / 10, Math.round(pc.y * 10) / 10, pc.dx, pc.dy, now, u.id).run();
     }
-    const p = cleanPos(body), from = p && p.mode !== 'ride' ? p : null;
+    const p = cleanPos(body);
+    const from = p && p.mode === 'ride' ? await env.DB.prepare('SELECT x, y FROM presence WHERE tg_id = ?').bind(u.id).first() : p;
     const was = p ? (p.mode === 'away' ? 'walk' : p.mode) : 'walk', goal = p && p.goal;
     if (from) await env.DB.prepare('UPDATE presence SET x = ?, y = ?, mode = ?, veh = ?, ts = ? WHERE tg_id = ?').bind(from.x, from.y, 'away', JSON.stringify(goal ? { was, goal } : { was }), now, u.id).run();
     else await env.DB.prepare('UPDATE presence SET mode = ?, veh = ?, ts = ? WHERE tg_id = ?').bind('away', JSON.stringify({ was: p ? 'ride' : 'walk' }), now, u.id).run();
@@ -89,7 +91,7 @@ export async function postPos(request, env, ctx, tgUser, json) {
     if (d > lim) { pos.x = Math.round((from.x + (pos.x - from.x) * lim / d) * 10) / 10; pos.y = Math.round((from.y + (pos.y - from.y) * lim / d) * 10) / 10; }
   }
   if (car) await env.DB.prepare('UPDATE cars SET x = ?, y = ?, dx = ?, dy = ?, ts = ? WHERE tg_id = ?').bind(pos.x, pos.y, pos.veh.dx, pos.veh.dy, now, u.id).run();
-  if (pos.park) { pos.mode = 'walk'; pos.veh = null; } // got out of the car: on foot from here
+  if (pos.park) { pos.goal = null; pos.mode = 'walk'; pos.veh = null; } // got out of the car: on foot from here
   await env.DB.prepare('INSERT INTO presence (tg_id, name, x, y, mode, veh, ts) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET name = excluded.name, x = excluded.x, y = excluded.y, mode = excluded.mode, veh = excluded.veh, ts = excluded.ts')
     .bind(u.id, pl.name, pos.x, pos.y, pos.mode, pos.veh ? JSON.stringify(pos.veh) : null, now).run();
   if (pos.goal || (prev && prev.veh && prev.veh.includes('"goal"'))) await arrival(env.DB, u.id, pos.goal ? { x: pos.x, y: pos.y, goal: pos.goal, was: pos.mode } : null, now);
@@ -150,7 +152,7 @@ export async function adminCar(request, env, json) {
 // else a marshrutka after a wait at the stop). The minute cron (arrivalsCron) tells the player once they are away.
 export function arriveIn(x, y, goal, was) {
   const D = Math.hypot(goal.x - x, goal.y - y);
-  return 1000 * (D < 12 ? D / 1.3 : D < 1800 && was !== 'ride' ? D * 1.35 / 1.3 + 4 : (was === 'ride' ? 0 : 190) + D / 7 + 40);
+  return 1000 * (D < 12 ? D / 1.3 : D <= 1800 && was !== 'ride' ? D * 1.35 / 1.3 + 4 : (was === 'ride' ? 0 : 190) + D / 7 + 40);
 }
 async function arrival(db, id, a, now) {
   if (!a) { await db.prepare('DELETE FROM arrivals WHERE tg_id = ?').bind(id).run(); return; }
@@ -161,8 +163,8 @@ async function arrival(db, id, a, now) {
 export async function arrivalsCron(env, tg, appUrl, kyivHM) {
   await ensurePresence(env.DB);
   const now = Date.now();
-  const { results } = await env.DB.prepare('SELECT a.tg_id, a.eta, a.label, a.ts FROM arrivals a JOIN presence p ON p.tg_id = a.tg_id JOIN social_prefs s ON s.tg_id = a.tg_id WHERE a.sent = 0 AND a.eta <= ? AND a.ts > ? AND p.ts < ? AND s.mute = 0 AND s.bot_ok = 1 LIMIT 50')
-    .bind(now, now - KEEP, now - 60e3).all().catch(() => ({ results: [] }));
+  const { results } = await env.DB.prepare('SELECT a.tg_id, a.eta, a.label, a.ts FROM arrivals a JOIN presence p ON p.tg_id = a.tg_id JOIN social_prefs s ON s.tg_id = a.tg_id WHERE a.sent = 0 AND a.eta <= ? AND a.ts > ? AND p.ts = a.ts AND p.ts < ? AND s.mute = 0 AND s.bot_ok = 1 LIMIT 50')
+    .bind(now, now - KEEP, now - 60e3).all();
   let sent = 0;
   for (const r of results || []) {
     const c = await env.DB.prepare('UPDATE arrivals SET sent = 1 WHERE tg_id = ? AND sent = 0 AND ts = ?').bind(r.tg_id, r.ts).run(); // one message, even if two runs overlap

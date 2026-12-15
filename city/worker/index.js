@@ -665,8 +665,9 @@ export default {
   },
   async scheduled(event, env, ctx) {
     if (event.cron === '* * * * *') { // every minute: "🏁 Ты на месте" for characters that got there while their player was away
+      if (!env.BOT_TOKEN) return;
       const hm = ms => { const d = new Date(ms + kyivOffset(ms) * 60000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
-      ctx.waitUntil(ensurePlayers(env.DB).then(() => ensureSocial(env.DB)).then(() => arrivalsCron(env, tg, appUrl, hm)).catch(e => console.error('arrivals', e)));
+      ctx.waitUntil(ensureSocial(env.DB).then(() => arrivalsCron(env, tg, appUrl, hm)).catch(e => console.error('arrivals', e)));
       return;
     }
     if (event.cron !== '*/15 * * * *') { // the hourly jobs

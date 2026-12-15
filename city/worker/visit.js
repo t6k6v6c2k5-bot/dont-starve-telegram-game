@@ -7,6 +7,8 @@
 // The host learns about a ring from the chat poll (worker/chat.js: chatPoll -> pendingRing), every few seconds.
 // Nobody is told a house number; a host who ignores the guest (or is ignored) simply "does not answer".
 const RING = 60e3, STAY = 3 * 3600e3, ONLINE = 150e3;
+// Both sides report positions every 1.5 s. Release a flat after an unclean disconnect.
+const live = `st = 'in' AND ts > ?5 AND MIN(COALESCE(gt, ts), COALESCE(ht, ts)) > ?6`;
 let ready = null;
 export const ensureVisits = db => ready || (ready = db.prepare('CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY AUTOINCREMENT, guest INTEGER NOT NULL, host INTEGER NOT NULL, st TEXT NOT NULL, ts INTEGER NOT NULL, gx REAL, gy REAL, ga TEXT, gt INTEGER, hx REAL, hy REAL, ha TEXT, ht INTEGER)').run()
   .then(() => db.prepare('CREATE INDEX IF NOT EXISTS visits_host ON visits (host, st)').run())
@@ -28,8 +30,8 @@ async function auth(request, env, H) {
 // the ring waiting for me as a host (for the chat poll), or null
 export async function pendingRing(db, id, now) {
   await ensureVisits(db);
-  return db.prepare("SELECT v.id, p.name, p.look FROM visits v JOIN players p ON p.tg_id = v.guest WHERE v.host = ? AND v.st = 'ring' AND v.ts > ? ORDER BY v.id DESC LIMIT 1").bind(id, now - RING).first()
-    .then(r => r ? { id: r.id, n: r.name, look: look(r.look) } : null);
+  return db.prepare("SELECT v.id, v.ts, p.name, p.look FROM visits v JOIN players p ON p.tg_id = v.guest WHERE v.host = ? AND v.st = 'ring' AND v.ts > ? ORDER BY v.id DESC LIMIT 1").bind(id, now - RING).first()
+    .then(r => r ? { id: r.id, left: r.ts + RING - now, n: r.name, look: look(r.look) } : null);
 }
 
 export async function visitRoute(request, env, ctx, p, H) {
@@ -48,9 +50,11 @@ export async function visitRoute(request, env, ctx, p, H) {
     const ign = await db.prepare('SELECT 1 FROM ignores WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?) LIMIT 1').bind(me.tg_id, to.tg_id, to.tg_id, me.tg_id).first().catch(() => null);
     const seen = await db.prepare('SELECT ts FROM chat_seen WHERE tg_id = ?').bind(to.tg_id).first().catch(() => null);
     if (ign || !seen || now - seen.ts > ONLINE) { // not in the app: "дома никого"; a note from the bot, at most every 30 min a pair
-      const prev = await db.prepare("SELECT 1 FROM visits WHERE guest = ? AND host = ? AND st = 'missed' AND ts > ? LIMIT 1").bind(me.tg_id, to.tg_id, now - 30 * 60e3).first();
-      await db.prepare("INSERT INTO visits (guest, host, st, ts) VALUES (?, ?, 'missed', ?)").bind(me.tg_id, to.tg_id, now).run();
-      if (!ign && !prev && env.BOT_TOKEN) ctx.waitUntil((async () => {
+      const [prev] = await db.batch([
+        db.prepare("SELECT 1 FROM visits WHERE guest = ? AND host = ? AND st = 'missed' AND ts > ? LIMIT 1").bind(me.tg_id, to.tg_id, now - 30 * 60e3),
+        db.prepare("INSERT INTO visits (guest, host, st, ts) VALUES (?, ?, 'missed', ?)").bind(me.tg_id, to.tg_id, now),
+      ]);
+      if (!ign && !prev.results.length && env.BOT_TOKEN) ctx.waitUntil((async () => {
         const pr = await db.prepare('SELECT mute, bot_ok FROM social_prefs WHERE tg_id = ?').bind(to.tg_id).first().catch(() => null);
         if (pr && !pr.mute && pr.bot_ok) await H.tg(env, 'sendMessage', { chat_id: to.tg_id, text: `🔔 ${me.name} звонил(а) тебе в домофон, но тебя не было дома.\n\nЗагляни в Mini KR — можно позвать в гости.\nНе присылать уведомления: /mute`, reply_markup: { inline_keyboard: [[{ text: '🏙 Открыть город', web_app: { url: H.appUrl(env) } }]] } });
       })().catch(() => {}));
@@ -58,10 +62,13 @@ export async function visitRoute(request, env, ctx, p, H) {
     }
     const pres = await db.prepare('SELECT x, y, mode, ts FROM presence WHERE tg_id = ?').bind(to.tg_id).first().catch(() => null), h = look(to.home);
     if (pres && pres.mode !== 'away' && now - pres.ts < 120e3 && h && Number.isFinite(h.ex) && Math.hypot(pres.x - h.ex, pres.y - h.ey) > 80) return H.json({ error: 'out' }); // out walking in town
-    const n = await db.prepare("SELECT COUNT(*) AS n FROM visits WHERE host = ? AND st = 'in' AND ts > ?").bind(to.tg_id, now - STAY).first();
-    if (n && n.n >= 4) return H.json({ error: 'busy' }); // a flat holds four guests
-    await db.prepare("UPDATE visits SET st = 'gone' WHERE guest = ? AND st IN ('ring', 'in')").bind(me.tg_id).run(); // one visit at a time
-    const r = await db.prepare("INSERT INTO visits (guest, host, st, ts) VALUES (?, ?, 'ring', ?)").bind(me.tg_id, to.tg_id, now).run();
+    // Check both roles in the same statement as the transition.
+    const r = await db.prepare(`INSERT INTO visits (guest, host, st, ts) SELECT ?1, ?2, 'ring', ?3
+      WHERE NOT EXISTS (SELECT 1 FROM visits WHERE guest IN (?1, ?2) AND ((st = 'ring' AND ts > ?4) OR (${live})))
+      AND NOT EXISTS (SELECT 1 FROM visits WHERE host = ?1 AND ${live})
+      AND (SELECT COUNT(*) FROM visits WHERE host = ?2 AND ${live}) < 4`)
+      .bind(me.tg_id, to.tg_id, now, now - RING, now - STAY, now - ONLINE).run();
+    if (!r.meta.changes) return H.json({ error: 'busy' });
     if (Math.random() < 0.05) ctx.waitUntil(db.prepare('DELETE FROM visits WHERE ts < ?').bind(now - 7 * 864e5).run());
     return H.json({ id: r.meta.last_row_id });
   }
@@ -70,18 +77,21 @@ export async function visitRoute(request, env, ctx, p, H) {
   const host = v.host === me.tg_id;
   if (p === '/api/visit/answer') {
     if (!host) return H.json({ error: 'not yours' }, 403);
-    if (v.st !== 'ring' || now - v.ts > RING) return H.json({ error: 'too late' }, 409);
-    await db.prepare('UPDATE visits SET st = ?, ts = ? WHERE id = ?').bind(b.yes ? 'in' : 'no', now, id).run();
+    const r = await db.prepare(`UPDATE visits SET st = ?1, ts = ?2 WHERE id = ?3 AND st = 'ring' AND ts > ?4
+      AND (?1 = 'no' OR ((SELECT COUNT(*) FROM visits WHERE host = ?7 AND ${live}) < 4
+        AND NOT EXISTS (SELECT 1 FROM visits WHERE guest = ?7 AND ((st = 'ring' AND ts > ?4) OR (${live})))))`)
+      .bind(b.yes ? 'in' : 'no', now, id, now - RING, now - STAY, now - ONLINE, me.tg_id).run();
+    if (!r.meta.changes) return H.json({ error: 'too late' }, 409);
     return H.json({ ok: true });
   }
   if (p === '/api/visit/end') {
-    if (v.st === 'ring' || v.st === 'in') await db.prepare("UPDATE visits SET st = 'gone' WHERE id = ?").bind(id).run();
+    if (v.st === 'ring' || v.st === 'in') await db.prepare("UPDATE visits SET st = 'gone' WHERE id = ? AND st IN ('ring', 'in')").bind(id).run();
     return H.json({ ok: true });
   }
   if (p === '/api/visit/pos') {
     let st = v.st;
-    if (st === 'ring' && now - v.ts > RING) st = 'missed';
-    if (st === 'in' && now - v.ts > STAY) st = 'gone';
+    if (st === 'ring' && now - v.ts >= RING) st = 'missed';
+    if (st === 'in' && (now - v.ts >= STAY || now - Math.min(v.gt ?? v.ts, v.ht ?? v.ts) >= ONLINE)) st = 'gone';
     const x = +b.x, y = +b.y, ok = Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x < 80 && y < 80; // flat cells
     if (st === 'in' && ok) await db.prepare(host ? 'UPDATE visits SET hx = ?, hy = ?, ha = ?, ht = ? WHERE id = ?' : 'UPDATE visits SET gx = ?, gy = ?, ga = ?, gt = ? WHERE id = ?').bind(Math.round(x * 10) / 10, Math.round(y * 10) / 10, act(b.a), now, id).run();
     const oid = host ? v.guest : v.host, o = await db.prepare('SELECT name, look FROM players WHERE tg_id = ?').bind(oid).first();
