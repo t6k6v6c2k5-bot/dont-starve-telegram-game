@@ -4,6 +4,7 @@
 import STATIC from './static.gen.js';
 import { savePois, encounters, MEET_TEXT } from './meet.js';
 import { lifeRoute, lifeCallback, lifeCron } from './chat.js'; // chat, hangouts, needs
+import { lookJson } from './avatar.js';
 
 const JOBS = {
   townhall: { title: 'Работник горсовета', salary: 15, unlock: 0 },
@@ -210,7 +211,7 @@ async function savePlayer(request, env, ctx, url) {
   if (!mem) return json({ error: 'not a member', channel: channelUrl(env) }, 403);
   const name = String(body.name || '').trim().replace(/\s+/g, ' ');
   if (!NAME.test(name)) return json({ error: 'bad name' }, 400);
-  const look = body.look && typeof body.look === 'object' ? JSON.stringify(Object.fromEntries(Object.entries(body.look).slice(0, 12).map(([k, v]) => [String(k).slice(0, 12), String(v).slice(0, 12)]))) : null;
+  const look = lookJson(body.look); // old keys + the checked 3D parts (worker/avatar.js)
   if (!look) return json({ error: 'bad look' }, 400);
   const db = env.DB, now = Date.now();
   const row = await db.prepare('SELECT * FROM players WHERE tg_id = ?').bind(u.id).first();

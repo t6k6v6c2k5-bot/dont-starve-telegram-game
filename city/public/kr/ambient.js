@@ -120,11 +120,11 @@ function scenes(tilesV, v, z, night, time, life) {
       if (!b._doors || b.bb[2] < v.x0 || b.bb[0] > v.x1 || b.bb[1] > v.y1 + 4 || b.bb[3] < v.y0) continue;
       for (const d of b._doors) {
         if (!inV(d.x, d.y) || nd++ > DOORS_MAX) continue;
-        const h = h32(d.x, d.y, 1), r = h % 14, ux = -d.ny, uy = d.nx;
-        if (r <= 1 && (day || r === 0)) out.push({ kind: 'smoker', x: d.x + ux * 1.15 + d.nx * 0.3, y: d.y + uy * 1.15 + d.ny * 0.3, seed: h, d, key: 's' + h });
-        else if (r === 2 && day) out.push({ kind: 'pair', x: d.x + d.nx * 2.2, y: d.y + d.ny * 2.2, ux, uy, seed: h, key: 'p' + h });
-        else if (r === 3 && day && WEATHER.kind !== 'rain') out.push({ kind: 'shovel', x: d.x + d.nx * 2.6, y: d.y + d.ny * 2.6, ux, uy, seed: h, key: 'v' + h });
-        else if (r === 4 && night < 0.8) out.push({ kind: 'phone', x: d.x - ux * 1.3 + d.nx * 0.6, y: d.y - uy * 1.3 + d.ny * 0.6, seed: h, key: 'f' + h });
+        const h = h32(d.x, d.y, 1), r = h % 14, ux = -d.ny, uy = d.nx, dy = d.ny > 0 ? b.bb[3] + 0.02 : undefined; // in front of the wall: drawn after the building
+        if (r <= 1 && (day || r === 0)) out.push({ kind: 'smoker', dy, x: d.x + ux * 1.15 + d.nx * 0.3, y: d.y + uy * 1.15 + d.ny * 0.3, seed: h, d, key: 's' + h });
+        else if (r === 2 && day) out.push({ kind: 'pair', dy, x: d.x + d.nx * 2.2, y: d.y + d.ny * 2.2, ux, uy, seed: h, key: 'p' + h });
+        else if (r === 3 && day && WEATHER.kind !== 'rain') out.push({ kind: 'shovel', dy, x: d.x + d.nx * 2.6, y: d.y + d.ny * 2.6, ux, uy, seed: h, key: 'v' + h });
+        else if (r === 4 && night < 0.8) out.push({ kind: 'phone', dy, x: d.x - ux * 1.3 + d.nx * 0.6, y: d.y - uy * 1.3 + d.ny * 0.6, seed: h, key: 'f' + h });
       }
     }
     for (const p of t.pts) {
@@ -298,7 +298,7 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
       }
     }
   }
-  for (const p of people) items.push({ y: p.y, fn: p.draw });
+  for (const p of people) items.push({ y: Math.max(p.y, p.scene.dy || -1e9), fn: p.draw });
   if (cat) { const c = cat, k = c.t / c.T; items.push({ y: c.y0 + (c.y1 - c.y0) * k, fn: ctx => drawRunningCat(ctx, c, time) }); }
 }
 function feederStep(s, S, dt, time, life) {

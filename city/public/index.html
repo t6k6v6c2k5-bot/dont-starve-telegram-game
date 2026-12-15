@@ -75,6 +75,8 @@
   #card-room, #hcard-view, #join-prev { width: 100%; image-rendering: pixelated; border-radius: 14px; display: block; margin: 2px 0 10px; background: #6d655c; }
   #card-room { aspect-ratio: 2 / 1; }
   #join-prev { aspect-ratio: 8 / 3; background: #2a3550; }
+  #join-look { display: none; width: 100%; margin: -2px 0 10px; }
+  #join.av3d #join-look { display: flex; } #join.av3d #join-opts { display: none; }
   #hcard-side { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--ink2); margin-bottom: 6px; }
   #hcard-side button { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: rgba(22,26,48,.07); color: var(--ink); font-size: 11px; }
   #hcard-settle { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -195,6 +197,7 @@
   <div id="join-edit" hidden>
     <h2 id="join-title">Твой персонаж</h2>
     <canvas id="join-prev" width="320" height="120"></canvas>
+    <button id="join-look" class="sec">Изменить внешность</button>
     <input id="join-name" maxlength="16" placeholder="Имя в городе (2–16 букв)" autocomplete="off">
     <div id="join-opts"></div>
     <div class="actions"><button id="join-rand" aria-label="Случайно">🎲 Случайно</button><button id="join-save" hidden>Сохранить</button><button id="join-next">Выбрать дом →</button></div>
@@ -229,7 +232,7 @@
   <div class="row" id="card-coins-row"><span>Монеты</span><span id="card-coins"></span></div>
   <div class="row"><span>В городе</span><span id="card-days"></span></div>
   <div id="card-status"></div>
-  <div class="actions"><a id="card-ig" class="btn" target="_blank" rel="noopener">Профиль в Instagram</a><button id="card-edit" hidden>Изменить героя</button><button id="card-move" hidden>Переехать</button></div>
+  <div class="actions"><a id="card-ig" class="btn" target="_blank" rel="noopener">Профиль в Instagram</a><button id="card-edit" hidden>Изменить внешность</button><button id="card-move" hidden>Переехать</button></div>
 </div>
 
 <div id="news" class="panel"></div>

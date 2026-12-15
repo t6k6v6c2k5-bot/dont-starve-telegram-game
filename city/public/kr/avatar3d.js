@@ -212,10 +212,12 @@ export function drawAvatar3d(ctx, x, y, look, dir, step, scale = 1) {
   return true;
 }
 // a small standing figure (the bottom-left button, lists): the map frame cropped to the figure, drawn into cv
-export function drawAvatarIcon(cv, look) {
-  if (!avReady('m')) return false;
+export function drawAvatarIcon(cv, look, onReady) {
+  if (!avReady('m')) { if (onReady && !S.iconWait) { S.iconWait = 1; loadAvatarCam('m').then(() => onReady(), () => {}); } return false; }
   const av = avOfLook(look); if (!av) return false;
-  const M = S.meta.m, sh = mapSheet(av), g = cv.getContext('2d');
+  const M = S.meta.m, sh = mapSheet(av);
+  if (cv.width !== 48) { cv.width = 48; cv.height = 93; }
+  const g = cv.getContext('2d');
   const d = sh.getContext('2d').getImageData(0, 0, M.cw, M.ch).data;
   let x0 = M.cw, x1 = 0, y0 = M.ch, y1 = 0;
   for (let y = 0; y < M.ch; y++) for (let x = 0; x < M.cw; x++) if (d[(y * M.cw + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }

@@ -6,6 +6,8 @@ import { drawLiftGate, drawIndustryLights } from './kr/industry.js';
 import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, drawAvatar, drawAvatarPreview, roomColours } from './kr/avatar.js';
+import { openAvatarEditor, drawLookPreview } from './kr/avatar_editor.js';
+import { drawAvatarIcon } from './kr/avatar3d.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
@@ -1051,8 +1053,10 @@ async function syncPois() {
 function updateMeBtn() {
   const p = me.player;
   $('mebtn-t').textContent = p && p.home ? p.name : p ? 'Выбрать дом' : 'Заселиться';
-  const c = $('mebtn-av'), g = c.getContext('2d'); g.clearRect(0, 0, 12, 23);
-  g.drawImage(avatarSprite(p ? cleanLook(p.look) : draft.look, 'down', 0), 0, 0);
+  const c = $('mebtn-av'), g = c.getContext('2d'), lk = p ? cleanLook(p.look) : draft.look;
+  if (drawAvatarIcon(c, lk, updateMeBtn)) return; // the 3D figure once its parts are loaded
+  c.width = 12; c.height = 23; g.clearRect(0, 0, 12, 23);
+  g.drawImage(avatarSprite(lk, 'down', 0), 0, 0);
 }
 // a character strolls in front of its own entrance by day
 function strollAt(r, h, time) {
@@ -1070,7 +1074,7 @@ let previewOn = false;
 function sheet(which) {
   for (const id of ['join-gate', 'join-out', 'join-soon', 'join-edit']) $(id).hidden = id !== which;
   $('join').hidden = false; closeCard(); closeHouse();
-  if (which === 'join-edit' && !previewOn) { previewOn = true; const tick = () => { if ($('join').hidden || $('join-edit').hidden) { previewOn = false; return; } drawAvatarPreview($('join-prev'), draft.look, performance.now() / 1000); requestAnimationFrame(tick); }; tick(); }
+  if (which === 'join-edit' && !previewOn) { previewOn = true; const tick = () => { if ($('join').hidden || $('join-edit').hidden) { previewOn = false; return; } if (drawLookPreview($('join-prev'), draft.look, performance.now() / 1000)) $('join').classList.add('av3d'); else drawAvatarPreview($('join-prev'), draft.look, performance.now() / 1000); requestAnimationFrame(tick); }; tick(); }
 }
 function closeJoin() { $('join').hidden = true; }
 function openJoin() {
@@ -1152,7 +1156,14 @@ $('join-save').onclick = async () => {
   $('join-msg').textContent = r.ok ? 'Сохранено' : errText(r.d); buzz(r.ok ? 'ok' : 'err');
 };
 $('join-next').onclick = () => { if (!checkName()) return; closeJoin(); startPick(); };
-$('card-edit').onclick = () => { closeCard(); openJoin(); };
+$('card-edit').onclick = () => { closeCard(); editMyLook(); };
+// the 3D character editor (kr/avatar_editor.js): from the join sheet it changes the draft, from my card it saves at once
+$('join-look').onclick = () => openAvatarEditor({ look: draft.look, onDone: lk => { draft.look = lk; updateMeBtn(); } });
+function editMyLook() {
+  const p = me.player; if (!p) return openJoin();
+  openAvatarEditor({ look: cleanLook(p.look), doneText: 'Сохранить', onDone: async lk => { draft.name = p.name; draft.look = lk; const r = await saveMe(); if (!r.ok) { buzz('err'); return errText(r.d); } buzz('ok'); } });
+}
+if (params.get('editor')) openAvatarEditor({ look: draft.look, onDone: lk => { draft.look = lk; updateMeBtn(); } }); // debug: straight into the editor
 $('card-move').onclick = () => { closeCard(); openJoin(); };
 // ---- choose the house, the entrance and the floor
 let picking = false, settle = null;

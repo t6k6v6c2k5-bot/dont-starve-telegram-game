@@ -3,6 +3,7 @@
 // in four directions with a four-frame walk, an idle breathing frame and breath steam in the cold air.
 // The same look dresses the figure on the sofa in the flat.
 import { mkCanvas } from './draw.js';
+import { drawAvatar3d } from './avatar3d.js';
 
 // The first entry of every list is the default: looks saved before a field existed fall back to it.
 // (The server keeps at most 12 keys of at most 12 characters each.)
@@ -44,6 +45,7 @@ export function randomLook(seed = Math.random() * 4e9) {
 export function cleanLook(l) {
   const o = {};
   for (const [k, list] of Object.entries(LOOK_OPTS)) o[k] = l && list.includes(l[k]) ? l[k] : list[0];
+  if (l && l.av && typeof l.av === 'object') o.av = l.av; // the 3D parts (kr/avatar3d.js), checked where they are drawn
   return o;
 }
 
@@ -391,6 +393,7 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 
 // in the world: feet on (x, y)
 export function drawAvatar(ctx, x, y, look, dir, step, scale = 1) {
+  if (drawAvatar3d(ctx, x, y, look, dir, step, scale)) return; // the rendered 3D parts, once loaded
   const t = now(), seed = seedOf(look) + Math.round(x * 13 + y * 7);
   // standing still the figure breathes: chest in and out every couple of seconds
   const frame = step ? step % 4 : ((t + (seed % 100) / 37) % 2.4) < 1.0 ? 4 : 0;
