@@ -70,7 +70,7 @@ function nightAmount() {
 
 // ---------------------------------------------------------------- camera (metres; z = css px per metre)
 const cam = { x: CX, y: CY, z: 3 };
-const MAXZ = 26;
+const MAXZ = 12; // 24 device px per metre: the Sculta sprites' own resolution; every pixel closer would only be a blown-up one
 let dpr = 1;
 let dprCap = 2, slowT = 0, fastT = 0;
 function adaptDpr(dt) { // a phone that cannot hold the frame rate drops to fewer pixels; it climbs back when it can
@@ -221,7 +221,17 @@ const chunks = new Map();
 const shadowCanvas = mkCanvas(512, 512);
 let bakedThisFrame = 0, frameT0 = 0;
 const overBudget = ms => bakedThisFrame > 0 && performance.now() - frameT0 > ms; // always let one bake through, then stop at ms
-function chunkScale(z) { const want = z * dpr; return want <= 1 ? 1 : want <= 2 ? 2 : want <= 4 ? 4 : want <= 6 ? 6 : 8; }
+function chunkScale(z) { const want = z * dpr; return want <= 1 ? 1 : want <= 2 ? 2 : want <= 4 ? 4 : want <= 6 ? 6 : want <= 8 ? 8 : want <= 12 ? 12 : want <= 16 ? 16 : 24; }
+// a bitmap drawn at its own resolution goes onto the device pixel grid with no resampling: crisp pixel art up close
+function blit(img, x, y, w, h) {
+  const m = ctx.getTransform();
+  if (img.width > 2 && Math.abs(img.width - w * m.a) < 1.5 && Math.abs(img.height - h * m.d) < 1.5) {
+    const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, (Math.round(x * m.a + m.e) - m.e) / m.a, (Math.round(y * m.d + m.f) - m.f) / m.d, img.width / m.a, img.height / m.d);
+    ctx.imageSmoothingEnabled = sm; return;
+  }
+  ctx.drawImage(img, x, y, w, h);
+}
 function needTiles(x0, y0, cm) {
   let ok = true;
   for (const [i, j] of tilesIn(x0 - 80, y0 - 80, x0 + cm + 80, y0 + cm + 120)) {
@@ -246,7 +256,7 @@ function getChunk(s, cx, cy, budget = true) {
 }
 
 // a missing chunk borrows from cached chunks at any other scale: the nearest coarser one, else finer ones drawn down
-const SCALES = [1, 2, 4, 6, 8];
+const SCALES = [1, 2, 4, 6, 8, 12, 16, 24];
 function standIn(s, cx, cy, cm) {
   const nt = nightAmount(), lb = nt > 0.6 ? 2 : nt > 0.15 ? 1 : 0;
   const X0 = cx * cm, Y0 = cy * cm, X1 = X0 + cm, Y1 = Y0 + cm;
@@ -280,7 +290,7 @@ function buildingSprite(b, s, mode, budget = false) {
   spritesThisFrame++; bakedThisFrame++;
   const h = wallHeight(b) + 6 + (b.kind === 'church' ? 16 : 0);
   const pad = LM_PAD[b.lm] || 1.5, X0 = b.bb[0] - pad, X1 = b.bb[2] + pad, Y0 = b.bb[1] - h * K - 1 - (b.lm ? pad : 0), Y1 = b.bb[3] + 1 + (b.lm ? pad : 0);
-  const ss = Math.min(s, 1800 / Math.max(X1 - X0, Y1 - Y0));
+  const ss = Math.min(s, 2600 / Math.max(X1 - X0, Y1 - Y0));
   const c = mkCanvas((X1 - X0) * ss, (Y1 - Y0) * ss), g = c.getContext('2d');
   g.setTransform(ss, 0, 0, ss, -X0 * ss, -Y0 * ss);
   drawBuilding(g, b, ss, mode, 0.42);
@@ -616,7 +626,7 @@ function frame(now) {
     order.sort((a, b) => a[2] - b[2]);
     for (const [cx, cy] of order) {
         const c = getChunk(s, cx, cy, !BAKE && !frame.force && !VIDEO);
-        if (c) { ctx.drawImage(c, cx * cm, cy * cm, cm + 0.5 / z, cm + 0.5 / z); continue; }
+        if (c) { if (s >= 12 && s <= z * dpr + 0.01) blit(c, cx * cm, cy * cm, cm, cm); else ctx.drawImage(c, cx * cm, cy * cm, cm + 0.5 / z, cm + 0.5 / z); continue; }
         missing = true;
         standIn(s, cx, cy, cm);
       }
@@ -712,7 +722,7 @@ function frame(now) {
     if (it.b) {
       const b = it.b, sp = buildingSprite(b, s, 'day', !BAKE && !frame.force && !VIDEO);
       if (!sp) { frame.missing = true; continue; }
-      ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h);
+      blit(sp.c, sp.X0, sp.Y0, sp.w, sp.h);
       if (b.lm === 3) drawClockDial(ctx, b, false); // the hands move
       if (b._cat && z >= 4) drawCat(ctx, b._cat, time);
       if (b._flag && z >= 3) drawFlag(ctx, b._flag, time);
@@ -780,7 +790,7 @@ function frame(now) {
     ctx.setTransform(...M);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = night;
-    for (const b of winLights) { const sp = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO); if (!sp) continue; ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h); if (z >= 2.5) { drawTVs(ctx, b, time, night); drawWinLife(ctx, b, time, night, WIN_TAPS); } }
+    for (const b of winLights) { const sp = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO); if (!sp) continue; blit(sp.c, sp.X0, sp.Y0, sp.w, sp.h); if (z >= 2.5) { drawTVs(ctx, b, time, night); drawWinLife(ctx, b, time, night, WIN_TAPS); } }
     noteLitBuildings(winLights);
     ctx.globalAlpha = 1;
     for (const l of lampsVis) {
