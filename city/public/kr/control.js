@@ -21,6 +21,7 @@ import { Away } from './away.js';
 
 export const CONTROL_ON = true; // the feature switch: false = nothing of this module shows or runs unless the URL has ?ctl=1
 const WALK = 1.45, RUN_K = 1.25; // m/s
+const DELAY = 11000; // others' trails are played this far behind (reports every 5 s, a cache of 3 s, polls every 5 s)
 const MAIN = new Set(['pri', 'sec', 'ter']);
 const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -116,7 +117,7 @@ export class Control {
       me: el('button', 'ctl-me', '', '◎ К персонажу'),
     };
     for (const k of ['go', 'bar', 'sheet', 'joy', 'me', 'nav']) this.ui[k].hidden = true;
-    this.away = new Map(); this.A = new Away(); this.clockOff = 0; // players gone home from where they left the game
+    this.away = new Map(); this.A = new Away(); this.met = new Map(); this.clockOff = 0; // players gone home from where they left the game
     this.cars = new Map(); this.car = null; this.nav = null; // players' cars by name; the one I drive; where I am heading
     this.ui.go.onclick = () => { o.buzz(); this.start(); };
     this.ui.me.onclick = () => { this.follow = true; this.ui.me.hidden = true; };
@@ -167,8 +168,9 @@ export class Control {
     this.ensureGraph(x, y, 320);
     this.send(false, true);
   }
-  end(msg) {
+  end(msg, meet = false) { // meet: I have come to my meeting (kr/hangout.js draws me there from now on)
     if (!this.active) return;
+    this.meetOff = meet;
     if (this.mode === 'drive') this.park(true);
     this.auto = null; this.pendingAuto = null;
     if (this.veh) { this.veh.pin = false; this.veh.rider = false; }
@@ -361,6 +363,8 @@ export class Control {
     else if (this.mode === 'alight') this.alighting(dt);
     else if (this.mode === 'drive') this.driving(dt);
     if ((this.carT = (this.carT || 0) - dt) <= 0) { this.carT = 0.4; this.carUi(); this.navUi(); }
+    { const T = this.trail || (this.trail = []), L = T[T.length - 1], t = Date.now(); // my trail for the others (send)
+      if (!L || Math.hypot(a.x - L[0], a.y - L[1]) > 0.8 || (t - L[2] > 1500 && Math.hypot(a.x - L[0], a.y - L[1]) > 0.05)) { T.push([Math.round(a.x * 10) / 10, Math.round(a.y * 10) / 10, t]); if (T.length > 40) T.shift(); } }
     if (a.moving) { this.idleT = 0; a.step = Math.floor(time * 6.5) % 4; } else a.step = 0;
     if (this.mode === 'wait' && (this.sheetT = (this.sheetT || 0) - dt) <= 0) { this.sheetT = 0.5; this.T.spawnFor(this.stop, this.o.life, this.quick, this.homePlan && this.homePlan.ref); this.renderSheet(); }
   }
@@ -616,11 +620,12 @@ export class Control {
   async send(off = false, now = false) {
     const o = this.o; if (!o.inTg() || !(o.conf() && o.conf().tg) || !this.player()) return;
     const t = performance.now(); if (!now && t - this.sentT < 5000) return; this.sentT = t;
-    if (off) { const a = this.av, m = this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk'; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m } : { off: true }); return; }
+    if (off) { const a = this.av, m = this.meetOff ? 'meet' : this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk'; this.meetOff = false; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m } : { off: true }); return; }
     const a = this.av; if (!a) return;
-    if (this.mode === 'drive' && this.car) { const C = this.car; o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: Math.round(C.dx * 1000) / 1000, dy: Math.round(C.dy * 1000) / 1000 } }); return; }
+    const tn = Date.now(), tr = (this.trail || []).filter(q => tn - q[2] < 7000).slice(-16).map(q => [q[0], q[1], tn - q[2]]);
+    if (this.mode === 'drive' && this.car) { const C = this.car; o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: Math.round(C.dx * 1000) / 1000, dy: Math.round(C.dy * 1000) / 1000 }, tr }); return; }
     const lab = this.veh ? this.T.label(this.veh) : null;
-    o.api('/api/me/pos', { x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', veh: lab ? { line: lab.ref, t: lab.t, dir: lab.to } : null });
+    o.api('/api/me/pos', { x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', veh: lab ? { line: lab.ref, t: lab.t, dir: lab.to } : null, tr });
   }
   presence(dt) {
     if (this.active) this.send();
@@ -631,6 +636,7 @@ export class Control {
       const now = performance.now(), seen = new Set(), off = d.now ? Date.now() - d.now : 0, awaySeen = new Set();
       for (const p of d.players) {
         const k = String(p.n).toLowerCase();
+        if (p.m === 'away' && p.veh && p.veh.was === 'meet') { this.met.set(k, p.ts + off); this.pres.delete(k); this.away.delete(k); continue; } // came to their meeting: kr/hangout.js has them
         if (p.m === 'away' || (p.age || 0) > 45e3) { // not reporting any more: on the way home from that spot (kr/away.js)
           awaySeen.add(k);
           const t0 = p.ts + off + (p.m === 'away' ? 0 : 20e3), was = p.m === 'away' ? (p.veh && p.veh.was) || 'walk' : p.m;
@@ -642,7 +648,16 @@ export class Control {
         const o = this.pres.get(k);
         if (o && o.ts === p.ts) continue;
         const cur = o ? this.presPos(o, now) : { x: p.x, y: p.y };
-        this.pres.set(k, { n: p.n, x0: cur.x, y0: cur.y, x: p.x, y: p.y, m: p.m, veh: p.veh, ts: p.ts, tr: now, age: p.age || 0 });
+        // the trail of the last seconds (the reporter samples it as it goes): played back a few seconds late, the figure
+        // follows the very pavements they walked instead of a straight line between two reports
+        const buf = o && o.m === p.m && o.buf ? o.buf : [], tr = p.veh && Array.isArray(p.veh.tr) ? p.veh.tr : null;
+        if (tr && p.m !== 'ride') {
+          const last = buf.length ? buf[buf.length - 1][2] : -Infinity;
+          for (const [x, y, ago] of tr) { const t = p.ts + off - ago; if (t > last + 50) buf.push([x, y, t]); }
+          const t = p.ts + off; if (t > (buf.length ? buf[buf.length - 1][2] : -Infinity) + 50) buf.push([p.x, p.y, t]);
+          while (buf.length > 2 && buf[1][2] < Date.now() - 40e3) buf.shift();
+        }
+        this.pres.set(k, { n: p.n, x0: cur.x, y0: cur.y, x: p.x, y: p.y, m: p.m, veh: p.veh, ts: p.ts, tr: now, age: p.age || 0, buf: tr ? buf : null });
       }
       for (const k of [...this.pres.keys()]) if (!seen.has(k)) this.pres.delete(k);
       for (const k of [...this.away.keys()]) if (!awaySeen.has(k)) this.away.delete(k);
@@ -659,7 +674,18 @@ export class Control {
       }
     }).catch(() => {});
   }
-  presPos(o, now) { const k = Math.min(1, (now - o.tr) / 5000); return { x: o.x0 + (o.x - o.x0) * k, y: o.y0 + (o.y - o.y0) * k, moving: k < 1 && Math.hypot(o.x - o.x0, o.y - o.y0) > 0.5 }; }
+  presPos(o, now) {
+    const B = o.buf;
+    if (B && B.length) { // DELAY behind real time along the trail
+      const t = Date.now() - DELAY;
+      if (t <= B[0][2]) return { x: B[0][0], y: B[0][1], moving: false, dx: 0, dy: 1 };
+      let i = 1; while (i < B.length && B[i][2] < t) i++;
+      if (i >= B.length) { const L = B[B.length - 1], P = B[Math.max(0, B.length - 2)]; return { x: L[0], y: L[1], moving: false, dx: L[0] - P[0], dy: L[1] - P[1] }; }
+      const a = B[i - 1], b = B[i], k = (t - a[2]) / Math.max(1, b[2] - a[2]), dx = b[0] - a[0], dy = b[1] - a[1];
+      return { x: a[0] + dx * k, y: a[1] + dy * k, moving: Math.hypot(dx, dy) > 0.15, dx, dy };
+    }
+    const k = Math.min(1, (now - o.tr) / 5000); return { x: o.x0 + (o.x - o.x0) * k, y: o.y0 + (o.y - o.y0) * k, moving: k < 1 && Math.hypot(o.x - o.x0, o.y - o.y0) > 0.5, dx: o.x - o.x0, dy: o.y - o.y0 };
+  }
   myName() { const p = this.player(); return p ? p.name.toLowerCase() : this.dbgCar ? 'я' : ''; }
   // a player whose figure this module draws (under control here or reported by the server): the routine leaves them
   busy(r) {
@@ -699,10 +725,10 @@ export class Control {
       r.now = this.nowText(o.m, o.veh);
       if (o.m === 'car') { // driving their car: the car at the reported spot, pointing the way it goes
         const rec = this.cars.get(k); if (!rec) continue;
-        const L = Math.hypot(o.x - o.x0, o.y - o.y0), v = o.veh || {};
+        const L = Math.hypot(p.dx, p.dy), v = o.veh || {};
         const c = rec.live || (rec.live = new Car(rec)); c.x = p.x; c.y = p.y;
-        if (L > 0.5) { c.dx = (o.x - o.x0) / L; c.dy = (o.y - o.y0) / L; } else if (v.dx != null) { c.dx = v.dx; c.dy = v.dy; }
-        c.v = p.moving ? L / 5 : 0; c.sp = c.v;
+        if (L > 0.3) { c.dx = p.dx / L; c.dy = p.dy / L; } else if (v.dx != null) { c.dx = v.dx; c.dy = v.dy; }
+        c.v = p.moving ? 5 : 0; c.sp = c.v;
         this.riders.push({ r, x: c.x, y: c.y + 1.5, veh: { t: 'car' } });
         social.track(r, c); car(c); continue;
       }
@@ -713,7 +739,7 @@ export class Control {
         continue;
       }
       if (!inV(p.x, p.y, 4)) continue;
-      const dir = p.moving ? dirOf(o.x - o.x0, o.y - o.y0) : 'down', step = p.moving ? Math.floor(time * 6.5) % 4 : 0;
+      const dir = p.moving ? dirOf(p.dx, p.dy) : 'down', step = p.moving ? Math.floor(time * 6.5) % 4 : 0;
       items.push({ y: p.y, fn: ctx => drawAvatar(ctx, p.x, p.y, r.look, dir, step, 0.85) });
       social.track(r, p);
     }

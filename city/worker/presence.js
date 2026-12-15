@@ -12,7 +12,7 @@
 const W = 28400, H = 42100;            // the map box in metres (build/map/meta.json w, h)
 const FRESH = 120e3, KEEP = 3 * 3600e3; // live for 2 min after the last report; the way home from there is played for up to 3 h
 const MIN_GAP = 2000;                  // at most one report per 2 s per player
-const MODES = new Set(['walk', 'wait', 'ride', 'car', 'away']);
+const MODES = new Set(['walk', 'wait', 'ride', 'car', 'away', 'meet']); // meet: only with off — came to the meeting (kr/hangout.js)
 export const CAR_MODELS = ['lanos', 'aveo', 'vaz', 'prius', 'octavia', 'passat', 'logan', 'tucson', 'niva', 'tavria'];
 let ready = null;
 export const ensurePresence = db => ready || (ready = db.prepare('CREATE TABLE IF NOT EXISTS presence (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, mode TEXT NOT NULL, veh TEXT, ts INTEGER NOT NULL)').run()
@@ -33,7 +33,15 @@ export function cleanPos(b) {
   }
   let car = null;
   if (mode === 'car') { const dx = +(b.car && b.car.dx), dy = +(b.car && b.car.dy), L = Math.hypot(dx, dy); car = L > 0.1 && L < 2 ? { dx: Math.round(dx / L * 1000) / 1000, dy: Math.round(dy / L * 1000) / 1000 } : { dx: 1, dy: 0 }; }
-  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, mode, veh: veh || car, park: mode === 'car' && !!b.park };
+  // the trail of the last seconds, [x, y, ms ago] (kr/control.js): the others replay it instead of a straight line
+  let tr = null;
+  if (mode !== 'ride' && Array.isArray(b.tr)) {
+    tr = b.tr.slice(-16).filter(q => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite) && q[0] >= 0 && q[1] >= 0 && q[0] <= W && q[1] <= H && q[2] >= 0 && q[2] <= 15000 && Math.hypot(q[0] - x, q[1] - y) < 200)
+      .map(q => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10, Math.round(q[2])]);
+    if (!tr.length) tr = null;
+  }
+  const v = veh || car || (tr ? {} : null); if (tr) v.tr = tr;
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, mode, veh: v, park: mode === 'car' && !!b.park };
 }
 
 export async function postPos(request, env, ctx, tgUser, json) {
@@ -50,6 +58,7 @@ export async function postPos(request, env, ctx, tgUser, json) {
   }
   const pos = cleanPos(body);
   if (!pos) return json({ error: 'bad pos' }, 400);
+  if (pos.mode === 'meet' || pos.mode === 'away') pos.mode = 'walk';
   const pl = await env.DB.prepare('SELECT name FROM players WHERE tg_id = ? AND active = 1 AND home IS NOT NULL').bind(u.id).first();
   if (!pl) return json({ error: 'no player' }, 403);
   const prev = await env.DB.prepare('SELECT x, y, ts FROM presence WHERE tg_id = ?').bind(u.id).first();

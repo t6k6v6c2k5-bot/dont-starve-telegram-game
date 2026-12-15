@@ -152,7 +152,7 @@ export class Hangouts {
   constructor(o) {
     this.o = o;
     this.list = []; this.moods = {}; this.mine = null; this.done = [];
-    this.plans = new Map(); this.spots = new Map(); this.queue = []; this.building = false;
+    this.plans = new Map(); this.spots = new Map(); this.loops = new Map(); this.loopQ = new Set(); this.nudged = new Set(); this.queue = []; this.building = false;
     this.drawn = new Map(); this.demoRes = new Map();
     this.announced = new Set(JSON.parse(localStorage.getItem('hg-seen') || '[]'));
     this.pick = null; // the invite being composed: { name, kind, at, poi, places }
@@ -226,14 +226,61 @@ export class Hangouts {
     if (ms > end) { const k = (ms - end) / 1000, p = posAt(P.P, P.T - k); return { ...base, x: p.x, y: p.y, dir: p.moving ? dirOf(-p.dx, -p.dy) : 'down', step: p.moving ? step : 0, phase: 'back', alpha: Math.min(1, (back1 - ms) / 1500) }; }
     return this.atSpot(hg, side, ms, end, P.spot, base, step);
   }
-  atSpot(hg, side, ms, end, S, base, step) {
-    const sg = side ? 1 : -1;
-    if (hg.k === 'walk') { // round the park side by side, then back to where they met
-      const u = (ms - hg.at) / 1000, w = Math.min(1, u / 8, (end - ms) / 8000), ang = u / 100 * Math.PI * 2 + sg * 0.09, R = 9;
-      const cx = S.x + Math.cos(ang) * R * w + S.tx * sg * 0.9 * (1 - w), cy = S.y + Math.sin(ang) * R * 0.75 * w + S.ty * sg * 0.9 * (1 - w);
-      return { ...base, x: cx, y: cy, dir: w > 0.5 ? dirOf(-Math.sin(ang), Math.cos(ang) * 0.75) : 'down', step: w > 0.2 ? step : 0, phase: 'at' };
+  // when the two are both there: the start of the meeting, or later if one of them came on their own (kr/control.js
+  // reports the moment they sat down: ctl.met); Infinity while one is still on the way under their own steam
+  joinT(hg) {
+    const ctl = this.o.ctl && this.o.ctl(); let T = hg.at;
+    for (const n of [hg.a, hg.b]) {
+      const r = this.find(n); if (ctl && r && ctl.busy(r)) return Infinity;
+      const m = ctl && ctl.met && ctl.met.get(String(n).toLowerCase()); if (m && m > T && m < hg.at + hg.dur * 60e3) T = m;
     }
-    return { ...base, x: S.x + S.tx * sg * SEAT, y: S.y + S.ty * sg * SEAT - 0.25, dir: dirOf(-S.tx * sg, -S.ty * sg), step: 0, phase: 'at', table: S };
+    return T;
+  }
+  atSpot(hg, side, ms, end, S, base, step) {
+    const sg = side ? 1 : -1, other = side ? hg.a : hg.b, T0 = this.joinT(hg);
+    const seat = { ...base, x: S.x + S.tx * sg * SEAT, y: S.y + S.ty * sg * SEAT - 0.25, dir: dirOf(-S.tx * sg, -S.ty * sg), step: 0, phase: 'at', table: hg.k === 'walk' ? null : S };
+    if (ms < T0) { seat.wait = other; if (hg.k === 'walk') { seat.dir = 'down'; } return seat; } // the other one is not here yet: waiting
+    if (hg.k !== 'walk') return seat;
+    // the walk: side by side along the pavements and paths round the place, out and back (one route for everybody)
+    const L = this.loops.get(hg.id);
+    if (!L) { if (!this.loopQ.has(hg.id)) { this.loopQ.add(hg.id); this.queue.push(() => this.loop(hg, S)); this.work(); } return seat; }
+    if (!L.P) return seat;
+    const span = Math.max(60, (end - 20e3 - T0) / 1000), u = Math.min(1, Math.max(0, (ms - T0) / 1000 / span)), t = u * L.T;
+    const p = posAt(L.P, t), d = Math.hypot(p.dx, p.dy) || 1, nx = -p.dy / d, ny = p.dx / d;
+    let x = p.x + nx * 0.55 * sg, y = p.y + ny * 0.55 * sg;
+    if (L.G && L.G.inBld(x, y)) { x = p.x - p.dx / d * 0.9 * (side ? 1 : 0); y = p.y - p.dy / d * 0.9 * (side ? 1 : 0); } // a narrow path: one behind the other
+    const moving = p.moving && u > 0 && u < 1;
+    return { ...base, x, y, dir: moving ? dirOf(p.dx, p.dy) : 'down', step: moving ? step : 0, phase: 'at' };
+  }
+  async loop(hg, S) { // a deterministic stroll from the spot: along the network, never back the same way until halfway, then home to the spot
+    this.loops.set(hg.id, {});
+    await loadAround(S.x, S.y, 340);
+    const G = new Graph(S.x, S.y, 300), it = G.build();
+    for (let done = false; !done;) { const s0 = performance.now(); while (performance.now() - s0 < 5) if (it.next().done) { done = true; break; } if (!done) await new Promise(r => setTimeout(r, 0)); }
+    const a = G.anchor('spot', S.x, S.y); if (a < 0) return;
+    let seed = (hg.id * 2654435761) >>> 0; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const want = Math.min(900, hg.dur * 60 * 0.95 / 2); // metres out (at a stroll, ~1 m/s), then the same way back
+    const ids = [a], used = new Set(); let len = 0, prev = -1, cur = a;
+    while (len < want && ids.length < 400) {
+      const A = G.adj[cur], opts = [];
+      for (let k = 0; k < A.length; k += 3) {
+        const n = A[k]; if (n === prev) continue;
+        const e = Math.min(cur, n) + ':' + Math.max(cur, n); if (used.has(e)) continue;
+        const dS = Math.hypot(G.X[n] - S.x, G.Y[n] - S.y); if (dS > 280) continue;
+        let w = A[k + 2] ? 0.25 : 1; // crossing a street: rather not
+        if (prev >= 0) { const ax = G.X[cur] - G.X[prev], ay = G.Y[cur] - G.Y[prev], bx = G.X[n] - G.X[cur], by = G.Y[n] - G.Y[cur], la = Math.hypot(ax, ay) || 1, lb = Math.hypot(bx, by) || 1; w *= 0.4 + (ax * bx + ay * by) / (la * lb) + 0.6; } // keep going straight on
+        opts.push([n, Math.max(0.05, w)]);
+      }
+      if (!opts.length) break;
+      let r = rnd() * opts.reduce((q, o) => q + o[1], 0), pick = opts[0][0];
+      for (const [n, w] of opts) { r -= w; if (r <= 0) { pick = n; break; } }
+      used.add(Math.min(cur, pick) + ':' + Math.max(cur, pick));
+      len += Math.hypot(G.X[pick] - G.X[cur], G.Y[pick] - G.Y[cur]); ids.push(pick); prev = cur; cur = pick;
+    }
+    const route = ids.concat(ids.slice(0, -1).reverse()), pts = [[S.x, S.y, 0]];
+    for (const n of route) { const Lp = pts[pts.length - 1], x = G.X[n], y = G.Y[n]; pts.push([x, y, Lp[2] + Math.hypot(x - Lp[0], y - Lp[1]) / 1.0]); }
+    { const Lp = pts[pts.length - 1]; pts.push([S.x, S.y, Lp[2] + Math.hypot(S.x - Lp[0], S.y - Lp[1])]); }
+    this.loops.set(hg.id, { P: pts, T: pts[pts.length - 1][2], G });
   }
   work() { // plans are built one at a time, a few milliseconds per macrotask, so the frame never stalls
     if (this.building || !this.queue.length) return;
@@ -268,7 +315,7 @@ export class Hangouts {
     const pts = [[h.ex, h.ey, 0]];
     const add = (x, y, pause = 0) => { const L = pts[pts.length - 1]; let t = L[2] + Math.hypot(x - L[0], y - L[1]) / WALK; if (pause) { pts.push([L[0], L[1], L[2] + pause]); t += pause; } pts.push([x, y, t]); };
     if (ids) for (let k = 0; k < ids.length; k++) add(G.X[ids[k]], G.Y[ids[k]], k && G.isCross(ids[k - 1], ids[k]) ? 2.5 : 0);
-    else add(seat.x, seat.y); // no path on the graph: straight there (rare: a park in the middle of nowhere)
+    else { P.spot = S; P.st = 'far'; return; } // no way along the pavements: seen only at the meeting, never straight through the houses
     add(seat.x, seat.y);
     P.P = pts; P.T = pts[pts.length - 1][2]; P.spot = S; P.st = 'ok';
   }
@@ -285,15 +332,23 @@ export class Hangouts {
   // came there by myself (kr/control.js): close enough at the time -> the walk ends and I sit down at the table
   arrive(ms) {
     const ctl = this.o.ctl && this.o.ctl(), me = this.o.me().player;
-    if (!ctl || !ctl.active || !me || !(ctl.mode === 'walk' || ctl.mode === 'wait') || !ctl.av) return;
+    if (!ctl || !ctl.active || !me || !ctl.av) return;
     const n = me.name.toLowerCase();
     for (const hg of this.list) {
       if (hg.a.toLowerCase() !== n && hg.b.toLowerCase() !== n) continue;
-      if (ms < hg.at || ms > hg.at + hg.dur * 60e3 - 60e3) continue; // early: you wait there (the walk goes on) till the time
-      if (Math.hypot(ctl.av.x - hg.poi.x, ctl.av.y - hg.poi.y) > 40) continue;
+      const end = hg.at + hg.dur * 60e3; if (ms < hg.at || ms > end - 60e3) continue;
       const other = hg.a.toLowerCase() === n ? hg.b : hg.a, K = KINDS[hg.k];
-      ctl.end(`${K.e} Ты на месте! ${hg.k === 'walk' ? 'Гуляете' : 'Садитесь за столик'} с ${other}`);
-      this.o.buzz('ok'); return;
+      const x = ctl.mode === 'drive' && ctl.car ? ctl.car.x : ctl.av.x, y = ctl.mode === 'drive' && ctl.car ? ctl.car.y : ctl.av.y;
+      const d = Math.hypot(x - hg.poi.x, y - hg.poi.y);
+      if (d <= 80 && (ctl.mode === 'walk' || ctl.mode === 'wait' || ctl.mode === 'drive')) { // here: the walk ends, I join them (the others see me sit down: mode 'meet')
+        ctl.end(`${K.e} Ты на месте! ${hg.k === 'walk' ? 'Гуляете вместе' : 'Садитесь за столик'} с ${other}`, true);
+        this.o.buzz('ok'); return;
+      }
+      if (!this.nudged.has(hg.id)) { // it has started and I am elsewhere: they wait, the arrow shows the way
+        this.nudged.add(hg.id);
+        if (!ctl.nav || ctl.nav.id !== hg.id) ctl.nav = { x: hg.poi.x, y: hg.poi.y, label: hg.poi.n, id: hg.id };
+        this.o.toast(`${K.e} Встреча началась — ${other} ждёт тебя: ${hg.poi.n}. Стрелка вверху покажет дорогу`, 6000); this.o.buzz('ok');
+      }
     }
   }
   items(items, inV, time, social, z) {
@@ -307,12 +362,19 @@ export class Hangouts {
       for (const side of [0, 1]) {
         const a = this.state(hg, side, ms); if (!a || a.hide) continue;
         const K = KINDS[hg.k], other = side ? hg.a : hg.b;
-        a.r.now = a.phase === 'go' ? `${K.go}: ${hg.poi.n}` : a.phase === 'back' ? 'возвращается домой' : hg.k === 'walk' ? `гуляет: ${hg.poi.n} · компания: ${other}` : `${K.at} в «${hg.poi.n}» · компания: ${other}`;
+        a.r.now = a.wait ? `ждёт ${a.wait} · ${hg.poi.n}` : a.phase === 'go' ? `${K.go}: ${hg.poi.n}` : a.phase === 'back' ? 'возвращается домой' : hg.k === 'walk' ? `гуляет: ${hg.poi.n} · компания: ${other}` : `${K.at} в «${hg.poi.n}» · компания: ${other}`;
         if (!inV(a.x, a.y, 4)) continue;
         items.push({ y: a.y, av: a }); social.track(a.r, a); this.drawn.set(a.r, a);
         if (a.table) table = a.table;
       }
       if (table && hg.k !== 'walk' && inV(table.x, table.y, 4)) { const k = hg.k, T = table; items.push({ y: T.y, fn: ctx => drawTable(ctx, T, k) }); }
+      // one of them makes their own way there (walking, riding, driving): say so, not just "гуляет по городу"
+      const ctl = this.o.ctl && this.o.ctl();
+      if (ctl && ms > hg.at - 40 * 60e3 && ms < hg.at + hg.dur * 60e3) for (const side of [0, 1]) {
+        const r = this.find(side ? hg.b : hg.a); if (!r || !ctl.busy(r) || !r.now) continue;
+        const other = side ? hg.a : hg.b;
+        if (!/встреч/.test(r.now)) r.now = /^гуляет по городу$/.test(r.now) ? `идёт на встречу с ${other} · ${hg.poi.n}` : `${r.now} · на встречу с ${other}`;
+      }
     }
   }
   // over the figures: a mood emoji, and now and then a little bubble between two people at a hangout
@@ -477,7 +539,7 @@ export class Hangouts {
     for (const t of tilesAround(cx, cy, 450)) for (const b of t.blds) if (b.kind === 'apt' && b.ents) for (const e of b.ents) doors.push(e);
     const home = e => ({ ex: e.x, ey: e.y + 0.4, nx: 0, ny: 1, x: e.x, y: e.y, floor: 2, levels: 9, ent: 1, street: '', district: 'Соцгород' });
     const near = (x, y, k) => doors.map(e => [Math.hypot(e.x - x, e.y - y), e]).filter(([d]) => d > 60 && d < 260).sort((a, b) => a[0] - b[0]).slice(k, k + 1).map(([, e]) => e)[0];
-    const names = ['Оля', 'Дима', 'Катя', 'Сергей'];
+    const names = ['Оля', 'Дима', 'Катя', 'Сергей', 'Ира', 'Петя'];
     names.forEach((n, i) => this.demoRes.set(n.toLowerCase(), { n, u: 'tg:' + n, tg: 1, look: cleanLook(randomLook(i * 977 + 5)), t: Date.now() }));
     const now = Date.now(), list = [];
     const coffee = (await placesFor('coffee', { ex: cx - 50, ey: cy }, { ex: cx + 50, ey: cy }))[0];
@@ -492,7 +554,13 @@ export class Hangouts {
       a.home = a.h = home(near(drink.x, drink.y, 1) || { x: cx, y: cy }); b.home = b.h = home(near(drink.x, drink.y, 5) || { x: cx, y: cy + 30 });
       list.push({ id: 2, k: 'drink', at: now + 70e3, dur: 55, poi: drink, a: 'Катя', b: 'Сергей' });
     }
-    this.list = list;
+    const walk = (await placesFor('walk', { ex: cx - 40, ey: cy }, { ex: cx + 40, ey: cy }))[0];
+    if (walk) {
+      const a = this.demoRes.get('ира'), b = this.demoRes.get('петя');
+      a.home = a.h = home(near(walk.x, walk.y, 2) || { x: cx, y: cy }); b.home = b.h = home(near(walk.x, walk.y, 4) || { x: cx, y: cy + 20 });
+      list.push({ id: 3, k: 'walk', at: now - 3 * 60e3, dur: 40, poi: walk, a: 'Ира', b: 'Петя' });
+    }
+    this.list = list; window.__hg = this;
     this.moods = { 'Оля': '😊', 'Дима': '😊', 'Катя': '😐', 'Сергей': '🍔' };
     this.mine = { player: true, needs: { food: 34, energy: 71, social: 82, fun: 55 }, mood: '😊', items: [
       { id: 7, k: 'coffee', at: now + 50 * 60e3, dur: 45, poi: coffee, st: 'pending', mine: 0, n: 'Оля', look: this.demoRes.get('оля').look, when: whenText(now + 50 * 60e3) },
