@@ -1,0 +1,551 @@
+// Half-metre cells. Openings belong to the indicated edge of an inside cell.
+// Item rotations are clockwise quarter turns. Height is in metres.
+export const CATALOG = Object.fromEntries([
+  ['unit','Стенка',5,1,2,'82553d','wall',280],
+  ['rug','Ковёр на стене',3,1,1.7,'a33739','wall',65],
+  ['sofa','Диван-книжка',4,2,.9,'4c8784','wall',155],
+  ['china','Сервант',3,1,1.8,'925735','wall',135],
+  ['fridge','Холодильник «Норд»',1,2,1.7,'e1e9da','corner',185],
+  ['stove','Газовая плита',2,1,.85,'e6e4cc','wall',85],
+  ['kettle','Чайник на тумбе',1,1,.8,'bf5945','wall',22],
+  ['tv','Телевизор',2,1,1,'413c44','wall',120],
+  ['heater','Обогреватель',2,1,.6,'ece1c6','wall',40],
+  ['cat','Кот',1,1,.3,'e79746','center',10],
+  ['tree','Декабрьская ёлка',2,2,1.7,'257451','corner',70],
+  ['curtain','Шторы',2,1,2,'b96554','wall',32],
+  ['light','Люстра',1,1,2.2,'ffcb68','center',38],
+  ['lamp','Торшер',1,1,1.5,'ffc066','corner',25],
+  ['bed','Кровать',3,4,.55,'688bb3','corner',145],
+  ['closet','Шкаф',3,1,2,'996241','wall',130],
+  ['washer','Стиральная машина',1,1,.8,'eceaea','wall',105],
+  ['bath','Ванна',3,1,.55,'def4f3','wall',95],
+  ['wc','Унитаз',1,1,.65,'f2f3ee','wall',45],
+  ['sink','Раковина',1,1,.8,'d8edeb','wall',35],
+  ['mirror','Зеркало',1,1,1.6,'98c6d9','wall',16],
+  ['shoes','Обувница',2,1,.55,'ac714b','wall',28],
+  ['hooks','Вешалка',1,1,1.7,'724635','wall',15],
+  ['table','Кухонный стол',2,2,.75,'d8a15e','center',55],
+  ['stool','Табуретка',1,1,.45,'ba7148','center',9],
+  ['cactus','Кактус',1,1,.45,'548541','wall',8],
+  ['ficus','Фикус',1,1,1.2,'528549','corner',19],
+  ['weights','Гантели',1,1,.2,'596176','center',26],
+  ['desk','Компьютерный стол',3,1,.8,'b48259','wall',105],
+  ['chair','Кресло',2,2,.85,'b25c49','center',75],
+  ['books','Книжный шкаф',2,1,1.8,'835138','wall',70],
+  ['bench','Скамейка',2,1,.5,'b48354','wall',25],
+  ['plant','Герань',1,1,.55,'729b51','wall',12],
+  ['trunk','Сундук',2,1,.6,'93603e','corner',48],
+  ['mail','Почтовые ящики',4,1,1.5,'53798a','wall',95],
+  ['radiator','Батарея',3,1,.6,'e2dac8','wall',55],
+].map(([code,name,w,h,height,color,place,price]) =>
+  [code,{code,name,w,h,height,color:'#'+color,place,price}]))
+
+function random(seed) {
+  let n = 2166136261
+  for (const c of String(seed)) n = Math.imul(n ^ c.charCodeAt(0),16777619)
+  return max => {
+    n = (Math.imul(n,1664525) + 1013904223) >>> 0
+    return Math.floor(n / 4294967296 * max)
+  }
+}
+const dx = [0,1,0,-1], dy = [-1,0,1,0], dirs = 'NESW'
+const inside = (r,x,y) => x>=r.x && y>=r.y && x<r.x+r.w && y<r.y+r.h
+const roomAt = (p,x,y) => p.rooms.find(r=>inside(r,x,y))
+function size([code,,,rot]) {
+  const f = CATALOG[code]
+  return rot%2 ? [f.h,f.w] : [f.w,f.h]
+}
+
+// Row-major masks, NESW bits 1/2/4/8. Walls lie between cells.
+function topology(p) {
+  const {w,h} = p, edges = new Uint8Array(w*h), reserved = new Uint8Array(w*h)
+  for (const r of p.rooms) for(let y=0;y<r.h;y++) for(let x=0;x<r.w;x++)
+    edges[(r.y+y)*w+r.x+x] = (y?1:0)|(x+1<r.w?2:0)|(y+1<r.h?4:0)|(x?8:0)
+  for (const [x,y,dir] of p.doors) {
+    const d = dirs.indexOf(dir), i = y*w+x, j = i+dy[d]*w+dx[d]
+    reserved[i] = 1
+    if (roomAt(p,x+dx[d],y+dy[d])) {
+      reserved[j] = 1
+      edges[i] |= 1<<d
+      edges[j] |= 1<<(d^2)
+    }
+  }
+  return {edges,reserved,used:new Uint8Array(w*h),queue:new Int32Array(w*h),seen:new Uint8Array(w*h)}
+}
+function occupy(p,g,item,flag) {
+  const [,x,y] = item, [a,b] = size(item)
+  for(let v=y;v<y+b;v++) g.used.fill(flag,v*p.w+x,v*p.w+x+a)
+}
+function fits(p,g,item) {
+  const [,x,y] = item, [a,b] = size(item), r = roomAt(p,x,y)
+  if (!r || !inside(r,x+a-1,y+b-1)) return false
+  for(let v=y;v<y+b;v++) for(let u=x;u<x+a;u++)
+    if(g.used[v*p.w+u] || g.reserved[v*p.w+u]) return false
+  return true
+}
+// Reject even isolated pockets within a room.
+function connected(p,{edges,used,queue,seen}) {
+  const [x,y] = p.doors[0], w = p.w
+  seen.fill(0)
+  queue[0] = y*w+x
+  seen[queue[0]] = 1
+  let tail = 1
+  for(let k=0;k<tail;k++) {
+    const i = queue[k]
+    for(let d=0;d<4;d++) if(edges[i] & (1<<d)) {
+      const j = i+dx[d]+dy[d]*w
+      if(!seen[j] && !used[j]) { seen[j]=1; queue[tail++]=j }
+    }
+  }
+  for(let i=0;i<edges.length;i++) if(edges[i] && !used[i] && !seen[i]) return false
+  return true
+}
+export function walkGrid(p) {
+  const g = topology(p)
+  for(const item of p.items) occupy(p,g,item,1)
+  const {edges,used} = g
+  for(let i=0;i<edges.length;i++) {
+    if(used[i]) edges[i]=0
+    else for(let d=0;d<4;d++) if(used[i+dx[d]+dy[d]*p.w]) edges[i]&=~(1<<d)
+  }
+  return edges
+}
+
+// A* with Manhattan distance. Both endpoints are included.
+export function pathIn(p,from,to) {
+  const w=p.w, grid=walkGrid(p)
+  function index([x,y]) {
+    return Number.isInteger(x) && Number.isInteger(y) && roomAt(p,x,y) ? y*w+x : -1
+  }
+  const start=index(from), goal=index(to)
+  if(!grid[start] || !grid[goal]) return []
+  const cost=new Int32Array(grid.length).fill(1e9), prev=[], open=[start]
+  cost[start]=0
+  const score=i=>cost[i]+Math.abs(i%w-to[0])+Math.abs(Math.floor(i/w)-to[1])
+  while(open.length) {
+    let best=0
+    for(let k=1;k<open.length;k++) if(score(open[k])<score(open[best])) best=k
+    let i=open[best]
+    open[best]=open[open.length-1]
+    open.pop()
+    if(i===goal) {
+      const path=[]
+      for(;i!==undefined;i=prev[i]) path.push([i%w,Math.floor(i/w)])
+      return path.reverse()
+    }
+    for(let d=0;d<4;d++) if(grid[i] & (1<<d)) {
+      const j=i+dx[d]+dy[d]*w
+      if(cost[j]>cost[i]+1) {
+        if(cost[j]===1e9) open.push(j)
+        cost[j]=cost[i]+1
+        prev[j]=i
+      }
+    }
+  }
+  return []
+}
+
+function furnish(p,rng,month) {
+  const g=topology(p)
+  const choices={
+    hall:'shoes hooks mirror', kitchen:'fridge stove kettle table stool stool sink',
+    bath:'bath sink '+(p.rooms.some(a=>a.kind==='toilet')?'washer':'wc washer'),
+    toilet:'wc', living:'sofa tv lamp unit '+(rng(2)?'chair':'china')+' cat '+(month===12?'tree':'ficus'),
+    bedroom:'bed closet desk light '+(rng(2)?'books':'weights'),
+    balcony:'cactus '+(rng(2)?'plant':'bench')
+  }
+  for(const r of p.rooms) {
+    if(r.kind==='corridor') continue
+    for(const code of choices[r.kind].split(' ')) {
+      const f=CATALOG[code], candidates=[]
+      const turn=f.w!==f.h && !['sofa','tv','desk','stove'].includes(code)
+      for(let rot=0;rot<(turn?2:1);rot++) {
+        const [a,b]=size([code,0,0,rot])
+        for(let y=r.y;y<=r.y+r.h-b;y++) for(let x=r.x;x<=r.x+r.w-a;x++) {
+          const side=x===r.x || x+a===r.x+r.w, end=y===r.y || y+b===r.y+r.h
+          if(f.place!=='center' && !(side || end)) continue
+          const item=[code,x,y,rot]
+          if(!fits(p,g,item)) continue
+          if(p.windows.some(([u,v])=>x<u+2 && x+a>u && y-v+0.8<f.height*1.6)) continue
+          const bonus=f.place==='corner' && side && end ? 100 : f.place==='center' && !side && !end ? 75 : 0
+          const rear=f.height>1 && y===r.y?55:0
+          const aligned=f.place==='wall' && (a>b && end || a<b && side)?80:0
+          candidates.push([rng(100)+bonus+rear+aligned,item])
+        }
+      }
+      candidates.sort((a,b)=>b[0]-a[0])
+      for(const [,item] of candidates) {
+        occupy(p,g,item,1)
+        if(connected(p,g)) { p.items.push(item); break }
+        occupy(p,g,item,0)
+      }
+    }
+  }
+}
+function room(p,kind,x,y,w,h,floor,wall) {
+  p.rooms.push({id:p.rooms.length,kind,x,y,w,h,floor,wall})
+}
+export function flatPlan(seed,{rooms=1,series='khrushchevka',floor=1,levels=floor,month=0}={}) {
+  const rng=random(seed), n=Math.max(1,Math.min(3,rooms|0))
+  const small=series==='khrushchevka', grand=series==='stalinka'
+  const split=series==='panel9' || grand || (!small && rng(2))
+  const k=split?7:small?5:6, depth=grand?10:9, kitchen=small || split?5:6
+  const balcony=series!=='private' || Math.min(floor,levels)>1
+  const widths=[grand?9:8,grand?7:6,grand?7:6].slice(0,n)
+  const w=k+widths.reduce((a,b)=>a+b), h=depth+2, last=widths[n-1], hall=w-last
+  const p={w,h:h+(balcony?2:0),rooms:[],doors:[[k-1,h-1,'S']],windows:[],items:[]}
+  room(p,'hall',0,depth,hall,2,1,rng(6))
+  room(p,'kitchen',0,0,k,kitchen,1,rng(6))
+  p.windows.push([1+rng(k-3),0,'N'])
+  // Kitchen access runs along the side of the bathroom.
+  room(p,'bath',0,kitchen,k-(split?4:2),depth-kitchen,2,4)
+  p.doors.push([1,depth,'N'])
+  if(split) {
+    room(p,'toilet',k-4,kitchen,2,depth-kitchen,2,4)
+    p.doors.push([k-3,depth,'N'])
+  }
+  room(p,'corridor',k-2,kitchen,2,depth-kitchen,1,p.rooms[0].wall)
+  p.doors.push([k-1,depth,'N'],[k-1,kitchen,'N'])
+  let x=k
+  for(let i=0;i<n;i++) {
+    const a=widths[i], final=i===n-1
+    room(p,i?'bedroom':'living',x,0,a,final?h:depth,grand?0:rng(2),rng(6))
+    p.windows.push([x+1+rng(a-3),0,'N'])
+    p.doors.push(final?[x,depth,'W']:[x+rng(a-1),depth,'N'])
+    x+=a
+  }
+  if(balcony) {
+    room(p,'balcony',w-last+2,h,last-2,2,2,4)
+    p.doors.push([w-2,h,'N'])
+  }
+  furnish(p,rng,month)
+  return p
+}
+
+export function stairPlan(seed,{levels=5}={}) {
+  const rng=random(seed), count=levels>5?4:3
+  const p={w:16,h:16,rooms:[],doors:[[8,15,'S']],windows:[[7,0,'N']],items:[]}
+  room(p,'entry',0,11,16,5,2,3)
+  room(p,'stairs',5,6,6,5,2,3)
+  room(p,'landing',0,0,16,6,2,3)
+  p.doors.push([9,11,'N'],[9,6,'N'])
+  for(let i=0;i<count;i++) p.doors.push([1+i*4,0,'N'])
+  p.items.push(['mail',1,11,0],['radiator',6,0,0],['light',11+rng(3),12,0])
+  return p
+}
+
+const record=o=>o && typeof o==='object' && !Array.isArray(o)
+const keys=(o,allowed)=>record(o) && Object.keys(o).every(k=>allowed.includes(k))
+const range=(n,max)=>Number.isInteger(n) && n>=0 && n<max
+const tuple=(a,n)=>Array.isArray(a) && a.length===n
+// Atomic patch. Indices refer to the original items, coordinates are global.
+// {rooms:[{id,wall?,floor?}], remove:[index], move:[[index,x,y,rot]], add:[[code,x,y,rot]]}
+export function applyPatch(p,patch) {
+  if(!keys(patch,['rooms','remove','move','add'])) return null
+  const {rooms=[],remove=[],move=[],add=[]}=patch
+  if(![rooms,remove,move,add].every(Array.isArray) || rooms.length>p.rooms.length ||
+    remove.length+move.length>p.items.length || add.length>p.w*p.h) return null
+  const q={...p,rooms:p.rooms.map(r=>({...r})),items:p.items.map(a=>a.slice())}
+  const edited=new Set()
+  for(const change of rooms) {
+    if(!keys(change,['id','wall','floor']) || !range(change.id,q.rooms.length) || edited.has(change.id)) return null
+    edited.add(change.id)
+    for(const key of ['wall','floor']) if(Object.hasOwn(change,key)) {
+      if(!range(change[key],key==='wall'?6:3)) return null
+      q.rooms[change.id][key]=change[key]
+    }
+  }
+  edited.clear()
+  for(const i of remove) {
+    if(!range(i,q.items.length) || edited.has(i)) return null
+    edited.add(i)
+    q.items[i]=null
+  }
+  for(const a of move) {
+    if(!tuple(a,4) || !range(a[0],q.items.length) || edited.has(a[0])) return null
+    const [i,x,y,rot]=a
+    edited.add(i)
+    q.items[i]=[q.items[i][0],x,y,rot]
+  }
+  q.items=q.items.filter(Boolean)
+  for(const item of add) {
+    if(!tuple(item,4)) return null
+    q.items.push(item.slice())
+  }
+  const g=topology(q)
+  for(const item of q.items) {
+    const [code,x,y,rot]=item
+    if(typeof code!=='string' || !Object.hasOwn(CATALOG,code) || !range(x,p.w) ||
+      !range(y,p.h) || !range(rot,4) || !fits(q,g,item)) return null
+    occupy(q,g,item,1)
+  }
+  return connected(q,g)?q:null
+}
+export const validatePatch=(p,patch)=>applyPatch(p,patch)!==null
+
+// Pixel coordinates in the cached scene. Positive z projects towards the back.
+const S=12, top=56, ink='#392e38', trim='#ffe4b0', cache=new WeakMap()
+const papers=['#d39880','#94af95','#dec084','#77a5a1','#9eb6c6','#bd98a3']
+function rect(c,x,y,w,h,color) {
+  c.fillStyle=color
+  c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))
+}
+function shade(color,k) {
+  return 'rgb('+[1,3,5].map(i=>Math.min(255,Math.round(parseInt(color.slice(i,i+2),16)*k))).join(',')+')'
+}
+function surface(w,h) {
+  const canvas=typeof OffscreenCanvas==='function'?new OffscreenCanvas(w,h):document.createElement('canvas')
+  canvas.width=w
+  canvas.height=h
+  return canvas
+}
+function architecture(c,p) {
+  const rng=random(55)
+  for(const r of p.rooms) {
+    const X=r.x*S,Y=r.y*S,W=r.w*S,H=r.h*S
+    rect(c,X,Y,W,H+5,ink)
+    for(let y=0;y<H;y+=6) for(let x=0;x<W;x+=6) {
+      const base=['#bf8658','#cfab77','#a1bdba'][r.floor]
+      rect(c,X+x,Y+y,6,6,shade(base,.96+rng(10)/100))
+      if(r.floor===0) {
+        rect(c,X+x,Y+y,6,1,'#86593777')
+        if((x/6+y/6)%4===0) rect(c,X+x,Y+y,1,6,'#87532e77')
+        rect(c,X+x,Y+y+2,4,1,'#ffda9a55')
+      } else if(r.floor===2) {
+        rect(c,X+x,Y+y,6,1,'#faffef88')
+        rect(c,X+x,Y+y,1,6,'#faffef88')
+      } else if((x+y)%12===0) rect(c,X+x+2,Y+y+2,2,2,'#99653955')
+    }
+    if(r.kind==='stairs') for(let y=0;y<H;y+=6) {
+      rect(c,X,Y+y,W,4,'#d5c9b4')
+      rect(c,X,Y+y+4,W,2,'#6b6666')
+    }
+    if(!Y || r.kind==='entry') {
+      const a=Y-(Y?29:52), color=papers[r.wall]
+      rect(c,X,a,W,Y-a,ink)
+      rect(c,X+1,a+2,W-2,Y-a-5,color)
+      for(let x=X+4;x<X+W-2;x+=8) {
+        rect(c,x,a+2,1,Y-a-5,'#fff6d629')
+        for(let y=a+6;y<Y-5;y+=9) {
+          rect(c,x-1,y,3,1,'#613b372d')
+          rect(c,x,y-1,1,3,'#613b372d')
+        }
+      }
+      rect(c,X,Y-4,W,1,trim)
+      rect(c,X,Y,W,4,'#48292135')
+    }
+  }
+  for(const [x,y] of p.windows) {
+    const X=x*S,Y=y*S-43
+    rect(c,X-3,Y-2,30,35,ink)
+    rect(c,X-2,Y-1,28,33,'#ffefd0')
+    rect(c,X,Y+1,24,28,'#8cd8ed')
+    for(let u=0;u<24;u+=4) {
+      const h=5+rng(9)
+      rect(c,X+u,Y+29-h,4,h,'#6884a0')
+      for(let j=0;j<h-2;j+=4) rect(c,X+u+1,Y+30-h+j,2,2,'#ffe4a7')
+    }
+    rect(c,X+11,Y,2,30,'#ffefd0')
+    rect(c,X,Y+9,24,2,'#ffefd0')
+    rect(c,X-4,Y+31,32,2,trim)
+  }
+  for(const [x,y,d] of p.doors) if(!y && d==='N') {
+    const X=x*S-4, metal=x%8===5
+    rect(c,X-2,-44,24,44,ink)
+    rect(c,X,-42,20,41,metal?'#526073':'#803e31')
+    if(metal) for(let j=-40;j<-4;j+=18) rect(c,X+3,j,14,15,'#414757')
+    else for(let j=-39;j<-3;j+=5) for(let i=2;i<19;i+=5) rect(c,X+i,j,1,1,'#d69061')
+    rect(c,X+9,-31,2,2,trim)
+    rect(c,X+14,-20,5,2,trim)
+  }
+}
+function partition(c,p) {
+  for(const r of p.rooms) for(let d=0;d<4;d++) {
+    const vertical=d%2
+    for(let i=0;i<(vertical?r.h:r.w);i++) {
+      const x=r.x+(vertical?(d===1?r.w-1:0):i),y=r.y+(vertical?i:(d===2?r.h-1:0))
+      const u=x+dx[d],v=y+dy[d], other=roomAt(p,u,v)
+      if(!d && (!y || r.kind==='entry' && !other)) continue
+      if(other && (d===1 || d===2)) continue
+      const X=(x+(d===1?1:0))*S,Y=(y+(d===2?1:0))*S
+      if(p.doors.some(([a,b,s])=>a===x && b===y && s===dirs[d] || a===u && b===v && s===dirs[d^2])) {
+        rect(c,X-(vertical?2:0),Y-2,vertical?4:S,vertical?S:3,'#f2ce86')
+      } else if(vertical) {
+        rect(c,X-2,Y-4,4,S+4,ink)
+        rect(c,X-1,Y-4,2,S,papers[r.wall])
+      } else {
+        rect(c,X,Y-5,S,6,ink)
+        rect(c,X,Y-4,S,2,papers[r.wall])
+      }
+    }
+  }
+}
+
+function furniture(c,item,fx) {
+  const [code,x,y]=item,[a,b]=size(item), f=CATALOG[code]
+  const w=a*S-2,h=b*S-2,z=Math.round(f.height*S*2*.8),m=w>>1,n=h>>1
+  const color=f.color, dark=shade(color,.67), pale=shade(color,1.24)
+  const X=x*S+1,Y=y*S+1
+  c.save()
+  c.translate(X,Y)
+  const R=(x,y,w,h,k)=>rect(c,x,y,w,h,k)
+  const effect=(kind,u,v)=>fx.push({kind,x:X+u,y:Y+v})
+  function box(x,y,w,h,z,k) {
+    R(x,y-z,w,h+z,ink)
+    R(x+1,y-z+1,w-2,h+z-2,shade(k,.75))
+    R(x+1,y-z+1,w-2,h-1,k)
+    R(x+1,y-z+1,w-2,1,shade(k,1.25))
+  }
+  R(1,2,w+1,h,'#38213452')
+  switch(code) {
+    case 'cat':
+      R(0,3,10,5,color); R(1,-2,7,7,color)
+      R(1,-4,2,2,color); R(6,-4,2,2,color)
+      R(2,0,1,2,ink); R(6,0,1,2,ink); R(9,1,2,6,dark)
+      break
+    case 'tree': case 'ficus': case 'plant': case 'cactus':
+      box(m-4,n,8,5,6,'#bb633c')
+      R(m-1,n-z,2,z-4,dark)
+      for(let i=0;i<z-5;i+=3) {
+        const t=code==='tree'?2+Math.floor(i/4):2+i%4
+        R(m-t,n-z+i,t*2,4,i%2?color:dark)
+        R(m-t+1,n-z+i,2,2,code==='tree' || code==='plant'?'#ffbc59':pale)
+      }
+      break
+    case 'light': case 'lamp':
+      if(code==='lamp') { R(1,5,8,3,ink); R(4,-z+8,2,z,ink) }
+      else R(4,-z-6,2,10,ink)
+      R(1,-z+4,8,7,color); R(-1,-z+8,12,4,trim)
+      effect('lamp',5,-z+10)
+      break
+    case 'sofa': case 'chair': case 'bed':
+      box(0,0,w,h,6,dark)
+      if(code==='bed') {
+        R(2,-5,w-4,h-2,color); R(3,-4,w-6,8,'#fff5dc')
+        R(2,6,w-4,3,pale)
+        for(let i=9;i<h-7;i+=6) R(3,i,w-6,1,pale)
+      } else {
+        R(2,-z,w-4,z+1,color); R(2,-z,w-4,2,pale)
+        R(3,1,w-6,h-8,pale); R(m,1,1,h-8,dark)
+        box(0,2,4,h-2,10,color); box(w-4,2,4,h-2,10,color)
+        R(5,-5,7,8,'#e5ab64')
+      }
+      break
+    case 'bath': case 'sink': case 'wc':
+      box(0,0,w,h,z,color)
+      R(2,2-z,w-4,h-4,'#74979e'); R(3,3-z,w-6,h-6,'#badcda')
+      R(m-1,-z-1,2,5,ink)
+      if(code==='wc') R(1,-z-3,w-2,6,color)
+      break
+    case 'table': case 'desk': case 'stool':
+      R(1,0,2,h,dark); R(w-3,0,2,h,dark)
+      box(0,2-z,w,h,2,color)
+      if(code==='desk') { R(m-5,-z-5,11,9,ink); R(m-4,-z-4,9,6,'#80c6c5') }
+      break
+    case 'weights':
+      R(0,3,w,2,ink); R(0,0,3,8,color); R(w-3,0,3,8,color)
+      break
+    case 'hooks':
+      R(4,-z,2,z+5,ink); R(0,-z+3,10,2,ink); R(1,-z+5,5,19,'#4a6375')
+      break
+    default:
+      box(0,0,w,h,z,color)
+      if(code==='tv') {
+        R(2,h-z+2,w-4,z-5,'#83c7d6')
+        effect('tv',m,h-z+6)
+      } else if(code==='kettle') {
+        R(0,-z,10,8,ink); R(1,-z-3,7,10,'#e9eee4'); R(2,-z-5,5,2,ink)
+        effect('steam',1,-z-5)
+      } else if(code==='stove') {
+        for(const i of [m/2,m*1.5]) for(const j of [n/2,n*1.5]) R(i-2,j-2-z,4,4,ink)
+        R(2,h-z+4,w-4,z-6,ink)
+      } else if(code==='washer') {
+        R(1,h-11,8,8,ink); R(2,h-10,6,6,'#7195a6')
+      } else if(code==='fridge') {
+        R(0,h-z+10,w,1,dark); R(2,h-z+12,1,7,ink)
+      } else if(code==='radiator' || code==='heater' || code==='curtain') {
+        for(let i=2;i<w;i+=3) R(i,h-z,1,z,dark)
+      } else if(code==='mirror' || code==='rug') {
+        R(2,h-z+1,w-4,z-4,trim); R(3,h-z+2,w-6,z-6,color)
+        R(m-2,h-z/2,4,4,pale)
+      } else {
+        for(let j=h-z+1;j<h-4;j+=8) for(let i=2;i<w-4;i+=9) {
+          R(i,j,7,6,code==='china'?'#85adb0':color)
+          R(i+1,j+1,5,1,code==='mail'?ink:pale)
+          if(code==='books' || code==='unit') {
+            R(i+1,j,2,6,'#9bb8af'); R(i+4,j+1,2,5,'#d28b52')
+          }
+        }
+      }
+  }
+  c.restore()
+}
+
+function bake(p) {
+  const w=p.w*S+8,h=p.h*S+top+8
+  const base=surface(w,h), c=base.getContext('2d'), fx=[]
+  c.translate(4,top)
+  architecture(c,p)
+  const depth=a=>a[2]+size(a)[1]
+  for(const item of p.items.slice().sort((a,b)=>depth(a)-depth(b))) furniture(c,item,fx)
+  partition(c,p)
+  const dusk=surface(w,h), d=dusk.getContext('2d')
+  d.drawImage(base,0,0)
+  d.globalCompositeOperation='source-atop'
+  rect(d,0,0,w,h,'#131535ad')
+  d.translate(4,top)
+  for(const [x,y] of p.windows) {
+    rect(d,x*S,y*S-42,24,28,'#16244f99')
+    for(let i=1;i<23;i+=4) rect(d,x*S+i,y*S-19-i%3,2,2,'#ffd78b')
+  }
+  for(const e of fx) if(e.kind==='lamp') {
+    const glow=d.createRadialGradient(e.x,e.y,1,e.x,e.y,64)
+    glow.addColorStop(0,'#fff5b3')
+    glow.addColorStop(.15,'#ffbf6299')
+    glow.addColorStop(1,'#ff993300')
+    rect(d,e.x-64,e.y-64,128,128,glow)
+  }
+  const result={base,dusk,fx}
+  cache.set(p,result)
+  return result
+}
+
+// scale is pixels per metre, ox/oy locate cell (0,0). Time in seconds.
+// Treat plans as immutable. applyPatch returns a new cache key.
+const defaults={}
+export function drawFlat(ctx,p,view=defaults,t=view.time??0) {
+  const scene=cache.get(p) || bake(p), base=scene.base
+  const s=view.scale>0?view.scale/(2*S):Math.min(ctx.canvas.width/base.width,ctx.canvas.height/base.height)
+  const night=Math.max(0,Math.min(1,view.night||0))
+  ctx.save()
+  ctx.imageSmoothingEnabled=false
+  ctx.translate(view.ox??(ctx.canvas.width-base.width*s)/2+4*s,view.oy??(ctx.canvas.height-base.height*s)/2+top*s)
+  ctx.scale(s,s)
+  const alpha=ctx.globalAlpha
+  ctx.drawImage(night===1?scene.dusk:base,-4,-top)
+  if(night>0 && night<1) {
+    ctx.globalAlpha=alpha*night
+    ctx.drawImage(scene.dusk,-4,-top)
+    ctx.globalAlpha=alpha
+  }
+  if(view.snow) for(let i=0;i<p.windows.length;i++) {
+    const a=p.windows[i]
+    for(let j=0;j<10;j++) rect(ctx,a[0]*S+2+(j*7+i)%20,a[1]*S-41+(t*10+j*17)%24,1,2,'#fff')
+  }
+  for(let i=0;i<scene.fx.length;i++) {
+    const e=scene.fx[i]
+    if(e.kind==='steam') for(let j=0;j<3;j++) {
+      const v=(t*10+j*5)%15
+      ctx.globalAlpha=alpha*(1-v/15)
+      rect(ctx,e.x+Math.sin(v*.5)*2,e.y-v,2,3,'#fff7e3')
+    }
+    if(e.kind==='tv') {
+      ctx.globalAlpha=alpha*(.45+.23*Math.sin(t*17))
+      rect(ctx,e.x-3,e.y-3,6,9,'#96e9ff')
+      rect(ctx,e.x-3,e.y-3+Math.floor(t*15)%8,6,1,'#fff')
+    }
+    ctx.globalAlpha=alpha
+  }
+  ctx.restore()
+}
+export const drawStair=drawFlat
