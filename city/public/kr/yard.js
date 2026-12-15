@@ -125,7 +125,7 @@ function buildPlan(t) {
     for (const p of t.pts) {
       if (p.kind !== 'tree' && p.kind !== 'yard_tree') continue;
       const c = treeClear(p.r);
-      let g = clash(p.x, p.y, c); if (!g) continue;
+      let g = clash(p.x, p.y, c); if (!g) { if (!p.real && at(p.x, p.y) & (ROAD | FOOT)) drop.add(p); continue; } // a made-up tree never on a pavement or a drive
       let x = p.x, y = p.y;
       for (let k = 0; k < 4 && g; k++) { x = g.qx + g.ux * (c + 0.15); y = g.qy + g.uy * (c + 0.15); g = clash(x, y, c); }
       if (!g && !(at(x, y) & (ROAD | PARK | NOYARD))) { p.x = x; p.y = y; continue; }
@@ -133,6 +133,12 @@ function buildPlan(t) {
         const gg = clash(p.x, p.y, 2); if (!gg) { p.r = Math.max(2.2, Math.min(p.r, 2 / 0.7)); continue; }
       }
       drop.add(p);
+    }
+    { // made-up trees do not grow into each other (a real one keeps its place, the other gives way)
+      const tr = t.pts.filter(p => (p.kind === 'tree' || p.kind === 'yard_tree') && !drop.has(p));
+      for (let i = 0; i < tr.length; i++) { const a = tr[i]; if (drop.has(a)) continue;
+        for (let j = i + 1; j < tr.length; j++) { const b = tr[j]; if (drop.has(b) || Math.abs(a.x - b.x) > 6 || Math.abs(a.y - b.y) > 6) continue;
+          if (dist(a.x, a.y, b.x, b.y) < 0.6 * ((a.r || 2) + (b.r || 2))) { if (!b.real) drop.add(b); else if (!a.real) { drop.add(a); break; } } } }
     }
     if (drop.size) { const keep = t.pts.filter(p => !drop.has(p)); t.pts.length = 0; for (const p of keep) t.pts.push(p); for (let i = pts.length - 1; i >= 0; i--) if (drop.has(pts[i])) pts.splice(i, 1); }
   }
@@ -251,6 +257,9 @@ function buildPlan(t) {
         if (!carFree(x, y, dx, dy, BLD | NEAR | ROAD | FOOT | TAKEN | TREE | NOYARD | PARK, 4.4, 2.0)) continue;
         const f = R() < 0.7 ? 1 : -1;
         add.push({ kind: 'car', x, y, n: R() * 256 | 0, dx: dx * f, dy: dy * f, yard: 1 }); carTake(x, y, dx, dy);
+        { const e = rd.w / 2, far = o + 2.6, hw = 1.3, ex = p.x + dx * e, ey = p.y + dy * e, fx = p.x + dx * far, fy = p.y + dy * far, ux = p.dx * hw, uy = p.dy * hw; // the rolled-snow pocket it stands in, from the drive
+          const q = [ex - ux, ey - uy, fx - ux, fy - uy, fx + ux, fy + uy, ex + ux, ey + uy];
+          plan.pads.push({ kind: 'pocket', pts: q, x0: Math.min(q[0], q[2], q[4], q[6]), y0: Math.min(q[1], q[3], q[5], q[7]), x1: Math.max(q[0], q[2], q[4], q[6]), y1: Math.max(q[1], q[3], q[5], q[7]) }); }
       }
     }
   }
@@ -481,6 +490,11 @@ export function yardGround(ctx, ts, x0, y0, cm, s, opts = {}) {
     for (const q of y.pads) {
       if (!vis([q.x0, q.y0, q.x1, q.y1])) continue;
       if (q.kind === 'play') playPad(ctx, q, s);
+      else if (q.kind === 'pocket') { // snow rolled flat by the wheels, a little grey from the exhaust
+        const P = q.pts; ctx.beginPath(); ctx.moveTo(P[0], P[1]); for (let k = 2; k < 8; k += 2) ctx.lineTo(P[k], P[k + 1]); ctx.closePath();
+        ctx.fillStyle = 'rgba(168,182,200,.45)'; ctx.fill();
+        if (s >= 4) { ctx.lineWidth = 0.18; ctx.strokeStyle = 'rgba(245,248,251,.7)'; ctx.stroke(); } // the ridge of snow pushed aside
+      }
       else if (q.kind === 'bins') { // a concrete slab, swept
         ctx.fillStyle = '#a9b0b7'; ctx.fillRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
         ctx.fillStyle = '#8f979f'; ctx.fillRect(q.x0, q.y1 - 0.15, q.x1 - q.x0, 0.15);

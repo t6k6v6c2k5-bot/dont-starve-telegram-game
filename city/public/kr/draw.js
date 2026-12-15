@@ -839,7 +839,7 @@ function flatRoof(ctx, b, hk, s) {
   ctx.beginPath();
   for (const r of b.rings) ringPath(ctx, r, hk);
   const ind = b.kind === 'ind' || b.kind === 'tank';
-  ctx.fillStyle = b.kind === 'ruin' ? '#a9a39b' : ind ? '#d9dee3' : '#e6ebf0';
+  ctx.fillStyle = b.kind === 'ruin' ? '#a9a39b' : ind ? '#dde2e7' : '#f2f5f8'; // roofs a step brighter than the snow on the ground: the blocks read at a glance
   ctx.fill('evenodd');
   ctx.save(); ctx.clip('evenodd');
   if (b.kind !== 'ruin' && s >= 2) { // the parapet shades the snow along its inner side; wind combs the snow into streaks
@@ -1158,6 +1158,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   ctx.imageSmoothingEnabled = s > 8; // closer than the 8 px/m ground textures: they are smoothed and the sharp grain goes on top (kr/yard.js)
   const pat = k => usePattern(ctx, k, x0, y0, s);
   ctx.fillStyle = pat('snow'); ctx.fillRect(x0, y0, cm, cm);
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(226,233,242)'; ctx.fillRect(x0, y0, cm, cm); ctx.globalCompositeOperation = 'source-over'; // open snow a shade cooler and darker than the roofs
   const vis = a => !(a.bb[0] > x0 + cm || a.bb[2] < x0 || a.bb[1] > y0 + cm || a.bb[3] < y0);
   // areas in z order
   const areas = [];
