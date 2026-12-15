@@ -56,13 +56,13 @@ export class Phone {
   show(on) { this.btn.hidden = !on; }
   isOpen() { return !this.el.hidden; }
   open(screen = 'home') {
-    this.screen = screen; this.el.hidden = false; this.render();
+    this.screen = screen; this.el.hidden = false; this.render(); this.o.syncBack?.();
     const c = this.o.ctl(); if (c && c.av) c.av.phone = true;
     clearInterval(this.tick); this.tick = setInterval(() => { if (this.screen === 'home') this.render(); }, 15000);
   }
   close() {
     if (this.el.hidden) return false;
-    this.el.hidden = true; clearInterval(this.tick);
+    this.el.hidden = true; clearInterval(this.tick); this.o.syncBack?.();
     const c = this.o.ctl(); if (c && c.av) c.av.phone = false;
     return true;
   }
@@ -78,10 +78,10 @@ export class Phone {
   head(t) { return `<div class="hd"><button data-a="back" aria-label="Назад">‹</button><h4>${t}</h4></div>`; }
   async loadCars(panel) {
     const api = this.o.api || this.o.ctl()?.o?.api;
-    const r = await api?.('/api/car/shop');
-    if (!panel.isConnected) return;
-    if (!r?.ok || !r.d.models) {
-      const msg = r?.d.error === 'bad initData' ? 'Открой город заново из Telegram.' : 'Не удалось загрузить цены.';
+    const r = await api?.('/api/car/shop').catch(() => null);
+    if (!panel.isConnected || !this.isOpen()) return;
+    if (!r?.ok || !Array.isArray(r.d?.models)) {
+      const msg = r?.d?.error === 'bad initData' ? 'Открой город заново из Telegram.' : 'Не удалось загрузить цены.';
       panel.innerHTML = `<div class="note">${msg}</div><button class="it" data-app="cars">Попробовать снова</button>`;
       return;
     }
@@ -89,7 +89,7 @@ export class Phone {
     const current = models.find(m => m.model === car?.model);
     const credit = current ? Math.floor(current.price * 0.4) : 0;
     panel.innerHTML = `<b>🪙 ${coins}</b><div class="note">${current
-      ? `При покупке отдаёшь ${esc(current.name)} в обмен. Зачтём 40% цены — ${credit} 🪙.`
+      ? `Примем в зачёт «${esc(current.name)}» за 40% цены — ${credit} 🪙.`
       : 'От дешёвых к дорогим. Доставим к подъезду.'}</div>` + models.map(m => {
       const cost = m.price - credit, refund = Math.min(-cost, 5000 - coins);
       const label = cost > coins ? `Не хватает ${cost - coins} 🪙` : cost > 0 ? `Купить за ${cost} 🪙`
@@ -102,7 +102,7 @@ export class Phone {
     }).join('');
     panel.onclick = e => {
       const btn = e.target.closest('button');
-      if (!btn || this.buying) return;
+      if (!btn || btn.disabled || this.buying || !panel.isConnected || !this.isOpen()) return;
       const selected = btn.closest('.offer').querySelector('[aria-pressed="true"]');
       if (btn.dataset.col) {
         selected.setAttribute('aria-pressed', 'false');
@@ -111,17 +111,18 @@ export class Phone {
     };
   }
   async buyCar(api, panel, model, col, trade) {
+    if (this.buying) return;
     const o = this.o, spot = o.parkSpot?.();
     if (!spot) return o.toast('Не нашлось места у подъезда');
     this.buying = true;
     panel.inert = true;
     const { x, y, dx, dy } = spot;
-    const { ok, d } = await api('/api/car/buy', { model, col, trade, x, y, dx, dy });
+    const { ok, d } = await api('/api/car/buy', { model, col, trade, x, y, dx, dy }).catch(() => ({ ok: false, d: {} }));
     this.buying = false;
     panel.inert = false;
     if (ok && d.ok) {
       o.toast('🚗 Машина ждёт у подъезда');
-      o.carBought?.();
+      o.carBought?.(d.coins);
     } else {
       const messages = { coins: `Не хватает ${d.need} 🪙`, spot: 'Нужна стоянка в пределах 80 м от подъезда',
         daily: 'Можно купить только 3 машины за 24 часа', 'too often': 'Подожди 10 секунд между покупками',
@@ -145,13 +146,13 @@ export class Phone {
       body = this.head('Открытки · ' + L.length) + (L.length ? L.slice(0, 80).map(c => `<div class="card"><i>${esc(c.ico || '📮')}</i><span><b>${esc(c.n || '')}</b><br><small>${esc(c.kind || '')}${c.st ? ' · ' + esc(c.st) : ''}</small></span></div>`).join('') : '<div class="note">Подходи к кафе, аптекам, почте и памятникам — каждое новое место попадёт сюда открыткой.</div>');
     } else if (s === 'flat') {
       const h = this.o.home();
-      body = this.head('Мой дом') + (h ? `<button class="it" data-a="gohome">🚪<span>Зайти домой<small>Квартира — отдельный мир, город подождёт</small></span></button><button class="it" data-a="flyhome">🔭<span>Показать дом на карте</span></button><div class="note">Скоро: обои, пол и мебель — обставишь квартиру как хочешь, а друзья смогут зайти в гости через домофон.</div>` : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
+      body = this.head('Мой дом') + (h ? `<button class="it" data-a="gohome">🚪<span>Зайти домой<small>Квартира — отдельный мир, город подождёт</small></span></button><button class="it" data-a="flyhome">🔭<span>Показать дом на карте</span></button><div class="note">Дома нажми 🛠, чтобы сменить обои, пол или мебель. Друзья могут позвонить в домофон.</div>` : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
     } else if (s === 'cars') {
       body = this.head('Автосалон') + (this.o.home() ? '<div class="dealer"><div class="note">Загружаем цены…</div></div>'
         : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
     } else if (s === 'set') {
       const m = leaveMode();
-      body = this.head('Настройки') + `<div class="note">Когда я выхожу из игры, мой персонаж…</div><button class="it ${m === 'life' ? 'on' : ''}" data-a="leave-life">🏠<span>Живёт своей жизнью<small>Вернётся домой и пойдёт по распорядку дня</small></span></button><button class="it ${m === 'wait' ? 'on' : ''}" data-a="leave-wait">🏁<span>Доходит до цели и ждёт меня<small>Если задан маршрут — дойдёт, напишу «Ты на месте», подождёт до 3 часов</small></span></button>`;
+      body = this.head('Настройки') + `<div class="note">Когда я выхожу из игры, мой персонаж…</div><button class="it ${m === 'life' ? 'on' : ''}" data-a="leave-life">🏠<span>Живёт своей жизнью<small>Вернётся домой и пойдёт по распорядку дня</small></span></button><button class="it ${m === 'wait' ? 'on' : ''}" data-a="leave-wait">🏁<span>Доходит до цели и ждёт меня<small>Дойдёт по маршруту и подождёт до 3 часов</small></span></button>`;
     }
     this.el.innerHTML = this.frame(body);
     const panel = s === 'cars' && this.el.querySelector('.dealer');
@@ -161,6 +162,7 @@ export class Phone {
     const t = e.target.closest('button'); if (!t) return;
     const o = this.o, c = o.ctl(); o.buzz('sel');
     const app = t.dataset.app, a = t.dataset.a;
+    if (app === 'joy' || app === 'meet' || a === 'flyhome' || a === 'home' || a === 'stop' || a === 'pick') o.toCity?.();
     if (a === 'close') return this.close();
     if (a === 'back') return this.back();
     if (app === 'msg') { this.close(); o.chat.open(); return; }
@@ -169,8 +171,8 @@ export class Phone {
     if (app === 'joy') { this.close(); if (c) { if (!c.active) c.start(); c.toggleJoy(); } return; }
     if (app) { this.screen = app; this.render(); return; }
     const walk = () => { if (c && !c.active) c.start(); return c && c.active; };
-    if (a === 'home') { this.close(); if (walk()) setTimeout(() => c.goHome(), c.active ? 0 : 300); return; }
-    if (a === 'stop') { this.close(); if (walk()) setTimeout(() => c.nearestStop(), 300); return; }
+    if (a === 'home') { this.close(); if (walk()) c.goHome(); return; }
+    if (a === 'stop') { this.close(); if (walk()) c.nearestStop(); return; }
     if (a === 'pick') { this.close(); walk(); o.toast('📍 Нажми на карте, куда хочешь попасть', 3500); return; }
     if (a === 'gohome') { this.close(); o.enterHome(); return; }
     if (a === 'flyhome') { this.close(); o.flyHome(); return; }
