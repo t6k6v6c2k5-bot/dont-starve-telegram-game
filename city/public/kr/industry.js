@@ -62,7 +62,7 @@ function placeCars(m) {
       return tr.length ? tr[0] : [m.x, m.y];
     };
     const a = at(back), b = at(back + c.len); back += c.len + 1.2;
-    const dx = a[0] - b[0], dy = a[1] - b[1], L = Math.hypot(dx, dy) || 1;
+    const dx = a[0] - b[0], dy = a[1] - b[1], L = Math.hypot(dx, dy);
     c.x = (a[0] + b[0]) / 2; c.y = (a[1] + b[1]) / 2; c.dx = L > 0.5 ? dx / L : m.dx; c.dy = L > 0.5 ? dy / L : m.dy;
   }
 }
@@ -108,7 +108,7 @@ function benchRoutes(a) {
     }
     pts.push(pts[0], pts[1]);
     let len = 0; for (let i = 2; i < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
-    routes.push({ pts, len });
+    if (len > 0) routes.push({ pts, len });
   }
   return (a._routes = routes);
 }
@@ -195,11 +195,11 @@ function stepBelaz(life, dt, v, z, R, inV) {
       const rt = P.routes[b.ri];
       // keep distance behind a truck ahead going the same way (the queue at a shovel or at the tipping point)
       let gap = Infinity;
-      for (const o of trucks) if (o !== b && o.ri === b.ri && o.ph === 'drive' && o.dirn === b.dirn) { const f = b.dirn > 0 ? loopDelta(rt, b.d, o.d) : loopDelta(rt, o.d, b.d); if (f > 0 && f < gap) gap = f; }
+      for (const o of trucks) if (o !== b && o.plan === P && o.ri === b.ri && o.ph === 'drive' && o.dirn === b.dirn) { const f = b.dirn > 0 ? loopDelta(rt, b.d, o.d) : loopDelta(rt, o.d, b.d); if (f > 0 && f < gap) gap = f; }
       const st = b.then === 'load' ? b.exc && b.exc.truck && b.exc.truck !== b : b.then === 'dump' ? b.site.dump.busy && b.site.dump.busy !== b : false;
       let lim = gap - 20; if (st) lim = Math.min(lim, b.left - 20);
       const step = Math.max(0, Math.min(sp * dt, lim, b.left));
-      b.d = ((b.d + b.dirn * step) % rt.len + rt.len) % rt.len; b.left -= step; b.mv = step / dt;
+      b.d = ((b.d + b.dirn * step) % rt.len + rt.len) % rt.len; b.left -= step; b.mv = dt > 0 ? step / dt : 0;
       placeOnRoute(b);
       if (b.left <= 0.05) {
         if (b.then === 'load') { if (!b.exc.truck) { b.exc.truck = b; b.ph = 'load'; } }
@@ -208,7 +208,9 @@ function stepBelaz(life, dt, v, z, R, inV) {
       }
     } else if (b.ph === 'ramp') {
       const l = b.line; l.s = Math.min(l.L, l.s + sp * (b.loaded ? 0.75 : 1) * dt); b.mv = sp;
-      const k = l.s / l.L; b.x = l.ax + (l.bx - l.ax) * k; b.y = l.ay + (l.by - l.ay) * k; b.dx = (l.bx - l.ax) / l.L; b.dy = (l.by - l.ay) / l.L;
+      if (l.L > 0) {
+        const k = l.s / l.L; b.x = l.ax + (l.bx - l.ax) * k; b.y = l.ay + (l.by - l.ay) * k; b.dx = (l.bx - l.ax) / l.L; b.dy = (l.by - l.ay) / l.L;
+      }
       if (l.s >= l.L) { b.ri = l.ri; b.d = l.d; b.line = null; nextLeg(b); placeOnRoute(b); }
     } else if (b.ph === 'load') {
       if (b.fill >= 1) { b.loaded = true; b.exc.truck = null; b.exc = null; nextLeg(b); }
