@@ -192,7 +192,7 @@ function decodeTile(i, j, raw) {
   yardify(t);
   clearPaved(t);
   // the real car showrooms (kr/dealers.js): their own dress and clean cars on the forecourt
-  for (const b of t.blds) if (!b.lm && !b.atb && b.lv <= 3) { const d = dealerOf(b); if (d) { b.dealer = d; b._wh = d.h; for (const c of dealerLot(t, b, d, (x, y) => !noParking(t, x, y, null, true))) t.pts.push(c); } }
+  for (const b of t.blds) if (!b.lm && !b.atb && b.lv <= 3) { const d = dealerOf(b); if (d) { b.dealer = d; b._wh = d.h; const lot = dealerLot(t, b, d, (x, y) => !noParking(t, x, y, null, true)); if (lot.length) { const near = p => lot.some(c => Math.abs(c.x - p.x) < 3.2 && Math.abs(c.y - p.y) < 3.2); for (let i = t.pts.length - 1; i >= 0; i--) if (t.pts[i].kind === 'car' && near(t.pts[i])) t.pts.splice(i, 1); for (const c of lot) t.pts.push(c); } } } // the yard's own cars keep off the forecourt
   return t;
 }
 // trees and small yard props never stand on a carriageway or in a car park: OSM tree points and generated yard

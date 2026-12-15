@@ -204,7 +204,7 @@ function buildPlan(t) {
       const L = Math.hypot(p.dx ?? 1, p.dy ?? 0), dx = L ? (p.dx ?? 1) / L : 1, dy = L ? (p.dy ?? 0) / L : 0;
       if (!carFree(p.x, p.y, dx, dy, FOOT | TAKEN | BLD | NEAR)) continue;
       carTake(p.x, p.y, dx, dy);
-    }
+    } else if (p.kind === 'car' && p.clean) carTake(p.x, p.y, p.dx, p.dy); // a showroom's forecourt (kr/dealers.js): the car park keeps off it
     keep.push(p);
   }
   t.pts.length = 0; for (const p of keep) t.pts.push(p);
