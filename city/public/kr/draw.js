@@ -1229,11 +1229,26 @@ const PROP_SPR = {
   headframe: ['headframe3d'], tvtower: ['tvtower'],
   memorial: ['obelisk3d', 'stele3d', 'statue', 'tank3d', 'obelisk3d', 'stele3d', 'statue', 'flame'], urn: ['urn', 'bin'], gazebo: ['gazebo3d', 'gazebo3d', 'pergola'],
 };
+// animated props (Sculta frame sequences): drawn live over the baked ground, not baked
+export function animOf(p) {
+  if (!SPR.ready) return null;
+  if (p.kind === 'swing' && SPR.info.swing_anim_0) return 'swing_anim';
+  if (p.kind === 'play' && sprPick(PROP_SPR.play, p.n >>> 3) === 'carousel3d' && SPR.info.carousel_anim_0) return 'carousel_anim';
+  return null;
+}
+export function drawAnimProp(ctx, p, time, night = 0) {
+  const a = animOf(p); if (!a) return;
+  // children play by day; at night the swing hangs still and the carousel stops
+  const busy = night < 0.5 && ((p.n * 2654435761) >>> 0) % 5 !== 0, sp = a === 'swing_anim' ? 0.55 : 0.18;
+  const k = busy ? Math.floor(((time * sp + p.n / 97) % 1) * 12) : 0;
+  drawSpr(ctx, a + '_' + k, p.x, p.y, { flip: a === 'carousel_anim' ? false : (p.n & 1) === 1 });
+}
 export const TALL = new Set(['pylon', 'pole', 'memorial', 'billboard', 'lamp', 'headframe', 'tvtower']);
 const BUSH_SPR = ['juniper', 'thuja', 'lilac', 'shrub', 'rosehip', 'hedge', 'spruce_s', 'shrub'];
 export function groundProp(ctx, p, s, asItem = false) {
   const x = p.x, y = p.y, n = p.n;
   if (TALL.has(p.kind) && !asItem) return;
+  if (!asItem && s >= 4 && animOf(p)) return; // drawn live
   if (p.kind === 'lamp' && asItem) return;
   if (p.kind === 'signal') return; // drawn live by traffic.js on the kerbs
   if (p.kind === 'crossing' || p.kind === 'crossing_sig') { // zebra across the road

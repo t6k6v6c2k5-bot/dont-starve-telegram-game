@@ -1,0 +1,11 @@
+# dirs: 32
+# KamAZ road gritter-snowplow 8.2 m: orange cab and spreader body, the angled plough blade in front, amber beacons
+chassis = box(7.6, 2.3, 0.5, z0=0.85, at=(-0.2, 0, 0)) | mat("chassis", color=(0.15, 0.15, 0.16))
+wheels = [cyl(0.52, 0.4, axis="y", segs=16, at=(x, y, 0.52)) for (x, y) in [(2.6, 1.05), (2.6, -1.05), (-1.6, 1.05), (-1.6, -1.05), (-2.9, 1.05), (-2.9, -1.05)]] | mat("tyre", color=(0.08, 0.08, 0.09))
+cab = extrude2d([(1.6, 1.2), (3.9, 1.2), (3.9, 2.2), (3.55, 3.1), (1.6, 3.1)], -1.25, 1.25) | rot(90, 0, 0) | mat("orange", color=(0.95, 0.45, 0.1), roughness=0.45)
+screen = extrude2d([(3.92, 2.25), (3.58, 3.05), (3.5, 3.05), (3.84, 2.25)], -1.1, 1.1) | rot(90, 0, 0) | mat("glass", color=(0.15, 0.2, 0.25), metallic=0.5, roughness=0.1)
+spreader = box(4.6, 2.4, 1.6, z0=1.4, at=(-1.2, 0, 0)) | mat("orange2", color=(0.85, 0.4, 0.1), roughness=0.6)
+sand = box(4.3, 2.1, 0.08, z0=3.0, at=(-1.2, 0, 0)) | mat("sandload", color=(0.55, 0.45, 0.38))
+blade = extrude2d([(-0.15, -1.9), (0.15, -1.6), (0.15, 1.9), (-0.15, 1.6)], 0.25, 1.25) | rot(0, 0, 22) | move(4.7, 0, 0) | mat("blade", color=(0.85, 0.85, 0.82), metallic=0.4)
+bladestripe = extrude2d([(-0.16, -1.85), (0.16, -1.56), (0.16, 1.86), (-0.16, 1.56)], 0.95, 1.15) | rot(0, 0, 22) | move(4.71, 0, 0) | mat("redb", color=(0.85, 0.15, 0.12))
+beacons = [cyl(0.12, 0.2, z0=3.1, at=(2.2, y, 0)) for y in [0.8, -0.8]] | mat("amber", color=(1.0, 0.6, 0.1), emissive=(0.9, 0.45, 0))

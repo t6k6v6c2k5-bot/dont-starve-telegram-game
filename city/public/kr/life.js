@@ -460,3 +460,43 @@ export function drawRoomOnWall(ctx, img, h, camMatrix) {
   ctx.strokeStyle = '#4a4440'; ctx.lineWidth = 2; ctx.strokeRect(0, 0, RW, RH); // concrete cut edge
   ctx.restore();
 }
+
+// ---------------------------------------------------------------- pigeon flocks
+// A flock pecks on the snow, takes off all at once, circles over the yard and lands somewhere else in view.
+export function stepFlocks(life, dt, v, z, night) {
+  const fl = life.flocks || (life.flocks = []);
+  const want = z >= 3 && night < 0.5 ? Math.min(3, 1 + Math.floor((v.x1 - v.x0) * (v.y1 - v.y0) / 40000)) : 0;
+  const inV = (x, y, m) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
+  for (let i = fl.length - 1; i >= 0; i--) if (!inV(fl[i].cx, fl[i].cy, 120)) fl.splice(i, 1);
+  while (fl.length < want) {
+    const cx = v.x0 + Math.random() * (v.x1 - v.x0), cy = v.y0 + Math.random() * (v.y1 - v.y0), n = 7 + (Math.random() * 9 | 0);
+    const birds = []; for (let k = 0; k < n; k++) birds.push({ ox: (Math.random() - 0.5) * 4, oy: (Math.random() - 0.5) * 2.5, x: cx, y: cy, z: 0, ph: Math.random() * 6, face: Math.random() < 0.5, peck: Math.random() * 3 });
+    for (const b of birds) { b.x = cx + b.ox; b.y = cy + b.oy; }
+    fl.push({ cx, cy, st: 'ground', t: 4 + Math.random() * 12, ang: Math.random() * 6.28, R: 10 + Math.random() * 12, H: 7 + Math.random() * 6, birds, tx: cx, ty: cy });
+  }
+  for (const f of fl) {
+    f.t -= dt;
+    if (f.st === 'ground' && f.t <= 0) { f.st = 'fly'; f.t = 8 + Math.random() * 12; }
+    else if (f.st === 'fly' && f.t <= 0) { f.st = 'land'; f.tx = v.x0 + (0.15 + Math.random() * 0.7) * (v.x1 - v.x0); f.ty = v.y0 + (0.15 + Math.random() * 0.7) * (v.y1 - v.y0); }
+    if (f.st === 'fly') { f.ang += dt * 0.55; }
+    for (const b of f.birds) {
+      let tx, ty, tz;
+      if (f.st === 'ground') { b.peck -= dt; if (b.peck < 0) { b.peck = 0.6 + Math.random() * 2.5; b.ox += (Math.random() - 0.5) * 0.5; b.oy += (Math.random() - 0.5) * 0.3; b.face = Math.random() < 0.5; } tx = f.cx + b.ox; ty = f.cy + b.oy; tz = 0; }
+      else if (f.st === 'fly') { const a = f.ang + b.ph * 0.12; tx = f.cx + Math.cos(a) * f.R + b.ox * 1.5; ty = f.cy + Math.sin(a) * f.R * 0.7 + b.oy * 1.5; tz = f.H + Math.sin(b.ph + f.ang * 3) * 0.8; }
+      else { tx = f.tx + b.ox; ty = f.ty + b.oy; tz = 0; }
+      const k = Math.min(1, dt * (f.st === 'ground' ? 3 : 1.6));
+      const dx = tx - b.x; b.x += dx * k; b.y += (ty - b.y) * k; b.z += (tz - b.z) * Math.min(1, dt * 1.4);
+      if (Math.abs(dx) > 0.05) b.face = dx > 0;
+    }
+    if (f.st === 'land' && f.birds.every(b => Math.hypot(b.x - f.tx - b.ox, b.y - f.ty - b.oy) < 0.6 && b.z < 0.1)) { f.st = 'ground'; f.cx = f.tx; f.cy = f.ty; f.t = 6 + Math.random() * 16; }
+  }
+}
+export function drawFlocks(ctx, life, time) {
+  for (const f of life.flocks || []) for (const b of f.birds) {
+    if (b.z < 0.15) { if (!drawSpr(ctx, 'pigeon', b.x, b.y + ((f.st === 'ground' && b.peck < 0.25) ? 0.05 : 0), { flip: b.face })) { ctx.fillStyle = '#6b7380'; ctx.fillRect(b.x - 0.18, b.y - 0.22, 0.36, 0.2); } continue; }
+    ctx.fillStyle = 'rgba(50,65,90,.18)'; ctx.fillRect(b.x - 0.2, b.y - 0.05, 0.4, 0.1); // its shadow on the snow
+    const sy = b.y - b.z * K, flap = Math.sin(time * 14 + b.ph * 5);
+    ctx.fillStyle = '#5d6672'; ctx.fillRect(b.x - 0.2, sy - 0.07, 0.4, 0.14);
+    ctx.fillStyle = '#7d8794'; ctx.beginPath(); ctx.moveTo(b.x - 0.05, sy); ctx.lineTo(b.x - 0.45, sy - 0.35 * flap); ctx.lineTo(b.x - 0.3, sy + 0.05); ctx.moveTo(b.x + 0.05, sy); ctx.lineTo(b.x + 0.45, sy - 0.35 * flap); ctx.lineTo(b.x + 0.3, sy + 0.05); ctx.fill();
+  }
+}

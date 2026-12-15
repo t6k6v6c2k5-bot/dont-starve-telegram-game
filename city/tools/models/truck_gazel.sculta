@@ -1,0 +1,7 @@
+# dirs: 32
+# GAZelle with a box van 5.5 m: white cab, a grey box, delivery
+chassis = box(5.3, 1.9, 0.4, z0=0.6, at=(0, 0, 0)) | mat("chassis", color=(0.15, 0.15, 0.16))
+wheels = [cyl(0.37, 0.25, axis="y", segs=16, at=(x, y, 0.37)) for (x, y) in [(1.7, 0.85), (1.7, -0.85), (-1.5, 0.85), (-1.5, -0.85)]] | mat("tyre", color=(0.08, 0.08, 0.09))
+cab = extrude2d([(1.0, 0.8), (2.7, 0.8), (2.75, 1.25), (2.3, 1.55), (1.75, 2.3), (1.0, 2.3)], -1.0, 1.0) | rot(90, 0, 0) | mat("paint", color=(0.86, 0.86, 0.86), metallic=0.3, roughness=0.35)
+screen = extrude2d([(2.32, 1.58), (1.78, 2.26), (1.7, 2.26), (2.24, 1.58)], -0.9, 0.9) | rot(90, 0, 0) | mat("glass", color=(0.15, 0.2, 0.25), metallic=0.5, roughness=0.1)
+vanbox = box(3.5, 2.1, 2.2, z0=1.0, at=(-0.9, 0, 0)) | mat("van", color=(0.78, 0.8, 0.82), roughness=0.5)

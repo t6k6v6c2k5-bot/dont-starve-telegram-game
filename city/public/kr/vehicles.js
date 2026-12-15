@@ -64,28 +64,29 @@ function lamps(ctx, c, len, w, zf, night, braking) {
 
 // ---- vehicles modelled in Sculta (tools/models, rendered by tools/render3d.py): one picture per 360/n degrees of heading,
 // anchored at the centre; cars carry a paint mask so one model takes any body colour
-export const VEH = { ready: false, info: {}, img: null, tint: new Map() };
+export const VEH = { ready: false, info: {}, pages: [], tint: new Map() };
 export async function loadVehicles(base) {
   try {
     VEH.info = await fetch(base + 'veh/veh.json').then(r => r.json());
-    const img = new Image(); img.src = base + 'veh/atlas.webp'; await img.decode();
-    VEH.img = img; VEH.ready = true;
+    const n = VEH.info._pages || 1;
+    for (let i = 0; i < n; i++) { const img = new Image(); img.src = base + 'veh/atlas' + (i ? i : '') + '.webp'; img.decode().then(() => { VEH.pages[i] = img; VEH.ready = true; }, () => {}); }
   } catch (e) { console.warn('vehicles', e); }
 }
 function vehFrame(name, c, col) {
-  const m = VEH.ready && VEH.info[name]; if (!m) return null;
+  const m = VEH.ready && VEH.info[name]; if (!m || !m.f) return null;
   const n = m.f.length, k = ((Math.round(-Math.atan2(c.dy, c.dx) / (Math.PI * 2) * n) % n) + n) % n, f = m.f[k];
   if (!f) return null;
-  const [x, y, w, h, mx, my] = f;
-  if (!col || mx < 0) return { src: VEH.img, sx: x, sy: y, w, h, ppm: m.ppm };
+  const [x, y, w, h, mx, my, pg] = f, img = VEH.pages[pg || 0];
+  if (!img) return null; // that atlas page is still on its way
+  if (!col || mx < 0) return { src: img, sx: x, sy: y, w, h, ppm: m.ppm };
   const key = name + k + col;
   let cv = VEH.tint.get(key);
   if (!cv) { // the grey body, the colour multiplied in through the paint mask
     cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const g = cv.getContext('2d'); g.drawImage(VEH.img, x, y, w, h, 0, 0, w, h);
+    const g = cv.getContext('2d'); g.drawImage(img, x, y, w, h, 0, 0, w, h);
     const l = document.createElement('canvas'); l.width = w; l.height = h;
-    const lg = l.getContext('2d'); lg.fillStyle = col; lg.fillRect(0, 0, w, h); lg.globalCompositeOperation = 'destination-in'; lg.drawImage(VEH.img, mx, my, w, h, 0, 0, w, h);
-    g.globalCompositeOperation = 'multiply'; g.drawImage(l, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(VEH.img, x, y, w, h, 0, 0, w, h);
+    const lg = l.getContext('2d'); lg.fillStyle = col; lg.fillRect(0, 0, w, h); lg.globalCompositeOperation = 'destination-in'; lg.drawImage(img, mx, my, w, h, 0, 0, w, h);
+    g.globalCompositeOperation = 'multiply'; g.drawImage(l, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(img, x, y, w, h, 0, 0, w, h);
     VEH.tint.set(key, cv); if (VEH.tint.size > 600) VEH.tint.delete(VEH.tint.keys().next().value);
   }
   return { src: cv, sx: 0, sy: 0, w, h, ppm: m.ppm };
@@ -98,6 +99,27 @@ export function drawVeh(ctx, name, c, col) {
   return true;
 }
 
+
+// rotating beacons: two lights on the roof at distance a from the centre, height z, alternating
+function flashers(ctx, c, a, z, cols, now, hz) {
+  const ph = Math.floor(now * hz) % 2;
+  for (const [k, b] of [[0, -0.45], [1, 0.45]]) {
+    const p = S(G(c, a, b), z), on = ph === k;
+    ctx.fillStyle = on ? cols[k] : '#4a5560'; ctx.fillRect(p[0] - 0.14, p[1] - 0.12, 0.28, 0.2);
+    if (on) { ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 2.6); g.addColorStop(0, cols[k] + '99'); g.addColorStop(1, cols[k] + '00'); ctx.fillStyle = g; ctx.fillRect(p[0] - 2.6, p[1] - 2.6, 5.2, 5.2); ctx.globalCompositeOperation = 'source-over'; }
+  }
+}
+// the plough throws a fan of snow off the right end of its blade
+function snowSpray(ctx, c) {
+  const now = performance.now() / 1000;
+  ctx.fillStyle = 'rgba(248,251,253,.9)';
+  for (let i = 0; i < 26; i++) {
+    const u = ((now * 1.7 + i * 0.137) % 1), side = 1.9 + u * 2.6, fw = 4.6 + u * 1.2 - (i % 3) * 0.3;
+    const p = S(G(c, fw - 1.2, side), 0.9 + Math.sin(u * Math.PI) * 1.4), r = 0.12 + (1 - u) * 0.1;
+    ctx.globalAlpha = 0.9 * (1 - u); ctx.fillRect(p[0] - r, p[1] - r, r * 2, r * 2);
+  }
+  ctx.globalAlpha = 1;
+}
 // ---- passenger cars: lofted models (cars.js) baked into sprites per model, colour, heading (64 steps) and scale
 const carSprites = new Map(); let carPx = 0;
 const HB = 64;
@@ -178,7 +200,21 @@ function marshrutka(ctx, c, night) { // Bogdan A092 on the Isuzu chassis, in the
   if (!drawVeh(ctx, 'bus_a092', c)) { ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 'a092', c); ctx.restore(); }
   lamps(ctx, c, 7.05, 1.0, 0.8, night, c.v !== undefined && c.v < 2);
 }
+// the city's working trucks, by seed: the snowplough-gritter (it is December), the garbage truck, the GAZelle, the ambulance
+const TRUCKS = ['truck_plow', 'truck_plow', 'truck_plow', 'truck_garbage', 'truck_garbage', 'truck_gazel', 'truck_gazel', 'truck_gazel', 'truck_amb', 'truck_plow'];
 function truck(ctx, c, night) {
+  const kind = TRUCKS[(c.seed >>> 4) % TRUCKS.length], Lk = kind === 'truck_gazel' ? 5.5 : kind === 'truck_amb' ? 5.6 : 8;
+  if (VEH.ready && VEH.info[kind]) {
+    shadowOf(ctx, c, Lk, 1.2);
+    if (kind === 'truck_plow' && c.v > 1) snowSpray(ctx, c);
+    if (drawVeh(ctx, kind, c, kind === 'truck_gazel' ? '#f2f3f4' : null)) {
+      const now = performance.now() / 1000;
+      if (kind === 'truck_amb') flashers(ctx, c, 1.4, 2.75, ['#3a6bff', '#3a6bff'], now, 6);
+      else if (kind !== 'truck_gazel') flashers(ctx, c, kind === 'truck_plow' ? 2.2 : 2.6, kind === 'truck_plow' ? 3.35 : 3.25, ['#ffa020', '#ffa020'], now + c.seed % 7, 2.2);
+      lamps(ctx, c, Lk, 1.0, 0.8, night, c.v !== undefined && c.v < 2);
+      return;
+    }
+  }
   const L = 7.6, W = 1.2;
   shadowOf(ctx, c, L, W + 0.1); wheels(ctx, c, L, W, 0.45);
   block(ctx, c, -0.6, -L / 2, W, -0.6, -L / 2, W, 0.6, 3.0, '#c9cdd1', '#eef2f5');           // box body
@@ -246,9 +282,19 @@ export function drawBelaz(ctx, t) {
 }
 
 // ---------------------------------------------------------------- railway: TEM2 shunter, ore hoppers (думпкар), EPL9 commuter car
+const RAIL = { loco: 'rail_loco', hopper: 'rail_hopper', ladle: 'rail_ladle', emu: 'rail_emu' };
 export function drawRailCar(ctx, rc, night) {
   const c = { x: rc.x, y: rc.y, dx: rc.dx, dy: rc.dy }, L = rc.len, W = 1.55;
   shadowOf(ctx, c, L, W);
+  const nm = rc.kind === 'emu' && rc.front ? 'rail_emu_f' : RAIL[rc.kind];
+  if (nm && drawVeh(ctx, nm, c)) { // the Sculta model; live on top: the ore load, the driver, the lit windows at night
+    if (rc.kind === 'hopper' && rc.load) {
+      ctx.fillStyle = '#7f3e29'; ctx.beginPath(); for (const [a, b] of [[L / 2 - 0.5, -1.5], [L / 2 - 0.5, 1.5], [-L / 2 + 0.5, 1.5], [-L / 2 + 0.5, -1.5]]) ctx.lineTo(...S(G(c, a, b), 3.1)); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(240,244,248,.55)'; const p = S(G(c, 0, 0), 3.4); ctx.beginPath(); ctx.ellipse(p[0], p[1], 2.4, 0.7, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill();
+    }
+    if (night && rc.kind === 'emu') { ctx.fillStyle = 'rgba(255,226,168,.55)'; for (let a = -9; a <= 9; a += 1.8) { const p = S(G(c, a, 1.56), 2.7); ctx.fillRect(p[0] - 0.5, p[1] - 0.35, 1.0, 0.7); } }
+    return;
+  }
   ctx.fillStyle = '#1b1e22'; for (const a of [L / 2 - 2.2, -L / 2 + 2.2]) { const p = S(G(c, a, 0), 0.5); ctx.beginPath(); ctx.ellipse(p[0], p[1], 1.3, 0.55, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill(); } // bogies
   if (rc.kind === 'loco') { // TEM2: long hood, cab at one end, green with a yellow-red stripe
     block(ctx, c, L / 2, -L / 2, W, L / 2, -L / 2, W, 1.0, 1.4, '#2b2f33', '#3a3f44');                   // frame and walkway

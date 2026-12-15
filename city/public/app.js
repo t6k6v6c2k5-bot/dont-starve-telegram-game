@@ -7,12 +7,12 @@ import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, drawAvatar, drawAvatarPreview, roomColours } from './kr/avatar.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
-import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath } from './kr/draw.js';
+import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
-  drawKid, drawGrannies, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
+  drawKid, drawGrannies, stepFlocks, drawFlocks, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
 } from './kr/life.js';
 
 const params = new URLSearchParams(location.search);
@@ -641,7 +641,7 @@ function frame(now) {
           }
           items.push({ y: p._sy, stand: p }); continue;
         }
-        if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (p.kind === 'bench' && z >= 3 && night < 0.55 && p.n % 3 !== 0) || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
+        if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (p.kind === 'bench' && z >= 3 && night < 0.55 && p.n % 3 !== 0) || animOf(p) || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
         else if (p.kind === 'kids' && z >= 3) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
       }
       if (z >= 4) for (const a of t.areas) if (a.cls === 'market' && !(a.bb[0] > v.x1 || a.bb[2] < v.x0 || a.bb[1] > v.y1 + 5 || a.bb[3] < v.y0)) for (const st of marketStalls(a, (x, y) => inPath(a.path, x, y) && !t.blds.some(b => x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && y > b.bb[1] - 1.5 && y < b.bb[3] + 1.5 && (pointInRing(b.rings[0], x, y) || pointInRing(b.rings[0], x + 1.5, y) || pointInRing(b.rings[0], x - 1.5, y) || pointInRing(b.rings[0], x, y + 1.5) || pointInRing(b.rings[0], x, y - 1.5))))) if (inV(st.x, st.y, 4)) items.push({ y: st.y, stall: st });
@@ -682,6 +682,7 @@ function frame(now) {
       if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n, p.r);
       else if (p.kind === 'snowman') drawSnowman(ctx, p.x, p.y, p.n);
       else if (p.kind === 'car') drawParkedCar(ctx, p);
+      else if (animOf(p)) drawAnimProp(ctx, p, time, night);
       else if (p.kind === 'grannies' || p.kind === 'bench') drawGrannies(ctx, p, time, night);
       else if (TALL.has(p.kind)) groundProp(ctx, p, s, true);
       else if (p.kind === 'chimney') { drawStack(ctx, p.x, p.y, p.n); smokeSrc.push([p.x, p.y, p.n, true]); }
@@ -721,6 +722,7 @@ function frame(now) {
     }
     ctx.stroke();
   }
+  stepFlocks(life, dt, v, z, night); drawFlocks(ctx, life, time);
   for (const p of life.fx) drawFx(ctx, p);
   for (const [x, y, zz, big] of smokeSrc) life.emitSmoke(x, y, zz, big, dt);
   for (const sm of life.smoke) if (inV(sm.x, sm.y - sm.z * K, 60)) drawSmoke(ctx, sm);

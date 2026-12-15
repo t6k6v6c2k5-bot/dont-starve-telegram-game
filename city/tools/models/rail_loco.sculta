@@ -1,0 +1,11 @@
+# dirs: 32
+# TEM2 shunting diesel, 17 m: the long green hood with a yellow stripe, the cab at the rear end, walkways and rails
+frame = box(17.0, 3.1, 0.45, z0=1.0, at=(0, 0, 0)) | mat("frame", color=(0.17, 0.18, 0.2))
+bogies = [box(3.4, 2.4, 0.7, z0=0.3, at=(x, 0, 0)) for x in [5.6, -5.6]] | mat("bogie", color=(0.1, 0.1, 0.11))
+hood = box(11.3, 2.2, 2.2, z0=1.45, at=(2.2, 0, 0)) | mat("green", color=(0.2, 0.42, 0.3), roughness=0.5)
+stripe = box(11.32, 2.22, 0.25, z0=2.0, at=(2.2, 0, 0)) | mat("stripe", color=(0.88, 0.66, 0.12))
+cab = box(4.2, 3.0, 2.9, z0=1.45, at=(-5.9, 0, 0)) | mat("green", color=(0.2, 0.42, 0.3), roughness=0.5)
+cabglass = box(4.22, 3.02, 0.8, z0=3.2, at=(-5.9, 0, 0)) | mat("glass", color=(0.15, 0.2, 0.25), metallic=0.5, roughness=0.1)
+cabroof = box(4.4, 3.1, 0.15, z0=4.35, at=(-5.9, 0, 0)) | mat("roofl", color=(0.35, 0.37, 0.4))
+stack = cyl(0.25, 0.5, z0=3.65, at=(4.8, 0, 0)) | mat("stack", color=(0.12, 0.12, 0.13))
+ends = [box(0.2, 3.1, 0.5, z0=0.9, at=(x, 0, 0)) for x in [8.5, -8.5]] | mat("buffer", color=(0.8, 0.15, 0.12))

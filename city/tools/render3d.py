@@ -154,13 +154,31 @@ def raster(meshes, heading=None, snow=True, ppm=None):
     return im_, ww / s, mk
 
 
+def sculta_meshes(src_text, td, tag):
+    sf = os.path.join(td, tag + '.sculta'); open(sf, 'w').write(src_text)
+    glb = os.path.join(td, tag + '.glb')
+    r = subprocess.run([SCULTA, 'eval', '--strict', '--scene', '--out', glb, sf], capture_output=True, text=True)
+    if r.returncode: print('FAIL', tag, r.stdout[-600:], r.stderr[-600:]); return None
+    return glb_meshes(glb)
+
+
 def build(name):
+    """'# dirs: N' -> vehicle headings; '# frames: N' -> an animated prop, the script sees _f = 0..1 (phase of frame k)"""
     src = os.path.join(MODELS, name + '.sculta')
+    text = open(src).read()
+    head = [l for l in text.splitlines()[:3] if l.startswith('# frames:')]
+    if head:
+        n = int(head[0].split(':')[1]); made = []
+        with tempfile.TemporaryDirectory() as td:
+            for k in range(n):
+                ms = sculta_meshes(f'_f = {k / n}\n' + text, td, f'{name}_{k}')
+                if ms is None: return []
+                im, wm, _ = raster(ms)
+                im.save(os.path.join(OUT, f'{name}_{k}.png')); made.append((f'{name}_{k}', wm))
+        print('ok', name, n, 'frames'); return made
     with tempfile.TemporaryDirectory() as td:
-        glb = os.path.join(td, name + '.glb')
-        r = subprocess.run([SCULTA, 'eval', '--strict', '--scene', '--out', glb, src], capture_output=True, text=True)
-        if r.returncode: print('FAIL', name, r.stdout[-600:], r.stderr[-600:]); return []
-        meshes = glb_meshes(glb)
+        meshes = sculta_meshes(text, td, name)
+        if meshes is None: return []
     first = open(src).readline()
     os.makedirs(OUT, exist_ok=True)
     made = []
@@ -194,23 +212,37 @@ def pack_vehicles():
             box = (int(cx - hx), int(cy - hy), int(np.ceil(cx + hx)), int(np.ceil(cy + hy)))
             tiles.append((name, k, im.crop(box), mk.crop(box) if mk else None))
     tiles.sort(key=lambda t: -t[2].height)
-    AW, x, y, rowh, pos = 2048, 0, 0, 0, []
+    AW, AH = 2048, 4000
+    pages, pos = [], []
+    x = y = rowh = 0; page = 0
     for name, k, im, mk in tiles:
         for part in ([im, mk] if mk else [im]):
             if x + part.width > AW: x, y, rowh = 0, y + rowh + 2, 0
-            pos.append((x, y)); x += part.width + 2; rowh = max(rowh, part.height)
-    atlas = Image.new('RGBA', (AW, y + rowh), (0, 0, 0, 0))
+            if y + part.height > AH: page += 1; x = y = rowh = 0
+            pos.append((page, x, y)); x += part.width + 2; rowh = max(rowh, part.height)
+    hs = {}
+    for pg, px, py in pos: hs[pg] = max(hs.get(pg, 0), py)
+    atl = {}
     meta, i = {}, 0
+    def at(pg, h):
+        if pg not in atl: atl[pg] = Image.new('RGBA', (AW, AH), (0, 0, 0, 0))
+        return atl[pg]
     for name, k, im, mk in tiles:
-        px, py = pos[i]; i += 1; atlas.paste(im, (px, py))
+        pg, px, py = pos[i]; i += 1; at(pg, 0).paste(im, (px, py))
         mx = my = -1
         if mk:
-            mx, my = pos[i]; i += 1
-            a = Image.new('RGBA', mk.size, (255, 255, 255, 0)); a.putalpha(mk); atlas.paste(a, (mx, my))
-        meta.setdefault(name, {'ppm': VPPM, 'f': [None] * len(VEH[name])})['f'][k] = [px, py, im.width, im.height, mx, my]
-    atlas.save(os.path.join(outd, 'atlas.webp'), quality=88, method=6)
+            _, mx, my = pos[i]; i += 1
+            a = Image.new('RGBA', mk.size, (255, 255, 255, 0)); a.putalpha(mk); at(pg, 0).paste(a, (mx, my))
+        meta.setdefault(name, {'ppm': VPPM, 'f': [None] * len(VEH[name])})['f'][k] = [px, py, im.width, im.height, mx, my, pg]
+    for f in os.listdir(outd):
+        if f.startswith('atlas'): os.remove(os.path.join(outd, f))
+    for pg, img in atl.items():
+        img = img.crop((0, 0, AW, img.getbbox()[3] + 1))
+        img.save(os.path.join(outd, f'atlas{pg if pg else ""}.webp'), quality=88, method=6)
+    meta['_pages'] = len(atl)
     json.dump(meta, open(os.path.join(outd, 'veh.json'), 'w'), separators=(',', ':'))
-    print('veh atlas', atlas.size, os.path.getsize(os.path.join(outd, 'atlas.webp')) // 1024, 'KB')
+    atlas = img
+    print('veh atlases', len(atl), sum(os.path.getsize(os.path.join(outd, f)) for f in os.listdir(outd) if f.startswith('atlas')) // 1024, 'KB')
 
 
 if __name__ == '__main__':

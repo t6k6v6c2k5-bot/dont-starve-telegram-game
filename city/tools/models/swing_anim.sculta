@@ -1,0 +1,12 @@
+# frames: 12
+# the yard swing with a child on it, swinging (phase _f)
+_a = 32 * sin(2 * pi * _f)
+_r = 0.045
+frame = [tube([(x, 0.1, 0), (x, 0.8, 2.3), (x, 1.5, 0)], r=_r) for x in [-1.1, 1.1]] | mat("pipe", color=(0.82, 0.25, 0.2), metallic=0.4)
+beam = cyl(_r, 2.3, axis="x", at=(0, 0.8, 2.3)) | mat("pipe", color=(0.82, 0.25, 0.2), metallic=0.4)
+chains = [box(0.02, 0.02, 1.8, z0=-1.8, at=(x, 0, 0)) | rot(_a, 0, 0) | move(0, 0.8, 2.3) for x in [-0.25, 0.25]] | mat("chain", color=(0.55, 0.55, 0.55))
+seat = box(0.6, 0.25, 0.05, z0=-1.82, at=(0, 0, 0)) | rot(_a, 0, 0) | move(0, 0.8, 2.3) | mat("seatw", color=(0.95, 0.75, 0.2))
+coat = box(0.32, 0.24, 0.42, z0=-1.78, at=(0, 0, 0)) | rot(_a, 0, 0) | move(0, 0.8, 2.3) | mat("coat", color=(0.25, 0.45, 0.85))
+legs = box(0.26, 0.32, 0.14, z0=-1.82, at=(0, -0.2, 0)) | rot(_a, 0, 0) | move(0, 0.8, 2.3) | mat("pants", color=(0.2, 0.22, 0.3))
+head = sphere(0.12, segs=12, at=(0, 0, -1.25)) | rot(_a, 0, 0) | move(0, 0.8, 2.3) | mat("skin", color=(0.93, 0.76, 0.62))
+hat = sphere(0.13, segs=12) | scale(1, 1, 0.7) | move(0, 0.01, -1.2) | rot(_a, 0, 0) | move(0, 0.8, 2.3) | mat("hatr", color=(0.9, 0.2, 0.25))
