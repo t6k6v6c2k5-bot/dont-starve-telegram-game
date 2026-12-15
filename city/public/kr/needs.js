@@ -15,6 +15,11 @@ const ASLEEP = { food: -0.6, energy: 11, social: -0.2, fun: 0 };
 export const EVENT_GAIN = {
   chat: { social: 2.5 }, dm: { social: 4 }, poke: { social: 3, fun: 1 }, meet: { social: 6, fun: 2 },
   coffee: { social: 30, fun: 14, food: 6, energy: 6 }, drink: { social: 30, fun: 22, energy: -4 }, walk: { social: 24, fun: 20, energy: -6 },
+  // Home activities have their own rolling limits. Keep coffee separate from a hangout.
+  home_sleep: { energy: 45 }, home_nap: { energy: 15 }, home_shower: { fun: 4, energy: 4 }, home_bath: { fun: 8, energy: 6 },
+  home_coffee: { energy: 10, food: 3 }, home_tea: { energy: 5, food: 2 }, home_cook: { food: 30, fun: 3 }, home_eat: { food: 12 },
+  home_tv: { fun: 10, energy: -1 }, home_read: { fun: 7 }, home_game: { fun: 12 }, home_sport: { energy: -8, fun: 6 },
+  home_guests: { social: 20, fun: 10 },
   shop: { food: 25, fun: 3 },
   outing: { fun: 7 }, // out on my own: a new place reached on foot (kr/cards.js)
 };
@@ -34,7 +39,7 @@ function mealSlots(pid, day, P) {
   return [P.wake + 1, 25 + (h('l') % 4), 37 + (h('d') % 4)];
 }
 
-// events: [{ t: ms, k: 'chat'|'dm'|'poke'|'meet'|'coffee'|'drink'|'walk'|'shop'|'outing', n?: count }] (any order)
+// events: [{ t: ms, k: 'chat'|'dm'|'poke'|'meet'|'coffee'|'drink'|'walk'|'shop'|'outing'|'home_*', n?: count }] (any order)
 // pois: the places near home that schedule.js uses (optional: without them there are no shop trips)
 // -> { food, energy, social, fun } rounded to integers
 export function needsAt(pid, ms, events = [], pois = [], homeId = '') {
@@ -74,7 +79,7 @@ export function needsAt(pid, ms, events = [], pois = [], homeId = '') {
         const g = EVENT_GAIN[e.k]; if (!g) continue;
         const n = Math.max(1, Math.min(20, e.n | 0 || 1));
         for (const k in g) {
-          if (e.k === 'shop' || e.k === 'coffee' || e.k === 'drink' || e.k === 'walk') v[k] += g[k];
+          if (e.k.startsWith('home_') || e.k === 'shop' || e.k === 'coffee' || e.k === 'drink' || e.k === 'walk') v[k] += g[k];
           else small[k] = (small[k] || 0) + g[k] * n;
         }
       }

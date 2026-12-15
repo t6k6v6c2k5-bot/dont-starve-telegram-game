@@ -10,7 +10,8 @@
 // (and for everyone after 3 reports). Nothing here ever reveals a Telegram id or a house number.
 import { kyivTime } from '../public/kr/schedule.js';
 import { needsAt, moodOf, asleepAt } from '../public/kr/needs.js';
-import { pendingRing } from './visit.js';
+import { ensureHome } from './home.js';
+import { ensureVisits, pendingVisits } from './visit.js';
 
 export const CHAT_LIMITS = { len: 300, gap: 2000, min: 30, day: 600, newDm: 15, reportsToHide: 3 };
 export const HG_LIMITS = { day: 6, minAhead: 10 * 60e3, maxAhead: 26 * 3600e3, maxDist: 3500, farDist: 30000 };
@@ -109,7 +110,7 @@ async function chatPoll(request, env, ctx, H) {
         ORDER BY m.id DESC LIMIT 60`).bind(myId, room, after)
     : db.prepare(`SELECT m.id, m.ts, m.text, m.from_id, pl.name, pl.look FROM chat_messages m JOIN players pl ON pl.tg_id = m.from_id
         WHERE m.room = ?2 AND m.id > ?3 AND m.ts > ?4 AND ${VISIBLE} ORDER BY m.id DESC LIMIT 60`).bind(myId, room, after, now - KEEP.room);
-  const [rows, unread, ring] = await Promise.all([q.all(), me ? unreadDm(db, myId) : { total: 0, by: {} }, me ? pendingRing(db, myId, now).catch(() => null) : null]); // ring: a guest at my intercom (worker/visit.js)
+  const [rows, unread, visits] = await Promise.all([q.all(), me ? unreadDm(db, myId) : { total: 0, by: {} }, me ? pendingVisits(db, myId, now, a.body.atHome === true).catch(() => null) : null]); // ring: a guest at my intercom (worker/visit.js)
   const msgs = rows.results.reverse().map(r => msgOut(r, myId));
   if (other && msgs.length) { // reading a thread marks it read
     const last = msgs[msgs.length - 1].id;
@@ -117,7 +118,7 @@ async function chatPoll(request, env, ctx, H) {
     delete unread.by[other.name]; unread.total = Object.values(unread.by).reduce((s, n) => s + n, 0);
   }
   const h = me && home(me.home);
-  return H.json({ msgs, room: room0, district: h && h.district || null, unread: unread.total, threads: unread.by, player: !!me, ring, ...(other ? { with: { n: other.name, look: look(other.look) } } : {}) });
+  return H.json({ msgs, room: room0, district: h && h.district || null, unread: unread.total, threads: unread.by, player: !!me, ...visits, ...(other ? { with: { n: other.name, look: look(other.look) } } : {}) });
 }
 async function unreadDm(db, id) {
   const r = await db.prepare(`SELECT pl.name, COUNT(*) AS n FROM chat_messages m JOIN players pl ON pl.tg_id = m.from_id
@@ -368,16 +369,19 @@ async function loadEvents(db, ids, now) {
   const from = now - 25 * 3600e3, out = new Map(), add = (id, t, k, n = 1) => { let l = out.get(id); if (!l) out.set(id, l = []); l.push({ t, k, n }); };
   const one = ids && ids.length === 1 ? ids[0] : null, w = one != null ? ' AND (from_id = ?2 OR to_id = ?2)' : '';
   const bind = (s) => one != null ? s.bind(from, one) : s.bind(from);
-  const [ch, pk, hg, sales, ou] = await Promise.all([
+  await ensureHome(db);
+  const [ch, pk, hg, sales, acts, ou] = await Promise.all([
     bind(db.prepare(`SELECT from_id, to_id, ts / 1800000 AS s, COUNT(*) AS n FROM chat_messages WHERE ts > ?1 AND hidden = 0${w} GROUP BY from_id, to_id, s`)).all(),
     bind(db.prepare(`SELECT from_id, to_id, ts / 1800000 AS s, COUNT(*) AS n FROM pokes WHERE ts > ?1 AND seen < 2${w} GROUP BY from_id, to_id, s`)).all().catch(() => ({ results: [] })),
     bind(db.prepare(`SELECT from_id, to_id, kind, at, dur FROM hangouts WHERE status = 'accepted' AND at > ?1${w}`)).all(),
     bind(db.prepare(`SELECT tg_id, ts FROM shop_sales WHERE food = 1 AND ts > ?1${one != null ? ' AND tg_id = ?2' : ''}`)).all().catch(() => ({ results: [] })),
+    bind(db.prepare(`SELECT tg_id, k, ts FROM home_acts WHERE ts > ?1${one != null ? ' AND tg_id = ?2' : ''}`)).all(),
     (one != null ? db.prepare('SELECT tg_id, ts FROM outings WHERE ts > ?1 AND tg_id = ?2').bind(from, one) : db.prepare('SELECT tg_id, ts FROM outings WHERE ts > ?1').bind(from)).all().catch(() => ({ results: [] })), // no table yet: nobody has walked
   ]);
   for (const r of ch.results) { const t = r.s * 1800000 + 1; add(r.from_id, t, r.to_id == null ? 'chat' : 'dm', r.n); if (r.to_id != null) add(r.to_id, t, 'dm', r.n); }
   for (const r of pk.results) { const t = r.s * 1800000 + 1; add(r.from_id, t, 'poke', r.n); add(r.to_id, t, 'poke', r.n); }
   for (const r of sales.results) add(r.tg_id, r.ts, 'shop');
+  for (const r of acts.results) add(r.tg_id, r.ts, 'home_' + r.k);
   for (const r of ou.results) add(r.tg_id, r.ts, 'outing');
   for (const r of hg.results) { const t = r.at + r.dur * 60e3; if (t <= now) { add(r.from_id, t, r.kind); add(r.to_id, t, r.kind); } }
   return out;
@@ -453,7 +457,11 @@ export async function lifeRoute(request, env, ctx, url, H) {
 export async function lifeCron(env, H) {
   const db = env.DB; await ensureLife(db);
   const now = Date.now();
+  await Promise.all([ensureHome(db), ensureVisits(db)]);
   await db.batch([
+    db.prepare('DELETE FROM visits WHERE ts < ?').bind(now - 7 * 864e5),
+    db.prepare('DELETE FROM flat_hosts WHERE ts < ?').bind(now - 864e5),
+    db.prepare('DELETE FROM home_acts WHERE ts < ?').bind(now - 2 * 864e5),
     db.prepare("DELETE FROM chat_messages WHERE to_id IS NULL AND ts < ?").bind(now - KEEP.room),
     db.prepare("DELETE FROM chat_messages WHERE to_id IS NOT NULL AND ts < ?").bind(now - KEEP.dm),
     db.prepare('DELETE FROM chat_reports WHERE ts < ?').bind(now - KEEP.dm),

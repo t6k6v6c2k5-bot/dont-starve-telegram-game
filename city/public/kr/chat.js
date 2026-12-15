@@ -207,7 +207,7 @@ export class Chat {
       const room = this.isOpen() && this.tab !== 'dms' ? this.tab : 'city';
       const to = room === 'dm' ? this.dm : undefined;
       const after = (to ? this.dmLast.get(to) : this.last[room]) || 0;
-      const r = await this.api('/api/chat/poll', { room, after, to });
+      const r = await this.api('/api/chat/poll', { room, after, to, atHome: this.o.atHome?.() });
       if (r.ok && Array.isArray(r.d.msgs)) this.took(room, r.d, to);
       else if (this.isOpen() && this.tab === room && (!to || this.dm === to)) {
         const msg = ERR[r.d.error] || 'Не удалось обновить чат. Повторю через несколько секунд.';
@@ -239,7 +239,7 @@ export class Chat {
     const first = tab === 'dm' ? !this.dmLast.has(to) : this.last[tab] == null;
     this.player = !!d.player;
     const prevU = this.unread;
-    this.unread = d.unread || 0; this.byThread = d.threads || {}; if (d.ring && this.o.onRing) this.o.onRing(d.ring); // a guest at my intercom (kr/visit.js)
+    this.unread = d.unread || 0; this.byThread = d.threads || {}; this.o.onVisits?.(d);
     this.badge();
     if (this.unread > prevU && !(this.isOpen() && this.tab === 'dms')) {
       const who = Object.keys(this.byThread)[0];
