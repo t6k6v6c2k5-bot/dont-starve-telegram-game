@@ -44,29 +44,74 @@ export function byKind(pois) {
   return o;
 }
 
-// one player's day: when they get up and go to bed, whether they commute, whether they have a dog
-const planCache = new Map();
+// Cache one local day per resident. Only plan construction draws random errands.
+const planCache = new Map(), current = new WeakMap();
 export function dayPlan(pid, day, dow) {
-  const key = pid + '|' + day + '|' + dow; let p = planCache.get(key);
-  if (p) return p;
+  let p = planCache.get(pid);
+  if (p && p.day === day && p.dow === dow) return p;
   const r = (...k) => u01(pid, day, ...k), weekday = dow >= 1 && dow <= 5;
-  const wake = 6.5 + r('w') * 3 + (weekday ? 0 : 1), sleep = 22.5 + r('s') * 2; // hours; sleep may run past midnight
-  p = { wake: Math.floor(wake * 2), sleep: Math.floor(sleep * 2), dog: u01(pid, 'dog') < 0.25, out: -1, back: -1 };
-  if (r('c') < (weekday ? 0.45 : 0.12)) { p.out = Math.max(p.wake + 1, 14 + Math.floor(r('o') * 4)); p.back = 34 + Math.floor(r('b') * 5); } // to work / school and back
-  else if (r('t') < 0.3) { p.out = 21 + Math.floor(r('o') * 6); p.back = p.out + 4 + Math.floor(r('b') * 5); } // into town on errands
+  const roll = u01(pid, 'arch'), arch = roll < .25 ? 'retired' : roll < .5 ? 'shift' : 'office';
+  const wake = Math.floor(13 + r('w') * 6) + (weekday ? 0 : 2);
+  const sleep = Math.min(48, Math.floor(45 + r('s') * 4));
+  const slots = Array(48).fill('home');
+  p = { day, dow, hash: hashStr(pid), arch, wake, sleep, dog: u01(pid, 'dog') < .25, out: -1, back: -1, slots };
+  if (arch === 'office' && r('c') < (weekday ? .45 : .12)) {
+    p.out = Math.max(wake + 1, 14 + Math.floor(r('o') * 4));
+    p.back = 34 + Math.floor(r('b') * 5);
+  }
+  if (arch === 'shift') {
+    const shift = (p.hash + Math.floor((day + 3) / 7)) % 3; // Monday-based week
+    if (weekday) {
+      p.out = 12 + 16 * shift;
+      p.back = p.out + 16;
+      p.wake = [10, 15, 28][shift];
+      p.sleep = [42, 48, 14][shift];
+      if (shift === 2 && dow === 1) { p.wake = 18; p.sleep = 48; }
+    }
+    // Tuesday through Saturday start with the previous night's shift.
+    if (shift === 2 && dow >= 2) {
+      slots.fill('away', 0, 12);
+      slots[12] = 'bus_in';
+      p.wake = 28; p.sleep = 14;
+    }
+  }
+  if (p.out >= 0) {
+    slots[p.out] = 'bus_out';
+    slots.fill('away', p.out + 1, p.back);
+    if (p.back < 48) slots[p.back] = 'bus_in';
+  }
+
+  // Short visits fit one slot. A local round trip takes two (out and back).
+  const free = [];
+  for (let s = p.wake; s < (p.sleep < p.wake ? 48 : p.sleep); s++)
+    if (slots[s] === 'home') free.push(s);
+  const count = 2 + Math.floor(r('count') * 4);
+  const remaining = { atb: 1, snack: 1, bench: 2, stroll: 2, bus: 1 };
+  const weights = { atb: 5, snack: 4, bench: arch === 'retired' ? 6 : 2, stroll: 4, bus: p.out < 0 && slots[12] !== 'bus_in' ? 1 : 0 };
+  for (let i = 0; i < count; i++) {
+    const benches = free.filter(s => s >= 20 && s < 36);
+    const rides = free.filter(s => s >= 20 && s < 38 && free.includes(s + 1));
+    if (!benches.length) weights.bench = 0;
+    if (!rides.length) weights.bus = 0;
+    let x = r('kind', i) * (weights.atb + weights.snack + weights.bench + weights.stroll + weights.bus);
+    let k = 'stroll';
+    if (!(p.dog && i < 2)) {
+      for (const key in weights) if ((x -= weights[key]) < 0) { k = key; break; }
+    }
+    const choices = k === 'bench' ? benches : k === 'bus' ? rides : free;
+    if (!choices.length || !weights[k]) break;
+    const s = p.dog && i < 2 ? free[i ? free.length - 1 : 0] : choices[Math.floor(r('slot', i) * choices.length)];
+    free.splice(free.indexOf(s), 1);
+    if (k === 'bus') {
+      slots[s] = 'bus_out'; slots[s + 1] = 'bus_in';
+      free.splice(free.indexOf(s + 1), 1);
+    } else slots[s] = k === 'snack' ? (r('shop') < .5 ? 'shop' : 'kiosk') : k;
+    if (!--remaining[k]) weights[k] = 0;
+  }
   if (planCache.size > 4000) planCache.clear();
-  planCache.set(key, p);
+  planCache.set(pid, p);
   return p;
 }
-
-const W = { // activity weights by part of the day (slots awake and at home base)
-  morning: { home: 45, stroll: 10, kiosk: 14, atb: 10, shop: 4, bench: 0 },
-  day: { home: 38, stroll: 15, kiosk: 7, atb: 15, shop: 9, bench: 10 },
-  evening: { home: 40, stroll: 14, kiosk: 8, atb: 28, shop: 10, bench: 0 },
-  late: { home: 82, stroll: 12, kiosk: 6, atb: 0, shop: 0, bench: 0 },
-};
-const pickW = (w, u) => { let tot = 0; for (const k in w) tot += w[k]; let x = u * tot; for (const k in w) { x -= w[k]; if (x < 0) return k; } return 'home'; };
-const inRange = (s, a, b) => a <= b ? s >= a && s < b : s >= a || s < b; // slots, b may wrap past midnight (48 + …)
 
 // what player pid is doing at UTC time ms -> { kind, dest, t0, t1, a0, a1, slot, day, dog, seed }
 // dest: a poi { id, n } (or { id: 'bld:'+homeId } for a stroll); a0/a1: UTC ms at the destination
@@ -74,39 +119,59 @@ const inRange = (s, a, b) => a <= b ? s >= a && s < b : s >= a || s < b; // slot
 // ({ ...activity, kind, dest, a0, a1 }) or null to keep it. Client-side only: the server's encounter check uses
 // the plain schedule, so a bias should keep to the same slot and to places in the player's list.
 export const hooks = { bias: null };
-export function schedule(pid, pois, ms, homeId = '') {
-  const o = schedule0(String(pid).toLowerCase(), pois, ms, homeId);
-  if (hooks.bias) { try { const b = hooks.bias(String(pid).toLowerCase(), o, byKind(pois)); if (b) return b; } catch (e) { /* a broken hook never stops the city */ } }
+// Optional wx.rain is mm/h (4 is full intensity in weather.js) or a heavy-rain flag.
+export function schedule(pid, pois, ms, homeId = '', wx) {
+  const o = schedule0(String(pid).toLowerCase(), pois, ms, homeId, wx);
+  if (hooks.bias) { try { const b = hooks.bias(String(pid).toLowerCase(), { ...o }, byKind(pois)); if (b) return b; } catch (e) { /* a broken hook never stops the city */ } }
   return o;
 }
 export function scheduleBase(pid, pois, ms, homeId = '') { return schedule0(String(pid).toLowerCase(), pois, ms, homeId); }
-function schedule0(pid, pois, ms, homeId) {
-  const T = kyivTime(ms), P = dayPlan(pid, T.day, T.dow), s = T.slot, by = byKind(pois);
-  const r = (...k) => u01(pid, T.day, s, ...k);
-  const o = { kind: 'home', dest: null, t0: T.t0, t1: T.t0 + SLOT, a0: 0, a1: 0, slot: s, day: T.day, dog: P.dog, seed: mix(hashStr(pid), T.day * 48 + s) };
-  const at = (k, m0, m1) => { o.a0 = T.t0 + m0 * MIN; o.a1 = T.t0 + m1 * MIN; o.kind = k; return o; };
-  const pickP = (list, k) => list.length ? list[Math.floor(r(k) * Math.min(list.length, 2))] : null; // the nearest, now and then the second nearest
-  const sleep = P.sleep % 48;
-  // night: in bed
-  if (!inRange(s, P.wake, P.sleep > 47 ? sleep : P.sleep)) return o;
-  if (P.out >= 0) { // the trip out by bus and back
-    if (s === P.out && by.stop.length) { o.dest = pickP(by.stop, 'st'); const a0 = 8 + r('a') * 4; return at('bus_out', a0, a0 + 2 + r('w') * 5); }
-    if (s > P.out && s < P.back && by.stop.length) { o.kind = 'away'; return o; }
-    if (s === P.back && by.stop.length) { o.dest = pickP(by.stop, 'st'); const a0 = 3 + r('a') * 5; return at('bus_in', a0, a0 + 0.6); }
+// Scan only the requested kind; POI lists can change while a day is cached.
+function destination(pois, kind, second) {
+  let first = null;
+  if (pois) for (const p of pois) {
+    if (typeof p?.id !== 'string' || !POI_RE.test(p.id)) continue;
+    if (!p.id.startsWith(kind) && !(kind === 'stop' && p.id.startsWith('tram:'))) continue;
+    if (!second || first) return p;
+    first = p;
   }
-  if (P.dog && (s === P.wake || s === (P.sleep + 47) % 48)) { o.dest = { id: 'bld:' + homeId, n: 'двор' }; return at('stroll', 4 + r('a') * 4, 18 + r('b') * 8); } // the morning dog walk
-  const h = s / 2, part = h < 10 ? 'morning' : h < 17 ? 'day' : h < 21 ? 'evening' : 'late';
-  let k = pickW(W[part], r('k'));
-  if (k === 'stroll') { o.dest = { id: 'bld:' + homeId, n: 'двор' }; return at('stroll', 2 + r('a') * 5, 15 + r('b') * 12); }
-  if (k === 'atb' && !by.atb.length) k = by.shop.length ? 'shop' : 'home';
-  if (k === 'shop' && !by.shop.length) k = by.atb.length ? 'atb' : 'home';
-  if (k === 'kiosk' && !by.kiosk.length) k = by.shop.length ? 'shop' : 'home';
-  if (k === 'bench' && !by.bench.length) k = 'home';
-  if (k === 'home') return o;
-  o.dest = pickP(by[k], 'd');
-  const a0 = 8 + r('a') * 3;
-  const stay = k === 'atb' ? 6 + r('s') * 5 : k === 'shop' ? 4 + r('s') * 5 : k === 'kiosk' ? 1.5 + r('s') * 1.5 : 6 + r('s') * 6;
-  return at(k, a0, a0 + stay);
+  return first;
+}
+
+function schedule0(pid, pois, ms, homeId, wx) {
+  const loc = ms + kyivOffset(ms) * MIN, day = Math.floor(loc / 864e5);
+  const P = dayPlan(pid, day, ((day + 4) % 7 + 7) % 7), s = Math.floor((loc - day * 864e5) / SLOT);
+  const t0 = Math.floor(ms / SLOT) * SLOT;
+  let k = P.slots[s], dest = null;
+  if ((k === 'bench' || k === 'stroll') && (wx?.t <= -12 || wx?.rain === true || wx?.rain >= 4)) k = 'home';
+  if (k !== 'home' && k !== 'stroll') {
+    const bus = k === 'bus_in' || k === 'bus_out' || k === 'away';
+    dest = destination(pois, bus ? 'stop' : k, !!(P.hash & 1));
+    if (!dest && (k === 'shop' || k === 'kiosk')) {
+      k = k === 'shop' ? 'kiosk' : 'shop';
+      dest = destination(pois, k, false);
+    }
+    if (!dest) k = 'home';
+    if (k === 'away') dest = null;
+  }
+  // Reuse the current result across frames. Weather never edits the plan.
+  const last = current.get(P);
+  if (last && last.activity.t0 === t0 && last.activity.kind === k &&
+      (k === 'stroll' ? last.homeId === homeId : last.activity.dest === dest)) return last.activity;
+  const o = { kind: k, dest, t0, t1: t0 + SLOT, a0: 0, a1: 0, slot: s, day, dog: P.dog, seed: mix(P.hash, day * 48 + s) };
+  current.set(P, { activity: o, homeId });
+  if (k === 'home' || k === 'away') return o;
+  const a = u01(pid, day, s, 'a'), b = u01(pid, day, s, 'b');
+  let arrival = 8 + a * 3, stay;
+  if (k === 'stroll') {
+    o.dest = { id: 'bld:' + homeId, n: 'двор' };
+    arrival = 2 + a * 5; stay = 15 + b * 12 - arrival;
+  } else if (k === 'bus_out') { arrival = 8 + a * 4; stay = 2 + b * 5; }
+  else if (k === 'bus_in') { arrival = 3 + a * 5; stay = .6; }
+  else stay = k === 'atb' ? 6 + b * 5 : k === 'shop' ? 4 + b * 5 : k === 'kiosk' ? 1.5 + b * 1.5 : 6 + b * 6;
+  o.a0 = t0 + arrival * MIN;
+  o.a1 = o.a0 + stay * MIN;
+  return o;
 }
 
 // presence windows of a player between two moments (for the server's encounter check)

@@ -29,6 +29,7 @@ export function asleepAt(pid, ms) {
 // three meals a day at moments that differ per player and per day (eaten wherever they are)
 function mealSlots(pid, day, P) {
   const h = (k) => { let x = 0; const s = pid + '|' + day + '|' + k; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) >>> 0; return x; };
+  if (P.sleep < P.wake) return [P.wake + 1, 41, 5]; // night shift, including the meal after midnight
   return [P.wake + 1, 25 + (h('l') % 4), 37 + (h('d') % 4)];
 }
 
@@ -55,11 +56,11 @@ export function needsAt(pid, ms, events = [], pois = [], homeId = '') {
     for (const k of NEEDS) v[k] += base[k] * f;
     if (!sleep) {
       if (mealDay !== T.day) { meals = mealSlots(pid, T.day, P); mealDay = T.day; }
-      if (meals.includes(T.slot) && f >= 0.5) v.food += 32;
+      if (meals.includes(T.slot) && f >= 0.5) v.food += 27;
       if (f >= 0.5) {
         const a = scheduleBase(pid, pois, t + 1, homeId);
-        if (a.kind === 'atb' || a.kind === 'shop') v.food += 14;
-        else if (a.kind === 'kiosk') v.food += 6;
+        if (a.kind === 'atb' || a.kind === 'shop') v.food += 2.5;
+        else if (a.kind === 'kiosk') v.food += 1.5;
         else if (a.kind === 'stroll') { v.fun += 7; v.energy -= 1; }
         else if (a.kind === 'bench') { v.fun += 5; v.social += 3; }
         else if (a.kind === 'away') { v.social += 2; v.energy -= 0.8; }
