@@ -197,7 +197,7 @@ function stepBelaz(life, dt, v, z, R, inV) {
       let gap = Infinity;
       for (const o of trucks) if (o !== b && o.ri === b.ri && o.ph === 'drive' && o.dirn === b.dirn) { const f = b.dirn > 0 ? loopDelta(rt, b.d, o.d) : loopDelta(rt, o.d, b.d); if (f > 0 && f < gap) gap = f; }
       const st = b.then === 'load' ? b.exc && b.exc.truck && b.exc.truck !== b : b.then === 'dump' ? b.site.dump.busy && b.site.dump.busy !== b : false;
-      let lim = gap - 16; if (st) lim = Math.min(lim, b.left - 20);
+      let lim = gap - 20; if (st) lim = Math.min(lim, b.left - 20);
       const step = Math.max(0, Math.min(sp * dt, lim, b.left));
       b.d = ((b.d + b.dirn * step) % rt.len + rt.len) % rt.len; b.left -= step; b.mv = step / dt;
       placeOnRoute(b);
@@ -222,7 +222,7 @@ function stepBelaz(life, dt, v, z, R, inV) {
       if (t > 5 && t < 9.5) { b.fill = Math.max(0, b.fill - dt / 4); h.fresh = Math.min(1, h.fresh + dt / 30); if (R() < dt * 8) { const rx = b.x - b.dx * 7, ry = b.y - b.dy * 7; (b.dust || (b.dust = [])).push({ x: rx + (R() - 0.5) * 6, y: ry + (R() - 0.5) * 3, z: 1 + R() * 2, vx: 0.6 + (R() - 0.5), vz: 1 + R(), r: 1.4 + R(), t: 0, T: 4 + R() * 2 }); } }
       if (t > 14.5) { b.loaded = false; b.fill = 0; b.tip = 0; b.site.dump.busy = null; nextLeg(b); placeOnRoute(b); }
       if (turn > 0 && turn < 1) b.mv = 2;
-    } else if (b.ph === 'queue' || b.ph === 'queueDump') { b.ph = 'drive'; b.left = 0; }
+    }
     // dust: always some off the haul road, a cloud behind a loaded truck on the ramp
     if (b.mv > 1) { const k = b.ph === 'ramp' && b.loaded ? 3 : b.loaded ? 1.2 : 0.6; if (R() < dt * 5 * k) dustAt(b, 5.5, k, R); }
     if (b.dust) { for (const p of b.dust) { p.t += dt; p.x += p.vx * dt; p.z += p.vz * dt; p.vz *= 0.98; p.r += 0.9 * dt; } b.dust = b.dust.filter(p => p.t < p.T); }
