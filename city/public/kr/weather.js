@@ -40,7 +40,7 @@ const clamp01 = v => Math.max(0, Math.min(1, v));
 
 // fill the derived fields from the raw ones; exported for tests and for a ?weather= debug override
 export function deriveWeather(w) {
-  const kind = LABELS[w.kind] ? w.kind : 'cloudy';
+  const kind = Array.isArray(LABELS[w.kind]) ? w.kind : 'cloudy';
   w.kind = kind;
   // snow density: by the code (light 71/85 .. heavy 75/86) and by the measured snowfall (cm/h)
   const byCode = { 71: 0.35, 73: 0.65, 75: 1, 77: 0.25, 85: 0.5, 86: 0.9 }[w.code] ?? (kind === 'snow' ? 0.5 : 0);
@@ -56,23 +56,29 @@ export function deriveWeather(w) {
 }
 deriveWeather(WEATHER);
 
-const listeners = [];
-export function onWeather(fn) { listeners.push(fn); }
+const listeners = new Set();
+export function onWeather(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-let timer = 0;
-export async function loadWeather() {
+let timer = 0, pending = null;
+export function loadWeather() {
   if (!timer && typeof setInterval === 'function') timer = setInterval(loadWeather, REFRESH_MS);
+  if (!pending) pending = refreshWeather().finally(() => { pending = null; });
+  return pending;
+}
+async function refreshWeather() {
   try {
     const r = await fetch('/api/weather', { cache: 'no-cache' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
-    for (const k of ['t', 'code', 'wind', 'windDir', 'snow', 'rain', 'cloud', 'isDay']) if (typeof d[k] === 'number') WEATHER[k] = d[k];
-    if (typeof d.kind === 'string') WEATHER.kind = d.kind;
+    const fields = ['t', 'code', 'wind', 'windDir', 'snow', 'rain', 'cloud', 'isDay'];
+    if (d?.fallback || !Array.isArray(LABELS[d?.kind]) || !fields.every(k => Number.isFinite(d[k]))) throw new Error('Weather unavailable');
+    for (const k of fields) WEATHER[k] = d[k];
+    WEATHER.kind = d.kind;
+    WEATHER.updated = Date.now();
     WEATHER.loaded = true;
   } catch (e) {
-    console.warn('weather: using defaults', e); // keep the last good values (or the snowy defaults)
+    console.warn('weather: keeping previous values', e); // keep the last good values (or the snowy defaults)
   }
-  WEATHER.updated = Date.now();
   deriveWeather(WEATHER);
   for (const fn of listeners) try { fn(WEATHER); } catch (e) { console.error(e); }
   return WEATHER;

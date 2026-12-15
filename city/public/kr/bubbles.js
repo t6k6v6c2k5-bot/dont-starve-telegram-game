@@ -6,7 +6,7 @@ const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans
 const Q = [];          // this frame's bubbles
 const RES = [];        // rects bubbles keep off this frame (name labels), css px
 const LAST = new Map(); // key -> the offset it had last frame (a bubble that found a place keeps it)
-let topBar = null, topT = -1, hud = [];
+let topBar = null, topT = -Infinity, hud = [];
 
 // queue a bubble whose tail points at the world point (x, y); ctx carries the world transform.
 // o: { style: 'emoji' | 'text' | 'say', alpha, t (age, s), wiggle, prio (higher is placed first), key }
@@ -18,22 +18,46 @@ export function queueBubble(ctx, x, y, text, o = {}) {
 // keep bubbles off this rect (css px), e.g. a name label
 export function reserveRect(x, y, w, h) { RES.push([x, y, w, h]); }
 
+const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
 function wrap(ctx, text, maxW, maxLines) {
-  const words = text.split(' '), out = [];
+  const out = [];
   let cur = '';
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i], next = cur ? cur + ' ' + w : w;
+  for (const word of text.split(' ')) {
+    const next = cur ? cur + ' ' + word : word;
     if (ctx.measureText(next).width <= maxW) { cur = next; continue; }
-    if (cur) out.push(cur); cur = w;
-    while (ctx.measureText(cur).width > maxW) { let k = cur.length - 1; while (k > 1 && ctx.measureText(cur.slice(0, k)).width > maxW) k--; out.push(cur.slice(0, k)); cur = cur.slice(k); }
-    if (out.length >= maxLines) { cur = ''; out.length = maxLines; out[maxLines - 1] = out[maxLines - 1].replace(/.{0,1}$/, '…'); return out; }
+    if (cur) out.push(cur);
+    cur = '';
+    if (out.length === maxLines) break;
+    for (const part of segmenter ? segmenter.segment(word) : word) {
+      const ch = part.segment || part;
+      if (cur && ctx.measureText(cur + ch).width > maxW) {
+        out.push(cur); cur = '';
+        if (out.length === maxLines) break;
+      }
+      cur += ch;
+    }
+    if (out.length === maxLines) break;
   }
-  if (cur) out.push(cur);
-  if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] += '…'; }
+  if (out.length === maxLines) {
+    let last = out.pop();
+    while (last && ctx.measureText(last + '…').width > maxW) {
+      last = segmenter ? last.slice(0, segmenter.segment(last).containing(last.length - 1).index) : [...last].slice(0, -1).join('');
+    }
+    out.push(last + '…');
+  } else if (cur) out.push(cur);
   return out;
 }
 const FONT = { emoji: `15px ${EMOJI_FONT}`, text: `600 12px Inter, system-ui, sans-serif, ${EMOJI_FONT}`, say: `600 12px system-ui, -apple-system, sans-serif, ${EMOJI_FONT}` };
+const sizes = new Map();
 function measure(ctx, b) {
+  const cached = sizes.get(b.text);
+  if (cached && cached.style === b.style) { Object.assign(b, cached); return; }
+  measureText(ctx, b);
+  if (sizes.size >= 128) sizes.clear();
+  const { style, lines, w, h, r, lh } = b;
+  sizes.set(b.text, { style, lines, w, h, r, lh });
+}
+function measureText(ctx, b) {
   ctx.font = FONT[b.style];
   if (b.style === 'emoji') { b.lines = [b.text]; b.w = Math.max(28, ctx.measureText(b.text).width + 14); b.h = 26; b.r = 13; return; }
   if (b.style === 'say') { b.lines = wrap(ctx, b.text, 170, 2); b.lh = 15; b.w = Math.max(30, ...b.lines.map(l => ctx.measureText(l).width)) + 14; b.h = b.lines.length * b.lh + 7; b.r = 9; return; }
@@ -53,7 +77,7 @@ export function flushBubbles(ctx, dpr, W, H) {
   }
   const top = (topBar ? topBar.bottom : 0) + 6, bot = H - 6;
   ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  for (const b of Q) { b.ax = b.dx / dpr; b.ay = b.dy / dpr; measure(ctx, b); }
+  for (const b of Q) { b.ax = b.dx / dpr; b.ay = b.dy / dpr; }
   // the speakers far off screen say nothing
   const list = Q.filter(b => b.ax > -40 && b.ax < W + 40 && b.ay > top - 10 && b.ay < H + 60);
   // the more important first, then the older (a bubble already up keeps its place; the newer one moves)
@@ -62,6 +86,7 @@ export function flushBubbles(ctx, dpr, W, H) {
   const free = (x, y, w, h) => !placed.some(p => hit(p, x, y, w, h)) && !obst.some(p => hit(p, x, y, w, h, 1));
   for (const b of list) {
     if (b.key != null) { if (seen.has(b.key)) continue; seen.add(b.key); }
+    measure(ctx, b);
     const gap = 7, bx0 = b.ax - b.w / 2, by0 = b.ay - gap - b.h;
     const cl = (x, y) => [Math.max(4, Math.min(W - 4 - b.w, x)), Math.max(top, Math.min(bot - b.h, y))];
     let pick = null;

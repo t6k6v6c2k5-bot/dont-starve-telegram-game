@@ -16,11 +16,13 @@ const u01 = (...k) => { let h = 0x1234567; for (const x of k) h = mix(h, typeof 
 
 // Kyiv UTC offset (minutes) at a moment; Intl is slow, so it is cached per hour (DST changes on the hour)
 const offCache = new Map();
+let kyivFormatter;
 export function kyivOffset(ms) {
   const hk = Math.floor(ms / 3600e3);
   let o = offCache.get(hk);
   if (o === undefined) {
-    const p = {}; for (const x of new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(hk * 3600e3))) p[x.type] = +x.value;
+    if (!kyivFormatter) kyivFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+    const p = {}; for (const x of kyivFormatter.formatToParts(new Date(hk * 3600e3))) p[x.type] = +x.value;
     o = Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - hk * 3600e3) / MIN);
     if (offCache.size > 200) offCache.clear();
     offCache.set(hk, o);
@@ -30,7 +32,7 @@ export function kyivOffset(ms) {
 // -> { day (days since epoch, local), min (minute of the local day), dow (0 Sun..6 Sat), slot (0..47), t0 (UTC ms of the slot start) }
 export function kyivTime(ms) {
   const off = kyivOffset(ms) * MIN, loc = ms + off, day = Math.floor(loc / 864e5), m = (loc - day * 864e5) / MIN, slot = Math.floor(m / 30);
-  return { day, min: m, dow: (day + 4) % 7, slot, t0: day * 864e5 + slot * SLOT - off };
+  return { day, min: m, dow: ((day + 4) % 7 + 7) % 7, slot, t0: day * 864e5 + slot * SLOT - off };
 }
 
 // places near home: [{ id: 'atb:28_46:15' | 'shop:…' | 'kiosk:x_y' | 'stop:x_y' | 'bench:x_y', n: label }]
@@ -38,14 +40,14 @@ export const POI_RE = /^(atb|shop|kiosk|stop|tram|bench):[0-9_:]{3,30}$/;
 export const kindOf = id => id.slice(0, id.indexOf(':'));
 export function byKind(pois) {
   const o = { atb: [], shop: [], kiosk: [], stop: [], bench: [] };
-  for (const p of pois || []) { if (!p || !POI_RE.test(p.id)) continue; const k = kindOf(p.id); (o[k === 'tram' ? 'stop' : k] || []).push(p); }
+  for (const p of pois || []) { if (typeof p?.id !== 'string' || !POI_RE.test(p.id)) continue; const k = kindOf(p.id); (o[k === 'tram' ? 'stop' : k] || []).push(p); }
   return o;
 }
 
 // one player's day: when they get up and go to bed, whether they commute, whether they have a dog
 const planCache = new Map();
 export function dayPlan(pid, day, dow) {
-  const key = pid + '|' + day; let p = planCache.get(key);
+  const key = pid + '|' + day + '|' + dow; let p = planCache.get(key);
   if (p) return p;
   const r = (...k) => u01(pid, day, ...k), weekday = dow >= 1 && dow <= 5;
   const wake = 6.5 + r('w') * 3 + (weekday ? 0 : 1), sleep = 22.5 + r('s') * 2; // hours; sleep may run past midnight
@@ -110,6 +112,7 @@ function schedule0(pid, pois, ms, homeId) {
 // presence windows of a player between two moments (for the server's encounter check)
 export function presence(pid, pois, homeId, fromMs, toMs) {
   const out = [];
+  if (!(fromMs < toMs)) return out;
   for (let t = Math.floor(fromMs / SLOT) * SLOT; t < toMs; t += SLOT) {
     const a = schedule0(String(pid).toLowerCase(), pois, t + 1, homeId);
     if (a.dest && a.a1 > fromMs && a.a0 <= toMs) out.push({ dest: a.dest, a0: a.a0, a1: a.a1, kind: a.kind, day: a.day, slot: a.slot });
