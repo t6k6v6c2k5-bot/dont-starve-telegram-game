@@ -197,21 +197,22 @@ function flowerClock(ctx, b, s, emi) {
   return true;
 }
 export function drawClockDial(ctx, b, emi) {
-  // the real dial faces east toward просп. Металургів, but the map is seen from the south, so it is turned to the
-  // viewer: 12 and the LED board at the high far (north) edge, tilted about 11°; winter dress: dark green, snowflakes
+  // after the Wikimedia photos and the satellite: the dial faces east, toward просп. Металургів; 12 and the LED board
+  // are at the high west edge, tilted about 11°, and every label reads from the road; winter dress: dark green, snowflakes
   const r = b.rings[0], c = centroid(r), Hp = 3.6, R = 11, tilt = 0.19, ct = Math.cos(tilt), st = Math.sin(tilt);
-  // a point on the dial: clock angle a (clockwise from 12), radius rr; 12 is north (up), 3 is east (right)
-  const dial = (a, rr, lift = 0) => { const u = Math.cos(a) * rr, v = Math.sin(a) * rr, z = Hp + 0.6 + (u + R) * st + lift; return [c.x + v, c.y - u * ct - z * K]; };
+  // a point on the dial: clock angle a (clockwise from 12), radius rr; 12 is west, 3 is north (as seen from the road)
+  const dial = (a, rr, lift = 0) => { const u = Math.cos(a) * rr, v = Math.sin(a) * rr, z = Hp + 0.6 + (u + R) * st + lift; return [c.x - u * ct, c.y - v - z * K]; };
+  const road = (x, y, f) => { ctx.save(); ctx.translate(x, y); ctx.rotate(-Math.PI / 2); f(); ctx.restore(); }; // "up" points west
   const ring = (rr, lift = 0) => { ctx.beginPath(); for (let k = 0; k <= 64; k++) ctx.lineTo(...dial(k / 64 * Math.PI * 2, rr, lift)); ctx.closePath(); };
   if (!emi) {
     const ms = Date.now(), now = new Date(ms + kyivOffset(ms) * 60000);
-    // the 9 m LED board on two posts behind the high (north) edge: date, time and the real temperature
-    { const zb = Hp + 0.6 + 2 * R * st, top = zb + 2.9, by = c.y - (R + 0.8) * ct, Y = z => by - z * K;
-      ctx.fillStyle = '#5f656a'; for (const v of [-3.6, 3.6]) ctx.fillRect(c.x + v - 0.09, Y(top), 0.18, (top - zb + 0.6) * K);
-      ctx.fillStyle = '#111417'; ctx.fillRect(c.x - 4.5, Y(top + 0.5), 9, 1.5 * K);
-      ctx.fillStyle = '#2a2f33'; ctx.fillRect(c.x - 4.5, Y(top + 0.5) + 1.5 * K, 9, 0.12);
+    // the 9 m LED board on two posts above the high (west) edge, facing the road: date, time and the real temperature
+    { const zb = Hp + 0.6 + 2 * R * st, top = zb + 2.2, bx = c.x - R * ct - 2.3, Y = v => c.y + v - top * K;
+      ctx.fillStyle = '#5f656a'; for (const v of [-3.6, 3.6]) ctx.fillRect(bx - 0.09, Y(v), 0.18, (top - zb + 0.6) * K);
+      ctx.fillStyle = '#2a2f33'; ctx.fillRect(bx - 0.85, Y(-4.6), 1.7, 9.2);
+      ctx.fillStyle = '#111417'; ctx.fillRect(bx - 0.75, Y(-4.5), 1.5, 9);
       const t = Math.round(WEATHER.t ?? 0), dt = `${String(now.getUTCDate()).padStart(2, '0')}.${String(now.getUTCMonth() + 1).padStart(2, '0')}  ${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}  ${t > 0 ? '+' : ''}${t}°C`;
-      ctx.fillStyle = '#ff8a2a'; ctx.font = 'bold 0.8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(dt, c.x, Y(top + 0.5) + 0.75 * K); }
+      road(bx, Y(0), () => { ctx.fillStyle = '#ff8a2a'; ctx.font = 'bold 0.85px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(dt, 0, 0); }); }
     ctx.fillStyle = '#7d8388'; ring(R + 0.6); ctx.fill();             // grey rim fascia, 0.6 m
     ctx.fillStyle = '#1d3326'; ring(R); ctx.fill();                   // winter dial: near-black green
     ctx.fillStyle = 'rgba(240,245,250,.18)'; ring(R); ctx.fill();     // a dusting of snow
@@ -223,14 +224,14 @@ export function drawClockDial(ctx, b, emi) {
       const a = h / 12 * Math.PI * 2, [x, y] = dial(a, R - 1.6, 0);
       if (h % 3 === 0) {
         const tx = String(h || 12); ctx.font = 'bold 2.4px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-        ctx.fillStyle = '#a88a00'; ctx.fillText(tx, x + 0.12, y + 0.1); ctx.fillStyle = '#ffd200'; ctx.fillText(tx, x, y - 0.25);
+        road(x, y, () => { ctx.fillStyle = '#a88a00'; ctx.fillText(tx, 0.12, 0.1); ctx.fillStyle = '#ffd200'; ctx.fillText(tx, 0, -0.25); });
       } else {
         ctx.fillStyle = '#b39300'; ctx.beginPath(); ctx.ellipse(x, y, 0.65, 0.55, 0, 0, 7); ctx.fill();
         ctx.fillStyle = '#ffd200'; ctx.beginPath(); ctx.ellipse(x, y - 0.3, 0.65, 0.55, 0, 0, 7); ctx.fill();
       }
     }
     // the city arms: a white-bordered shield below the hub (toward 6)
-    { const [x, y] = dial(Math.PI, 2.6, 0.2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1.25, y - 1.5, 2.5, 2.6); ctx.fillStyle = '#2f8a3a'; ctx.fillRect(x - 1.05, y - 1.3, 1.05, 2.0); ctx.fillStyle = '#c42f2f'; ctx.fillRect(x, y - 1.3, 1.05, 2.0); }
+    { const [x, y] = dial(Math.PI, 2.6, 0.2); road(x, y, () => { ctx.fillStyle = '#ffffff'; ctx.fillRect(-1.25, -1.5, 2.5, 2.6); ctx.fillStyle = '#2f8a3a'; ctx.fillRect(-1.05, -1.3, 1.05, 2.0); ctx.fillStyle = '#c42f2f'; ctx.fillRect(0, -1.3, 1.05, 2.0); }); }
     // white box hands showing the real time in Kryvyi Rih
     const hand = (ang, len, wid) => { ctx.fillStyle = '#f6f6f2'; ctx.beginPath(); ctx.moveTo(...dial(ang - Math.PI / 2, wid, 0.6)); ctx.lineTo(...dial(ang, len, 0.6)); ctx.lineTo(...dial(ang + Math.PI / 2, wid, 0.6)); ctx.lineTo(...dial(ang + Math.PI, 1.2, 0.6)); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 0.06; ctx.stroke(); };
     hand(((now.getUTCHours() % 12) + now.getUTCMinutes() / 60) / 12 * Math.PI * 2, 7.6, 0.6);
