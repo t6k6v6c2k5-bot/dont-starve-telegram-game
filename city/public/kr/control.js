@@ -56,6 +56,7 @@ function nearestNode(G, x, y, maxD) {
 const CSS = `
 #ctl-go{position:fixed;left:10px;bottom:calc(var(--bot) + 98px);height:40px;border-radius:999px;padding:0 15px 0 12px;box-shadow:var(--sh)}
 body.ctl #mebtn,body.ctl #news,body.ctl #ctl-go{display:none!important}
+body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,body:has(#join:not([hidden])) #ctl-go,body:has(#chat:not([hidden])) #ctl-go{display:none!important}
 #ctl-bar{left:10px;right:10px;bottom:var(--bot);height:46px;padding:0 6px 0 14px;display:flex;align-items:center;gap:6px;border-radius:999px}
 #ctl-bar .st{flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ctl-bar button{height:34px;border-radius:999px;padding:0 12px;font-size:13px}

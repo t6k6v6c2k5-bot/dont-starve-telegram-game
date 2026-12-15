@@ -11,7 +11,7 @@
 import { needsAt, moodOf, asleepAt } from '../public/kr/needs.js';
 
 export const CHAT_LIMITS = { len: 300, gap: 2000, min: 30, day: 600, newDm: 15, reportsToHide: 3 };
-export const HG_LIMITS = { day: 6, minAhead: 10 * 60e3, maxAhead: 26 * 3600e3, maxDist: 3500 };
+export const HG_LIMITS = { day: 6, minAhead: 10 * 60e3, maxAhead: 26 * 3600e3, maxDist: 3500, farDist: 30000 };
 const KEEP = { room: 7 * 864e5, dm: 60 * 864e5, hangout: 30 * 864e5 };
 const PING_GAP = 30 * 60e3;        // one bot message per DM thread per 30 min
 const AWAY = 3 * 60e3;              // "has not opened the app recently"
@@ -248,7 +248,7 @@ async function hgInvite(request, env, ctx, H) {
   if (to.tg_id === me.tg_id) return ERR(H, 'self', 400);
   const hA = home(me.home), hB = home(to.home), poi = cleanPoi(b.poi, b.kind);
   if (!hA || !hB) return ERR(H, 'no home', 400);
-  if (!poi || Math.hypot(poi.x - hA.x, poi.y - hA.y) > HG_LIMITS.maxDist || Math.hypot(poi.x - hB.x, poi.y - hB.y) > HG_LIMITS.maxDist) return ERR(H, 'too far', 400);
+  if (!poi || Math.min(Math.hypot(poi.x - hA.x, poi.y - hA.y), Math.hypot(poi.x - hB.x, poi.y - hB.y)) > HG_LIMITS.maxDist || Math.max(Math.hypot(poi.x - hA.x, poi.y - hA.y), Math.hypot(poi.x - hB.x, poi.y - hB.y)) > HG_LIMITS.farDist) return ERR(H, 'too far', 400); // near one of the two homes, anywhere in the city
   const [ign, cnt, busy] = await Promise.all([
     ignoredEither(db, me.tg_id, to.tg_id),
     db.prepare(`SELECT COUNT(*) AS d, COALESCE(SUM(to_id = ? AND status = 'pending' AND at > ?), 0) AS p FROM hangouts WHERE from_id = ? AND created > ?`).bind(to.tg_id, now, me.tg_id, now - 864e5).first(),

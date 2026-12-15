@@ -5,6 +5,7 @@
 // Every piece of user text is put into the page with textContent (never innerHTML) or drawn on the canvas.
 import { avatarSprite, cleanLook, randomLook } from './avatar.js';
 import { queueBubble } from './bubbles.js';
+import { appVisible, onAppVisibility } from './data.js';
 
 const ERR = {
   'too fast': 'Не так быстро — подожди пару секунд', 'day limit': 'На сегодня хватит сообщений', repeat: 'Это уже отправлено',
@@ -169,7 +170,7 @@ export class Chat {
   start() {
     this.show(true);
     this.loop();
-    document.addEventListener('visibilitychange', () => this.loop());
+    onAppVisibility(() => this.loop());
     const dm = new URLSearchParams(location.search).get('dm');
     if (dm && this.canWrite()) setTimeout(() => this.openDm(dm.slice(0, 16)), 600);
   }
@@ -177,7 +178,7 @@ export class Chat {
     clearTimeout(this.timer);
     if (!this.o.demo && !this.o.inTg()) return;
     const tick = async () => {
-      if (document.visibilityState === 'visible') await this.poll();
+      if (appVisible()) await this.poll();
       this.timer = setTimeout(tick, this.isOpen() ? 3500 : 15000);
     };
     this.timer = setTimeout(tick, 50);

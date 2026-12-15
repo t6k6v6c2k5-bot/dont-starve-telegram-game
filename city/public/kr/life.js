@@ -23,13 +23,28 @@ export function setPeopleSheet(img, m) {
   sheetImg = img; FW = m.frameW; FH = m.frameH;
   if (!PPL.meta && !PPL.loading) loadPeople(m.image.replace(/[^/]*$/, '')); // the people atlas sits next to the old sheet
 }
+// the atlases kept as plain pixels, not as canvases: they are only ever read, and a canvas of their size counts against
+// the WebView's canvas memory cap (iOS) for nothing. mask: one channel (the region id in red)
+export function pixelsOf(im, mask) {
+  const c = mkCanvas(im.width, im.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height); c.width = c.height = 1;
+  if (!mask) return { w: d.width, h: d.height, data: d.data, ch: 4 };
+  const a = d.data, out = new Uint8Array(a.length >> 2); for (let i = 0, j = 0; j < out.length; i += 4, j++) out[j] = a[i];
+  return { w: d.width, h: d.height, data: out, ch: 1 };
+}
+// a sub-rectangle as getImageData would give it (an ImageData for colour, a bare channel for a mask; outside reads 0)
+export function rectOf(P, x, y, w, h) {
+  const ch = P.ch, out = ch === 4 ? new ImageData(w, h) : null, o = out ? out.data : new Uint8Array(w * h);
+  const x0 = Math.max(0, x), x1 = Math.min(P.w, x + w);
+  if (x1 > x0) for (let r = 0; r < h; r++) { const sy = y + r; if (sy < 0 || sy >= P.h) continue; o.set(P.data.subarray((sy * P.w + x0) * ch, (sy * P.w + x1) * ch), (r * w + x0 - x) * ch); }
+  return out || o;
+}
 async function loadPeople(base) {
   PPL.loading = true;
   try {
     const v = '?v=' + ASSET_V, img = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = base + src + v; });
     const [meta, col, msk] = await Promise.all([fetch(base + 'people.json' + v).then(r => r.json()), img('people.webp'), img('people_mask.png')]);
-    const cv = (im, read) => { const c = mkCanvas(im.width, im.height); c.getContext('2d', read ? { willReadFrequently: true } : undefined).drawImage(im, 0, 0); return c; };
-    PPL.col = cv(col, true); PPL.msk = cv(msk, true);
+    PPL.col = pixelsOf(col); PPL.msk = pixelsOf(msk, true);
     const pools = { adult: [], old: [], kid: [], worker: [], janitor: [] };
     meta.models.forEach((m, i) => {
       const t = m.tags; m.i = i; m.has = new Set(t);
@@ -70,8 +85,8 @@ function personBlock(m, seed, coatOver) {
   let cv = PPL.tints.get(key);
   if (cv) { PPL.tints.delete(key); PPL.tints.set(key, cv); return cv; } // most recently used last
   const bw = M.cw * (1 + M.walk), bh = M.ch * 4;
-  const d = PPL.col.getContext('2d').getImageData(m.x, m.y, bw, bh), px = d.data;
-  const mk = PPL.msk.getContext('2d').getImageData(m.x, m.y, bw, bh).data;
+  const d = rectOf(PPL.col, m.x, m.y, bw, bh), px = d.data;
+  const mk = rectOf(PPL.msk, m.x, m.y, bw, bh);
   const byId = [];
   for (const r in R) {
     const id = R[r]; if (!id || pick[r] === undefined) continue;
@@ -80,7 +95,7 @@ function personBlock(m, seed, coatOver) {
   }
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] === 0) continue;
-    const t = byId[(mk[i] + 8) >> 4]; if (!t) continue;
+    const t = byId[(mk[i >> 2] + 8) >> 4]; if (!t) continue;
     const r = px[i], g = px[i + 1], b = px[i + 2];
     if (t.rgb) { const k = (r * 0.3 + g * 0.59 + b * 0.11) / t.ref; px[i] = t.rgb[0] * k; px[i + 1] = t.rgb[1] * k; px[i + 2] = t.rgb[2] * k; }
     else if (t.mul) { px[i] = r * t.mul; px[i + 1] = g * t.mul; px[i + 2] = b * t.mul; }

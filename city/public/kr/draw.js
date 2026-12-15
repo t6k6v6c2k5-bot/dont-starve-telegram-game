@@ -84,8 +84,8 @@ export const TEX = { ready: false, mods: {}, pats: new Map(), fac: {} };
 const GEN_GROUND = { snow: 'gr_snow', trod: 'gr_trodden', slush: 'gr_asphalt', slushLight: 'gr_asphalt', sidewalk: 'gr_sidewalk', ice: 'gr_ice', quarry: 'gr_quarry', ind: 'gr_ore', plot: 'gr_snow' };
 export async function loadTextures(base) {
   try {
-    const meta = await fetch(base + 'tex/tex.json?v=' + ASSET_V).then(r => r.json());
-    const img = new Image(); img.src = base + 'tex/atlas.webp?v=' + ASSET_V; await img.decode();
+    const img = new Image(); img.src = base + 'tex/atlas.webp?v=' + ASSET_V; // the atlas downloads alongside its index
+    const meta = await fetch(base + 'tex/tex.json?v=' + ASSET_V).then(r => r.json()); await img.decode();
     const cut = ([x, y, w, h]) => { const c = mkCanvas(w, h); c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h); return c; };
     for (const [name, d] of Object.entries(meta.fac)) { TEX.fac[name] = { col: d.col }; for (const k of Object.keys(d)) if (k !== 'col') TEX.mods[name + ':' + k] = cut(d[k]); }
     for (const [name, r] of Object.entries(meta.sur)) TEX.mods[name] = cut(r);
@@ -96,11 +96,11 @@ export async function loadTextures(base) {
 export const SPR = { ready: false, info: {}, img: null, cache: new Map() };
 export async function loadSprites(base) {
   try {
-    SPR.info = await fetch(base + 'spr/spr.json?v=' + ASSET_V).then(r => r.json());
-    const img = new Image(); img.src = base + 'spr/atlas.webp?v=' + ASSET_V; await img.decode();
+    const img = new Image(); img.src = base + 'spr/atlas.webp?v=' + ASSET_V; // the atlas downloads alongside its index
+    SPR.info = await fetch(base + 'spr/spr.json?v=' + ASSET_V).then(r => r.json()); await img.decode();
     // December: the bare deciduous trees keep no coloured leaves. Warm saturated pixels (the dry-leaf dots) on their
     // sprites become grey-brown twigs.
-    const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const c = mkCanvas(img.width, img.height), g = c.getContext('2d', RD); g.drawImage(img, 0, 0); // only ever a source for spriteAt
     for (const nm of ['bare_a', 'bare_b', 'bare_c', 'birch']) {
       const f = SPR.info[nm]; if (!f) continue;
       const [x, y, w, h] = f, d = g.getImageData(x, y, w, h), a = d.data;
@@ -113,6 +113,7 @@ export async function loadSprites(base) {
     SPR.img = c; SPR.ready = true;
   } catch (e) { console.warn('sprites', e); }
 }
+const RD = { willReadFrequently: true };
 const THIN_SPR = /^(swing|slide|turnik|vybivalka|carousel|goal|hoop|laundry|domino|rocket|dome|tyres|sandbox)/;
 // a sprite pre-scaled for s px/m (box-filtered once, then drawn 1:1 without smoothing)
 function spriteAt(name, s, wm, flip) {
@@ -123,13 +124,15 @@ function spriteAt(name, s, wm, flip) {
   if (!d) { SPR.cache.set(k, null); return null; }
   const [sx, sy, sw, sh, w0] = d, W = wm || w0, px = Math.max(1, Math.round(W * s)), py = Math.max(1, Math.round(px * sh / sw));
   // step down by halves for a clean box filter
+  // the filtering runs on CPU-backed canvases (the atlas is one too, see loadSprites): reading pixels back from a
+  // GPU canvas stalls a phone's GPU, and a zoom asks for dozens of new sprite sizes at once
   let src = SPR.img, cx = sx, cy = sy, cw = sw, ch = sh;
   while (cw / 2 >= px * 1.2) {
-    const t = mkCanvas(Math.ceil(cw / 2), Math.ceil(ch / 2)), g = t.getContext('2d');
+    const t = mkCanvas(Math.ceil(cw / 2), Math.ceil(ch / 2)), g = t.getContext('2d', RD);
     g.imageSmoothingQuality = 'high'; g.drawImage(src, cx, cy, cw, ch, 0, 0, t.width, t.height);
     src = t; cx = 0; cy = 0; cw = t.width; ch = t.height;
   }
-  const out = mkCanvas(px, py), g = out.getContext('2d');
+  const wk = mkCanvas(px, py), g = wk.getContext('2d', RD);
   g.imageSmoothingQuality = 'high';
   if (px > cw * 1.15) g.imageSmoothingEnabled = false; // blown up close: hard pixel-art blocks, not a smeared bitmap
   if (flip) { g.translate(px, 0); g.scale(-1, 1); }
@@ -139,7 +142,7 @@ function spriteAt(name, s, wm, flip) {
   // (line-art play equipment keeps its thin poles and chains: a lower cut, or the box filter fades them to nothing)
   const cut = THIN_SPR.test(name) ? 28 : 110;
   for (let i = 3; i < a.length; i += 4) a[i] = a[i] > cut ? 255 : 0;
-  g.putImageData(id, 0, 0);
+  const out = mkCanvas(px, py); out.getContext('2d').putImageData(id, 0, 0); // the sprite that is drawn every frame stays an ordinary canvas
   c = { c: out, w: px / s, h: py / s };
   SPR.cache.set(k, c); SPR.px = (SPR.px || 0) + px * py;
   while (SPR.px > 4e6 && SPR.cache.size > 50) { const [k0, v0] = SPR.cache.entries().next().value; SPR.cache.delete(k0); if (v0) SPR.px -= v0.c.width * v0.c.height; }

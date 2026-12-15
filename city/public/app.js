@@ -8,7 +8,7 @@ import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from 
 import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, drawAvatar, drawAvatarPreview, roomColours } from './kr/avatar.js';
 import { openAvatarEditor, drawLookPreview } from './kr/avatar_editor.js';
 import { drawAvatarIcon } from './kr/avatar3d.js';
-import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
+import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt, appVisible, onAppVisibility } from './kr/data.js';
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, treeSortY, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { yardReady } from './kr/yard.js';
@@ -26,7 +26,7 @@ import { Routine, drawBag, drawDog, poisFor, kyivHourNow } from './kr/routine.js
 import { Control } from './kr/control.js'; // walk your own character, ride the trolleybuses
 import { loadWeather, WEATHER, weatherLabel, onWeather } from './kr/weather.js';
 import { initSound, updateSound, setMuted, isMuted } from './kr/sound.js';
-import { ambientStep, ambientItems, drawAmbientGround, drawAmbientAir, drawAmbientNight, drawAmbientScreen, drawAmbientTop, ambientTap, lampK, treeShake, noteLitBuildings, WIN_TAPS } from './kr/ambient.js';
+import { loadActs, ambientStep, ambientItems, drawAmbientGround, drawAmbientAir, drawAmbientNight, drawAmbientScreen, drawAmbientTop, ambientTap, lampK, treeShake, noteLitBuildings, WIN_TAPS } from './kr/ambient.js';
 
 const params = new URLSearchParams(location.search);
 const VIDEO = params.has('video');
@@ -44,13 +44,17 @@ const tg = window.Telegram && window.Telegram.WebApp;
 if (tg && tg.initData) { tg.ready(); tg.expand(); try { tg.setHeaderColor && tg.setHeaderColor('#fff8e8'); tg.setBackgroundColor && tg.setBackgroundColor('#e6edf3'); } catch (e) {} try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {} } // dragging the map must not close the app
 
 // ---------------------------------------------------------------- boot
-const meta = await loadMeta();
-await Promise.all([loadTextures(MAP_BASE), loadSprites(MAP_BASE)]);
+// everything the first frame waits for is asked for at once: one round trip instead of a chain of them on a phone network
+const statePre = DEMO || BAKE ? null : fetch('/api/state', { cache: 'no-store' }).catch(() => null);
+const manifestP = fetch('assets/manifest.json').then(r => r.json());
+const peopleP = manifestP.then(m => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = m.resident.image; }));
+const [meta] = await Promise.all([loadMeta(), loadTextures(MAP_BASE), loadSprites(MAP_BASE)]);
 loadVehicles(MAP_BASE); // the Sculta vehicle atlas arrives a moment later: until then the coded models drive
 const MW = meta.w, MH = meta.h, [CX, CY] = meta.center;
-const manifest = await fetch('assets/manifest.json').then(r => r.json());
-const peopleImg = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = manifest.resident.image; });
+const manifest = await manifestP;
+const peopleImg = await peopleP;
 if (peopleImg) setPeopleSheet(peopleImg, manifest.resident);
+loadActs(); // the yard scenes' atlas, after the boot downloads
 
 // ---------------------------------------------------------------- time of day (Kyiv)
 function kyivHour() { // toLocaleString with a time zone is slow and is asked every frame: the hour is cached for a second
@@ -162,9 +166,9 @@ function fakeState(n) {
   }
   return { pop: n, budget: n * 37, residents, events: [], jobs: JOBS };
 }
-async function loadState() {
+async function loadState(pre) {
   if (DEMO) return setState(fakeState(DEMO));
-  try { const r = await fetch('/api/state', { cache: 'no-store' }); if (r.ok) setState(await r.json()); } catch (e) { console.warn('state', e); }
+  try { const r = await (pre || fetch('/api/state', { cache: 'no-store' })); if (r && r.ok) setState(await r.json()); } catch (e) { console.warn('state', e); }
 }
 let shownN = Infinity;
 async function setState(s) {
@@ -205,10 +209,19 @@ function rasterTile(tier, i, j) {
   }
   return im.complete && im.naturalWidth ? im : null;
 }
+function rasterCovers(tier, v) {
+  const span = 512 * tier.mpp;
+  if (v.x0 < 0 || v.y0 < 0) return false;
+  for (let j = Math.floor(v.y0 / span); j <= Math.floor(v.y1 / span); j++)
+    for (let i = Math.floor(v.x0 / span); i <= Math.floor(v.x1 / span); i++) if (!rasterTile(tier, i, j)) return false;
+  return true;
+}
 function drawRaster(v, z) {
-  for (const tier of RASTER) {
-    if (1 / tier.mpp > z * dpr * 2.2 && tier !== RASTER[0]) continue;
-    if (z >= VEC_MIN && !frame.missing && tier !== RASTER[0]) continue; // under a complete vector ground only the base layer guards the edges
+  const tiers = RASTER.filter(tier => !(1 / tier.mpp > z * dpr * 2.2 && tier !== RASTER[0]) && !(z >= VEC_MIN && !frame.missing && tier !== RASTER[0]));
+  // the tiles are opaque: once a finer tier covers the whole screen the coarser ones under it are never seen (a phone's GPU
+  // otherwise fills the screen three times over with upscaled bitmaps at the overview zooms)
+  for (let n = tiers.length - 1; n > 0; n--) if (rasterCovers(tiers[n], v)) { tiers.splice(0, n); break; }
+  for (const tier of tiers) {
     const span = 512 * tier.mpp;
     for (let j = Math.max(0, Math.floor(v.y0 / span)); j <= Math.floor(v.y1 / span); j++)
       for (let i = Math.max(0, Math.floor(v.x0 / span)); i <= Math.floor(v.x1 / span); i++) {
@@ -591,6 +604,7 @@ let last = performance.now(), lastCam = { x: cam.x, y: cam.y, z: cam.z }, fps = 
 const tlStart = performance.now() + 600;
 
 function frame(now) {
+  if (!frame.manual && !BAKE && !VIDEO && !TIMELAPSE && !appVisible()) { frame.paused = true; return; } // minimised or in the background: no frames until it is back (onAppVisibility below)
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; adaptDpr(dt); fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
   const time = now / 1000;
   if (flight) {
@@ -1289,7 +1303,7 @@ async function renderReady(maxMs = 8000) {
 
 // ---------------------------------------------------------------- start
 if (TIMELAPSE) shownN = 0;
-await loadState();
+await loadState(statePre);
 if (!TIMELAPSE && !BAKE) {
   const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.username;
   const startName = params.get('u') || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || (tgUser && byName.has(tgUser.toLowerCase()) ? tgUser : null);
@@ -1297,11 +1311,12 @@ if (!TIMELAPSE && !BAKE) {
   if (params.get('x')) { cam.x = parseFloat(params.get('x')); cam.y = parseFloat(params.get('y')); }
   if (startName && await select(startName, false)) { cam.z = 1.2; const h = selected.home; cam.x = h.x; cam.y = flatY(h); setTimeout(() => select(startName, true), 700); }
   else if (!params.get('z')) cam.z = 3.2;
-  if (!DEMO) setInterval(loadState, 60000);
+  if (!DEMO) setInterval(() => { if (appVisible()) loadState(); }, 60000);
 }
 $('loading').remove();
 if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 if (!BAKE) requestAnimationFrame(frame);
+onAppVisibility(() => { if (frame.paused && appVisible()) { frame.paused = false; last = performance.now(); requestAnimationFrame(frame); } });
 window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts, control };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
 $('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });

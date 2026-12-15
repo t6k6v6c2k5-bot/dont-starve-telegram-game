@@ -32,7 +32,7 @@ const WALK_CLS = new Set(['res', 'ter', 'sec', 'pri', 'foot', 'ped', 'path', 'sv
 const FOOT = new Set(['foot', 'path', 'ped']);
 const sideOf = r => FOOT.has(r.cls) ? 0 : r.w / 2 + (r.cls === 'res' || r.cls === 'svc' ? 1.3 : 2.4);
 const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-const shortSt = s => String(s).replace(/^вулиця\s/i, 'вул. ').replace(/^проспект\s/i, 'пр. ').replace(/\sпроспект$/i, ' пр.').replace(/^провулок\s/i, 'пров. ').replace(/^бульвар\s/i, 'бул. ').replace(/^площа\s/i, 'пл. ');
+const shortSt = s => String(s).replace(/^(.+)\sвулиця$/i, 'вул. $1').replace(/^вулиця\s/i, 'вул. ').replace(/^проспект\s/i, 'пр. ').replace(/\sпроспект$/i, ' пр.').replace(/^провулок\s/i, 'пров. ').replace(/^бульвар\s/i, 'бул. ').replace(/^площа\s/i, 'пл. ');
 const cleanLabel = s => String(s || '').replace(/[^\p{L}\p{N} .,'’«»"()\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
 const homeKey = h => h.ti + '_' + h.tj + ':' + h.bi + '@' + Math.round(h.ex) + '_' + Math.round(h.ey);
 const homeId = h => h.ti + '_' + h.tj + ':' + h.bi;

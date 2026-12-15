@@ -10,7 +10,7 @@
 //  - taps: a passer-by says something and waves, a car honks and flashes, a tree shakes off its snow, the pigeons
 //    fly up, a window lights up or the curtain is drawn. ambientTap() only takes a tap that hit one of these.
 import { K, mkCanvas, drawSpr } from './draw.js';
-import { drawPerson, PEOPLE_KIT, HOOKS } from './life.js';
+import { drawPerson, PEOPLE_KIT, HOOKS, pixelsOf, rectOf } from './life.js';
 import { getTile, tilesIn, pointAt } from './data.js';
 import { G } from './vehicles.js';
 import { onCarriageway } from './traffic.js';
@@ -32,16 +32,14 @@ function h32(x, y, k = 0) {
 
 // ---------------------------------------------------------------- the act sheet
 const ACT = { meta: null, col: null, msk: null, tints: new Map(), loading: false };
-async function loadActs() {
+export async function loadActs() { // started by app.js with the people atlas: no use before it, and the boot downloads come first
   if (ACT.loading) return; ACT.loading = true;
   try {
     const base = 'assets/', v = '?v=' + ASSET_V, img = s => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = base + s + v; });
     const [meta, col, msk] = await Promise.all([fetch(base + 'people_act.json' + v).then(r => r.json()), img('people_act.webp'), img('people_act_mask.png')]);
-    const cv = im => { const c = mkCanvas(im.width, im.height); c.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0); return c; };
-    ACT.col = cv(col); ACT.msk = cv(msk); ACT.meta = meta;
+    ACT.col = pixelsOf(col); ACT.msk = pixelsOf(msk, true); ACT.meta = meta; // plain pixels, not canvases (life.js pixelsOf)
   } catch (e) { console.warn('people acts', e); }
 }
-loadActs();
 // a person's own copy of their model's act block, recoloured exactly like life.js personBlock
 function actBlock(m, seed, coatOver) {
   const { PPL, palFor, mix32, hexRgb, hueMat } = PEOPLE_KIT, M = PPL.meta, A = ACT.meta, RG = M.regions, pal = palFor(m), pick = {};
@@ -50,14 +48,14 @@ function actBlock(m, seed, coatOver) {
   let cv = ACT.tints.get(key);
   if (cv) { ACT.tints.delete(key); ACT.tints.set(key, cv); return cv; }
   const [bx, by] = A.models[m.name], nf = Object.values(A.acts).reduce((s, a) => s + a[1], 0), bw = A.cw * nf, bh = A.ch * A.rows.length;
-  const d = ACT.col.getContext('2d').getImageData(bx, by, bw, bh), px = d.data, mk = ACT.msk.getContext('2d').getImageData(bx, by, bw, bh).data, byId = [];
+  const d = rectOf(ACT.col, bx, by, bw, bh), px = d.data, mk = rectOf(ACT.msk, bx, by, bw, bh), byId = [];
   for (const r in RG) {
     const id = RG[r]; if (!id || pick[r] === undefined) continue;
     const v = pick[r]; byId[id] = r === 'skin' ? { mul: v } : r === 'hue' ? { mat: hueMat(v) } : { rgb: hexRgb(v), ref: m.ref[r] || 160 };
   }
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] === 0) continue;
-    const t = byId[(mk[i] + 8) >> 4]; if (!t) continue;
+    const t = byId[(mk[i >> 2] + 8) >> 4]; if (!t) continue;
     const r = px[i], g = px[i + 1], b = px[i + 2];
     if (t.rgb) { const k = (r * 0.3 + g * 0.59 + b * 0.11) / t.ref; px[i] = t.rgb[0] * k; px[i + 1] = t.rgb[1] * k; px[i + 2] = t.rgb[2] * k; }
     else if (t.mul) { px[i] = r * t.mul; px[i + 1] = g * t.mul; px[i + 2] = b * t.mul; }

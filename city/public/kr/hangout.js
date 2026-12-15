@@ -6,7 +6,7 @@
 // function of the clock and the map, so everybody sees the same thing. Needs (Сытость, Энергия, Общение,
 // Веселье) are computed by the worker (kr/needs.js); the client shows the bars in my card and a mood emoji
 // over every player's character.
-import { getTile, requestTile, tilesIn } from './data.js';
+import { getTile, requestTile, tilesIn, appVisible, onAppVisibility, META } from './data.js';
 import { Graph } from './routine.js';
 import { kyivTime } from './schedule.js';
 import { avatarSprite, cleanLook, randomLook } from './avatar.js';
@@ -31,7 +31,7 @@ const ROAD_CLS = new Set(['pri', 'sec', 'ter', 'res']);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const btn = (cls, text) => { const b = el('button', cls, text); b.type = 'button'; return b; };
 const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-const shortSt = s => String(s).replace(/^вулиця\s/i, 'вул. ').replace(/^проспект\s/i, 'пр. ').replace(/\sпроспект$/i, ' пр.').replace(/^провулок\s/i, 'пров. ').replace(/^бульвар\s/i, 'бул. ').replace(/^площа\s/i, 'пл. ');
+const shortSt = s => String(s).replace(/^(.+)\sвулиця$/i, 'вул. $1').replace(/^вулиця\s/i, 'вул. ').replace(/^проспект\s/i, 'пр. ').replace(/\sпроспект$/i, ' пр.').replace(/^провулок\s/i, 'пров. ').replace(/^бульвар\s/i, 'бул. ').replace(/^площа\s/i, 'пл. ');
 const hm = t => new Date(t).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' });
 function whenText(t) {
   const d = x => new Date(x).toLocaleDateString('ru', { timeZone: 'Europe/Kyiv' });
@@ -65,31 +65,47 @@ const doorOf = h => ({ x: h.ex ?? h.x, y: h.ey ?? h.y });
 
 // ---------------------------------------------------------------- places for a hangout between two homes
 export async function placesFor(kind, hA, hB) {
-  const A = doorOf(hA), B = doorOf(hB), mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
-  const R = Math.min(1500, Math.max(600, Math.hypot(A.x - B.x, A.y - B.y) / 2 + 350));
-  await loadAround(mx, my, R);
-  const out = [], seen = new Set();
+  // around the middle when the two live close, and around each home too (people from opposite ends of the city meet
+  // near one of them); the server accepts a place within 3.5 km of either home
+  const A = doorOf(hA), B = doorOf(hB), mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, AB = Math.hypot(A.x - B.x, A.y - B.y);
+  const centres = AB < 2400 ? [[mx, my, Math.min(1500, Math.max(600, AB / 2 + 350))]] : [];
+  centres.push([A.x, A.y, 900], [B.x, B.y, 900]);
+  for (const [x, y, R] of centres) await loadAround(x, y, R);
+  const out = [], seen = new Set(), seenT = new Set();
   const D = (x, y) => Math.max(Math.hypot(x - A.x, y - A.y), Math.hypot(x - B.x, y - B.y));
-  for (const t of tilesAround(mx, my, R)) {
-    if (kind === 'walk') {
-      for (const a of t.areas) {
-        if (a.cls !== 'park' || a.area < 2500) continue;
-        let x = (a.bb[0] + a.bb[2]) / 2, y = (a.bb[1] + a.bb[3]) / 2;
-        if (!inRing(a.rings[0], x, y)) { const r = a.rings[0]; let sx = 0, sy = 0; const n = r.length / 2; for (let i = 0; i < n; i++) { sx += r[2 * i]; sy += r[2 * i + 1]; } x = sx / n; y = sy / n; if (!inRing(r, x, y)) continue; }
-        const d = D(x, y); if (d > 3200) continue;
-        const k = Math.round(x / 80) + '_' + Math.round(y / 80); if (seen.has(k)) continue; seen.add(k);
-        const st = nearestStreet(x, y);
-        out.push({ x, y, n: (a.area > 40000 ? 'парк' : 'сквер') + (st ? ' у ' + shortSt(st) : ''), score: d - Math.min(300, a.area / 200) });
+  const near = (x, y) => Math.min(Math.hypot(x - A.x, y - A.y), Math.hypot(x - B.x, y - B.y));
+  const tiles = []; for (const [x, y, R] of centres) for (const t of tilesAround(x, y, R)) if (!seenT.has(t)) { seenT.add(t); tiles.push(t); }
+  const score = (x, y) => (AB < 2400 ? D(x, y) : near(x, y) * 2);
+  if (kind === 'walk') {
+    const areas = [...META.big || []]; for (const t of tiles) areas.push(...t.areas);
+    for (const a of areas) {
+      if ((a.cls !== 'park' && a.cls !== 'wood' && a.cls !== 'ped') || a.area < 2500) continue;
+      let x = (a.bb[0] + a.bb[2]) / 2, y = (a.bb[1] + a.bb[3]) / 2;
+      if (!inRing(a.rings[0], x, y)) { const r = a.rings[0]; let sx = 0, sy = 0; const n = r.length / 2; for (let i = 0; i < n; i++) { sx += r[2 * i]; sy += r[2 * i + 1]; } x = sx / n; y = sy / n; if (!inRing(r, x, y)) continue; }
+      if (a.area > 200000) { // a big park or wood: the edge nearest the nearer home, not its far-away middle
+        const H = Math.hypot(x - A.x, y - A.y) < Math.hypot(x - B.x, y - B.y) ? A : B, r = a.rings[0]; let bd = Infinity, bx = x, by = y;
+        for (let i = 0; i < r.length; i += 2) { const d = Math.hypot(r[i] - H.x, r[i + 1] - H.y); if (d < bd) { bd = d; bx = r[i]; by = r[i + 1]; } }
+        x = bx + (x - bx) * 0.08; y = by + (y - by) * 0.08;
       }
-      continue;
+      if (near(x, y) > 3200) continue;
+      const k = Math.round(x / 80) + '_' + Math.round(y / 80); if (seen.has(k)) continue; seen.add(k);
+      const st = nearestStreet(x, y);
+      out.push({ x, y, n: (a.cls === 'wood' ? 'лесопарк' : a.cls === 'ped' ? 'площадь' : a.area > 40000 ? 'парк' : 'сквер') + (st ? ' у ' + shortSt(st) : ''), score: score(x, y) - Math.min(300, a.area / 200) });
     }
-    for (const b of t.blds) for (const sg of b.signs || []) {
-      if (sg.k !== 'cafe' || !sg.name) continue;
-      const d = D(sg.x, sg.y); if (d > 3200) continue;
-      const k = sg.name.toLowerCase(); if (seen.has(k + Math.round(sg.x / 50))) continue; seen.add(k + Math.round(sg.x / 50));
-      const fit = (kind === 'coffee' ? COFFEE_RE : DRINK_RE).test(sg.name), other = (kind === 'coffee' ? DRINK_RE : COFFEE_RE).test(sg.name);
-      out.push({ x: sg.x, y: sg.y, n: sg.name.replace(/["«»]/g, '').replace(/\s*\d+[а-яa-z]?\s*$/i, '').trim().slice(0, 40), b: b.id, score: d - (fit ? 500 : 0) + (kind === 'coffee' && other ? 200 : 0) });
+    out.sort((p, q) => p.score - q.score);
+    const list = out.slice(0, 3);
+    for (const [H, h] of [[A, hA], [B, hB]]) { // always possible: a walk round one of the two yards
+      const st = h.street || nearestStreet(H.x, H.y);
+      list.push({ x: H.x, y: H.y, n: 'двор' + (st ? ' у ' + shortSt(st) : ''), score: 0 });
     }
+    return list.slice(0, 5).map(({ score, ...p }) => ({ ...p, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }));
+  }
+  for (const t of tiles) for (const b of t.blds) for (const sg of b.signs || []) {
+    if (sg.k !== 'cafe' || !sg.name) continue;
+    if (near(sg.x, sg.y) > 3200) continue;
+    const k = sg.name.toLowerCase(); if (seen.has(k + Math.round(sg.x / 50))) continue; seen.add(k + Math.round(sg.x / 50));
+    const fit = (kind === 'coffee' ? COFFEE_RE : DRINK_RE).test(sg.name), other = (kind === 'coffee' ? DRINK_RE : COFFEE_RE).test(sg.name);
+    out.push({ x: sg.x, y: sg.y, n: sg.name.replace(/["«»]/g, '').replace(/\s*\d+[а-яa-z]?\s*$/i, '').trim().slice(0, 40), b: b.id, score: score(sg.x, sg.y) - (fit ? 500 : 0) + (kind === 'coffee' && other ? 200 : 0) });
   }
   out.sort((p, q) => p.score - q.score);
   return out.slice(0, 4).map(({ score, ...p }) => ({ ...p, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }));
@@ -143,10 +159,10 @@ export class Hangouts {
   find(n) { return this.o.find(n) || this.demoRes.get(String(n).toLowerCase()) || null; }
   isMe(r) { const p = this.o.me().player; return !!(r && r.tg && ((p && r.n.toLowerCase() === p.name.toLowerCase()) || (this.o.demo && r.me))); }
   start() {
-    this.pulse(); setInterval(() => { if (document.visibilityState === 'visible') this.pulse(); }, 60e3);
+    this.pulse(); setInterval(() => { if (appVisible()) this.pulse(); }, 60e3);
     if (this.o.inTg() && this.o.me().player) {
-      this.refresh(); setInterval(() => { if (document.visibilityState === 'visible') this.refresh(); }, 30e3);
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.refresh(); });
+      this.refresh(); setInterval(() => { if (appVisible()) this.refresh(); }, 30e3);
+      onAppVisibility(() => { if (appVisible()) this.refresh(); });
       const hg = new URLSearchParams(location.search).get('hg');
       if (hg) setTimeout(() => this.o.select(this.o.me().player.name), 1200);
     }

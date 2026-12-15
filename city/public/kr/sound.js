@@ -41,10 +41,13 @@ function ensure() {
   try { ctx = new AC({ latencyHint: 'playback' }); } catch (e) { try { ctx = new AC(); } catch (e2) { return null; } }
   build();
   if (muted) ctx.suspend().catch(() => {}); else set(master.gain, 0.55, 0.6);
-  document.addEventListener('visibilitychange', () => {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  const vis = () => {
     if (!ctx) return;
-    if (document.hidden) ctx.suspend().catch(() => {}); else if (!muted) ctx.resume().catch(() => {});
-  });
+    if (document.hidden || (tg && tg.isActive === false)) ctx.suspend().catch(() => {}); else if (!muted) ctx.resume().catch(() => {});
+  };
+  document.addEventListener('visibilitychange', vis);
+  if (tg && tg.onEvent) { tg.onEvent('activated', vis); tg.onEvent('deactivated', vis); } // a minimised Mini App stays silent
   return ctx;
 }
 

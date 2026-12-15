@@ -2,7 +2,7 @@
 // and the world answers with emoji bubbles over the characters and snowballs thrown between them.
 // Server side: /api/social/* in worker/index.js (authenticated by initData, rate-limited in D1).
 import { K } from './draw.js';
-import { hash } from './data.js';
+import { hash, appVisible, onAppVisibility } from './data.js';
 import { avatarSprite, cleanLook } from './avatar.js';
 import { queueBubble } from './bubbles.js';
 
@@ -58,8 +58,8 @@ export class Social {
     if (!this.o.inTg() || !this.o.me().player) return;
     this.refresh();
     if (!this.timer) {
-      this.timer = setInterval(() => { if (document.visibilityState === 'visible') this.refresh(); }, 45000);
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.refresh(); });
+      this.timer = setInterval(() => { if (appVisible()) this.refresh(); }, 45000);
+      onAppVisibility(() => { if (appVisible()) this.refresh(); });
     }
   }
   async refresh() {

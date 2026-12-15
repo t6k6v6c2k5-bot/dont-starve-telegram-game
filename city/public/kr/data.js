@@ -4,6 +4,14 @@
 import { entrances } from './facade.js';
 export const MAP_BASE = (new URLSearchParams(location.search).get('map') || '/map/');
 export let META = null;
+// the app is on screen: the tab is visible and Telegram has not minimised the Mini App (Bot API 8 isActive / deactivated)
+export const appVisible = () => document.visibilityState === 'visible' && !(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.isActive === false);
+// run fn whenever the app comes back on screen or leaves it (visibilitychange, Telegram activated / deactivated)
+export function onAppVisibility(fn) {
+  document.addEventListener('visibilitychange', fn);
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg && tg.onEvent) { tg.onEvent('activated', fn); tg.onEvent('deactivated', fn); }
+}
 
 export async function loadMeta() {
   const r = await fetch(MAP_BASE + 'meta.json', { cache: 'no-cache' });
