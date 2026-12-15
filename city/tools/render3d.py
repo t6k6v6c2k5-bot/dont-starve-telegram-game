@@ -80,11 +80,12 @@ def glb_meshes(path):
     return out
 
 
-def raster(meshes, heading=None, snow=True, ppm=None, box=None, tex=None, regions=None, edge_dz=0.35):
+def raster(meshes, heading=None, snow=True, ppm=None, box=None, tex=None, regions=None, edge_dz=0.35, yk=1.0):
     """box=(half_width, top, bottom) in metres: a fixed frame about the anchor (people cells) instead of the tight one.
     tex={name: (array HxWx3, ppm, colour?)}: a material called '<region>_<tex>...' samples that tileable texture in model
     space (triplanar, before the heading turn, so the pattern stays on the cloth); detail maps multiply the base colour,
-    colour maps replace it. regions={region: id}: also return a per-pixel region-id map (for tinting at run time)."""
+    colour maps replace it. regions={region: id}: also return a per-pixel region-id map (for tinting at run time).
+    yk < 1: a flatter camera (screen y = -y*yk - z*K): people are drawn more from the front than the map, so faces read."""
     ppm = ppm or PPM
     tris, cols = [], []
     for tri, col in meshes:
@@ -95,7 +96,7 @@ def raster(meshes, heading=None, snow=True, ppm=None, box=None, tex=None, region
         a = heading; R = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
         T = (T - c) @ R.T
     s = ppm * SS
-    X = T[..., 0] * s; Y = (-T[..., 1] - T[..., 2] * K) * s; D = -T[..., 1] * K + T[..., 2]
+    X = T[..., 0] * s; Y = (-T[..., 1] * yk - T[..., 2] * K) * s; D = -T[..., 1] * K + T[..., 2] * yk
     up = lambda v: np.ceil(v / SS) * SS
     m = up(max(-X.min(), X.max()) + 2)
     x0, x1 = -m, m  # symmetric about the anchor

@@ -36,6 +36,7 @@ PUB = os.path.join(ROOT, 'public', 'assets')
 PPM = 26          # px per model metre
 DISP = 1.5        # drawn 1.5x life-size, like the old sheet
 WALK = 6
+YK = 0.4          # a flatter camera than the map's for people: faces, not the tops of hats
 BOX = (0.62, 2.0, 0.45)  # cell: half-width, above / below the anchor, metres (model)
 DIRS = [('down', 0.0), ('left', -np.pi / 2), ('right', np.pi / 2), ('up', np.pi)]
 REGIONS = {'fix': 0, 'coat': 1, 'hat': 2, 'legs': 3, 'acc': 4, 'hair': 5, 'skin': 6, 'hue': 7, 'coat2': 8}
@@ -118,7 +119,7 @@ def render_model(name, tex):
             ms = sculta(f'_f = {f}\n_w = {w}\n' + rig + '\n' + text, td, f'{name}_{fi}')
             for di, (dn, ang) in enumerate(DIRS):
                 im, _, _, rid = R3.raster(ms, heading=ang if ang else None, snow=False, ppm=PPM, box=BOX, tex=tex,
-                                          regions=REGIONS, edge_dz=0.1)
+                                          regions=REGIONS, edge_dz=0.1, yk=YK)
                 cells[(di, fi)] = pixelate(im, rid)
     cw, ch = cells[(0, 0)][0].size
     col = Image.new('RGBA', (cw * len(frames), ch * 4)); msk = np.zeros((ch * 4, cw * len(frames)), np.uint8)

@@ -624,9 +624,19 @@ export function drawSignalPole(ctx, p, night, now = clock()) {
     ctx.fillStyle = (pl === 'g' || (pl === 'f' && !blink)) ? LAMP.g : '#3a3f44'; ctx.fillRect(x + 0.16, py + 0.4, 0.2, 0.22);
   }
 }
+// signs are drawn about 1.8x life size so they read on a phone screen; the pole is a bit taller to carry them
+const SIGN_SC = 1.8, SIGN_POLE = 3.2;
 export function drawSign(ctx, s) {
-  const { x, y } = s, H = 2.6;
-  ctx.fillStyle = '#7d848b'; ctx.fillRect(x - 0.05, y - H * K, 0.1, H * K);
+  const { x, y } = s;
+  ctx.fillStyle = '#6f767d'; ctx.fillRect(x - 0.07, y - SIGN_POLE * K, 0.14, SIGN_POLE * K);
+  ctx.fillStyle = 'rgba(40,55,80,.22)'; ctx.beginPath(); ctx.ellipse(x + 0.1, y, 0.35, 0.14, 0, 0, 7); ctx.fill();
+  const top = y - SIGN_POLE * K, H = 2.6;
+  ctx.save(); ctx.translate(x, top); ctx.scale(SIGN_SC, SIGN_SC); ctx.translate(-x, -(y - H * K) - 0.15);
+  drawSignPlate(ctx, s, H);
+  ctx.restore();
+}
+function drawSignPlate(ctx, s, H) {
+  const { x, y } = s;
   if (s.kind === 'give') { // 2.1 inverted triangle, red border
     const cy = y - H * K - 0.2;
     ctx.fillStyle = '#d42a2a'; ctx.beginPath(); ctx.moveTo(x - 0.42, cy - 0.3); ctx.lineTo(x + 0.42, cy - 0.3); ctx.lineTo(x, cy + 0.42); ctx.closePath(); ctx.fill();
@@ -642,9 +652,17 @@ export function drawSign(ctx, s) {
   ctx.fillStyle = '#f4f6f8'; ctx.fillRect(sx - 0.04, sy - 0.04, 0.72, 0.72);
   ctx.fillStyle = '#1f5fbf'; ctx.fillRect(sx, sy, 0.64, 0.64);
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(sx + 0.32, sy + 0.06); ctx.lineTo(sx + 0.6, sy + 0.58); ctx.lineTo(sx + 0.04, sy + 0.58); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#111'; const m = s.kind === 'ped_r' ? 1 : -1; // the walking man, mirrored on the far side
-  ctx.fillRect(sx + 0.3, sy + 0.24, 0.06, 0.06); ctx.fillRect(sx + 0.29, sy + 0.31, 0.06, 0.13);
-  ctx.fillRect(sx + 0.32 + 0.04 * m, sy + 0.44, 0.04, 0.1); ctx.fillRect(sx + 0.3 - 0.05 * m, sy + 0.44, 0.04, 0.1);
+  const m = s.kind === 'ped_r' ? 1 : -1, cx = sx + 0.32; // the walking man on the zebra (5.35.1), mirrored on the far side
+  ctx.fillStyle = '#111'; ctx.fillRect(sx + 0.12, sy + 0.52, 0.40, 0.035); // the zebra under his feet
+  for (let i = 0; i < 4; i++) ctx.fillRect(sx + 0.14 + i * 0.1, sy + 0.475, 0.05, 0.035);
+  ctx.beginPath(); ctx.arc(cx + 0.03 * m, sy + 0.2, 0.04, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 0.045; ctx.lineCap = 'round'; ctx.beginPath();
+  ctx.moveTo(cx + 0.02 * m, sy + 0.26); ctx.lineTo(cx - 0.01 * m, sy + 0.36);       // body
+  ctx.moveTo(cx - 0.01 * m, sy + 0.36); ctx.lineTo(cx + 0.06 * m, sy + 0.46);       // front leg
+  ctx.moveTo(cx - 0.01 * m, sy + 0.36); ctx.lineTo(cx - 0.08 * m, sy + 0.45);       // back leg
+  ctx.moveTo(cx + 0.015 * m, sy + 0.28); ctx.lineTo(cx + 0.08 * m, sy + 0.34);      // arms
+  ctx.moveTo(cx + 0.015 * m, sy + 0.28); ctx.lineTo(cx - 0.06 * m, sy + 0.33);
+  ctx.stroke(); ctx.lineCap = 'butt';
   ctx.fillStyle = '#f2f6f9'; ctx.fillRect(sx - 0.04, sy - 0.1, 0.72, 0.07); // snow cap
 }
 

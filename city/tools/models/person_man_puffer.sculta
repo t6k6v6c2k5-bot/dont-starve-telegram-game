@@ -2,8 +2,8 @@
 # A man in a quilted puffer jacket, jeans, a knit beanie with a pompom, winter boots.
 _A = 24
 _hz = 0.86 + _bob
-_r = 0.135
-_hd = _hz + 0.8
+_r = 0.15
+_hd = _hz + 0.81
 _C = (0.72, 0.72, 0.74)
 legs = union([leg(-0.09, _hz, 0.43, 0.42, 0.08, lega(_A), legk(30, 1), "legs_denim", (0.62, 0.64, 0.7), "fix_boot", (0.16, 0.13, 0.11)), leg(0.09, _hz, 0.43, 0.42, 0.08, -lega(_A), legk(30, -1), "legs_denim", (0.62, 0.64, 0.7), "fix_boot", (0.16, 0.13, 0.11))])
 jacket = torso(_hz - 0.14, _hz + 0.56, 0.235, 0.165, "coat_puffer", _C)

@@ -1,0 +1,15 @@
+# person: adult woman
+# A woman in a long quilted down coat to below the knee, a round fur hat, long hair, high-heeled boots.
+_A = 22
+_hz = 0.84 + _bob
+_r = 0.14
+_hd = _hz + 0.78
+_C = (0.72, 0.72, 0.74)
+legs = union([leg(-0.075, _hz, 0.42, 0.41, 0.065, lega(_A), legk(28, 1), "legs_x", (0.2, 0.19, 0.2), "fix_boot", (0.14, 0.1, 0.09), bh=0.2), leg(0.075, _hz, 0.42, 0.41, 0.065, -lega(_A), legk(28, -1), "legs_x", (0.2, 0.19, 0.2), "fix_boot", (0.14, 0.1, 0.09), bh=0.2)])
+coat = union([torso(_hz - 0.05, _hz + 0.5, 0.2, 0.15, "coat_puffer", _C), skirt(_hz - 0.52, _hz + 0.0, 0.19, 0.15, 1.25, "coat_puffer", _C)])
+collar = torus(0.09, 0.05, segs=16, rings=8) | scale(1, 0.9, 1.2) | move(0, 0, _hz + 0.52) | mat("coat2_fur", color=(0.75, 0.72, 0.68))
+arms = union([arm(-0.205, _hz + 0.45, 0.28, 0.26, 0.065, lega(-_A * 0.7), "coat_puffer", _C, "fix_glove", (0.2, 0.16, 0.15), o=4), arm(0.205, _hz + 0.45, 0.28, 0.26, 0.065, lega(_A * 0.7), "coat_puffer", _C, "fix_glove", (0.2, 0.16, 0.15), o=-4)])
+head = face(_hd, _r, (0.94, 0.79, 0.7))
+eye = eyes(_hd, _r)
+hairs = union([hair(_hd, _r, "hair_x", (0.45, 0.3, 0.2), fr=0.2, back=0.35), hairlong(_hd, _r, 0.3, "hair_x", (0.45, 0.3, 0.2))])
+hat = furhat(_hd, _r, "hat_fur", (0.7, 0.7, 0.7))

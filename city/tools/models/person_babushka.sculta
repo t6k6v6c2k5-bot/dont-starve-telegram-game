@@ -1,0 +1,16 @@
+# person: old woman
+# A babushka: short and stout, a long wool coat, a printed headscarf, felt boots, a bag in one hand; small slow steps.
+_A = 15
+_hz = 0.7 + _bob * 0.5
+_r = 0.15
+_hd = _hz + 0.75
+_C = (0.7, 0.7, 0.7)
+legs = union([leg(-0.09, _hz, 0.35, 0.34, 0.08, lega(_A), legk(20, 1), "legs_x", (0.45, 0.42, 0.4), "fix_valenki", (0.25, 0.22, 0.2), bh=0.14), leg(0.09, _hz, 0.35, 0.34, 0.08, -lega(_A), legk(20, -1), "legs_x", (0.45, 0.42, 0.4), "fix_valenki", (0.25, 0.22, 0.2), bh=0.14)])
+coat = union([torso(_hz - 0.02, _hz + 0.53, 0.245, 0.19, "coat_tweed", _C, b=0.04), skirt(_hz - 0.45, _hz + 0.02, 0.235, 0.185, 1.22, "coat_tweed", _C)])
+collar = torus(0.1, 0.045, segs=16, rings=8) | scale(1, 0.9, 1) | move(0, 0, _hz + 0.55) | mat("coat2_fur", color=(0.6, 0.55, 0.5))
+_bagA = lega(-_A * 0.6)
+arms = union([arm(-0.245, _hz + 0.47, 0.27, 0.25, 0.075, _bagA, "coat_tweed", _C, "fix_glove", (0.3, 0.22, 0.18), e=8, o=6), arm(0.245, _hz + 0.47, 0.27, 0.25, 0.075, lega(_A * 0.6), "coat_tweed", _C, "fix_glove", (0.3, 0.22, 0.18), o=-6)])
+bag = carry(-0.27, _hz + 0.47, 0.56, _bagA, 0.09, 0.26, 0.24, "acc_leather", (0.6, 0.6, 0.6))
+head = face(_hd, _r, (0.92, 0.76, 0.66))
+eye = eyes(_hd, _r)
+kerchief = scarfhead(_hd, _r, "hue_shawl", (0.8, 0.3, 0.3))

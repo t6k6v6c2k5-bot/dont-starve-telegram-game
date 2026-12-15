@@ -1,0 +1,16 @@
+# person: adult man
+# A man in a short black leather jacket, dark jeans and a flat cap (the 'kepka'), hands in the pockets-ish.
+_A = 26
+_hz = 0.9 + _bob
+_r = 0.145
+_hd = _hz + 0.82
+_C = (0.7, 0.7, 0.7)
+legs = union([leg(-0.085, _hz, 0.45, 0.44, 0.075, lega(_A), legk(32, 1), "legs_denim", (0.45, 0.47, 0.52), "fix_shoe", (0.12, 0.1, 0.09), bh=0.09), leg(0.085, _hz, 0.45, 0.44, 0.075, -lega(_A), legk(32, -1), "legs_denim", (0.45, 0.47, 0.52), "fix_shoe", (0.12, 0.1, 0.09), bh=0.09)])
+jacket = torso(_hz - 0.08, _hz + 0.56, 0.215, 0.14, "coat_leather", _C)
+collar = union([box(0.12, 0.05, 0.12, at=(-0.07, -0.1, _hz + 0.56)) | rot(0, 0, 20), box(0.12, 0.05, 0.12, at=(0.07, -0.1, _hz + 0.56)) | rot(0, 0, -20), cyl(0.085, 0.1, segs=12, z0=_hz + 0.55)]) | mat("coat_leather", color=_C)
+zip = box(0.012, 0.01, 0.55, at=(0, -0.145, _hz + 0.22)) | mat("fix_zip", color=(0.55, 0.55, 0.55))
+arms = union([arm(-0.22, _hz + 0.5, 0.31, 0.28, 0.07, lega(-_A * 0.7), "coat_leather", _C, "skin_x", (0.9, 0.73, 0.62), o=4), arm(0.22, _hz + 0.5, 0.31, 0.28, 0.07, lega(_A * 0.7), "coat_leather", _C, "skin_x", (0.9, 0.73, 0.62), o=-4)])
+head = face(_hd, _r, (0.9, 0.73, 0.62))
+eye = eyes(_hd, _r)
+hairs = hair(_hd, _r, "hair_x", (0.3, 0.22, 0.16), fr=0.3, back=0.2)
+cap = flatcap(_hd, _r, "hat_tweed", (0.6, 0.6, 0.6))

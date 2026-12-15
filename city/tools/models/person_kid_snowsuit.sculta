@@ -1,0 +1,15 @@
+# person: kid
+# A small kid in a one-piece snowsuit, a knit hat with a pompom tied under the chin, a scarf, boots; a waddling walk.
+_A = 26
+_hz = 0.5 + _bob
+_r = 0.15
+_hd = _hz + 0.55
+_C = (0.72, 0.72, 0.72)
+legs = union([leg(-0.075, _hz, 0.25, 0.24, 0.075, lega(_A), legk(24, 1), "coat_ripstop", _C, "fix_boot", (0.2, 0.2, 0.25), bh=0.1), leg(0.075, _hz, 0.25, 0.24, 0.075, -lega(_A), legk(24, -1), "coat_ripstop", _C, "fix_boot", (0.2, 0.2, 0.25), bh=0.1)])
+body = torso(_hz - 0.08, _hz + 0.36, 0.17, 0.14, "coat_ripstop", _C, b=0.03)
+arms = union([arm(-0.17, _hz + 0.32, 0.18, 0.16, 0.06, lega(-_A * 0.8), "coat_ripstop", _C, "acc_x", (0.7, 0.7, 0.7), e=10, o=14), arm(0.17, _hz + 0.32, 0.18, 0.16, 0.06, lega(_A * 0.8), "coat_ripstop", _C, "acc_x", (0.7, 0.7, 0.7), e=10, o=-14)])
+sc = scarf(_hz + 0.37, 0.085, "hue_plaid", (0.8, 0.3, 0.3), end=0.16)
+head = face(_hd, _r, (0.96, 0.8, 0.72))
+eye = eyes(_hd, _r)
+hat = union([beanie(_hd, _r, "hat_knit", (0.75, 0.75, 0.75), h=1.1), pompom(_hd + 0.02, _r, "hat_knit", (0.75, 0.75, 0.75))])
+ties = [box(0.04, 0.04, 0.16, at=(d * _r * 1.02, -0.02, _hd - 0.05)) for d in [-1, 1]] | mat("hat_knit", color=(0.75, 0.75, 0.75))

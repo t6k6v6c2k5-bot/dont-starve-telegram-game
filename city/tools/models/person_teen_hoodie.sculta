@@ -1,0 +1,17 @@
+# person: teen man
+# A teenager: a hoodie under an open short puffer vest, a backpack, slim jeans, white trainers, hood up.
+_A = 28
+_hz = 0.86 + _bob
+_r = 0.14
+_hd = _hz + 0.75
+_C = (0.72, 0.72, 0.72)
+legs = union([leg(-0.075, _hz, 0.43, 0.42, 0.065, lega(_A), legk(36, 1), "legs_denim", (0.55, 0.58, 0.66), "fix_sneaker", (0.88, 0.88, 0.86), bh=0.08), leg(0.075, _hz, 0.43, 0.42, 0.065, -lega(_A), legk(36, -1), "legs_denim", (0.55, 0.58, 0.66), "fix_sneaker", (0.88, 0.88, 0.86), bh=0.08)])
+body = torso(_hz - 0.1, _hz + 0.5, 0.19, 0.13, "coat_jersey", _C)
+pocket = box(0.2, 0.03, 0.1, at=(0, -0.13, _hz + 0.05)) | mat("coat_jersey", color=_C)
+arms = union([arm(-0.2, _hz + 0.45, 0.28, 0.26, 0.062, lega(-_A * 0.8), "coat_jersey", _C, "skin_x", (0.93, 0.77, 0.66), o=4), arm(0.2, _hz + 0.45, 0.28, 0.26, 0.062, lega(_A * 0.8), "coat_jersey", _C, "skin_x", (0.93, 0.77, 0.66), o=-4)])
+pack = box(0.3, 0.14, 0.38, at=(0, 0.19, _hz + 0.3)) | bevel(all, 0.03) | mat("acc_ripstop", color=(0.65, 0.65, 0.65))
+straps = [box(0.04, 0.3, 0.03, at=(d, 0.02, _hz + 0.5)) for d in [-0.1, 0.1]] | mat("acc_ripstop", color=(0.65, 0.65, 0.65))
+head = face(_hd, _r, (0.93, 0.77, 0.66))
+eye = eyes(_hd, _r)
+hoodp = hood(_hd, _r, "coat_jersey", _C)
+strings = [box(0.015, 0.01, 0.12, at=(d, -0.14, _hz + 0.47)) for d in [-0.04, 0.04]] | mat("fix_string", color=(0.9, 0.9, 0.88))
