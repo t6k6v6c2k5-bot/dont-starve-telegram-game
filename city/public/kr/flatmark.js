@@ -6,7 +6,7 @@ import { getTile } from './data.js';
 import { K, wallHeight, pointInRing } from './draw.js';
 import { drawRoomOnWall } from './life.js';
 
-const CARD_W = 2.8, CARD_H = 1.4;
+const CARD_W = 3.6, CARD_H = 1.8;
 function occluded(b, x, y) {
   const t = b.tile; if (!t) return false;
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {

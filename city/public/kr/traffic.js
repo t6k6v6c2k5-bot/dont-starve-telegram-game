@@ -592,7 +592,7 @@ export function stepCrossers(life, dt, v, z) {
       w.wait += dt;
       let go;
       if (w.ctrl) go = pedLight(w.ctrl, w.roadAng, now) === 'g';
-      else go = !life.cars.some(c => { const ex = w.cr.x - c.x, ey = w.cr.y - c.y, d = Math.hypot(ex, ey); return d < 22 && (ex * c.dx + ey * c.dy) > 2 && c.v > 1; });
+      else go = !life.cars.some(c => { const ex = w.cr.x - c.x, ey = w.cr.y - c.y, d = Math.hypot(ex, ey); if (d < 18 && c.stuck > 6) c.zgo = now + 8; return d < 22 && (ex * c.dx + ey * c.dy) > 2 && (c.v > 1 || (d < 18 && c.zgo > now)); }); // a car that has waited at the zebra a while gets its turn (8 s to pull away)
       if (go) { w.state = 'cross'; w.dx = (w.ex - w.x); w.dy = (w.ey - w.y); }
     } else if (w.state === 'done') { // join the people on the pavement on the other side
       const q = project(w.road.pts, w.x, w.y), p0 = pointAt(w.road.pts, q.d);

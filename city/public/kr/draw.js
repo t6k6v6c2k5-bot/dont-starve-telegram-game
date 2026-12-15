@@ -7,7 +7,7 @@ import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrance
 import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
 import { bumpsOf } from './traffic.js';
 import { ASSET_V } from './assetv.js';
-import { yardGround, yardRoads, yardProp, roofSnow } from './yard.js';
+import { yardGround, yardRoads, yardProp, roofSnow, snowGrain } from './yard.js';
 
 export const K = 0.8;
 export function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
@@ -958,6 +958,7 @@ function polyHipRoof(ctx, b, outer, wallH, s) {
     const sun = -0.57 * f.nx + 0.82 * f.ny; // the low south-west sun on the snow
     const c = sun > 0.3 ? '#f6f8fa' : sun > -0.3 ? '#d3dce8' : '#aab8cc'; // three clear tones: the hip reads as a roof, not a slab
     poly(f.pts); ctx.fillStyle = ctx.strokeStyle = c; ctx.lineWidth = 0.05; ctx.fill(); ctx.stroke();
+    if (s >= 8) { ctx.save(); ctx.clip(); snowGrain(ctx, s, b.bb[0] - 1, b.bb[1] - zr * K - 2, b.bb[2] - b.bb[0] + 2, b.bb[3] - b.bb[1] + zr * K + 4); ctx.restore(); } // close-up grain (kr/yard.js)
     ctx.strokeStyle = roofCol; ctx.lineWidth = Math.max(0.25, 1.5 / s); // the eave: slate or rusty tin under the snow
     ctx.beginPath(); ctx.moveTo(...f.pts[0]); ctx.lineTo(...f.pts[1]); ctx.stroke();
     if (s >= 2) { ctx.strokeStyle = '#97a6bb'; ctx.lineWidth = Math.max(0.08, 1 / s); ctx.beginPath(); ctx.moveTo(...f.pts[1]); ctx.lineTo(...f.pts[2]); ctx.stroke(); } // hip line
@@ -1008,6 +1009,7 @@ function pitchedRoof(ctx, b, outer, wallH, s) {
       ctx.fillStyle = k === 1 ? '#f2f5f8' : '#c9d4e2'; // opaque snow: the sunny slope bright, the north one in cool shade // the sunny slope has thawed patchy, the shaded one keeps its snow
     }
     poly(sl.pts); ctx.fill();
+    if (s >= 8) { ctx.save(); ctx.clip(); snowGrain(ctx, s, b.bb[0] - 1, b.bb[1] - zr * K - 2, b.bb[2] - b.bb[0] + 2, b.bb[3] - b.bb[1] + zr * K + 4); ctx.restore(); poly(sl.pts); } // close-up grain (kr/yard.js)
     if (sl.pts.length === 3) { ctx.fillStyle = 'rgba(90,100,120,.12)'; ctx.fill(); } // the hip end turned away from the sun
     // eave strip where the roofing shows under the snow
     ctx.strokeStyle = roofCol; ctx.lineWidth = Math.max(0.22, 1.5 / s);
@@ -1089,7 +1091,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   const ts = tilesIn(x0 - 80, y0 - 80, x0 + cm + 80, y0 + cm + 120).map(([i, j]) => getTile(i, j)).filter(Boolean);
   ctx.save();
   ctx.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = s > 8; // closer than the 8 px/m ground textures: they are smoothed and the sharp grain goes on top (kr/yard.js)
   const pat = k => usePattern(ctx, k, x0, y0, s);
   ctx.fillStyle = pat('snow'); ctx.fillRect(x0, y0, cm, cm);
   const vis = a => !(a.bb[0] > x0 + cm || a.bb[2] < x0 || a.bb[1] > y0 + cm || a.bb[3] < y0);

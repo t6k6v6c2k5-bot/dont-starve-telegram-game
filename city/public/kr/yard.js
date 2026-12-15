@@ -91,7 +91,11 @@ function buildPlan(t) {
   }
   for (const b of blds) fillRing(b.rings[0], b.bb, BLD);
   // NEAR: within 1.5 m of a wall (a strip along the facade stays free: walkways, the drip line, the snow off the roof)
-  { const src = g.slice(); for (let cy = 2; cy < GN - 2; cy++) for (let cx = 2; cx < GN - 2; cx++) if (src[cy * GN + cx] & BLD) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) g[(cy + dy) * GN + cx + dx] |= NEAR; }
+  { // a separable 5x5 dilation: rows, then columns
+    const h = new Uint8Array(GN * GN);
+    for (let cy = 0; cy < GN; cy++) { const o = cy * GN; let run = -9; for (let cx = 0; cx < GN + 2; cx++) { if (cx < GN && g[o + cx] & BLD) run = cx; if (cx - run <= 4 && cx - 2 >= 0 && cx - 2 < GN) h[o + cx - 2] = 1; } }
+    for (let cx = 0; cx < GN; cx++) { let run = -9; for (let cy = 0; cy < GN + 2; cy++) { if (cy < GN && h[cy * GN + cx]) run = cy; if (cy - run <= 4 && cy - 2 >= 0 && cy - 2 < GN) g[(cy - 2) * GN + cx] |= NEAR; } }
+  }
   for (const r of roads) {
     const p = r.pts; let bb = r._bb; if (!bb) { bb = [1e9, 1e9, -1e9, -1e9]; for (let k = 0; k < p.length; k += 2) { bb[0] = Math.min(bb[0], p[k]); bb[1] = Math.min(bb[1], p[k + 1]); bb[2] = Math.max(bb[2], p[k]); bb[3] = Math.max(bb[3], p[k + 1]); } r._bb = bb; }
     if (bb[0] > X1 + 20 || bb[2] < X0 - 20 || bb[1] > Y1 + 20 || bb[3] < Y0 - 20) continue;
@@ -224,21 +228,29 @@ function buildPlan(t) {
   for (const a of areas) if (a.cls === 'play') plays.push([(a.bb[0] + a.bb[2]) / 2, (a.bb[1] + a.bb[3]) / 2]);
   const binsAt = []; for (const p of pts) if (p.kind === 'bins') binsAt.push([p.x, p.y]);
   const MASK = BLD | NEAR | ROAD | FOOT | TAKEN | PARK | NOYARD;
+  // the yard of a block is on its own side of the street: never across a through road
+  const bigRoads = roads.filter(r => r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter' || r.cls === 'res');
+  const cross = (ax, ay, bx, by, cx, cy, dx, dy) => { const d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx); if (!d) return false; const u = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d, v = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d; return u > 0 && u < 1 && v > 0 && v < 1; };
+  const overRoad = (ax, ay, bx, by) => { for (const r of bigRoads) { const p = r.pts; for (let k = 2; k < p.length; k += 2) if (cross(ax, ay, bx, by, p[k - 2], p[k - 1], p[k], p[k + 1])) return true; } return false; };
   for (const [b, ds] of byB) {
     if (b.lv < 3) continue;
     const cx = ds.reduce((s, d) => s + d.x, 0) / ds.length, cy = ds.reduce((s, d) => s + d.y, 0) / ds.length, d0 = ds[0];
     // the playground
     if (b.lv >= 4 && !plays.some(([x, y]) => dist(x, y, cx, cy) < 75)) {
       let best = null;
-      for (const dd of [16, 21, 26, 31, 12]) for (const lat of [0, -8, 8, -16, 16, -24, 24]) {
-        const x = Math.round(cx + d0.nx * dd + d0.ux * lat), y = Math.round(cy + d0.ny * dd + d0.uy * lat);
-        if (!inTile(x, y) || !free(x, y, 7, 5, MASK) || !free(x, y, 9, 7, ROAD | BLD)) continue;
+      const r0 = b.rings[0]; let back = 0; for (let k = 0; k < r0.length; k += 2) back = Math.max(back, -((r0[k] - cx) * d0.nx + (r0[k + 1] - cy) * d0.ny));
+      const spots = []; // the entrance side first, then behind the block
+      for (const dd of [16, 21, 26, 31, 12]) for (const lat of [0, -8, 8, -16, 16, -24, 24]) spots.push([cx + d0.nx * dd + d0.ux * lat, cy + d0.ny * dd + d0.uy * lat]);
+      for (const dd of [12, 17, 22, 28]) for (const lat of [0, -10, 10, -20, 20]) spots.push([cx - d0.nx * (back + dd) + d0.ux * lat, cy - d0.ny * (back + dd) + d0.uy * lat]);
+      for (const [sx0, sy0] of spots) {
+        const x = Math.round(sx0), y = Math.round(sy0);
+        if (!inTile(x, y) || !free(x, y, 7, 5, MASK) || !free(x, y, 9, 7, ROAD | BLD) || overRoad(cx, cy, x, y)) continue;
         best = [x, y]; break;
       }
       if (!best) for (const dd of [12, 16, 20]) for (const lat of [0, -6, 6, -12, 12]) { // a small one
         if (best) break;
         const x = Math.round(cx + d0.nx * dd + d0.ux * lat), y = Math.round(cy + d0.ny * dd + d0.uy * lat);
-        if (inTile(x, y) && free(x, y, 4.5, 3.5, MASK) && free(x, y, 6, 5, ROAD | BLD)) best = [x, y, 1];
+        if (inTile(x, y) && free(x, y, 4.5, 3.5, MASK) && free(x, y, 6, 5, ROAD | BLD) && !overRoad(cx, cy, x, y)) best = [x, y, 1];
       }
       if (best) {
         const [x, y, small] = best, W = small ? 4.5 : 7, H = small ? 3.5 : 5;
@@ -279,7 +291,7 @@ function buildPlan(t) {
       let placed = false;
       for (const dd of [10, 14, 18, 24, 8]) { for (const lat of [-14, 14, -22, 22, -6, 6, -30, 30]) {
         const x = Math.round(cx + d0.nx * dd + d0.ux * lat), y = Math.round(cy + d0.ny * dd + d0.uy * lat);
-        if (!inTile(x, y) || !free(x, y, kind === 'dryer' ? 3.4 : 2, 1.6, MASK | TREE) || !free(x, y, 4, 3, ROAD)) continue;
+        if (!inTile(x, y) || !free(x, y, kind === 'dryer' ? 3.4 : 2, 1.6, MASK | TREE) || !free(x, y, 4, 3, ROAD) || overRoad(cx, cy, x, y)) continue;
         if (kind === 'dryer') add.push(R() < 0.3 ? { kind: 'laundry', x, y, n: R() * 256 | 0, yard: 1 } : { kind: 'dryer', x, y, n: R() * 256 | 0, yard: 1 });
         else add.push({ kind: 'rack', x, y, n: (R() * 128 | 0) * 2, yard: 1 });
         take(x, y, 3.6, 1.8); placed = true; break;
@@ -329,8 +341,25 @@ function buildPlan(t) {
       const L = dist(sx, sy, x, y), n = Math.max(2, Math.round(L / 5)), nx = -(y - sy) / L, ny = (x - sx) / L, q = new Float32Array((n + 1) * 2);
       const bend = (R() - 0.5) * Math.min(4, L * 0.06);
       for (let k2 = 0; k2 <= n; k2++) { const f = k2 / n, w = k2 && k2 < n ? (R() - 0.5) * 0.5 + bend * Math.sin(f * Math.PI) : 0; q[2 * k2] = sx + (x - sx) * f + nx * w; q[2 * k2 + 1] = sy + (y - sy) * f + ny * w; }
-      let bb = [1e9, 1e9, -1e9, -1e9]; for (let k2 = 0; k2 < q.length; k2 += 2) { bb[0] = Math.min(bb[0], q[k2]); bb[1] = Math.min(bb[1], q[k2 + 1]); bb[2] = Math.max(bb[2], q[k2]); bb[3] = Math.max(bb[3], q[k2 + 1]); }
-      plan.paths.push({ pts: q, bb, w: k === 'poi' || k === 'door' ? 1.0 : 0.8, n: R() * 65536 | 0 });
+      // only the stretches over snow are trodden: over a drive, a car park or a pavement the path is just walked
+      const pn = R() * 65536 | 0, pw = k === 'poi' || k === 'door' ? 1.0 : 0.8;
+      let run = [];
+      const flush = () => {
+        if (run.length >= 4) {
+          const pp = new Float32Array(run), bb = [1e9, 1e9, -1e9, -1e9];
+          for (let k2 = 0; k2 < pp.length; k2 += 2) { bb[0] = Math.min(bb[0], pp[k2]); bb[1] = Math.min(bb[1], pp[k2 + 1]); bb[2] = Math.max(bb[2], pp[k2]); bb[3] = Math.max(bb[3], pp[k2 + 1]); }
+          plan.paths.push({ pts: pp, bb, w: pw, n: pn });
+        }
+        run = [];
+      };
+      for (let k2 = 2; k2 < q.length; k2 += 2) {
+        const ax = q[k2 - 2], ay = q[k2 - 1], bx = q[k2], by = q[k2 + 1], m = Math.max(1, Math.ceil(dist(ax, ay, bx, by) / 0.8));
+        for (let u = k2 === 2 ? 0 : 1; u <= m; u++) {
+          const x = ax + (bx - ax) * u / m, y = ay + (by - ay) * u / m;
+          if (at(x, y) & (ROAD | PARK | FOOT | BLD)) flush(); else run.push(x, y);
+        }
+      }
+      flush();
     }
   }
   for (const p of add) t.pts.push(p);
@@ -599,7 +628,7 @@ export function carSnow(ctx, c, seed) {
   const [L, W] = dims, hb = (seed >>> 5) & 3; if (hb === 0 && (seed & 64)) return; // one in eight was swept this morning
   const S = (a, b, z) => { const p = G(c, a, b); return [p[0], p[1] - z * K]; };
   const poly = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); };
-  const roofZ = model === 'niva' || model === 'tucson' ? 1.6 : 1.42, rf = L * 0.17, rr = -L * 0.19, rw = W * 0.7;
+  const roofZ = model === 'niva' || model === 'tucson' ? 1.6 : 1.42, rf = L * 0.13, rr = -L * 0.17, rw = W * 0.62;
   poly([S(rf, -rw, roofZ), S(rf, rw, roofZ), S(rr, rw, roofZ), S(rr, -rw, roofZ)], '#c9d4df');
   poly([S(rf - 0.05, -rw + 0.06, roofZ + 0.06), S(rf - 0.05, rw - 0.06, roofZ + 0.06), S(rr + 0.05, rw - 0.06, roofZ + 0.06), S(rr + 0.05, -rw + 0.06, roofZ + 0.06)], '#f4f7fa');
   if (hb === 3) { const kf = -L * 0.36, kb = -L / 2 + 0.25, kz = 0.98; poly([S(kf, -W * 0.55, kz), S(kf, W * 0.55, kz), S(kb, W * 0.5, kz - 0.04), S(kb, -W * 0.5, kz - 0.04)], 'rgba(244,248,251,.75)'); } // and on the boot
@@ -616,4 +645,9 @@ export function roofSnow(ctx, b, hk, s) {
     ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.7; ctx.stroke();
   }
   ctx.restore();
+}
+// the same grain on whatever is clipped (a roof slope), over the given rectangle
+export function snowGrain(ctx, s, x, y, w, h) {
+  if (s < 8) return;
+  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.fillStyle = detailPat(ctx, snowDetail(s), s); ctx.fillRect(x, y, w, h); ctx.restore();
 }
