@@ -152,6 +152,15 @@ function axisOf(ring) {
   for (let i = 0; i + 3 < ring.length; i += 2) { const dx = ring[i + 2] - ring[i], dy = ring[i + 3] - ring[i + 1], L = dx * dx + dy * dy; if (L > best) { best = L; ang = Math.atan2(dy, dx); } }
   return ang;
 }
+// even-odd over all rings in plain JS: isPointInPath on a Path2D costs a canvas round trip per grave
+function inRings(rings, x, y) {
+  let c = false;
+  for (const r of rings) for (let i = 0, n = r.length / 2, j = n - 1; i < n; j = i++) {
+    const yi = r[2 * i + 1], yj = r[2 * j + 1];
+    if ((yi > y) !== (yj > y) && x < (r[2 * j] - r[2 * i]) * (y - yi) / (yj - yi) + r[2 * i]) c = !c;
+  }
+  return c;
+}
 export function bakeCemeteries(ctx, areas, x0, y0, cm, s, inPath) {
   for (const a of areas) {
     if (a.cls !== 'cem') continue;
@@ -169,7 +178,7 @@ export function bakeCemeteries(ctx, areas, x0, y0, cm, s, inPath) {
         if ((h & 7) < 2) continue; // empty ground, a tree pit
         const u = i * PW + 0.85 + (((h >>> 9) & 7) - 3.5) * 0.06, v = j * RW + 1.2 + (((h >>> 27) & 7) - 3.5) * 0.08, x = u * ux + v * vx, y = u * uy + v * vy;
         if (x < a.bb[0] || x > a.bb[2] || y < a.bb[1] || y > a.bb[3] || x < x0 - 3 || x > x0 + cm + 3 || y < y0 - 3 || y > y0 + cm + 6) continue;
-        if (!inPath(a.path, x, y)) continue;
+        if (!inRings(a.rings, x, y)) continue;
         plots.push({ x, y, h });
       }
     }
@@ -179,6 +188,11 @@ export function bakeCemeteries(ctx, areas, x0, y0, cm, s, inPath) {
     for (let j = Math.floor(v0 / RW / 7) * 7; j <= v1 / RW; j += 7) { const v = j * RW + 1.2; ctx.moveTo(u0 * ux + v * vx, u0 * uy + v * vy); ctx.lineTo(u1 * ux + v * vx, u1 * uy + v * vy); }
     for (let i = Math.floor(u0 / PW / 16) * 16; i <= u1 / PW; i += 16) { const u = i * PW + 0.85; ctx.moveTo(u * ux + v0 * vx, u * uy + v0 * vy); ctx.lineTo(u * ux + v1 * vx, u * uy + v1 * vy); }
     ctx.save(); ctx.clip(a.path, 'evenodd'); ctx.stroke(); ctx.restore();
+    if (s <= 2) { // from afar a grave is a dot of granite and a fleck of colour: one path, no per-grave detail
+      ctx.fillStyle = '#2a2e33'; ctx.beginPath(); for (const p of plots) if ((p.h >>> 4) % 10 < 8) ctx.rect(p.x - vx * 0.95 - 0.3, p.y - vy * 0.95 - 0.8, 0.6, 0.8); ctx.fill();
+      ctx.fillStyle = '#c94a5a'; ctx.beginPath(); for (const p of plots) if (p.h & 16) ctx.rect(p.x - 0.3, p.y - 0.2, 0.6, 0.4); ctx.fill();
+      continue;
+    }
     const c0 = { dx: ux, dy: uy };
     for (const p of plots) {
       const c = { x: p.x, y: p.y, dx: vx, dy: vy }, h = p.h; void c0;

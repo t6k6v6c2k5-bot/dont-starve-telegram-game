@@ -585,9 +585,12 @@ function frame(now) {
   if (z >= VEC_MIN) {
     const cm = 512 / s;
     ctx.imageSmoothingEnabled = false;
+    const order = []; // bake from the middle of the screen outwards: what you look at appears first
     for (let cy = Math.floor(v.y0 / cm); cy <= Math.floor(v.y1 / cm); cy++)
-      for (let cx = Math.floor(v.x0 / cm); cx <= Math.floor(v.x1 / cm); cx++) {
-        if (cx < 0 || cy < 0 || cx * cm > MW || cy * cm > MH) continue;
+      for (let cx = Math.floor(v.x0 / cm); cx <= Math.floor(v.x1 / cm); cx++) if (!(cx < 0 || cy < 0 || cx * cm > MW || cy * cm > MH)) order.push([cx, cy, Math.hypot((cx + 0.5) * cm - cam.x, (cy + 0.5) * cm - cam.y)]);
+    order.sort((a, b) => a[2] - b[2]);
+    for (const [cx, cy] of order) {
+      {
         const c = getChunk(s, cx, cy, !BAKE && !frame.force && !VIDEO);
         if (c) { ctx.drawImage(c, cx * cm, cy * cm, cm + 0.5 / z, cm + 0.5 / z); continue; }
         missing = true;
@@ -658,6 +661,11 @@ function frame(now) {
   for (const b of life.belaz || []) if (inV(b.x, b.y, 15)) items.push({ y: b.y, belaz: b });
   for (const b of life.balls) items.push({ y: Math.max(b.y0, b.y1), ball: b });
   if (z >= 3 && night < 0.55) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null) { const a = strollAt(r, h, time); if (inV(a.x, a.y, 4)) items.push({ y: a.y, av: a }); }
+  if (!BAKE && !frame.force && !VIDEO) { // spend this frame's sprite budget on the houses nearest the middle of the screen first
+    const bl = []; for (const it of items) if (it.b) bl.push([it.b, Math.hypot((it.b.bb[0] + it.b.bb[2]) / 2 - cam.x, (it.b.bb[1] + it.b.bb[3]) / 2 - cam.y)]);
+    bl.sort((a, b) => a[1] - b[1]);
+    for (const [b] of bl) if (!buildingSprite(b, s, 'day', true)) break;
+  }
   items.sort((a, b) => a.y - b.y);
   ctx.imageSmoothingEnabled = false;
   for (const it of items) {
