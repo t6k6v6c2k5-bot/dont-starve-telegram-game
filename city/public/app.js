@@ -676,7 +676,7 @@ function showNews() {
   const n = Math.min(state.pop || state.residents.length, shownN);
   const evs = (state.events || []).slice(0, 8);
   const ev = evs.length ? evs[newsI++ % evs.length] : null;
-  $('news').textContent = ev ? ev[1] : (n ? 'В Кривом Роге уже ' + n + ' жителей' : 'Кривой Рог ждёт первых жителей');
+  $('news').textContent = ev ? ev[1] : (n ? 'В Кривом Роге уже ' + n + ' ' + plural(n, 'житель', 'жителя', 'жителей') : 'Кривой Рог ждёт первых жителей');
 }
 setInterval(() => { if (appVisible()) showNews(); }, 4000);
 $('news').onclick = () => { const m = $('news').textContent.match(/@([a-z0-9._]+)/i); if (m) select(m[1]); };

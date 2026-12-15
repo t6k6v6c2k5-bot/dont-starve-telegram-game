@@ -113,9 +113,10 @@ async function sync(request, env) {
 
   for (let i = 0; i < stmts.length; i += 90) await db.batch(stmts.slice(i, i + 90));
 
-  if (newcomers.length > 3) events.push(`В город переехали ${newcomers.length} новых жителей`);
+  const few = n => n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14); // 2, 3, 4, 22…: «жителя»
+  if (newcomers.length > 3) events.push(`В город переехали ${newcomers.length} ${few(newcomers.length) ? 'новых жителя' : 'новых жителей'}`);
   for (const u of newcomers.slice(-3)) events.push(`@${u} переехал(а) в город`);
-  if (leaving.length) events.push(leaving.length === 1 ? `@${leaving[0]} уехал(а) из города` : `${leaving.length} жителей уехали из города`);
+  if (leaving.length) events.push(leaving.length === 1 ? `@${leaving[0]} уехал(а) из города` : `${leaving.length} ${few(leaving.length) ? 'жителя' : 'жителей'} уехали из города`);
   await addEvents(db, events);
   return json({ ok: true, added: newcomers.length, left: leaving.length, total: population - leaving.length });
 }
