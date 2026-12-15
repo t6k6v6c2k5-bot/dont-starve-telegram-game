@@ -133,7 +133,7 @@ export class Life {
         const B = w.waitBus; B.t += dt; w.idle = true; w.dx = B.fx; w.dy = B.fy;
         if ((B.scan -= dt) <= 0) {
           B.scan = 0.5;
-          const bus = this.cars.find(c => (c.type === 'bus' || c.type === 'trolley') && c.dwell > 0 && Math.hypot(c.x - w.x, c.y - w.y) < 15);
+          const bus = this.cars.find(c => (c.type === 'bus' || c.type === 'trolley') && c.dwell > 0 && Math.abs(c.x - w.x) < 22 && Math.abs(c.y - w.y) < 22 && Math.min(...[-5, 0, 5].map(k => Math.hypot(c.x + c.dx * k - w.x, c.y + c.dy * k - w.y))) < 15);
           if (bus) { // walk up to the door on the kerb side
             const sd = ((w.x - bus.x) * -bus.dy + (w.y - bus.y) * bus.dx) > 0 ? 1 : -1, [gx, gy] = G(bus, (R() - 0.3) * 3, sd * 1.7);
             const L = Math.hypot(gx - w.x, gy - w.y) || 1;

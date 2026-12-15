@@ -113,6 +113,140 @@ function benchRoutes(a) {
   return (a._routes = routes);
 }
 
+// ---------------------------------------------------------------- the haul cycle
+// Each pit gets a plan: rope shovels (ЭКГ) on a deep bench, a ramp up to the rim road, a tipping point on the rim
+// with its spoil heap. A BelAZ drives empty down the ramp, waits its turn under a shovel, takes four buckets,
+// climbs the ramp loaded in its own dust, turns and backs up to the berm, tips the body and drives off again.
+function loopDelta(rt, from, to) { const L = rt.len; return ((to - from) % L + L) % L; } // forward distance on the loop
+function quarryPlan(a) {
+  if (a._plan) return a._plan;
+  const routes = benchRoutes(a), cx = (a.bb[0] + a.bb[2]) / 2, cy = (a.bb[1] + a.bb[3]) / 2;
+  const j = routes.length > 1 ? Math.min(routes.length - 1, 2) : 0, r0 = routes[0], rj = routes[j];
+  const out = (p, k) => { const ox = p.x - cx, oy = p.y - cy, L = Math.hypot(ox, oy) || 1; return { x: p.x + ox / L * k, y: p.y + oy / L * k, ox: ox / L, oy: oy / L }; };
+  let ramp = null;
+  if (j) { // the ramp leaves the rim road and runs down across the benches at a slant
+    const d0 = r0.len * 0.1, P0 = pointAt(r0.pts, d0), q = project(rj.pts, P0.x, P0.y), dj = (q.d + 70) % rj.len, Pj = pointAt(rj.pts, dj);
+    ramp = { d0, dj, P0, Pj };
+  }
+  const excs = [], n = a.area > 2e6 ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    const d = ((ramp ? ramp.dj : 0) + rj.len * (0.22 + 0.4 * i)) % rj.len, p = pointAt(rj.pts, d), o = out(p, 9);
+    excs.push({ kind: 'exc', a, d, x: o.x, y: o.y, ox: o.ox, oy: o.oy, t: Math.random() * 7, truck: null, ang: Math.atan2(o.oy, o.ox), drop: [], seed: i * 77 + 13 });
+  }
+  const dd = ((ramp ? ramp.d0 : 0) + r0.len * 0.5) % r0.len, pd = pointAt(r0.pts, dd), oh = out(pd, 11);
+  const heap = { kind: 'heap', a, x: oh.x, y: oh.y, ox: oh.ox, oy: oh.oy, fresh: 0.3, seed: (a.area | 0) % 997 };
+  return (a._plan = { routes, j, ramp, excs, dump: { d: dd, busy: null, heap } });
+}
+// the next leg: drive along the bench road to a point, or along the ramp, or work at a station
+function nextLeg(b) {
+  const P = b.plan, rt = P.routes[b.ri];
+  const go = (to, then) => { const f = loopDelta(rt, b.d, to); b.dirn = f <= rt.len / 2 ? 1 : -1; b.left = b.dirn > 0 ? f : rt.len - f; b.then = then; b.ph = 'drive'; };
+  if (!b.loaded) {
+    if (b.ri !== P.j) { if (P.ramp) go(P.ramp.d0, 'rampDown'); else b.ri = P.j; return; }
+    const e = P.excs.reduce((m, e) => (!m || (e.q || 0) < (m.q || 0) ? e : m), null); b.exc = e; e.q = (e.q || 0) + 1;
+    go(e.d, 'load');
+  } else {
+    if (b.ri !== 0) { go(P.ramp.dj, 'rampUp'); return; }
+    go(P.dump.d, 'dump');
+  }
+}
+function arrive(b, R) {
+  const P = b.plan;
+  if (b.then === 'rampDown' || b.then === 'rampUp') {
+    const up = b.then === 'rampUp', A = up ? P.ramp.Pj : P.ramp.P0, B = up ? P.ramp.P0 : P.ramp.Pj;
+    b.ph = 'ramp'; b.line = { ax: A.x, ay: A.y, bx: B.x, by: B.y, L: Math.hypot(B.x - A.x, B.y - A.y), s: 0, ri: up ? 0 : P.j, d: up ? P.ramp.d0 : P.ramp.dj };
+  } else if (b.then === 'load') { b.ph = 'queue'; }
+  else if (b.then === 'dump') { b.ph = 'queueDump'; }
+  else nextLeg(b);
+  void R;
+}
+function placeOnRoute(b) {
+  const rt = b.plan.routes[b.ri], p = pointAt(rt.pts, b.d), lane = 2.6 * b.dirn; // keep right: two lanes on the haul road
+  b.x = p.x - p.dy * lane; b.y = p.y + p.dx * lane; b.dx = p.dx * b.dirn; b.dy = p.dy * b.dirn;
+}
+function dustAt(b, a, k, R) { // a puff of red-grey dust behind the wheels
+  const rx = b.x - b.dx * a, ry = b.y - b.dy * a;
+  (b.dust || (b.dust = [])).push({ x: rx + (R() - 0.5) * 5, y: ry + (R() - 0.5) * 3, z: 0.6 + R(), vx: (R() - 0.5) * 0.8 + 0.6, vz: 0.4 + R() * 0.5, r: 0.8 + R() * 0.6 * k, t: 0, T: 2.5 + R() * 2 * k });
+}
+function stepBelaz(life, dt, v, z, R, inV) {
+  life.belaz = (life.belaz || []).filter(b => inV(b.x, b.y, 300));
+  if (z >= 0.8) for (const a of META.big || []) {
+    if (a.cls !== 'quarry' || a.area < 300000 || a.bb[2] < v.x0 - 50 || a.bb[0] > v.x1 + 50 || a.bb[3] < v.y0 - 50 || a.bb[1] > v.y1 + 50) continue;
+    const routes = benchRoutes(a); if (!routes.length) continue;
+    const P = quarryPlan(a);
+    for (const e of [...P.excs, P.dump.heap]) if (!life.belaz.includes(e) && inV(e.x, e.y, 300)) life.belaz.push(e);
+    const mine = life.belaz.filter(b => b.a === a && b.kind === 'truck').length, want = Math.min(10, Math.round(a.area / 400000) + 2);
+    if (mine < want && R() < 0.1) {
+      const loaded = R() < 0.5, ri = R() < 0.5 ? 0 : P.j, rt = routes[ri];
+      const b = { kind: 'truck', a, plan: P, ri, d: R() * rt.len, dirn: 1, sp: 7 + R() * 3, loaded, fill: loaded ? 1 : 0, tip: 0, x: 0, y: 0, dx: 1, dy: 0, col: R() < 0.8 ? '#c8a018' : '#b8b2a6', seed: R() * 1e6 | 0 };
+      nextLeg(b); placeOnRoute(b);
+      if (inV(b.x, b.y, -10) && (life.age || 0) > 3) continue; // do not pop up in plain sight
+      life.belaz.push(b);
+    }
+  }
+  const trucks = life.belaz.filter(b => b.kind === 'truck');
+  for (const e of life.belaz) if (e.kind === 'exc') { e.q = trucks.filter(b => b.exc === e && b.ph !== 'load').length; if (e.truck && !trucks.includes(e.truck)) e.truck = null; }
+  for (const a of new Set(trucks.map(b => b.plan))) if (a.dump.busy && !trucks.includes(a.dump.busy)) a.dump.busy = null;
+  for (const b of trucks) {
+    const P = b.plan, sp = b.sp * (b.loaded ? 0.65 : 1);
+    b.mv = 0;
+    if (b.ph === 'drive') {
+      const rt = P.routes[b.ri];
+      // keep distance behind a truck ahead going the same way (the queue at a shovel or at the tipping point)
+      let gap = Infinity;
+      for (const o of trucks) if (o !== b && o.ri === b.ri && (o.ph !== 'ramp') && (o.dirn === b.dirn || o.ph !== 'drive')) { const f = b.dirn > 0 ? loopDelta(rt, b.d, o.d) : loopDelta(rt, o.d, b.d); if (f > 0 && f < gap) gap = f; }
+      const st = b.then === 'load' ? b.exc && b.exc.truck && b.exc.truck !== b : b.then === 'dump' ? P.dump.busy && P.dump.busy !== b : false;
+      let lim = gap - 16; if (st) lim = Math.min(lim, b.left - 20);
+      const step = Math.max(0, Math.min(sp * dt, lim, b.left));
+      b.d = ((b.d + b.dirn * step) % rt.len + rt.len) % rt.len; b.left -= step; b.mv = step / dt;
+      placeOnRoute(b);
+      if (b.left <= 0.05) {
+        if (b.then === 'load') { if (!b.exc.truck) { b.exc.truck = b; b.ph = 'load'; } }
+        else if (b.then === 'dump') { if (!P.dump.busy) { P.dump.busy = b; b.ph = 'dump'; b.tt = 0; b.h0 = Math.atan2(b.dy, b.dx); } }
+        else arrive(b, R);
+      }
+    } else if (b.ph === 'ramp') {
+      const l = b.line; l.s = Math.min(l.L, l.s + sp * (b.loaded ? 0.75 : 1) * dt); b.mv = sp;
+      const k = l.s / l.L; b.x = l.ax + (l.bx - l.ax) * k; b.y = l.ay + (l.by - l.ay) * k; b.dx = (l.bx - l.ax) / l.L; b.dy = (l.by - l.ay) / l.L;
+      if (l.s >= l.L) { b.ri = l.ri; b.d = l.d; b.line = null; nextLeg(b); placeOnRoute(b); }
+    } else if (b.ph === 'load') {
+      if (b.fill >= 1) { b.loaded = true; b.exc.truck = null; b.exc = null; nextLeg(b); }
+    } else if (b.ph === 'dump') { // turn and back up to the berm, raise the body, pour, lower it, turn back
+      b.tt += dt; const t = b.tt, h = P.dump.heap, hin = Math.atan2(-h.oy, -h.ox); // face into the pit, the tail to the berm
+      let dh = ((hin - b.h0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const turn = t < 3 ? t / 3 : t < 12 ? 1 : Math.max(0, 1 - (t - 12) / 2.5), ang = b.h0 + dh * (turn * turn * (3 - 2 * turn));
+      b.dx = Math.cos(ang); b.dy = Math.sin(ang);
+      const rt = P.routes[b.ri], p = pointAt(rt.pts, b.d), back = 4.5 * turn; b.x = p.x + h.ox * back; b.y = p.y + h.oy * back;
+      b.tip = t < 3.5 ? 0 : t < 6 ? (t - 3.5) / 2.5 : t < 9.5 ? 1 : t < 12 ? 1 - (t - 9.5) / 2.5 : 0;
+      if (t > 5 && t < 9.5) { b.fill = Math.max(0, b.fill - dt / 4); h.fresh = Math.min(1, h.fresh + dt / 30); if (R() < dt * 8) { const rx = b.x - b.dx * 7, ry = b.y - b.dy * 7; (b.dust || (b.dust = [])).push({ x: rx + (R() - 0.5) * 6, y: ry + (R() - 0.5) * 3, z: 1 + R() * 2, vx: 0.6 + (R() - 0.5), vz: 1 + R(), r: 1.4 + R(), t: 0, T: 4 + R() * 2 }); } }
+      if (t > 14.5) { b.loaded = false; b.fill = 0; b.tip = 0; P.dump.busy = null; nextLeg(b); placeOnRoute(b); }
+      if (turn > 0 && turn < 1) b.mv = 2;
+    } else if (b.ph === 'queue' || b.ph === 'queueDump') { b.ph = 'drive'; b.left = 0; }
+    // dust: always some off the haul road, a cloud behind a loaded truck on the ramp
+    if (b.mv > 1) { const k = b.ph === 'ramp' && b.loaded ? 3 : b.loaded ? 1.2 : 0.6; if (R() < dt * 5 * k) dustAt(b, 5.5, k, R); }
+    if (b.dust) { for (const p of b.dust) { p.t += dt; p.x += p.vx * dt; p.z += p.vz * dt; p.vz *= 0.98; p.r += 0.9 * dt; } b.dust = b.dust.filter(p => p.t < p.T); }
+  }
+  // the shovels: dig into the face, swing over the body, open the dipper, swing back; four passes to a truck
+  for (const e of life.belaz) {
+    if (e.kind === 'heap') { e.fresh = Math.max(0.15, e.fresh - dt / 400); continue; }
+    if (e.kind !== 'exc') continue;
+    const T = 7.5, tr = e.truck;
+    e.t += dt * (tr ? 1 : 0.6);
+    const ph = (e.t % T) / T, face = Math.atan2(e.oy, e.ox);
+    let to = face;
+    if (tr) to = Math.atan2(tr.y - e.y, tr.x - e.x);
+    const sw = ph < 0.35 ? 0 : ph < 0.55 ? (ph - 0.35) / 0.2 : ph < 0.72 ? 1 : ph < 0.92 ? 1 - (ph - 0.72) / 0.2 : 0;
+    const s = sw * sw * (3 - 2 * sw); let dA = ((to - face + Math.PI * 3) % (Math.PI * 2)) - Math.PI; if (!tr) dA = 0.5;
+    e.ang = face + dA * s; e.ph = ph; e.dig = ph < 0.35 ? ph / 0.35 : 0;
+    const dumping = tr && ph > 0.58 && ph < 0.72;
+    if (dumping && R() < dt * 40) { const bx = e.x + Math.cos(e.ang) * 12, by = e.y + Math.sin(e.ang) * 12; e.drop.push({ x: bx + (R() - 0.5) * 2.4, y: by + (R() - 0.5) * 1.6, z: 8 + R() * 1.5, vz: -R() * 2, t: 0, c: R() < 0.6 ? '#7f3e29' : R() < 0.5 ? '#5c2c1e' : '#a4553a' }); }
+    if (tr && e.lastPh !== undefined && e.lastPh < 0.72 && ph >= 0.72) tr.fill = Math.min(1, tr.fill + 0.26);
+    e.lastPh = ph;
+    for (const p of e.drop) { p.t += dt; p.vz -= 22 * dt; p.z += p.vz * dt; }
+    e.drop = e.drop.filter(p => p.z > 5.2);
+  }
+}
+
 // ---------------------------------------------------------------- per frame
 export function stepIndustry(life, dt, v, z) {
   const R = Math.random, inV = (x, y, m) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
@@ -124,29 +258,99 @@ export function stepIndustry(life, dt, v, z) {
     if (pool.length) { const r = pool[R() * pool.length | 0]; life.trains.push(makeTrain(r, !!(r.flags & 4) || R() < 0.5, R)); }
   }
   for (const m of life.trains) {
-    if (m.wait > 0) { m.wait -= dt; continue; }
-    advance(m, m.sp * dt, ['rail']);
-    if (m.rev) m.wait = 6 + R() * 10; // a shunter stops at the end of the siding before pulling back
-    trail(m); placeCars(m);
-  }
-  life.trains = life.trains.filter(m => !m.dead);
-  // haul trucks in the quarries
-  life.belaz = (life.belaz || []).filter(b => inV(b.x, b.y, 300));
-  if (z >= 0.8) for (const a of META.big || []) {
-    if (a.cls !== 'quarry' || a.area < 300000 || a.bb[2] < v.x0 - 50 || a.bb[0] > v.x1 + 50 || a.bb[3] < v.y0 - 50 || a.bb[1] > v.y1 + 50) continue;
-    const routes = benchRoutes(a); if (!routes.length) continue;
-    const mine = life.belaz.filter(b => b.a === a).length, want = Math.min(10, Math.round(a.area / 400000) + 2);
-    if (mine < want && R() < 0.1) {
-      const rt = routes[R() * routes.length | 0];
-      life.belaz.push({ a, rt, d: R() * rt.len, dirn: R() < 0.5 ? 1 : -1, sp: 6 + R() * 4, loaded: R() < 0.5, x: 0, y: 0, dx: 1, dy: 0, col: R() < 0.8 ? '#c8a018' : '#b8b2a6' });
+    const was = m.wait > 0;
+    if (m.wait > 0) { m.wait -= dt; m.mv = 0; }
+    else {
+      advance(m, m.sp * dt, ['rail']); m.odo = (m.odo || 0) + m.sp * dt; m.mv = m.sp;
+      if (m.rev) { m.wait = 6 + R() * 10; m.notch = 0; } // a shunter stops at the end of the siding before pulling back
+      trail(m); placeCars(m);
+    }
+    if (was && !(m.wait > 0)) m.notch = 3; // pulling away: the diesel opens up
+    m.notch = Math.max(0, (m.notch || 0) - dt);
+    for (const c of m.cars) { c.odo = m.odo || 0; c.mv = m.mv; c.hot = c.kind === 'ladle'; }
+    // the shunter's exhaust: lazy puffs idling, a dark burst when it pulls away
+    const lc = m.cars.find(c => c.kind === 'loco');
+    if (lc && z >= 1.5 && inV(lc.x, lc.y, 40)) {
+      const rate = m.notch > 0 ? 9 : m.mv > 0 ? 3 : 1;
+      if (R() < dt * rate) { const ex = lc.x + lc.dx * 3, ey = lc.y + lc.dy * 3; life.smoke.push({ x: ex + (R() - 0.5) * 0.3, y: ey, z: 4.6, vx: 0.6 + R() * 0.6 - lc.dx * m.mv * 0.3, vz: m.notch > 0 ? 2.6 : 1.2 + R() * 0.5, r: m.notch > 0 ? 0.55 : 0.35, gr: m.notch > 0 ? 1.1 : 0.6, t: 0, T: m.notch > 0 ? 3.5 : 2.5, big: false }); }
     }
   }
-  for (const b of life.belaz) {
-    b.d = (b.d + b.dirn * b.sp * (b.loaded ? 0.7 : 1) * dt + b.rt.len) % b.rt.len;
-    const p = pointAt(b.rt.pts, b.d); b.x = p.x; b.y = p.y; b.dx = p.dx * b.dirn; b.dy = p.dy * b.dirn;
-    b.cycle = (b.cycle || 40 + R() * 60) - dt;
-    if (b.cycle <= 0) { b.loaded = !b.loaded; b.cycle = 60 + R() * 80; } // loaded at the excavator face, emptied at the crusher
+  life.trains = life.trains.filter(m => !m.dead);
+  stepBelaz(life, dt, v, z, R, inV);
+}
+
+// ---------------------------------------------------------------- night: lights that must shine through the dark
+// Called after the night multiply: headlamps and their pools, beacons, ladle glow, tail and turn lamps of the cars.
+const glows = new Map();
+function glowSprite(rgb) {
+  let c = glows.get(rgb); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  rg.addColorStop(0, `rgba(${rgb},1)`); rg.addColorStop(0.35, `rgba(${rgb},.35)`); rg.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+  glows.set(rgb, c); return c;
+}
+const glow = (ctx, rgb, x, y, rx, ry, a) => { ctx.globalAlpha = a; ctx.drawImage(glowSprite(rgb), x - rx, y - ry, rx * 2, ry * 2); };
+const PT = (c, a, b, z) => [c.x + c.dx * a - c.dy * b, c.y + c.dy * a + c.dx * b - z * 0.8];
+function beam(ctx, c, a0, len, w0, w1, alpha) { // a pool of headlight on the ground ahead
+  const hx = c.dx, hy = c.dy, nx = -hy, ny = hx, gx = c.x + hx * a0, gy = c.y + hy * a0, ex = gx + hx * len, ey = gy + hy * len;
+  const g = ctx.createLinearGradient(gx, gy, ex, ey); g.addColorStop(0, `rgba(255,238,195,${alpha})`); g.addColorStop(1, 'rgba(255,230,180,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(gx + nx * w0, gy + ny * w0); ctx.lineTo(ex + nx * w1, ey + ny * w1); ctx.lineTo(ex - nx * w1, ey - ny * w1); ctx.lineTo(gx - nx * w0, gy - ny * w0); ctx.fill();
+}
+import { turnSide } from './vehicles.js';
+export function drawIndustryLights(ctx, life, night, time, inV) {
+  if (!(night > 0.05)) return;
+  const n = Math.min(1, night);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  // the cars: tail lamps, brake lamps, the blinking indicator on the side of the turn
+  for (const c of life.cars || []) {
+    if (!inV(c.x, c.y, 10) || (c.fade !== undefined && c.fade < 0.3)) continue;
+    const L = c.type === 'trolley' ? 12 : c.type === 'bus' ? 7 : c.type === 'truck' ? 7 : 4.3, W = c.type === 'car' || c.type === 'police' ? 0.75 : 1.05, lift = (c.z || 0) * 0.8;
+    const brake = c.v !== undefined && c.v < 2 && c.sp > 0;
+    if (c.type === 'car' || c.type === 'police') for (const sg of [-1, 1]) { // the bus/truck tails are lit by the street pass already
+      const p = PT(c, -L / 2, sg * W * 0.8, 0.85); p[1] -= lift;
+      glow(ctx, '255,40,30', p[0], p[1], brake ? 1.3 : 0.8, brake ? 0.9 : 0.55, (brake ? 0.95 : 0.6) * n);
+      if (c.dy < 0.1) { ctx.globalAlpha = n; ctx.fillStyle = brake ? '#ff4a3a' : '#c8301e'; ctx.fillRect(p[0] - 0.12, p[1] - 0.06, 0.24, 0.12); }
+    }
+    const ts = turnSide(c);
+    if (ts && Math.floor(time * 3 + (c.seed % 5) * 0.2) % 2 === 0) for (const a of [L / 2, -L / 2]) {
+      const p = PT(c, a, ts * W * 0.95, 0.8); p[1] -= lift;
+      glow(ctx, '255,170,40', p[0], p[1], 1.2, 0.8, 0.9 * n); ctx.globalAlpha = n; ctx.fillStyle = '#ffc04a'; ctx.fillRect(p[0] - 0.12, p[1] - 0.08, 0.24, 0.16);
+    }
   }
+  // trains: the shunter's headlamp and its pool on the sleepers, red marker lamps on the tail, ladles glowing
+  for (const m of life.trains || []) for (let i = 0; i < m.cars.length; i++) {
+    const c = m.cars[i]; if (!inV(c.x, c.y, 30)) continue;
+    const L = c.len;
+    if (c.kind === 'loco' || (c.kind === 'emu' && i === 0)) {
+      beam(ctx, c, L / 2, 26, 1.2, 4.5, 0.32 * n);
+      for (const b of [-0.6, 0.6]) { const p = PT(c, L / 2 + 0.05, b, 1.6); glow(ctx, '255,244,214', p[0], p[1], 1.6, 1.1, 0.9 * n); }
+      const p = PT(c, L / 2 + 0.05, 0, 4.0); glow(ctx, '255,244,214', p[0], p[1], 1.4, 1.0, 0.8 * n);
+    }
+    if (i === m.cars.length - 1) for (const b of [-0.9, 0.9]) { const p = PT(c, -L / 2 - 0.05, b, 1.4); glow(ctx, '255,40,30', p[0], p[1], 0.9, 0.6, 0.8 * n); }
+    if (c.kind === 'emu') for (let a = -L / 2 + 2; a <= L / 2 - 2; a += 2.2) { const p = PT(c, a, c.dx >= 0 ? 1.56 : -1.56, 2.6); glow(ctx, '255,220,160', p[0], p[1], 1.1, 0.7, 0.35 * n); }
+    if (c.kind === 'ladle') { // the pot's mouth and the heat around it, flickering; light thrown on the snow
+      const f = 0.85 + 0.15 * Math.sin(time * 9 + c.x) * Math.sin(time * 5.3 + c.y), p = PT(c, 0, 0, 3.4), g = PT(c, 0, 0, 0);
+      glow(ctx, '255,110,30', g[0], g[1], 9, 5, 0.55 * n * f);
+      glow(ctx, '255,150,50', p[0], p[1], 3.6, 2.6, 0.9 * n * f);
+      glow(ctx, '255,220,120', p[0], p[1] - 0.2, 1.4, 0.7, n * f);
+    }
+  }
+  // the pit: BelAZ headlamps and beacons, floodlights on the shovels, the hot spot where trucks tip
+  for (const b of life.belaz || []) {
+    if (!inV(b.x, b.y, 30)) continue;
+    if (b.kind === 'exc') {
+      const ca = Math.cos(b.ang), sa = Math.sin(b.ang), c = { x: b.x, y: b.y, dx: ca, dy: sa };
+      const g = PT(c, 10, 0, 0); glow(ctx, '255,236,190', g[0], g[1], 10, 6, 0.45 * n);
+      for (const bb of [-2.2, 2.2]) { const p = PT(c, 2.0, bb, 6.6); glow(ctx, '255,240,205', p[0], p[1], 1.6, 1.1, 0.9 * n); }
+      continue;
+    }
+    if (b.kind !== 'truck') continue;
+    const c = { x: b.x, y: b.y, dx: b.dx, dy: b.dy };
+    if (b.mv > 0 || b.ph === 'load') beam(ctx, c, 6, 30, 2.6, 7, 0.34 * n);
+    for (const bb of [-1.7, 1.7]) { const p = PT(c, 5.8, bb, 3.3); glow(ctx, '255,244,214', p[0], p[1], 1.5, 1.0, n); }
+    for (const bb of [-2.6, 2.6]) { const p = PT(c, -5.9, bb, 2.2); glow(ctx, '255,40,30', p[0], p[1], 1.0, 0.7, 0.8 * n); }
+    if (Math.floor(time * 2.5 + (b.seed || 0) % 7) % 2 === 0) { const p = PT(c, 3.6, -0.6, 5.6); glow(ctx, '255,160,30', p[0], p[1], 2.4, 1.8, 0.9 * n); }
+  }
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- lift gates with the guard booth

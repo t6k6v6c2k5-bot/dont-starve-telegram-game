@@ -182,6 +182,8 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
     const ony = w.ony ?? w.ny; // the card turns every wall to the viewer: decide by the wall's real direction
     if (!A.sec && (A.house || A.shop || A.school || A.hosp || A.office) && !w.inner && w.L > 5 && (ony > 0.5 || (w.L > 12 && ony > -0.3))) doors.add(Math.floor(nb / 2));
     const shopsHere = b.signs && b.signs.length && !w.inner && ony > 0.4 && w.L > 10; // real shops only
+    // the street side of a five- or nine-storey block (no entrances on it): some ground-floor flats are shops now
+    const convHere = !shopsHere && !idx.length && s >= 2 && !w.inner && w.L > 14 && (an === 'k5p' || an === 'k5b' || an === 'p9' || an === 'p9b');
     for (let f = 0; f < lv; f++) {
       const z0 = zf(f), fh = fhOf(f);
       for (let i = 0; i < nb; i++) {
@@ -193,10 +195,14 @@ export function drawFacade(ctx, b, walls, s, emi, litFrac, wallH) {
           stairWindow(ctx, w, t, z0 - fh * 0.5, A, s, emi, litFrac, h); continue;
         }
         if (f === 0 && (A.shop || (shopsHere && an !== 'k5p' && an !== 'k5b' ? true : shopsHere && (h % 3 === 0)))) { shopfront(ctx, w, t, z0, fh, A, s, emi, h); continue; }
+        if (f === 0 && convHere && i > 0 && i < nb - 1 && !doors.has(i - 1) && !doors.has(i + 1) && hsh(b.seed, i, 91) % 7 === 0) { convertedShop(ctx, w, t, z0, fh, A, s, emi, light, h, hsh(b.seed, i, 17)); continue; }
         flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, base);
       }
     }
     for (const a of arcs) archway(ctx, w, a, archH, A, s, emi, light, base);
+    if (A.shop && !(b.signs && b.signs.length) && !w.inner && w.L > 5 && s >= 2) { // a generic board over a shop nobody mapped by name
+      const c = Math.min(fhOf(0) - 0.5, 2.6) + A.pl + 0.35; signboard(ctx, w, w.L / 2, c, Math.min(w.L * 0.6, 7), hsh(b.seed, 3, Math.round(w.L)), emi);
+    }
     if (!emi && s >= 4 && !A.house) { // drainpipes at the ends of the wall
       for (const t of [0.35, w.L - 0.35]) fq(ctx, shade('#8d9399', light), w, t - 0.08, t + 0.08, 0, top - 0.2, 0.12);
     }
@@ -358,6 +364,7 @@ function flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, ba
     if (h % 13 === 5) { const [x, y] = P(w, t - ww / 2 - 0.45, zz1 - 0.3, 0.2); ctx.fillStyle = '#d9dde0'; ctx.beginPath(); ctx.ellipse(x, y, 0.36, 0.42, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#a3abb1'; ctx.beginPath(); ctx.ellipse(x + 0.05, y, 0.17, 0.21, 0, 0, 7); ctx.fill(); }
   }
   if (!balK) return;
+  const dish = (tt, zz, dd) => { const [x, y] = P(w, tt, zz, dd); ctx.fillStyle = '#5a5f64'; ctx.fillRect(x - 0.02, y, 0.04, 0.35); ctx.fillStyle = '#e4e7ea'; ctx.beginPath(); ctx.ellipse(x, y, 0.3, 0.36, -0.35, 0, 7); ctx.fill(); ctx.fillStyle = '#b7bec4'; ctx.beginPath(); ctx.ellipse(x + 0.04, y + 0.02, 0.17, 0.22, -0.35, 0, 7); ctx.fill(); ctx.fillStyle = '#f7f9fb'; ctx.beginPath(); ctx.ellipse(x - 0.05, y - 0.26, 0.2, 0.07, -0.35, 0, 7); ctx.fill(); ctx.fillStyle = '#3a3f45'; ctx.fillRect(x + 0.2, y + 0.12, 0.08, 0.06); }; // dish, LNB, snow on its rim
   // the balcony of this flat
   const bt0 = t - A.bay * 0.47, bt1 = t + A.bay * 0.47, bz0 = z0 - 0.05, bz1 = z0 + 1.15;
   const kind = A.bal === 'glass' ? 2 : A.bal === 'stone' ? 5 : (h >>> 9) % 10 < 4 ? 2 : (h >>> 9) % 10 < 6 ? 3 : (h >>> 9) % 10 < 8 ? 1 : (h >>> 9) % 10 < 9 ? 0 : 4;
@@ -382,7 +389,9 @@ function flatWindow(ctx, b, w, t, z0, fh, f, i, A, s, emi, litFrac, light, h, ba
     if (kind === 1) { fq(ctx, shade(A.walls[0], light * 0.95), w, bt0, bt1, bz0 + 0.05, bz1, depth); if (s >= 4) { ctx.fillStyle = 'rgba(0,0,0,.08)'; for (let k = bt0 + 0.2; k < bt1; k += 0.4) { ctx.beginPath(); quad(ctx, w, k, k + 0.08, bz0 + 0.05, bz1, depth); ctx.fill(); } } }
     else { ctx.fillStyle = shade('#3d4247', light); for (let k = bt0; k <= bt1; k += s >= 8 ? 0.16 : 0.3) { ctx.beginPath(); quad(ctx, w, k, k + 0.05, bz0 + 0.05, bz1, depth); ctx.fill(); } fq(ctx, '#3d4247', w, bt0, bt1, bz1 - 0.06, bz1, depth); if (h % 3 === 0 && s >= 4) fq(ctx, CURTAINS[(h >>> 3) % 8], w, bt0 + 0.3, bt0 + 1.2, bz1 - 0.7, bz1 - 0.1, depth - 0.1); }
     fq(ctx, '#f4f7fa', w, bt0, bt1, bz1, bz1 + 0.09, depth);
+    if (s >= 4 && (h >>> 6) % 5 === 2) dish(bt1 - 0.45, bz1 + 0.35, depth + 0.05); // a satellite dish clamped to the rail
   }
+  if (s >= 4 && kind !== 5 && kind !== 0 && kind !== 1 && (h >>> 6) % 7 === 3) dish(bt0 - 0.2, z0 + fh - 0.9, depth * 0.6); // or bolted beside the glazing
 }
 
 function stairWindow(ctx, w, t, zc, A, s, emi, litFrac, h) {
@@ -404,8 +413,21 @@ function entrance(ctx, b, w, t, A, s, emi, light, h, ref) {
   fq(ctx, shade('#6d6a64', light), w, t - 0.8, t + 0.8, 0, 2.5);
   fq(ctx, shade(dc, light), w, t - 0.62, t + 0.62, Math.max(0.3, A.pl - 0.3), 2.35);
   if (s >= 4) { fq(ctx, '#2b2f33', w, t + 0.38, t + 0.5, 1.3, 1.55); fq(ctx, shade(dc, light * 1.2), w, t - 0.62, t - 0.56, 0.4, 2.3); }
+  if (s >= 4) { // the intercom panel on the jamb: steel plate, speaker grille, keypad; notices glued beside the door
+    fq(ctx, shade('#a3aab1', light), w, t + 1.12, t + 1.36, 1.15, 1.62, 0.02);
+    fq(ctx, '#3a3f45', w, t + 1.16, t + 1.32, 1.47, 1.57, 0.03);
+    if (s >= 8) { ctx.fillStyle = '#2b2f33'; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const [x, y] = P(w, t + 1.18 + c * 0.065, 1.38 - r * 0.07, 0.03); ctx.fillRect(x - 0.02, y - 0.02, 0.04, 0.04); } }
+    if (h % 3) { fq(ctx, '#f2f0e8', w, t - 1.42, t - 1.14, 1.25, 1.6, 0.01); if (h % 2) fq(ctx, '#e9d98f', w, t - 1.38, t - 1.16, 0.95, 1.18, 0.01); }
+  }
   box(ctx, w, t - 1.05, t + 1.05, 2.58, 2.7, 1.1, shade('#8f8c86', light), shade('#7c7974', light), '#dde4ea'); // thin slab
   if (s >= 4) fq(ctx, 'rgba(60,55,50,.35)', w, t - 1.0, t + 1.0, 2.35, 2.58, 0.02); // its shadow on the wall
+  if (s >= 3) { // the pillow of snow on the canopy, rounded over the front edge, icicles off the drip line
+    box(ctx, w, t - 0.97, t + 0.97, 2.7, 2.86, 1.0, '#e9eef3', '#d5dde5', '#f8fafc');
+    fq(ctx, '#ffffff', w, t - 0.75, t + 0.75, 2.86, 2.94, 0.85);
+    if (s >= 6) { ctx.fillStyle = 'rgba(225,238,248,.9)'; for (let k = -0.9; k < 0.95; k += 0.23) { if (((h >>> 3) + Math.round(k * 10)) % 3 === 0) continue; const [x, y] = P(w, t + k, 2.58, 1.1), L = 0.12 + ((h >>> (Math.round(k * 10) & 15)) & 3) * 0.06; ctx.beginPath(); ctx.moveTo(x - 0.04, y); ctx.lineTo(x + 0.04, y); ctx.lineTo(x, y + L); ctx.fill(); } }
+    { const [x, y] = P(w, t, 2.5, 0.35); ctx.fillStyle = '#d8dde2'; ctx.fillRect(x - 0.15, y - 0.04, 0.3, 0.1); } // the lamp under it
+  }
+  if (s >= 4 && A.sec) bench(ctx, w, t + (h & 1 ? -2.2 : 1.9), light, h);
   if (ref && s >= 3 && !A.house) { // the staircase plate over the door: white digits on blue, as painted in Kryvyi Rih
     fq(ctx, '#2c5aa0', w, t - 0.32, t + 0.32, 2.05, 2.45, 0.03);
     if (s >= 6) {
@@ -414,6 +436,45 @@ function entrance(ctx, b, w, t, A, s, emi, light, h, ref) {
       if (hh * s > 5) { ctx.fillStyle = '#f4f7fa'; ctx.font = `bold ${Math.max(1, hh * 0.9).toFixed(2)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(ref), cx, cy + hh * 0.05); }
     }
   }
+}
+
+// the bench by the entrance: two concrete legs, wooden slats painted green or brown, snow brushed off one end
+function bench(ctx, w, t, light, h) {
+  const d0 = 0.75, d1 = 1.15, col = ['#3f7a4a', '#7a4f33', '#3d5f8a', '#6c7a3a'][h % 4];
+  for (const k of [-0.6, 0.6]) fq(ctx, shade('#8f8c85', light), w, t + k - 0.08, t + k + 0.08, 0, 0.42, d1 - 0.05); // concrete legs
+  // seat: top and front edge at depth d0..d1
+  ctx.fillStyle = shade(col, light * 1.05); ctx.beginPath(); { const a = P(w, t - 0.8, 0.45, d0), b = P(w, t + 0.8, 0.45, d0), c = P(w, t + 0.8, 0.45, d1), e = P(w, t - 0.8, 0.45, d1); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.lineTo(...e); ctx.closePath(); } ctx.fill();
+  fq(ctx, shade(col, light * 0.8), w, t - 0.8, t + 0.8, 0.39, 0.45, d1);
+  fq(ctx, shade(col, light * 0.9), w, t - 0.8, t + 0.8, 0.62, 0.86, d0 - 0.05); // backrest
+  fq(ctx, '#f4f7fa', w, t - 0.8 + (h & 2 ? 0.7 : 0), t + 0.8 - (h & 2 ? 0 : 0.7), 0.86, 0.92, d0 - 0.05); // snow on the backrest
+}
+const SHOPNAMES = [['АПТЕКА', '#1f8a4c', '#ffffff', 1], ['ПРОДУКТИ', '#b8352b', '#ffffff'], ['РЕМОНТ ВЗУТТЯ', '#3a4a5c', '#f2d36b'], ['ПЕРУКАРНЯ', '#7a3d7a', '#ffffff'], ['КВІТИ', '#2f7a3a', '#ffe9f0'], ['М\'ЯСО', '#8e2a24', '#ffffff'], ['ХЛІБ', '#a8692a', '#fff6e0'], ['ЗООТОВАРИ', '#2c6aa8', '#ffffff'], ['ГОСПТОВАРИ', '#4f5a2c', '#ffffff'], ['КАВА', '#5a3a2a', '#f4e2c8']];
+// a shop sign on a wall: a coloured board with letters, a green cross for the pharmacy; it glows at night
+function signboard(ctx, w, tc, z, wid, k, emi) {
+  const [txt, bg, fg, cross] = SHOPNAMES[k % SHOPNAMES.length], hh = 0.62;
+  if (emi) { fq(ctx, 'rgba(255,240,200,.35)', w, tc - wid / 2, tc + wid / 2, z, z + hh, 0.08); }
+  else { fq(ctx, 'rgba(30,30,40,.3)', w, tc - wid / 2 + 0.08, tc + wid / 2 + 0.08, z - 0.08, z + hh - 0.08, 0.02); fq(ctx, bg, w, tc - wid / 2, tc + wid / 2, z, z + hh, 0.08); fq(ctx, '#f4f7fa', w, tc - wid / 2, tc + wid / 2, z + hh, z + hh + 0.07, 0.1); }
+  ctx.save();
+  const flip = w.ux < 0, ax = flip ? -w.ux : w.ux, ay = flip ? -w.uy : w.uy, [ox, oy] = P(w, tc + (cross ? (flip ? -0.25 : 0.25) : 0), z + hh / 2, 0.09);
+  ctx.transform(ax, ay, 0, K, ox, oy);
+  let px = hh * 0.72; ctx.font = `bold ${px}px "Trebuchet MS", "DejaVu Sans", sans-serif`; const tw = ctx.measureText(txt).width, mw = wid - (cross ? 0.75 : 0.2); if (tw > mw) { px *= mw / tw; ctx.font = `bold ${px}px "Trebuchet MS", "DejaVu Sans", sans-serif`; }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = emi ? (cross ? '#7dffae' : '#fff3cf') : fg; ctx.fillText(txt, 0, 0.02);
+  if (cross) { const cx = -Math.min(tw, mw) / 2 - 0.3, c = emi ? '#5dff8e' : '#ffffff'; ctx.fillStyle = c; ctx.fillRect(cx - 0.07, -0.22, 0.14, 0.44); ctx.fillRect(cx - 0.22, -0.07, 0.44, 0.14); }
+  ctx.restore();
+}
+// a ground-floor flat turned into a shop, the commonest thing on a Kryvyi Rih street: the window cut down to a door,
+// its own porch of steps with a railing out to the pavement, a board over it
+function convertedShop(ctx, w, t, z0, fh, A, s, emi, light, h, k) {
+  const t0 = t - A.bay * 0.45, t1 = t + A.bay * 0.45;
+  if (emi) { fq(ctx, 'rgba(255,200,120,.55)', w, t0 + 0.15, t - 0.15, z0 + 0.3, z0 + 2.3); fq(ctx, 'rgba(255,220,160,.6)', w, t + 0.1, t1 - 0.2, 0.2, z0 + 2.2); signboard(ctx, w, t, z0 + 2.45, A.bay * 0.92, k, true); return; }
+  fq(ctx, shade('#b9b3a6', light), w, t0 - 0.05, t1 + 0.05, 0, z0 + 2.4); // the new cladding round the shop
+  fq(ctx, '#5a636b', w, t0 + 0.15, t - 0.1, z0 + 0.3, z0 + 2.3); fq(ctx, '#8fb0c2', w, t0 + 0.22, t - 0.17, z0 + 0.37, z0 + 2.23); // the shop window
+  if (s >= 4) fq(ctx, '#c3d7e2', w, t0 + 0.25, t0 + 0.45, z0 + 1.1, z0 + 2.2);
+  fq(ctx, '#4f5a63', w, t + 0.05, t1 - 0.15, z0, z0 + 2.25); fq(ctx, '#7f9db0', w, t + 0.15, t1 - 0.25, z0 + 1.0, z0 + 2.1); // the glazed door up at the old floor level
+  // the porch: steps up to the door, a little landing, the railing
+  for (let q = 0; q < 4; q++) { const zz = z0 * (4 - q) / 4; box(ctx, w, t + 0.0, t1 - 0.1, 0, zz, 0.3 + q * 0.32, shade('#a9a69f', light * (1 - q * 0.03)), shade('#8f8c85', light), '#e6ecf1'); }
+  if (s >= 4) { ctx.strokeStyle = shade('#3d4247', light); ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(...P(w, t1 - 0.1, z0 + 0.9, 0.2)); ctx.lineTo(...P(w, t1 - 0.1, 0.9, 1.4)); ctx.lineTo(...P(w, t1 - 0.1, 0, 1.4)); ctx.stroke(); }
+  signboard(ctx, w, t, z0 + 2.45, A.bay * 0.92, k, false);
 }
 
 function shopfront(ctx, w, t, z0, fh, A, s, emi, h) {

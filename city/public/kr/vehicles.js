@@ -54,6 +54,21 @@ export function shadowOf(ctx, c, len, w) {
   for (const [a, b] of [[len / 2, -w], [len / 2, w], [-len / 2, w], [-len / 2, -w]]) { const p = G(c, a, b); ctx.lineTo(p[0] + 0.5, p[1] - 0.15); }
   ctx.closePath(); ctx.fill();
 }
+// which way the car is turning: +1 right, -1 left, 0 straight on. On the junction curve (c.bz), or about to take
+// the one it has planned (c.jplan) when close to the mouth; the sign of the heading change along the curve.
+export function turnSide(c) {
+  const b = c.bz || (c.jplan && c.jplan.bz); if (!b || !b.p) return 0;
+  const p = b.p, ax = p[2] - p[0], ay = p[3] - p[1], bx = p[6] - p[4], by = p[7] - p[5];
+  const La = Math.hypot(ax, ay), Lb = Math.hypot(bx, by); if (!La || !Lb) return 0;
+  const cr = (ax * by - ay * bx) / (La * Lb); // y down: positive = clockwise = to the right
+  return cr > 0.35 ? 1 : cr < -0.35 ? -1 : 0;
+}
+// the amber indicator lamps at the four corners on the side of the turn, blinking at 1.5 Hz
+function indicators(ctx, c, len, w, z, now) {
+  const ts = turnSide(c); if (!ts || Math.floor(now * 3 + ((c.seed | 0) % 5) * 0.2) % 2) return;
+  ctx.fillStyle = '#ffb21e';
+  for (const a of [len / 2 - 0.05, -len / 2 + 0.05]) { const p = S(G(c, a, ts * w), z); ctx.fillRect(p[0] - 0.13, p[1] - 0.09, 0.26, 0.18); }
+}
 function lamps(ctx, c, len, w, zf, night, braking) {
   const fr = (c.dy > -0.2), bk = (c.dy < 0.2); // front lamps face down-screen when heading south, etc.
   for (const b of [-w * 0.7, w * 0.7]) {
@@ -61,6 +76,7 @@ function lamps(ctx, c, len, w, zf, night, braking) {
     if (fr || night) { ctx.fillStyle = night ? '#fff6d8' : '#e9eef0'; ctx.fillRect(f[0] - 0.13, f[1] - 0.09, 0.26, 0.18); }
     if (bk || night) { ctx.fillStyle = braking || night ? '#ff2a1a' : '#a3201b'; ctx.fillRect(r[0] - 0.13, r[1] - 0.09, 0.26, 0.18); }
   }
+  indicators(ctx, c, len, w * 1.05, zf, performance.now() / 1000);
 }
 
 // ---- vehicles modelled in Sculta (tools/models, rendered by tools/render3d.py): one picture per 360/n degrees of heading,
@@ -179,6 +195,7 @@ export function drawVehicle(ctx, c, night, now = performance.now() / 1000) {
       if (bk || Math.abs(c.dy) <= 0.02) { const p = S(G(c, -L / 2, b), 0.88); ctx.fillStyle = braking ? '#ff2a1a' : '#d0281c'; ctx.fillRect(p[0] - 0.12, p[1] - 0.06, 0.24, 0.12); }
     }
   }
+  indicators(ctx, c, L, W * 0.98, 0.75, now);
   if (police) {
     const P = (a, b, z) => S(G(c, a, b), z);
     drawLightBar(ctx, c, now, { P });
@@ -258,30 +275,140 @@ function drawOfficer0(ctx, o, now) {
 }
 
 // ---------------------------------------------------------------- BelAZ-75131 haul truck (130 t), 11.5 x 6.4 x 5.9 m
-// yellow frame and cab on the left upper deck, the dump body with a canopy over the cab, red ore heaped when loaded
-export function drawBelaz(ctx, t) {
-  const c = { x: t.x, y: t.y, dx: t.dx, dy: t.dy }, L = 11.5, W = 3.2;
-  shadowOf(ctx, c, L, W + 0.2);
-  if (drawVeh(ctx, 'belaz', c)) { // the Sculta model; the ore heap goes on live
-    if (t.loaded) { const p = S(G(c, -1.5, 0), 6.0); ctx.fillStyle = '#7f3e29'; ctx.beginPath(); ctx.ellipse(p[0], p[1], 3.9, 2.6, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill(); ctx.fillStyle = '#9b4a2f'; ctx.beginPath(); ctx.ellipse(p[0], p[1] - 0.6, 2.8, 1.7, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(240,244,248,.5)'; ctx.beginPath(); ctx.ellipse(p[0] - 0.4, p[1] - 0.9, 1.5, 0.8, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill(); }
-    return;
+// yellow frame and cab on the left upper deck, the dump body with a canopy over the cab, red ore heaped when loaded.
+// The pit's other members come through here too: the rope shovel (kind 'exc') and the spoil heap at the tip ('heap').
+const ORE = ['#7f3e29', '#8e4630', '#6a3222', '#a4553a', '#5c2c1e'];
+function hrand(n) { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; }
+// the ore in the body: a lumpy load over the body floor, as much as has been put in
+function oreLoad(ctx, c, fill, a0, a1, w, z0, seed) {
+  if (fill <= 0.02) return;
+  const zt = z0 + 1.6 * Math.min(1, fill), am = (a0 + a1) / 2, ah = (a0 - a1) / 2 * (0.55 + 0.45 * Math.min(1, fill * 1.3)), wh = w * (0.6 + 0.4 * Math.min(1, fill * 1.3));
+  ctx.fillStyle = '#6a3222'; ctx.beginPath(); // the base of the load, filling the body
+  for (const [a, b] of [[am + ah, -wh], [am + ah, wh], [am - ah, wh], [am - ah, -wh]]) ctx.lineTo(...S(G(c, a, b), z0 + 0.3));
+  ctx.closePath(); ctx.fill();
+  for (let i = 0; i < 46 * Math.min(1, fill); i++) { // lumps: higher in the middle, heaped
+    const u = hrand(seed + i * 3) * 2 - 1, v = hrand(seed + i * 3 + 1) * 2 - 1, r = 1 - Math.max(Math.abs(u), Math.abs(v)) * 0.8;
+    const p = S(G(c, am + u * ah, v * wh), z0 + 0.3 + (zt - z0) * r * (0.7 + 0.3 * hrand(seed + i * 3 + 2))), sz = 0.35 + hrand(seed + i) * 0.4;
+    ctx.fillStyle = ORE[(seed + i) % ORE.length]; ctx.fillRect(p[0] - sz, p[1] - sz * 0.7, sz * 2, sz * 1.4);
   }
-  ctx.fillStyle = '#111316'; // six huge tyres, 3.2 m
-  for (const a of [3.6, -2.6, -4.3]) for (const b of [-W + 0.5, W - 0.5]) { const p = S(G(c, a, b), 1.6); ctx.beginPath(); ctx.ellipse(p[0], p[1], 1.55, 1.35, 0, 0, 7); ctx.fill(); }
-  block(ctx, c, L / 2, -L / 2, W - 0.4, L / 2, -L / 2, W - 0.4, 1.0, 2.6, '#3a3d40', null);                 // chassis
-  block(ctx, c, L / 2, L / 2 - 2.2, W, L / 2 - 0.2, L / 2 - 2.2, W, 2.6, 3.6, '#f0b400', '#f6c21a');          // front deck with the radiator
-  block(ctx, c, L / 2 - 0.4, L / 2 - 2.0, -0.2, L / 2 - 0.5, L / 2 - 2.0, -0.2, 3.6, 5.4, f => f.kind === 'side' ? shade('#f0b400', f.lit) : '#2b3a46', '#f6c21a', { glass: 1, glassCol: '#22303b' }); // cab on the left
-  // the dump body: sloping floor, sides, the canopy reaching over the cab
-  block(ctx, c, L / 2 - 0.2, -L / 2 - 0.4, W + 0.1, L / 2 + 0.3, -L / 2 - 0.6, W + 0.2, 2.9, 5.9, f => shade(t.col || '#c8a018', f.lit * (f.kind === 'end' ? 0.85 : 1)), null);
-  if (t.loaded) { // a heap of red iron ore with snow on it
-    ctx.fillStyle = '#7a3b26'; ctx.beginPath();
-    for (const [a, b, z] of [[L / 2 - 1, -W, 5.9], [L / 2 - 1, W, 5.9], [-L / 2 + 0.3, W, 5.9], [-L / 2 + 0.3, -W, 5.9]]) ctx.lineTo(...S(G(c, a, b), z));
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#9b4a2f'; const p = S(G(c, -0.5, 0), 7.0); ctx.beginPath(); ctx.ellipse(p[0], p[1] + 0.6, 3.4, 1.8, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill();
-    ctx.fillStyle = 'rgba(240,244,248,.5)'; ctx.beginPath(); ctx.ellipse(p[0] - 0.4, p[1] + 0.2, 1.6, 0.8, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill();
-  } else { ctx.fillStyle = '#4a2a20'; ctx.beginPath(); for (const [a, b] of [[L / 2 - 1, -W + 0.3], [L / 2 - 1, W - 0.3], [-L / 2, W - 0.3], [-L / 2, -W + 0.3]]) ctx.lineTo(...S(G(c, a, b), 5.6)); ctx.closePath(); ctx.fill(); }
-  const hl = S(G(c, L / 2 + 0.05, -1.6), 3.3), hr = S(G(c, L / 2 + 0.05, 1.6), 3.3); ctx.fillStyle = '#fff4cc'; ctx.fillRect(hl[0] - 0.25, hl[1] - 0.18, 0.5, 0.36); ctx.fillRect(hr[0] - 0.25, hr[1] - 0.18, 0.5, 0.36);
-  const bc = S(G(c, L / 2 - 1.2, -0.2), 5.55); ctx.fillStyle = '#ff9a1a'; ctx.fillRect(bc[0] - 0.15, bc[1] - 0.2, 0.3, 0.2); // amber beacon on the cab roof
+  if (fill > 0.7) { ctx.fillStyle = 'rgba(240,244,248,.35)'; for (let i = 0; i < 6; i++) { const p = S(G(c, am + (hrand(seed + 90 + i) - 0.5) * ah, (hrand(seed + 99 + i) - 0.5) * wh), zt); ctx.fillRect(p[0] - 0.4, p[1] - 0.2, 0.8, 0.4); } }
+}
+function quad(ctx, pts, col) { ctx.fillStyle = col; ctx.beginPath(); pts.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); }
+// the dump body raised about the hinge at the tail: floor, sides, front wall with the canopy, ore sliding out
+function tippedBody(ctx, c, t, col) {
+  const L = 11.5, W = 3.25, th = t.tip * 0.85, ah = -L / 2 - 0.3, zh = 2.8, len = 8.6, ht = 2.9;
+  const P = (s, b, h) => { // s along the body from the hinge forward, h up from the floor
+    const a = ah + s * Math.cos(th) - h * Math.sin(th), z = zh + s * Math.sin(th) + h * Math.cos(th); return S(G(c, a, b), z); };
+  // hoist cylinders under it
+  ctx.strokeStyle = '#5a5e62'; ctx.lineWidth = 0.35; for (const b of [-1.4, 1.4]) { const p0 = S(G(c, 1.6, b), 2.6), p1 = P(len * 0.62, b, 0); ctx.beginPath(); ctx.moveTo(...p0); ctx.lineTo(...p1); ctx.stroke(); }
+  const faces = [];
+  faces.push({ z: -1, pts: [P(0, -W, 0), P(len, -W, 0), P(len, W, 0), P(0, W, 0)], col: shade(col, 0.6) });            // underside
+  for (const sg of [-1, 1]) faces.push({ pts: [P(0, sg * W, 0), P(len, sg * W, 0), P(len, sg * W, ht), P(0, sg * W, ht * 0.6)], col: shade(col, sg * c.dx > 0 ? 0.95 : 0.78), b: sg });
+  faces.push({ pts: [P(len, -W, 0), P(len, W, 0), P(len, W, ht + 0.4), P(len, -W, ht + 0.4)], col: shade(col, 0.85) }); // front wall
+  faces.push({ pts: [P(len, -W, ht + 0.4), P(len, W, ht + 0.4), P(len + 2.3, W, ht + 0.6), P(len + 2.3, -W, ht + 0.6)], col: shade(col, 1.05) }); // canopy over the cab
+  // inside first (the floor seen from above), then the near side last
+  quad(ctx, [P(0, -W, 0.05), P(len, -W, 0.05), P(len, W, 0.05), P(0, W, 0.05)], shade(col, 0.55));
+  if (t.fill > 0.02) { // what is left of the load, slid down to the tail
+    const f = t.fill; quad(ctx, [P(0, -W + 0.2, 0.1), P(len * f * 0.8, -W + 0.2, 0.1), P(len * f * 0.6, 0, 1.0 + f), P(len * f * 0.8, W - 0.2, 0.1), P(0, W - 0.2, 0.1), P(0, 0, 1.2)], '#7f3e29');
+  }
+  const far = faces.filter(f => f.b !== undefined && f.b * c.dx <= 0), near = faces.filter(f => f.b !== undefined && f.b * c.dx > 0);
+  for (const f of far) quad(ctx, f.pts, f.col);
+  quad(ctx, faces[3].pts, faces[3].col); quad(ctx, faces[4].pts, faces[4].col);
+  for (const f of near) quad(ctx, f.pts, f.col);
+  // the stream of ore off the tail and onto the heap
+  if (t.fill > 0.05 && t.tip > 0.6) {
+    const now = performance.now() / 1000, tail = P(0, 0, 0.3);
+    for (let i = 0; i < 30; i++) { const u = (now * 1.6 + i * 0.173) % 1, bb = (hrand(i * 7) - 0.5) * 4.6, g = S(G(c, ah - 0.8 - u * 1.8, bb), zh * (1 - u * u) + 0.2); ctx.fillStyle = ORE[i % ORE.length]; ctx.fillRect(g[0] - 0.3, g[1] - 0.25, 0.6, 0.5); }
+    void tail;
+  }
+}
+function drawDust(ctx, list) {
+  for (const p of list) { const k = p.t / p.T; ctx.globalAlpha = 0.38 * (1 - k) * Math.min(1, p.t * 4); ctx.fillStyle = '#a88a78'; ctx.beginPath(); ctx.ellipse(p.x, p.y - p.z * K, p.r * 1.3, p.r, 0, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+}
+export function drawBelaz(ctx, t) {
+  if (t.kind === 'exc') return drawShovel(ctx, t);
+  if (t.kind === 'heap') return drawSpoil(ctx, t);
+  const c = { x: t.x, y: t.y, dx: t.dx, dy: t.dy }, L = 11.5, W = 3.2;
+  if (t.dust && t.dust.length) drawDust(ctx, t.dust.filter(p => p.y < t.y));
+  shadowOf(ctx, c, L, W + 0.2);
+  const fill = t.fill !== undefined ? t.fill : t.loaded ? 1 : 0;
+  if (drawVeh(ctx, 'belaz', c)) { // the Sculta model; the load and the raised body go on live
+    if (t.tip > 0.01) {
+      // cover the lowered body of the picture with the frame under it, then draw the body raised on its hoists
+      const hull = [[-L / 2 - 0.4, -W - 0.1], [1.7, -W - 0.1], [1.7, W + 0.1], [-L / 2 - 0.4, W + 0.1]];
+      ctx.fillStyle = '#34373a'; ctx.beginPath(); for (const [a, b] of hull) ctx.lineTo(...S(G(c, a, b), 2.9)); ctx.closePath(); ctx.fill();
+      for (const sg of [-1, 1]) { if (sg * c.dx <= 0 && Math.abs(c.dx) > 0.2) continue; quad(ctx, [S(G(c, 1.7, sg * (W + 0.1)), 2.9), S(G(c, -L / 2 - 0.4, sg * (W + 0.1)), 2.9), S(G(c, -L / 2 - 0.4, sg * (W + 0.1)), 6.0), S(G(c, 1.7, sg * (W + 0.1)), 6.0)].map(p => p), 'rgba(0,0,0,0)'); }
+      tippedBody(ctx, c, t, t.col || '#c8a018');
+    } else oreLoad(ctx, c, fill, 1.2, -5.3, 2.6, 4.9, (t.seed | 0) % 1000);
+  } else {
+    ctx.fillStyle = '#111316'; // six huge tyres, 3.2 m
+    for (const a of [3.6, -2.6, -4.3]) for (const b of [-W + 0.5, W - 0.5]) { const p = S(G(c, a, b), 1.6); ctx.beginPath(); ctx.ellipse(p[0], p[1], 1.55, 1.35, 0, 0, 7); ctx.fill(); }
+    block(ctx, c, L / 2, -L / 2, W - 0.4, L / 2, -L / 2, W - 0.4, 1.0, 2.6, '#3a3d40', null);                 // chassis
+    block(ctx, c, L / 2, L / 2 - 2.2, W, L / 2 - 0.2, L / 2 - 2.2, W, 2.6, 3.6, '#f0b400', '#f6c21a');          // front deck with the radiator
+    block(ctx, c, L / 2 - 0.4, L / 2 - 2.0, -0.2, L / 2 - 0.5, L / 2 - 2.0, -0.2, 3.6, 5.4, f => f.kind === 'side' ? shade('#f0b400', f.lit) : '#2b3a46', '#f6c21a', { glass: 1, glassCol: '#22303b' }); // cab on the left
+    if (t.tip > 0.01) tippedBody(ctx, c, t, t.col || '#c8a018');
+    else {
+      block(ctx, c, L / 2 - 0.2, -L / 2 - 0.4, W + 0.1, L / 2 + 0.3, -L / 2 - 0.6, W + 0.2, 2.9, 5.9, f => shade(t.col || '#c8a018', f.lit * (f.kind === 'end' ? 0.85 : 1)), null);
+      ctx.fillStyle = '#4a2a20'; ctx.beginPath(); for (const [a, b] of [[L / 2 - 1, -W + 0.3], [L / 2 - 1, W - 0.3], [-L / 2, W - 0.3], [-L / 2, -W + 0.3]]) ctx.lineTo(...S(G(c, a, b), 5.6)); ctx.closePath(); ctx.fill();
+      oreLoad(ctx, c, fill, L / 2 - 1, -L / 2 + 0.3, W - 0.4, 5.4, (t.seed | 0) % 1000);
+    }
+    const hl = S(G(c, L / 2 + 0.05, -1.6), 3.3), hr = S(G(c, L / 2 + 0.05, 1.6), 3.3); ctx.fillStyle = '#fff4cc'; ctx.fillRect(hl[0] - 0.25, hl[1] - 0.18, 0.5, 0.36); ctx.fillRect(hr[0] - 0.25, hr[1] - 0.18, 0.5, 0.36);
+  }
+  // the amber beacon on the cab roof turns while the truck works
+  const now = performance.now() / 1000, on = Math.floor(now * 2.5 + (t.seed | 0) % 7) % 2 === 0, bc = S(G(c, 3.6, -0.6), 5.6);
+  ctx.fillStyle = on ? '#ffb020' : '#8a5a14'; ctx.fillRect(bc[0] - 0.18, bc[1] - 0.24, 0.36, 0.26);
+  if (t.dust && t.dust.length) drawDust(ctx, t.dust.filter(p => p.y >= t.y));
+}
+// ЭКГ-10 rope shovel: crawlers, the turning house with the cab and the counterweight, the A-frame, the boom with the
+// sheave at its point, the dipper on its handle, hoist ropes. e.ang is the house heading, e.dig 0..1 crowding into the face.
+function drawShovel(ctx, e) {
+  const fx = { x: e.x, y: e.y, dx: e.ox === undefined ? 1 : -e.oy, dy: e.ox === undefined ? 0 : e.ox }; // crawlers parallel to the face
+  const c = { x: e.x, y: e.y, dx: Math.cos(e.ang), dy: Math.sin(e.ang) };
+  const P = (a, b, z) => S(G(c, a, b), z);
+  shadowOf(ctx, c, 12, 4.2);
+  for (const sg of [-1, 1]) block(ctx, { ...fx, x: e.x + -fx.dy * sg * 2.9, y: e.y + fx.dx * sg * 2.9 }, 4.2, -4.2, 0.85, 4.0, -4.0, 0.85, 0, 1.4, '#2c2f33', '#3c4045'); // tracks
+  block(ctx, c, 2.6, -2.6, 2.6, 2.6, -2.6, 2.6, 1.4, 1.9, '#3a3e42', '#4a4e53');                                   // turntable
+  // the boom and the handle are behind the house when it faces away from us: draw them first then
+  const back = c.dy < 0, ph = e.ph || 0;
+  const lift = ph < 0.35 ? (e.dig || 0) : ph < 0.55 ? 1 : ph < 0.72 ? 1 : ph < 0.92 ? 1 - (ph - 0.72) / 0.2 * 0.6 : 0.4 - (ph - 0.92) / 0.08 * 0.4;
+  const bA = 2.8, bZ = 4.2, tA = 13.5, tZ = 15.5;                                                   // boom foot and point
+  const reach = 7.5 + 4.5 * lift, bucketZ = 1.0 + 8.0 * lift, open = ph > 0.58 && ph < 0.74;
+  const arm = () => {
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#d8a020'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(...P(bA, 0, bZ)); ctx.lineTo(...P(tA, 0, tZ)); ctx.stroke(); // boom
+    ctx.strokeStyle = '#b88618'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(...P(bA, 0, bZ + 0.6)); ctx.lineTo(...P(tA - 0.4, 0, tZ + 0.4)); ctx.stroke();
+    const sh = P(tA, 0, tZ); ctx.fillStyle = '#2b2f33'; ctx.beginPath(); ctx.arc(sh[0], sh[1], 0.7, 0, 7); ctx.fill();               // sheave
+    const hm = P(6.5, 0, 8.2), bk = P(reach + 2.2, 0, bucketZ + 1.6);
+    ctx.strokeStyle = '#6b6f73'; ctx.lineWidth = 0.55; ctx.beginPath(); ctx.moveTo(...P(4.5, 0, 6.6)); ctx.lineTo(...bk); ctx.stroke(); void hm; // dipper handle
+    ctx.strokeStyle = '#1c1f22'; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.moveTo(sh[0], sh[1]); ctx.lineTo(...P(reach + 2.6, 0, bucketZ + 2.6)); ctx.stroke(); // hoist ropes
+    // the dipper: a box with teeth, its door hanging open when it drops the load
+    block(ctx, c, reach + 3.6, reach + 1.2, 1.3, reach + 3.6, reach + 1.2, 1.3, bucketZ, bucketZ + 2.6, '#c8901c', open ? null : '#6a3222');
+    if (open) { ctx.fillStyle = '#9a6e16'; quad(ctx, [P(reach + 3.6, -1.3, bucketZ), P(reach + 3.6, 1.3, bucketZ), P(reach + 4.4, 1.3, bucketZ - 1.6), P(reach + 4.4, -1.3, bucketZ - 1.6)], '#9a6e16'); }
+    ctx.fillStyle = '#d9dde0'; for (let b = -1.1; b <= 1.1; b += 0.55) { const p = P(reach + 3.7, b, bucketZ + 0.1); ctx.fillRect(p[0] - 0.08, p[1] - 0.2, 0.16, 0.2); }
+  };
+  if (back) arm();
+  // the house: machinery room, the cab at the front left, the counterweight under the tail, the A-frame on the roof
+  block(ctx, c, 3.0, -4.6, 2.7, 3.0, -4.6, 2.7, 1.9, 6.2, '#e0a62a', '#cfd3d6');
+  block(ctx, c, -3.6, -5.4, 2.6, -3.6, -5.4, 2.6, 1.9, 3.6, '#3a3e42', '#4a4e53');                             // counterweight
+  block(ctx, c, 4.4, 2.6, -1.4, 4.3, 2.6, -1.4, 3.6, 6.4, f => f.kind === 'side' ? shade('#e0a62a', f.lit) : '#2b3a46', '#cfd3d6', { glass: 1, glassCol: '#2a3a48' }); // cab
+  ctx.strokeStyle = '#8b8f93'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(...P(-3.5, -1.8, 6.2)); ctx.lineTo(...P(-1.5, 0, 10.5)); ctx.lineTo(...P(-3.5, 1.8, 6.2)); ctx.moveTo(...P(-1.5, 0, 10.5)); ctx.lineTo(...P(1.2, 0, 6.2)); ctx.stroke(); // A-frame
+  ctx.strokeStyle = '#1c1f22'; ctx.lineWidth = 0.1; ctx.beginPath(); ctx.moveTo(...P(-1.5, 0, 10.5)); ctx.lineTo(...P(tA, 0, tZ)); ctx.stroke(); // boom suspension
+  ctx.fillStyle = '#20242a'; const lb = P(1.8, 0, 6.2); ctx.fillText && 0; void lb;
+  if (!back) arm();
+  // the ore dropping from the dipper into the body
+  for (const p of e.drop || []) { const q = [p.x, p.y - p.z * K]; ctx.fillStyle = p.c; ctx.fillRect(q[0] - 0.3, q[1] - 0.3, 0.6, 0.6); }
+}
+// the spoil / ore heap at the tipping point: red ore over grey, fresh ore on top as trucks tip
+function drawSpoil(ctx, h) {
+  const n = 26, s = h.seed | 0;
+  for (let i = 0; i < n; i++) {
+    const u = hrand(s + i * 5) * 2 - 1, v = hrand(s + i * 5 + 1) * 2 - 1, r = 1 - Math.hypot(u, v) * 0.7; if (r <= 0) continue;
+    const x = h.x + u * 9 + h.ox * 3, y = h.y + v * 5 + h.oy * 3, z = r * 4.5 * (0.6 + 0.4 * h.fresh), w = 2.2 + hrand(s + i * 5 + 2) * 2;
+    ctx.fillStyle = i % 4 === 0 ? '#5c2c1e' : i % 3 === 0 ? '#8e4630' : '#7a3b26';
+    ctx.beginPath(); ctx.ellipse(x, y - z * K, w, w * 0.55, 0, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(240,244,248,.45)'; for (let i = 0; i < 6; i++) { const u = hrand(s + 200 + i) * 2 - 1, v = hrand(s + 210 + i) * 2 - 1; ctx.beginPath(); ctx.ellipse(h.x + u * 6 + h.ox * 3, h.y + v * 3 + h.oy * 3 - 3.4 * K * (1 - Math.abs(u) * 0.5), 1.4, 0.6, 0, 0, 7); ctx.fill(); }
 }
 
 // ---------------------------------------------------------------- railway: TEM2 shunter, ore hoppers (думпкар), EPL9 commuter car
