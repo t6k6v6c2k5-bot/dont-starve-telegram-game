@@ -604,8 +604,7 @@ export function carSnow(ctx, c, seed) {
   poly([S(rf - 0.05, -rw + 0.06, roofZ + 0.06), S(rf - 0.05, rw - 0.06, roofZ + 0.06), S(rr + 0.05, rw - 0.06, roofZ + 0.06), S(rr + 0.05, -rw + 0.06, roofZ + 0.06)], '#f4f7fa');
   if (hb === 3) { const kf = -L * 0.36, kb = -L / 2 + 0.25, kz = 0.98; poly([S(kf, -W * 0.55, kz), S(kf, W * 0.55, kz), S(kb, W * 0.5, kz - 0.04), S(kb, -W * 0.5, kz - 0.04)], 'rgba(244,248,251,.75)'); } // and on the boot
 }
-}
-// close up, a flat roof is not a blank sheet: grained snow, drifts banked against the parapet, a hatch, vent stacks
+// close up, a flat roof is not a blank sheet: grained snow and the drifts banked against the parapet
 export function roofSnow(ctx, b, hk, s) {
   if (s < 8) return;
   ctx.save(); ctx.imageSmoothingEnabled = false;
@@ -613,8 +612,8 @@ export function roofSnow(ctx, b, hk, s) {
   ctx.lineJoin = 'round';
   for (const r of b.rings) { // the drift along the inside of the parapet: a soft ridge, light on top, its lee in blue
     ctx.beginPath(); for (let i = 0; i < r.length; i += 2) ctx[i ? 'lineTo' : 'moveTo'](r[i], r[i + 1] - hk); ctx.closePath();
-    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.strokeStyle = 'rgba(160,178,200,.35)'; ctx.lineWidth = 2.3; ctx.setLineDash([0.9, 0.5, 2.2, 0.7]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(165,182,204,.22)'; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.7; ctx.stroke();
   }
   ctx.restore();
 }
