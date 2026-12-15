@@ -122,7 +122,8 @@ const PERSON_H = 2.7; // metres covered by a frame of the old sheet
 const ROW = { down: 0, left: 1, right: 2, up: 3 };
 // draw a person standing at (x, y). frame: 0-3 as the callers count steps (0 = standing / mid-step);
 // opts: scale, coat (a colour: work clothes), rot (fallen over), lift, and for the model choice kid / old / worker,
-// f6 (one of the 6 walking frames, smoother than frame), idle (standing still). Returns the model drawn (or null).
+// ph (the walk phase 0..1: one cycle of both legs, see walkPhase; f6 = a sixth of it, the old callers), idle (standing
+// still). Returns the model drawn (or null).
 export function drawPerson(ctx, x, y, seed, dir, frame, opts = {}) {
   seed = seed >>> 0;
   const row = ROW[dir] || 0, M = PPL.meta;
@@ -130,7 +131,8 @@ export function drawPerson(ctx, x, y, seed, dir, frame, opts = {}) {
   if (M) {
     m = modelFor(seed, opts);
     img = personBlock(m, seed, opts.coat);
-    const col = opts.idle ? 0 : 1 + (opts.f6 != null ? opts.f6 % M.walk : Math.round((frame & 3) * M.walk / 4) % M.walk);
+    const ph = opts.ph != null ? opts.ph : opts.f6 != null ? opts.f6 / 6 : null, nw = M.walk;
+    const col = opts.idle ? 0 : 1 + (ph != null ? ((Math.floor(ph * nw) % nw) + nw) % nw : Math.round((frame & 3) * nw / 4) % nw);
     const k = (m.has.has('kid') ? (opts.scale || 0.66) / 0.66 : opts.scale || 1) * M.disp / M.ppm; // kid models are small already: callers' kid scale (~0.66) is their full size
     fw = M.cw; fh = M.ch; sx = col * fw; sy = row * fh; w = fw * k; h = fh * k; ax = w / 2; ay = M.ay * k;
   } else {
@@ -148,6 +150,17 @@ export function drawPerson(ctx, x, y, seed, dir, frame, opts = {}) {
   } else ctx.drawImage(img, sx, sy, fw, fh, x - ax, y - ay - (opts.lift || 0), w, h);
   ctx.imageSmoothingEnabled = sm;
   return m;
+}
+// the walk phase of someone moving (o keeps the state: o._wx, o._wy, o._wt, o._wp, o._ws): it advances with the distance
+// actually covered, one cycle of both legs per stride metres, so the feet never slide whatever the speed; moving = false
+// once they have not moved for a moment (then draw the standing frame)
+export function walkPhase(o, x, y, time, stride = 1.5) {
+  const t = o._wt, d = Math.hypot(x - (o._wx ?? x), y - (o._wy ?? y));
+  o._wx = x; o._wy = y; o._wt = time;
+  if (o._wp == null) o._wp = ((o.seed || 0) & 7) / 8;
+  if (t == null || time < t || d > 6) { o._ws = 0.3; return { ph: o._wp, moving: false }; } // first sight, a jump
+  if (d > 1e-4) { o._wp = (o._wp + d / stride) % 1; o._ws = 0; } else o._ws = (o._ws || 0) + (time - t);
+  return { ph: o._wp, moving: o._ws < 0.25 };
 }
 const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
 // for ./ambient.js: the act sheet (sitting, waving, smoking...) shares the people's models and colours; HOOKS.walker draws a
@@ -441,7 +454,7 @@ function drawWalker0(ctx, w, time) {
   }
   if (w.seed % 11 === 0 && drawSpr(ctx, 'pram', w.x, w.y + 0.1, { flip: (w.dx || 1) > 0 })) return; // a young mum with the pram
   const dir = dirOf(w.dx || 1, w.dy || 0), fr = w.idle ? 0 : Math.floor(time * (w.old ? 3.5 : 6) + (w.seed & 7)) % 4;
-  const f6 = Math.floor(time * (w.old ? 5 : 8.5) * (w.sp || 1) + (w.seed & 7)) % 6, po = { old: w.old, idle: w.idle, f6 };
+  const wp = walkPhase(w, w.x, w.y, time, w.old ? 1.1 : 1.5), still = w.idle || !wp.moving, po = { old: w.old, idle: still, ph: wp.ph };
   if (w.kind === 'sled') { // a parent pulling a kid on a sled
     const bx = w.x - (w.dx || 1) * 1.6, by = w.y - (w.dy || 0) * 1.6;
     ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(w.x, w.y - 0.7); ctx.lineTo(bx, by - 0.2); ctx.stroke();
@@ -457,7 +470,7 @@ function drawWalker0(ctx, w, time) {
       ctx.fillStyle = '#2f6fb0'; ctx.beginPath(); ctx.moveTo(bx + px * 0.55, by + py * 0.55 - 0.05); ctx.lineTo(bx - px * 0.55, by - py * 0.55 - 0.05); ctx.lineTo(bx - px * 0.55, by - py * 0.55 - 0.38); ctx.lineTo(bx + px * 0.55, by + py * 0.55 - 0.38); ctx.closePath(); ctx.fill();
     };
     if (back) blade();
-    drawPerson(ctx, w.x, w.y, w.seed, dirOf(dx, dy), 0, { coat: '#e8772e', worker: 'janitor', idle: still, f6: Math.floor(time * 4.5 + (w.seed & 7)) % 6 });
+    drawPerson(ctx, w.x, w.y, w.seed, dirOf(dx, dy), 0, { coat: '#e8772e', worker: 'janitor', idle: still || po.idle, ph: wp.ph });
     if (!back) blade();
     return;
   }
@@ -474,7 +487,7 @@ function drawWalker0(ctx, w, time) {
   let m = null;
   if (w.pair) { // a couple walking side by side, 0.7 m apart
     const px = -(w.dy || 0) * 0.7, py = (w.dx || 1) * 0.7 * 0.6, fr2 = w.idle ? 0 : (fr + 2) % 4;
-    const po2 = { idle: w.idle, f6: (f6 + 3) % 6 };
+    const po2 = { idle: po.idle, ph: wp.ph + 0.5 };
     if (py < 0) { drawPerson(ctx, w.x + px, w.y + py, w.pair, dir, fr2, po2); m = drawPerson(ctx, w.x, w.y, w.seed, dir, fr, po); }
     else { m = drawPerson(ctx, w.x, w.y, w.seed, dir, fr, po); drawPerson(ctx, w.x + px, w.y + py, w.pair, dir, fr2, po2); }
   } else m = drawPerson(ctx, w.x, w.y, w.seed, dir, fr, po);

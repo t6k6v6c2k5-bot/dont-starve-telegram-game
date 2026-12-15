@@ -12,7 +12,7 @@ the game can stack any combination with a per-pixel depth test and recolour it.
 
   portrait (the editor): 8 turns x (standing + 3 waving frames for the parts that move when waving), 96 px per metre,
                          a studio camera 10 degrees above
-  map:                   4 directions x (standing + 6 walking), the street people's camera and size (people.json)
+  map:                   4 directions x (standing + 8 walking), the street people's camera and size (people.json)
 
 Output (public/assets/avatar/): p.webp + p_d.png (portrait colour / depth), m.webp + m_d.png (map), avatar.json,
 and worker/avatar_parts.js (the allow-list the server checks saved looks against).
@@ -39,7 +39,7 @@ CODES = {'fix': 255, 'c': 254, 'skin': 253, 'hair': 252, 'c2': 251, 'stub': 250}
 SKIN0 = (0.93, 0.74, 0.6)
 
 P_PPM, P_EL, P_BOX, P_TURNS = 96, 10, (0.64, 2.1, 0.12), 8
-M_PPM, M_YK, M_K, M_BOX, M_DISP, WALK = 36, 0.4, 0.8, (0.62, 2.0, 0.45), 1.5, 6
+M_PPM, M_YK, M_K, M_BOX, M_DISP, WALK = 36, 0.4, 0.8, (0.62, 2.0, 0.45), 1.5, 8
 WAVE = [(0.45, -25), (0.8, -42), (0.8, -72)]  # (arm raise, forearm sway) of the 3 waving frames
 M_DIRS = [('down', 0.0), ('left', -np.pi / 2), ('right', np.pi / 2), ('up', np.pi)]
 
@@ -113,9 +113,13 @@ def texinfo():
     return _TEX
 
 
-def eval_part(expr, pose, td, tag):
+LOWER = ('bottom_', 'shoes_')  # parts on the legs: the rest is the upper body, which sways over the standing foot (rig _up)
+
+
+def eval_part(expr, pose, td, tag, key='', fv=0):
     f, w, wr, wy = pose
-    text = f'_f = {f}\n_w = {w}\n_wr = {wr}\n_wy = {wy}\n' + open(os.path.join(MD, 'rig.inc')).read() + '\n' + \
+    if not key.startswith(LOWER): expr = f'_up({expr})'
+    text = f'_f = {f}\n_w = {w}\n_wr = {wr}\n_wy = {wy}\n_fv = {fv}\n' + open(os.path.join(MD, 'rig.inc')).read() + '\n' + \
         open(os.path.join(MD, 'parts.inc')).read() + f'\npart = {expr}\n'
     sf = os.path.join(td, tag + '.sculta'); open(sf, 'w').write(text)
     glb = os.path.join(td, tag + '.glb')
@@ -166,11 +170,14 @@ def poses(key):
 def job(args):
     key, expr, pname, pose = args
     with tempfile.TemporaryDirectory() as td:
-        parts = to_parts(eval_part(expr, pose, td, key.replace('~', '_') + '_' + pname))
+        tag = key.replace('~', '_') + '_' + pname
+        parts = to_parts(eval_part(expr, pose, td, tag, key))
+        # a walk frame has a second take for the views from the front / the back (_fv, see rig.inc)
+        front = to_parts(eval_part(expr, pose, td, tag + 'f', key, 1)) if pname.startswith('w') else parts
     res = {}
     if pname == 'idle' or pname.startswith('w'):
         fi = 0 if pname == 'idle' else 1 + int(pname[1:])
-        for di, (_, ang) in enumerate(M_DIRS): res[('m', di, fi)] = cell(parts, ang, 'm')
+        for di, (dn, ang) in enumerate(M_DIRS): res[('m', di, fi)] = cell(front if dn in ('down', 'up') else parts, ang, 'm')
     if pname == 'idle' or pname.startswith('v'):
         fi = 0 if pname == 'idle' else 1 + int(pname[1:])
         for t in range(P_TURNS): res[('p', t, fi)] = cell(parts, t * 2 * np.pi / P_TURNS, 'p')

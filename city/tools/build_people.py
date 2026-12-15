@@ -20,7 +20,7 @@ Output (served with the app, like assets/resident.webp):
   public/assets/people_mask.png   the region of every pixel (id * 16): coat, hat, legs... recoloured per person
   public/assets/people.json       cell size, scale, the models with their tags and the reference brightness per region
 """
-import json, os, sys, subprocess, tempfile
+import json, os, re, sys, subprocess, tempfile
 import numpy as np
 from PIL import Image
 from scipy import ndimage
@@ -36,7 +36,7 @@ CACHE = os.path.join(ROOT, 'assets', 'gen', 'people_cache')
 PUB = os.path.join(ROOT, 'public', 'assets')
 PPM = 36          # px per model metre (max zoom on a phone draws a person ~3x this: keep it crisp)
 DISP = 1.5        # drawn 1.5x life-size, like the old sheet
-WALK = 6
+WALK = 8           # walk frames: passing, (half), contact, (half), passing... one stride of each leg
 YK = 0.4          # a flatter camera than the map's for people: faces, not the tops of hats
 BOX = (0.62, 2.0, 0.45)  # cell: half-width, above / below the anchor, metres (model)
 DIRS = [('down', 0.0), ('left', -np.pi / 2), ('right', np.pi / 2), ('up', np.pi)]
@@ -203,17 +203,40 @@ def pixelate(im, rid):
     return Image.fromarray((out * 255).astype(np.uint8), 'RGBA'), rid.astype(np.uint8)
 
 
+LOWER = {'legs', 'stick'}  # parts that keep their own place while the upper body sways (the rest goes through _up)
+
+
+def upper_body(text):
+    """after the model: every top-level part but the legs turns / leans / shifts with the hips (rig _up)"""
+    names = []
+    for ln in text.splitlines():
+        m = re.match(r'([a-z][a-z0-9_]*)\s*=', ln)
+        if m and m.group(1) not in LOWER and m.group(1) not in names: names.append(m.group(1))
+    return '\n' + ''.join(f'{n} = _up({n}, _hz)\n' for n in names)
+
+
+def grounded(ms):
+    """a walk frame stands on its lowest point (the planted foot): the body drops as the legs spread, rises in between"""
+    z0 = min(float(t[..., 2].min()) for t, _ in ms)
+    return [(t - np.array([0, 0, z0]), c) for t, c in ms]
+
+
 def render_model(name, tex):
     src = os.path.join(MODELS, 'person_' + name + '.sculta')
     text = open(src).read()
     tags = text.splitlines()[0].split(':', 1)[1].split()
     rig = open(os.path.join(MODELS, 'person_rig.inc')).read()
     frames = [(0.0, 0)] + [(k / WALK, 1) for k in range(WALK)]
+    post = upper_body(text)
     cells = {}
     with tempfile.TemporaryDirectory() as td:
         for fi, (f, w) in enumerate(frames):
-            ms = sculta(f'_f = {f}\n_w = {w}\n' + pose_head() + rig + '\n' + text, td, f'{name}_{fi}')
+            # two takes of each walk frame: for the side views, and the front / back ones (_fv, see person_rig.inc)
+            mv = [sculta(f'_f = {f}\n_w = {w}\n_fv = {fv}\n' + pose_head() + rig + '\n' + text + post, td, f'{name}_{fi}_{fv}')
+                  for fv in ((0, 1) if w else (0,))]
+            if w: mv = [grounded(m) for m in mv]
             for di, (dn, ang) in enumerate(DIRS):
+                ms = mv[-1] if dn in ('down', 'up') else mv[0]
                 im, _, _, rid = R3.raster(ms, heading=ang if ang else None, snow=False, ppm=PPM, box=BOX, tex=tex,
                                           regions=REGIONS, edge_dz=0.1, yk=YK)
                 cells[(di, fi)] = pixelate(im, rid)
@@ -292,7 +315,7 @@ def render_acts(name, tex):
     cells = {}
     with tempfile.TemporaryDirectory() as td:
         for fi, fr in enumerate(frames):
-            ms = sculta('_f = 0\n_w = 0\n' + pose_head(fr) + rig + '\n' + text, td, f'{name}_a{fi}')
+            ms = sculta('_f = 0\n_w = 0\n_fv = 0\n' + pose_head(fr) + rig + '\n' + text, td, f'{name}_a{fi}')
             for di, (dn, ang) in enumerate(ACT_DIRS):
                 im, _, _, rid = R3.raster(ms, heading=ang if ang else None, snow=False, ppm=PPM, box=BOX, tex=tex,
                                           regions=REGIONS, edge_dz=0.1, yk=YK)

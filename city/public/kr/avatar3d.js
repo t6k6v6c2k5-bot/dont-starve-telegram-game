@@ -8,7 +8,7 @@
 import { ASSET_V } from './assetv.js';
 
 const BASE = 'assets/avatar/';
-const S = { meta: null, metaP: null, cams: {}, camP: {}, sheets: new Map(), cells: new Map(), track: new WeakMap() };
+const S = { meta: null, metaP: null, cams: {}, camP: {}, sheets: new Map(), cells: new Map(), track: new Map() };
 const SKIN0 = [0.93 * 255, 0.74 * 255, 0.6 * 255];
 const OUTLINE = [34, 30, 46];
 
@@ -176,7 +176,7 @@ export function portraitCell(av, turn, fi = 0, breath = false) {
 }
 export function portraitSize() { const P = S.meta.p; return { cw: P.cw, ch: P.ch, ay: P.ay, ppm: P.ppm }; }
 
-// the map: 4 rows (down, left, right, up) x (standing + 6 walking)
+// the map: 4 rows (down, left, right, up) x (standing + the walking frames)
 function mapSheet(av) {
   const key = avKey(av);
   let cv = S.sheets.get(key);
@@ -191,20 +191,32 @@ function mapSheet(av) {
 }
 const ROW = { down: 0, left: 1, right: 2, up: 3 };
 const now = () => performance.now() / 1000;
+const STRIDE = 1.5; // metres per walk cycle (both legs), as the street people (life.js walkPhase)
+function tracker(key, x, y, t) {
+  let L = S.track.get(key);
+  if (!L) { S.track.set(key, L = []); if (S.track.size > 64) S.track.delete(S.track.keys().next().value); }
+  let best = null, bd = 4;
+  for (const tr of L) {
+    if (t - tr.t > 5 || (t - tr.t < 0.004 && (tr.x !== x || tr.y !== y))) continue; // gone, or another figure in this frame
+    const d = Math.hypot(x - tr.x, y - tr.y); if (d < bd) { bd = d; best = tr; }
+  }
+  if (!best) { best = { x, y, t, ph: Math.random(), mv: -9 }; L.push(best); if (L.length > 8) L.shift(); }
+  return best;
+}
 // a player on the map, feet at (x, y) in world units, exactly the street people's size and pixel density (life.js
 // drawPerson: disp / ppm per pixel; the callers pass scale 0.85 for players); false while the parts are still loading (draw the old figure)
 export function drawAvatar3d(ctx, x, y, look, dir, step, scale = 1) {
   if (!avReady('m')) { if (!S.failed || S.failed < 3) loadAvatarCam('m').catch(() => {}); return false; }
   const av = avOfLook(look); if (!av) return false;
   const M = S.meta.m, t = now();
-  // walking or standing: from how the figure moves between frames (the callers' step counter also hits 0 mid-walk)
-  let tr = typeof look === 'object' && look ? S.track.get(look) : null;
-  if (!tr) { tr = { x, y, t, ph: Math.random(), mv: -9 }; if (look && typeof look === 'object') S.track.set(look, tr); }
+  // walking or standing: from how the figure moves between frames, not from the callers' step counter (it hits 0 mid-walk,
+  // and some callers build a fresh look object every frame): the figure is found again by its look near where it was
+  const tr = tracker(avKey(av), x, y, t);
   const dist = Math.hypot(x - tr.x, y - tr.y);
-  if (dist > 0.002 && dist < 6) { tr.mv = t; tr.ph += dist / 2.3; }
+  if (dist > 0.002 && dist < 6) { tr.mv = t; tr.ph += dist / STRIDE; }
   tr.x = x; tr.y = y; tr.t = t;
-  const walking = step && t - tr.mv < 0.35;
-  const fi = walking ? 1 + (Math.floor(tr.ph * 6) % 6 + 6) % 6 : 0;
+  const nw = M.nf - 1, walking = t - tr.mv < 0.3;
+  const fi = walking ? 1 + (Math.floor(tr.ph * nw) % nw + nw) % nw : 0;
   const sh = mapSheet(av), k = M.disp / M.ppm * scale / 0.85, w = M.cw * k, h = M.ch * k;
   ctx.fillStyle = 'rgba(40,55,80,.25)'; ctx.beginPath(); ctx.ellipse(x + 0.15, y, w * 0.24, w * 0.09, 0, 0, 7); ctx.fill();
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
