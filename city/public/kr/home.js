@@ -1,7 +1,7 @@
 // "Я дома": my own flat as a scene of its own. While it is open the city does not draw at all.
 import { flatBase } from './flatbase.js';
 import { hashStr as hash } from './schedule.js';
-import { applyPatch, flatPlan, drawFlat, stairPlan, drawStair, pathIn, walkGrid, CATALOG } from './interior.js';
+import { applyPatch, flatPlan, drawFlat, stairPlan, pathIn, walkGrid, CATALOG } from './interior.js';
 import { drawAvatar } from './avatar.js';
 
 const S = 12, TOP = 56; // interior.js: pixels per half-metre cell, wall height above row 0
@@ -23,6 +23,7 @@ const CSS = `#home{position:fixed;inset:0;z-index:4;background:#1d1a28;touch-act
 #home .hm-fl{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:14px 22px;border-radius:18px;background:rgba(40,30,38,.85);color:#ffe9c7;font:700 22px system-ui;pointer-events:none}
 #toast{z-index:40}`;
 
+const byDepth = (a, b) => a.y - b.y;
 export class HomeScene {
   constructor(o) { this.o = o; this.opt = {}; this.p = null; this.raf = 0; this.av = null; this.path = null; this.act = ''; this.frame = this.frame.bind(this); }
   isOpen() { return !!this.p; }
@@ -34,23 +35,23 @@ export class HomeScene {
       + '<div class="hm-bot"><div class="hm-st"></div><button class="sec" data-k="edit" aria-label="Обустройство">🛠</button><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="out">🚪 На улицу</button></div><div class="hm-fl" hidden></div>';
     document.body.appendChild(el);
     this.cv = el.querySelector('canvas'); this.g = this.cv.getContext('2d');
-    el.querySelector('[data-k=out]').onclick = () => { if (this.opt.onOut) this.opt.onOut(); else this.close(true); };
+    el.querySelector('[data-k=out]').onclick = () => { if (!this.p) return; if (this.opt.onOut) this.opt.onOut(); else this.close(true); };
     el.querySelector('[data-k=edit]').onclick = () => this.o.edit && this.o.edit();
     el.querySelector('[data-k=phone]').onclick = () => this.o.phone && this.o.phone();
-    let down = null; // drag pans a flat wider than the screen; a short touch is a tap
-    this.cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, cx: this.cx, moved: false }; });
-    this.cv.addEventListener('pointermove', e => { if (!down) return; const dx = e.clientX - down.x; if (Math.abs(dx) > 8) down.moved = true; if (down.moved) { this.cx = down.cx - dx / this.s; this.panT = performance.now(); this.place(); } });
-    this.cv.addEventListener('pointerup', e => { if (down && !down.moved) this.tap(e.clientX, e.clientY); down = null; });
-    this.cv.addEventListener('pointercancel', () => { down = null; });
-    addEventListener('resize', () => this.p && this.fit());
+    this.resize = () => this.fit();
+    // Drag pans a flat wider than the screen; a short touch is a tap
+    this.cv.addEventListener('pointerdown', e => { if (!e.isPrimary) return; this.cv.setPointerCapture(e.pointerId); this.down = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: this.cx, moved: false }; });
+    this.cv.addEventListener('pointermove', e => { const down = this.down; if (!down || down.id !== e.pointerId) return; const dx = e.clientX - down.x; if (Math.abs(dx) > 8) down.moved = true; if (down.moved) { this.cx = down.cx - dx / this.s; this.panT = performance.now(); this.place(); } });
+    this.cv.addEventListener('pointerup', e => { if (this.down?.id !== e.pointerId) return; if (!this.down.moved) this.tap(e.clientX, e.clientY); this.down = null; });
+    this.cv.addEventListener('lostpointercapture', e => { if (this.down?.id === e.pointerId) this.down = null; });
   }
   // home: { ti, tj, bi, floor, levels, street, district }
   // opt: { owner: whose flat (its look), title, outLabel, onOut, others: () => [{ n, x, y, look, a }], stairs: { door, then } }
   open(home, opt = {}) {
     if (!home || this.isOpen()) return false;
-    this.build(); this.opt = opt; this.home = home; this.figs = new Map();
+    this.build(); this.opt = opt; this.home = home; this.figs = new Map(); this.items = []; this.view = {}; this.nextInfo = 0;
     const id = home.ti + '_' + home.tj + ':' + home.bi, f = (home.floor | 0) + 1, lv = home.levels | 0, owner = opt.owner || (this.o.who ? this.o.who() : '');
-    const { seed, opts } = this.base = flatBase(home, owner, opt.month || this.o.kyiv().getMonth() + 1);
+    const { seed, opts } = this.base = flatBase(home, owner, opt.month || this.o.kyiv().getUTCMonth() + 1);
     this.flat = () => {
       const p = flatPlan(seed, opts);
       return (opt.patch && applyPatch(p, opt.patch)) || p;
@@ -58,10 +59,11 @@ export class HomeScene {
     this.el.querySelector('[data-k=edit]').hidden = !!opt.owner;
     this.el.querySelector('.hm-h').textContent = opt.title || '🏠 Дома';
     this.el.querySelector('[data-k=out]').textContent = opt.outLabel || '🚪 На улицу';
-    this.el.querySelector('.hm-sub').textContent = [home.street, home.floor != null ? f + ' этаж' : '', home.district].filter(Boolean).join(' · ');
+    this.el.querySelector('.hm-sub').textContent = [home.street, home.floor != null ? f + '-й этаж' : '', home.district].filter(Boolean).join(' · ');
     if (opt.stairs && lv > 1) this.enterStairs(id, lv, f, opt.stairs); else this.enterFlat();
-    this.el.hidden = false; this.last = performance.now();
-    if (!this.raf) this.raf = requestAnimationFrame(this.frame);
+    addEventListener('resize', this.resize);
+    this.el.hidden = false;
+    this.visible(true);
     if (this.o.changed) this.o.changed(true);
     return true;
   }
@@ -78,11 +80,11 @@ export class HomeScene {
     this.mode = 'stairs'; this.setPlan(stairPlan(id + '#stairs', { levels: lv }));
     const P = this.p, n = P.doors.length - 3, di = 3 + hash(id + ':' + f) % n, dd = P.doors[di];
     this.av = { x: P.doors[0][0], y: P.doors[0][1], dir: 'up', step: 0 }; this.fit();
-    const fl = this.el.querySelector('.hm-fl'), wait = ms => new Promise(r => setTimeout(r, ms)), walk = to => new Promise(r => { this.go(to, null); if (this.path) this.arrived = r; else r(); });
-    this.status('Подъезд. Поднимаюсь на ' + f + ' этаж…');
+    const fl = this.el.querySelector('.hm-fl'), wait = ms => new Promise(r => { this.stairTimer = setTimeout(r, ms); }), walk = to => new Promise(r => { this.go(to, null); if (this.path) this.arrived = r; else r(); });
+    this.status('Подъезд. Поднимаюсь на ' + f + '-й этаж…');
     (async () => {
       await walk([9, 7]);
-      for (let k = 2; k <= f && this.p === P; k++) { fl.hidden = false; fl.textContent = '⬆ ' + k + ' этаж'; this.av.y = 7; await wait(f > 6 ? 450 : 750); }
+      for (let k = 2; k <= f && this.p === P; k++) { fl.hidden = false; fl.textContent = '⬆ ' + k + '-й этаж'; this.av.y = 7; await wait(f > 6 ? 450 : 750); }
       if (this.p !== P) return; fl.hidden = true;
       await walk([dd[0], 1]); if (this.p !== P) return;
       this.av.dir = 'up'; this.status('Тук-тук-тук… 🚪'); if (this.o.buzz) this.o.buzz('medium');
@@ -93,11 +95,14 @@ export class HomeScene {
   }
   close(out) {
     if (!this.p) return;
+    removeEventListener('resize', this.resize);
+    clearTimeout(this.stairTimer); this.down = null;
     this.p = null; this.mode = null; this.el.hidden = true; this.el.querySelector('.hm-fl').hidden = true; cancelAnimationFrame(this.raf); this.raf = 0;
-    this.arrived = null; this.path = null; this.figs.clear(); this.opt = {}; this.flat = null; this.grid = null;
+    this.arrived = null; this.path = null; this.items.length = 0; this.figs.clear(); this.opt = {}; this.flat = null; this.grid = null;
     if (this.o.changed) this.o.changed(false, out);
   }
   fit() {
+    this.shade = null;
     const dpr = Math.min(3, devicePixelRatio || 1), W = innerWidth, H = innerHeight, cv = this.cv;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     const bw = this.bw = this.p.w * S + 8, bh = this.p.h * S + TOP + 8, top = 70, bot = 80;
@@ -150,6 +155,11 @@ export class HomeScene {
     if (act) this.status('Иду…');
   }
   status(t) { this.el.querySelector('.hm-st').textContent = t; }
+  visible(on) {
+    if (!this.p) return;
+    if (!on) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    else if (!this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this.frame); }
+  }
   frame(now) {
     this.raf = 0;
     if (!this.p) return;
@@ -167,29 +177,49 @@ export class HomeScene {
       if (!this.path && this.pending) { const p = this.pending; this.pending = null; this.act = p.txt; this.status(p.txt); const dx = p.x - a.x, dy = p.y - a.y; a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
     }
     if (now - this.panT > 2500) { const want = (a.x + 0.5) * S, c0 = this.cx; this.cx += (want - this.cx) * (1 - Math.exp(-dt * 3)); this.place(); if (Math.abs(this.cx - c0) < 1e-3) this.cx = c0; } // the camera follows me unless I have just panned
-    const k = this.o.kyiv(); this.el.querySelector('.hm-t').textContent = String(k.getHours()).padStart(2, '0') + ':' + String(k.getMinutes()).padStart(2, '0');
-    const w = this.o.weather() || ''; if (w !== this.wTxt) this.el.querySelector('.hm-w').textContent = this.wTxt = w;
-    const g = this.g, s = this.s, night = this.o.night();
+    const view = this.view;
+    if (now >= this.nextInfo) {
+      this.nextInfo = now + 1000;
+      const k = this.o.kyiv(), tm = String(k.getUTCHours()).padStart(2, '0') + ':' + String(k.getUTCMinutes()).padStart(2, '0');
+      if (tm !== this.tm) this.el.querySelector('.hm-t').textContent = this.tm = tm;
+      const w = this.o.weather() || ''; if (w !== this.wTxt) this.el.querySelector('.hm-w').textContent = this.wTxt = w;
+      view.night = this.o.night(); view.snow = this.o.snow(); this.look = this.o.look();
+    }
+    const g = this.g, s = this.s, night = view.night;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.fillStyle = night > 0.5 ? '#16131f' : '#2a2433'; g.fillRect(0, 0, innerWidth, innerHeight);
-    drawFlat(g, this.p, { scale: s * 2 * S, ox: this.ox, oy: this.oy, night, snow: this.o.snow(), time: t });
+    view.scale = s * 2 * S; view.ox = this.ox; view.oy = this.oy;
+    drawFlat(g, this.p, view, t);
     g.save(); g.translate(this.ox, this.oy); g.scale(s, s); g.imageSmoothingEnabled = false;
-    const figs = this.opt.others && this.mode === 'flat' ? this.opt.others() : null, items = [[a.y, () => drawAvatar(g, (a.x + 0.5) * S, (a.y + 0.8) * S, this.o.look(), a.dir, a.step, 12.5)]];
+    const figs = this.opt.others && this.mode === 'flat' ? this.opt.others() : null, items = this.items;
+    items.length = 1; items[0] = a;
     if (figs) for (const o of figs) { // the others in the flat: they glide to their reported cell
-      if (!Number.isFinite(o.x)) continue;
+      if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) continue;
       let F = this.figs.get(o.n); if (!F) this.figs.set(o.n, F = { x: o.x, y: o.y, dir: 'down', step: 0 });
       const dx = o.x - F.x, dy = o.y - F.y, d = Math.hypot(dx, dy), v = Math.min(d, dt * 2.6);
       if (d > 0.02) { F.x += dx / d * v; F.y += dy / d * v; F.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); F.step = 1 + Math.floor(t * 8) % 4; } else F.step = 0;
-      items.push([F.y, () => { drawAvatar(g, (F.x + 0.5) * S, (F.y + 0.8) * S, o.look, F.dir, F.step, 12.5); g.font = '600 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,38,.75)'; const w = g.measureText(o.n).width + 8; g.fillRect((F.x + 0.5) * S - w / 2, (F.y + 0.8) * S - 52, w, 12); g.fillStyle = '#ffe9c7'; g.fillText(o.n, (F.x + 0.5) * S, (F.y + 0.8) * S - 43); }]);
+      F.n = o.n; F.look = o.look; items.push(F);
     }
-    if (this.figs.size > (figs ? figs.length : 0)) {
-      for (const name of this.figs.keys()) if (!figs || !figs.some(o => o.n === name)) this.figs.delete(name);
+    if (this.figs.size > items.length - 1) {
+      for (const [name, f] of this.figs) if (!items.includes(f)) this.figs.delete(name);
     }
-    items.sort((p, q) => p[0] - q[0]); for (const it of items) it[1]();
+    if (items.length > 1) items.sort(byDepth);
+    for (const f of items) {
+      const x = (f.x + 0.5) * S, y = (f.y + 0.8) * S;
+      drawAvatar(g, x, y, f === a ? this.look : f.look, f.dir, f.step, 12.5);
+      if (f === a) continue;
+      g.font = '600 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,38,.75)';
+      const w = f.width ||= g.measureText(f.n).width + 8;
+      g.fillRect(x - w / 2, y - 52, w, 12); g.fillStyle = '#ffe9c7'; g.fillText(f.n, x, y - 43);
+    }
     g.restore();
-    if (night > 0.3) { // a warm lamp-lit vignette in the evening
-      const r = Math.max(innerWidth, innerHeight), gr = g.createRadialGradient(innerWidth / 2, innerHeight / 2, r * 0.2, innerWidth / 2, innerHeight / 2, r * 0.75);
-      gr.addColorStop(0, 'rgba(255,170,80,0)'); gr.addColorStop(1, `rgba(20,10,20,${0.5 * night})`); g.fillStyle = gr; g.fillRect(0, 0, innerWidth, innerHeight);
+    if (night > 0.3) {
+      if (!this.shade || this.shadeNight !== night) {
+        this.shadeNight = night;
+        const r = Math.max(innerWidth, innerHeight), gr = this.shade = g.createRadialGradient(innerWidth / 2, innerHeight / 2, r * 0.2, innerWidth / 2, innerHeight / 2, r * 0.75);
+        gr.addColorStop(0, 'rgba(255,170,80,0)'); gr.addColorStop(1, `rgba(20,10,20,${0.5 * night})`);
+      }
+      g.fillStyle = this.shade; g.fillRect(0, 0, innerWidth, innerHeight);
     }
     this.raf = requestAnimationFrame(this.frame);
   }

@@ -73,23 +73,17 @@ export class Chat {
     this.form = form;
     s.append(x, head, this.tabs, this.note, this.list, form);
     document.body.appendChild(s); this.sheet = s;
-    const tgw = window.Telegram && window.Telegram.WebApp;
-    if (tgw && tgw.initData && tgw.BackButton) tgw.BackButton.onClick(() => { if (!this.sheet.hidden) { if (this.dm) this.openTab('dms'); else this.close(); } });
   }
   show(on) { this.btn.hidden = !on; }
   isOpen() { return !this.sheet.hidden; }
   open(tab) {
     this.sheet.hidden = false;
     for (const id of ['card', 'hcard']) { const e = document.getElementById(id); if (e) e.hidden = true; }
-    this.back(true);
+    this.o.syncBack?.();
     this.openTab(tab || (this.dm ? 'dm' : this.tab === 'dm' ? 'dms' : this.tab));
     this.loop(false);
   }
-  close() { this.sheet.hidden = true; this.back(false); this.loop(); }
-  back(on) {
-    const tgw = window.Telegram && window.Telegram.WebApp; if (!tgw || !tgw.initData || !tgw.BackButton) return;
-    if (on) tgw.BackButton.show(); else { const c = document.getElementById('card'), h = document.getElementById('hcard'); if ((!c || c.hidden) && (!h || h.hidden)) tgw.BackButton.hide(); }
-  }
+  close() { this.sheet.hidden = true; this.o.syncBack?.(); this.loop(); }
   openDm(name) { this.dm = name; this.open('dm'); }
   openTab(tab) {
     if (tab !== 'dm') this.dm = null;

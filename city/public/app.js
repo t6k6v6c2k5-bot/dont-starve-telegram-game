@@ -468,20 +468,23 @@ function drawHouseSide() {
 }
 addEventListener('resize', () => { if (house) drawHouseSide(); });
 function closeHouse() { cardRequest++; house = null; $('hcard').hidden = true; $('hcard-settle').hidden = true; syncBack(); }
-function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; let open = !$('hcard').hidden || !$('card').hidden; try { const cs = document.getElementById('ctl-sheet'); open = open || (cs && !cs.hidden && control.mode !== 'ride' && control.mode !== 'board') || chat.isOpen() || avatarEditorOpen() || phone.isOpen() || homeScene.isOpen() || !!visit.panel || !!visit.ask; } catch (e) { /* before the chat and the walk exist */ } if (open !== tg.BackButton.isVisible) open ? tg.BackButton.show() : tg.BackButton.hide(); }
+function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; let open = !$('join').hidden || !$('hcard').hidden || !$('card').hidden; try { const cs = document.getElementById('ctl-sheet'); open = open || (cs && !cs.hidden && control.mode !== 'ride' && control.mode !== 'board') || chat.isOpen() || avatarEditorOpen() || phone.isOpen() || homeScene.isOpen() || !!visit.panel || !!visit.ask; } catch (e) { /* before the chat and the walk exist */ } if (open !== tg.BackButton.isVisible) open ? tg.BackButton.show() : tg.BackButton.hide(); }
 function buzz(kind = 'light') { try { const hf = tg && tg.initData && tg.HapticFeedback; if (!hf) return; kind === 'ok' ? hf.notificationOccurred('success') : kind === 'err' ? hf.notificationOccurred('error') : kind === 'sel' ? hf.selectionChanged() : hf.impactOccurred(kind); } catch (e) {} }
 function closeCards() { closeHouse(); closeCard(); }
-if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(() => { // one layer per press: the editor and the chat handle their own; then the cards; then the walk's sheet
-  if (avatarEditorOpen() || chat.isOpen()) return;
-  if (visit.back()) return;
-  if (phone.back()) { setTimeout(syncBack, 0); return; }
-  if (flatEditor.isOpen()) { flatEditor.close(); setTimeout(syncBack, 0); return; }
-  if (homeScene.isOpen()) { homeScene.close(true); setTimeout(syncBack, 0); return; }
+function backLayer() { // The avatar editor owns its Back handler.
+  if (avatarEditorOpen()) return;
+  if (visit.ask) { visit.dismiss(); return; }
+  if (phone.back() || visit.back()) return;
+  if (chat.isOpen()) { if (chat.dm) chat.openTab('dms'); else chat.close(); return; }
+  if (!$('join').hidden) { closeJoin(); return; }
+  if (flatEditor.isOpen()) { flatEditor.close(); return; }
+  if (homeScene.isOpen()) { homeScene.close(true); return; }
   if (!$('hcard').hidden || !$('card').hidden) closeCards(); else control.closeSheet();
-  setTimeout(syncBack, 0);
-});
+  syncBack();
+}
+if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(backLayer);
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !e.defaultPrevented && (!$('hcard').hidden || !$('card').hidden)) closeCards();
+  if (e.key === 'Escape' && !e.repeat && !e.defaultPrevented) backLayer();
 });
 $('hcard-close').onclick = closeHouse;
 $('hcard-prev').onclick = () => { if (house) { house.k = (house.k + house.sides.length - 1) % house.sides.length; drawHouseSide(); buzz('sel'); } };
@@ -1181,13 +1184,13 @@ const inTg = () => !!(tg && tg.initData);
 async function api(path, body = {}) {
   try {
     const r = await fetch(path, { method: 'POST', keepalive: true, signal: AbortSignal.timeout ? AbortSignal.timeout(12e3) : undefined, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: tg && tg.initData, ...body }) });
-    return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) };
+    return { ok: r.ok, status: r.status, d: await r.json().catch(() => null) ?? {} };
   } catch (e) { return { ok: false, status: 0, d: {} }; }
 }
 const routine = new Routine();
 const social = new Social({ api, me: () => me, inTg, mine: openMine, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 const DEMO_LIFE = params.has('demo_life'); // canned chat + two hangouts near the camera, for screenshots outside Telegram
-const chat = new Chat({ api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
+const chat = new Chat({ syncBack, api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
 // "Следить" from a player's card: the camera follows them; a drag or ✕ stops it
 let watching = null, watchSeen = 0, watchUi = 0;
 { const w = document.createElement('div'); w.id = 'watch'; w.className = 'panel'; w.hidden = true; w.innerHTML = '<span></span><button aria-label="Не следить">✕</button>'; document.body.appendChild(w);
@@ -1210,13 +1213,29 @@ function visitPlayer(name) {
   const ok = control.travelTo(p); if (ok) closeCard(); return ok;
 }
 const control = new Control({ life, cam, canvas, toast, buzz, api, phone: () => phone, house: p => houseAt(p), bldInfo: b => { const L = homesByBld.get(b.id) || [], my = me.player && me.player.name; let mine = false, players = 0; for (const { r } of L) if (r.tg) { if (r.n === my) mine = true; else players++; } return { mine, players }; }, enterHome: () => phone.o.enterHome(), intercom: B => intercom(B), openCars: () => phone.open('cars'), unwatch: () => stopWatch(), syncBack: () => syncBack(), me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
-const phone = new Phone({ ctl: () => control, chat, mine: openMine, editLook: () => { if (me.player) openEditor(); else openJoin(); }, kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, buzz, toast, home: () => (me.player && me.player.home) || null, flyHome: () => { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); const h = r && r.home; if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 4.5), 1400); }, enterHome: () => goInside(), unread: () => chat.unread || 0, api,
+const phone = new Phone({ syncBack, toCity: () => homeScene.close(true), ctl: () => control, chat, mine: openMine, editLook: () => { if (me.player) openEditor(); else openJoin(); }, kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, buzz, toast, home: () => (me.player && me.player.home) || null, flyHome: () => { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); const h = r && r.home; if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 4.5), 1400); }, enterHome: () => goInside(), unread: () => chat.unread || 0, api,
   parkSpot: () => { const h = myHome(); if (!h) return null; const k = parkSpot(h.ex, h.ey, 70, true) || parkSpot(h.ex, h.ey, 70); if (k && Math.hypot(k.x - h.ex, k.y - h.ey) < 78) return { x: k.x, y: k.y, dx: k.dx, dy: k.dy }; const nx = h.nx || 0, ny = h.ny || 1; return { x: h.ex + nx * 7, y: h.ey + ny * 7, dx: -ny, dy: nx }; }, // the yard by my entrance (kr/drive.js); if its streets are not loaded, just out front
-  carBought: async () => { control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; const h = myHome(); if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
+  carBought: async coins => { if (athome && Number.isInteger(homeScene.opt.coins)) homeScene.opt.coins = coins; control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; const h = myHome(); if (h && !athome) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, mine: openMine, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 const flatEditor = new FlatEditor({ api, toast });
-const homeScene = new HomeScene({ edit: () => flatEditor.open(homeScene), kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, snow: () => WEATHER.snowRate > 0.05, buzz, look: () => me.player ? cleanLook(me.player.look) : draft.look, who: () => me.player ? me.player.name : '', phone: () => phone.open(),
-  changed: (open, out) => { athome = open; document.body.classList.toggle('athome', open); syncBack(); if (open) return; flatEditor.close(); const h = homeScene.home || myHome(); if (visit.cur && visit.cur.st === 'in') visit.leave(); visit.hostOut(); if (out && h) { const a = control.av; if (control.active && a) { a.x = h.ex; a.y = h.ey; control.path = null; } cam.x = h.ex; cam.y = h.ey; cam.z = Math.max(cam.z, 4.5); } last = performance.now(); scheduleFrame(); } });
+const homeScene = new HomeScene({ edit: () => phone.buying ? toast('Дождись завершения покупки') : flatEditor.open(homeScene), kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, snow: () => WEATHER.snowRate > 0.05, buzz, look: () => me.player ? cleanLook(me.player.look) : draft.look, who: () => me.player ? me.player.name : '', phone: () => phone.open(),
+  changed: (open, out) => {
+    athome = open; document.body.classList.toggle('athome', open); syncBack();
+    if (open) {
+      startFocus = true; goInside.pending = null; flight = fling = null;
+      homeScene.visible(appVisible()); return;
+    }
+    flatEditor.close();
+    const h = homeScene.home || myHome();
+    if (visit.cur?.st === 'in') visit.leave();
+    visit.hostOut();
+    if (out && Number.isFinite(h?.ex) && Number.isFinite(h.ey)) {
+      const a = control.av;
+      if (control.active && a) { a.x = h.ex; a.y = h.ey; control.path = null; }
+      cam.x = h.ex; cam.y = h.ey; cam.z = Math.max(cam.z, 4.5);
+    }
+    last = performance.now(); scheduleFrame();
+  } });
 const visit = new Visit({ syncBack, api, toast, buzz, home: () => homeScene, myHome: () => myHome(), resident: n => { const r = byName.get(('tg:' + n).toLowerCase()); return r ? { home: r.home || homeFor(r.p), look: r.look } : null; } });
 chat.o.onRing = r => visit.onRing(r);
 function intercom(B) { // the context menu's "🔔 Домофон": the players living in this house (kr/visit.js)
@@ -1226,7 +1245,24 @@ function intercom(B) { // the context menu's "🔔 Домофон": the players 
   visit.intercom(short(B.st) || 'Подъезд', L);
 }
 function myHome() { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); return (r && r.home) || (me.player && me.player.home) || null; }
-async function goInside() { const h = myHome(); if (!h) { toast('🏠 Сначала заселись — выбери дом на карте', 3000); return; } closeCards(); if (chat.isOpen()) chat.close(); flight = null; fling = null; if (goInside.busy || homeScene.isOpen()) return; goInside.busy = true; const r = await api('/api/flat/get'); goInside.busy = false; if (homeScene.isOpen()) return; homeScene.open(h, r.ok ? r.d : {}); } // my furniture and finish (kr/flatedit.js) first
+function canEnter(auto) {
+  return !athome && !visit.cur && !visit.answering && !visit.hosting.size && !visit.panel &&
+    !picking && !avatarEditorOpen() && $('join').hidden && $('card').hidden && $('hcard').hidden &&
+    !chat.isOpen() && !phone.isOpen() && (!auto || (!startFocus && !control.active && !visit.ask));
+}
+async function goInside(auto = false) {
+  const h = myHome();
+  if (!h) { toast('🏠 Сначала заселись — выбери дом на карте', 3000); return; }
+  if (goInside.pending || athome || visit.cur || visit.answering || visit.hosting.size || visit.panel) return;
+  closeCards(); if (chat.isOpen()) chat.close();
+  const pending = goInside.pending = { player: me.player, active: control.active };
+  try {
+    const r = await api('/api/flat/get');
+    if (pending !== goInside.pending || pending.player !== me.player || pending.active !== control.active ||
+        !canEnter(auto) || (auto && Math.hypot(cam.x - h.ex, cam.y - h.ey) >= 60)) return;
+    if (homeScene.open(h, r.ok ? r.d : {}) && auto) toast('🏠 Ты дома. «На улицу» — выйти в город', 4000);
+  } finally { if (pending === goInside.pending) goInside.pending = null; }
+}
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
   try { me.conf = await fetch('/api/config').then(r => r.json()); } catch (e) { me.conf = { tg: false }; }
@@ -1267,7 +1303,7 @@ function sheet(which) {
   $('join').hidden = false; closeCard(); closeHouse();
   if (which === 'join-edit' && !previewOn) { previewOn = true; const tick = () => { if ($('join').hidden || $('join-edit').hidden) { previewOn = false; return; } if (drawLookPreview($('join-prev'), draft.look, performance.now() / 1000)) $('join').classList.add('av3d'); else drawAvatarPreview($('join-prev'), draft.look, performance.now() / 1000); requestAnimationFrame(tick); }; tick(); }
 }
-function closeJoin() { $('join').hidden = true; }
+function closeJoin() { $('join').hidden = true; syncBack(); }
 function openJoin() {
   if (!me.conf || !me.conf.tg) return sheet('join-soon');
   if (!inTg()) { $('join-bot').href = me.conf.bot ? 'https://t.me/' + me.conf.bot : me.channel || '#'; return sheet('join-out'); }
@@ -1359,6 +1395,7 @@ $('card-move').onclick = () => { closeCard(); openJoin(); };
 // ---- choose the house, the entrance and the floor
 let picking = false, settle = null;
 function startPick() {
+  homeScene.close(true);
   picking = true; document.body.classList.add('picking'); $('pickbar').hidden = false; $('mebtn').hidden = true;
   if (cam.z < 3) flyTo(cam.x, cam.y, 4, 900);
 }
@@ -1463,7 +1500,7 @@ function focusMe() {
     if (startFocus || ++n > 16) return;
     const a = social.cur.get(k) || social.prev.get(k);
     if (a && Math.hypot(a.x - hx, a.y - hy) > 25) { flyTo(a.x, a.y, Math.max(cam.z, 4.5), 1200); return; }
-    if (n === 6 && !a && r && r.now === 'дома' && !control.active && !athome && $('card').hidden && $('hcard').hidden && !chat.isOpen() && !phone.isOpen() && Math.hypot(cam.x - hx, cam.y - hy) < 60) { goInside(); toast('🏠 Ты дома. «На улицу» — выйти в город', 4000); return; } // my character is in: the game opens in the flat
+    if (n === 6 && !a && r?.now === 'дома' && canEnter(true) && Math.hypot(cam.x - hx, cam.y - hy) < 60) { goInside(true); return; }
     setTimeout(look, 500);
   };
   setTimeout(look, 1600);
@@ -1487,7 +1524,7 @@ if (!TIMELAPSE && !BAKE) {
 $('loading').remove();
 if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 scheduleFrame();
-onAppVisibility(() => { if (appVisible()) { last = performance.now(); scheduleFrame(); } });
+onAppVisibility(() => { homeScene.visible(appVisible()); if (appVisible()) { last = performance.now(); scheduleFrame(); } });
 window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts, control, homeScene, visit, phone };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
 $('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });

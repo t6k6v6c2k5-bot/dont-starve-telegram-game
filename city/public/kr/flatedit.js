@@ -53,7 +53,7 @@ export class FlatEditor {
       if (Math.hypot(dx, e.clientY - down.y) > 7) down.drag = true;
       if (down.drag) { scene.cx = down.cx - dx / scene.s; scene.place(); this.highlight(); }
     };
-    el.onpointercancel = () => { down = null; };
+    el.onlostpointercapture = e => { if (down?.id === e.pointerId) down = null; };
     el.onpointerup = e => {
       if (!down || down.id !== e.pointerId) return;
       if (!down.drag && !this.closing) this.tap(...scene.cellAt(e.clientX, e.clientY));
@@ -199,21 +199,25 @@ export class FlatEditor {
     if (this.saving || !this.scene || !this.dirty) return;
     const wait = this.nextSave - Date.now();
     if (wait > 0) return this.queue(wait);
-    const patch = this.patch;
+    const patch = this.patch, el = this.el;
     this.saving = true;
-    const { ok, d } = await this.o.api('/api/flat/save', { patch, base: this.base });
+    const { ok, d } = await this.o.api('/api/flat/save', { patch, base: this.base }).catch(() => ({ ok: false, d: {} }));
+    if (this.el !== el) return;
     this.saving = false;
-    if (d.error === 'too often') {
+    if (d.error === 'too often' && Number.isFinite(d.retryAfter) && !this.retried) {
+      this.retried = true;
       this.nextSave = Date.now() + d.retryAfter + 50;
       return this.queue(d.retryAfter + 50);
     }
-    if (ok && d.ok) {
+    this.retried = false;
+    if (ok && d.ok && Number.isInteger(d.coins)) {
       this.nextSave = Date.now() + 3000;
       this.saved = this.opt.patch = patch;
       this.coins = this.opt.coins = d.coins;
       if (this.patch !== patch) { this.render(); this.queue(1000); return; }
     } else {
       this.o.toast(d.error === 'coins' ? 'Не хватает 🪙 ' + d.need : 'Не удалось сохранить. Зайди в квартиру заново');
+      if (Number.isInteger(d.need)) this.coins = this.opt.coins = flatCost(this.plan, this.saved, patch) - d.need;
       this.patch = this.saved;
       this.reset();
       this.show(applyPatch(this.plan, this.saved) || this.plan);
@@ -226,7 +230,7 @@ export class FlatEditor {
   close() {
     if (!this.scene) return;
     clearTimeout(this.timer);
-    if (this.dirty) {
+    if (this.dirty && this.scene.isOpen() && this.scene.opt === this.opt) {
       this.closing = true;
       this.render();
       this.save();
@@ -236,6 +240,6 @@ export class FlatEditor {
     this.el.remove();
     if (this.scene.opt === this.opt) this.scene.panT = performance.now();
     this.scene = this.el = null;
-    this.closing = false;
+    this.closing = this.saving = this.retried = false;
   }
 }
