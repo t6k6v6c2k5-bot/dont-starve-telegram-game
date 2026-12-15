@@ -18,6 +18,7 @@ import { Transit, bindTransit } from './transit.js';
 import { Car, parkSpot, streetAt, RoadGraph, pilot } from './drive.js';
 import { drawVehicle } from './vehicles.js';
 import { Away } from './away.js';
+import { scanCards, addCard, cards } from './cards.js';
 
 export const CONTROL_ON = true; // the feature switch: false = nothing of this module shows or runs unless the URL has ?ctl=1
 const WALK = 1.45, RUN_K = 1.25; // m/s
@@ -92,6 +93,9 @@ body.ctl-drive #ctl-bar [data-k=home],body.ctl-drive #ctl-bar [data-k=joy],body.
 .ctl-acts button.sec{background:rgba(22,26,48,.07);color:var(--ink)}.ctl-acts button.on{background:var(--acc);color:var(--ink)}
 #ctl-joy{position:fixed;left:16px;bottom:calc(var(--bot) + 62px);width:108px;height:108px;border-radius:50%;background:rgba(22,26,48,.13);border:1px solid rgba(255,255,255,.65);touch-action:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 #ctl-joy i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:var(--ink);box-shadow:var(--sh)}
+#ctl-cards{position:fixed;right:10px;top:calc(var(--top, 0px) + 64px);height:34px;border-radius:999px;padding:0 12px;box-shadow:var(--sh);font-weight:700}
+#ctl-cards.new{animation:ctlpop .6s ease 2}@keyframes ctlpop{50%{transform:scale(1.18)}}
+.ctl-card{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(22,26,48,.07)}.ctl-card .ico{font-size:22px;width:30px;text-align:center}.ctl-card small{display:block;opacity:.6;font-size:12px}
 #ctl-me{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 56px);height:34px;border-radius:999px;box-shadow:var(--sh);padding:0 14px}
 body.ctl-sheet #ctl-me{bottom:calc(var(--bot) + 54px + 46vh)}
 #ctl-ticket{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);padding:14px 18px;border-radius:18px;background:var(--ink);color:#fff;font-weight:700;font-size:15px;text-align:center;box-shadow:var(--sh);pointer-events:none;animation:ctlt 1.8s ease forwards}
@@ -120,8 +124,10 @@ export class Control {
       sheet: el('div', 'ctl-sheet', 'panel', ''),
       joy: el('div', 'ctl-joy', '', '<i></i>'),
       me: el('button', 'ctl-me', '', '◎ К персонажу'),
+      cards: el('button', 'ctl-cards', 'panel', ''),
     };
-    for (const k of ['go', 'bar', 'sheet', 'joy', 'me', 'nav']) this.ui[k].hidden = true;
+    for (const k of ['go', 'bar', 'sheet', 'joy', 'me', 'nav', 'cards']) this.ui[k].hidden = true;
+    this.ui.cards.onclick = () => { o.buzz('sel'); this.showCards(); };
     this.away = new Map(); this.A = new Away(); this.met = new Map(); this.clockOff = 0; // players gone home from where they left the game
     this.cars = new Map(); this.car = null; this.nav = null; // players' cars by name; the one I drive; where I am heading
     this.ui.go.onclick = () => { o.buzz(); this.start(); };
@@ -196,7 +202,7 @@ export class Control {
     for (const c of this.o.life.cars) if (c.pinFor) { c.pin = false; c.pinFor = null; }
     this.active = false; this.mode = 'off'; this.veh = null; this.stop = null; this.path = null; this.joy = null; this.homePlan = null; this.nav = null; this.afterAlight = null; this.ways = null;
     document.body.classList.remove('ctl', 'ctl-sheet', 'ctl-drive');
-    for (const k of ['bar', 'sheet', 'joy', 'me', 'nav']) this.ui[k].hidden = true;
+    for (const k of ['bar', 'sheet', 'joy', 'me', 'nav', 'cards']) this.ui[k].hidden = true;
     this.ui.bar.querySelector('[data-k=joy]').classList.remove('on');
     this.send(true, true);
     if (msg) this.o.toast(msg);
@@ -297,6 +303,15 @@ export class Control {
     this.T.spawnFor(S, this.o.life, this.quick, this.homePlan && this.homePlan.ref);
     this.status('Остановка: ' + S.name);
     this.renderSheet(true);
+  }
+  showCards() {
+    if (this.mode === 'wait') this.leaveStop();
+    if (this.mode !== 'walk') return;
+    this.closeWays();
+    const L = cards().slice().reverse(), d = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+    const rows = L.slice(0, 40).map(c => `<div class="ctl-card"><span class="ico">${c.ico}</span><span><b>${esc(c.n)}</b><small>${esc(c.kind)}${c.st ? ' · ' + esc(c.st) : ''} · ${d(c.t)}</small></span></div>`).join('');
+    const html = `<button class="x" data-k="cclose" aria-label="Закрыть">✕</button><h3>📮 Открытки · ${L.length}</h3><div class="sub">Места, до которых ты дошёл сам: кафе, аптеки, почта, памятники</div>${rows}`;
+    this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet');
   }
   closeWays() { if (!this.ways) return; this.ways = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet'); }
   leaveStop() {
@@ -451,6 +466,12 @@ export class Control {
     { const T = this.trail || (this.trail = []), L = T[T.length - 1], t = Date.now(); // my trail for the others (send)
       if (!L || Math.hypot(a.x - L[0], a.y - L[1]) > 0.8 || (t - L[2] > 1500 && Math.hypot(a.x - L[0], a.y - L[1]) > 0.05)) { T.push([Math.round(a.x * 10) / 10, Math.round(a.y * 10) / 10, t]); if (T.length > 40) T.shift(); } }
     if (a.moving) { this.idleT = 0; a.step = Math.floor(time * 6.5) % 4; } else a.step = 0;
+    if ((this.cardT = (this.cardT || 0) - dt) <= 0) { // открытки: the places walked up to
+      this.cardT = 1; const on = this.mode === 'walk' || this.mode === 'wait', n = cards().length;
+      this.ui.cards.hidden = !on || !n; if (this.ui.cards.dataset.n !== String(n)) { this.ui.cards.textContent = '📮 ' + n; this.ui.cards.dataset.n = n; }
+      const c = on && scanCards(a.x, a.y);
+      if (c) { const k = addCard(c); this.o.toast(`📮 Новая открытка: ${c.ico} ${c.n}${c.st ? ' · ' + c.st : ''}${k === 1 ? ' — подходи к кафе, аптекам и памятникам, собирай город' : ' · всего ' + k}`, 4500); this.o.buzz('ok'); this.ui.cards.classList.remove('new'); void this.ui.cards.offsetWidth; this.ui.cards.classList.add('new'); this.cardT = 0; }
+    }
     if (this.mode === 'wait' && (this.sheetT = (this.sheetT || 0) - dt) <= 0) { this.sheetT = 0.5; this.T.spawnFor(this.stop, this.o.life, this.quick, this.homePlan && this.homePlan.ref); this.renderSheet(); }
   }
   stick(dt) {
@@ -516,6 +537,7 @@ export class Control {
     const op = e.target.closest('[data-opt]'); if (op) { this.o.buzz('sel'); this.takeWay(+op.dataset.opt); return; }
     const t = e.target.closest('button'); if (!t) return;
     this.o.buzz('sel');
+    if (t.dataset.k === 'cclose') { this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet'); return; }
     if (t.dataset.k === 'close') { if (this.mode === 'wait') this.homePlan = null; if (this.ways) { if (this.nav && !this.nav.id) this.nav = null; this.closeWays(); } this.pendingAuto = null; this.leaveStop(); this.status('Нажми на карту — пойдёшь туда'); return; }
     if (t.dataset.board != null) { const o = this.arr && this.arr.find(o => o.here && o.lab.t + '|' + o.lab.ref === t.dataset.board); if (o && o.c.dwell > 0) this.board(o.c); else this.o.toast('Уже уехал'); return; }
     if (t.dataset.k === 'exit') { this.exitReq = !this.exitReq; this.o.buzz(this.exitReq ? 'medium' : 'sel'); this.renderRide(true); return; }
