@@ -15,6 +15,7 @@ import {
   drawKid, drawGrannies, stepFlocks, drawFlocks, stepDogs, dogItems, crewItems, riderItems, winterKidsItems, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
 } from './kr/life.js';
 import { Social } from './kr/social.js';
+import { Routine, drawBag, drawDog, poisFor, kyivHourNow } from './kr/routine.js';
 import { loadWeather, WEATHER, weatherLabel, onWeather } from './kr/weather.js';
 import { initSound, updateSound, setMuted, isMuted } from './kr/sound.js';
 
@@ -49,11 +50,7 @@ function kyivHour() { // toLocaleString with a time zone is slow and is asked ev
   kyivHour.t = t; return (kyivHour.v = kyivHour0());
 }
 kyivHour.t = -1e9;
-function kyivHour0() {
-  const s = new Date().toLocaleString('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit', hour12: false });
-  const [h, m] = s.split(':').map(Number);
-  return h + m / 60;
-}
+function kyivHour0() { return kyivHourNow(); } // kr/schedule.js: cached Intl offset; ?kt=HH:MM shifts the clock for testing
 function nightAmount() {
   const t = params.get('time');
   if (t === 'day') return 0; if (t === 'night') return 1; if (t === 'dusk') return 0.6;
@@ -163,7 +160,7 @@ async function loadState() {
 let shownN = Infinity;
 async function setState(s) {
   // players of the Telegram channel live in the homes they chose; they come first in the list
-  const pl = (s.players || []).filter(p => p.h).map(p => ({ u: 'tg:' + p.n, n: p.n, look: cleanLook(p.look), h: p.h, t: p.t, a: 1, tg: 1 }));
+  const pl = (s.players || []).filter(p => p.h).map(p => ({ u: 'tg:' + p.n, n: p.n, look: cleanLook(p.look), h: p.h, t: p.t, a: 1, tg: 1, pois: Array.isArray(p.p) ? p.p : null }));
   if (me.player && me.player.home && !pl.some(r => r.n.toLowerCase() === me.player.name.toLowerCase())) pl.unshift(playerRes(me.player)); // my own move shows before the next state refresh
   s.residents = [...pl, ...(s.residents || [])]; s.pop = (s.pop || 0) + pl.length; s.nPlayers = pl.length;
   state = s;
@@ -418,6 +415,7 @@ function showCard(r) {
   $('card-days').textContent = days === 0 ? 'новосёл' : 'с ' + new Date(r.t).toLocaleDateString('ru', { day: 'numeric', month: 'short' });
   $('card-status').textContent = r.a ? '' : 'Больше не живёт в городе — квартира пустует';
   $('card-ig').href = 'https://instagram.com/' + encodeURIComponent(r.u);
+  $('card-now-row').hidden = !r.tg; if (r.tg) $('card-now').textContent = r.now || '…';
   social.card(r);
   $('card').hidden = false; syncBack(); buzz();
 }
@@ -680,7 +678,15 @@ function frame(now) {
   for (const m of life.trains || []) for (const c of m.cars) if (inV(c.x, c.y, 25)) items.push({ y: c.y, rcar: c });
   for (const b of life.belaz || []) if (inV(b.x, b.y, 15)) items.push({ y: b.y, belaz: b });
   for (const b of life.balls) items.push({ y: Math.max(b.y0, b.y1), ball: b });
-  if (z >= 3 && night < 0.55) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null) { const a = strollAt(r, h, time); if (inV(a.x, a.y, 4)) { items.push({ y: a.y, av: a }); social.track(r, a); } }
+  { // the players' day (kr/routine.js): at home, out for a walk, to the ATB, to the stop; the old stroll is the fallback
+    const seen = [];
+    if (z >= 2.5) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null && inV(h.ex, h.ey, 330)) {
+      let a = routine.at(r, h, time, life.cars); if (a && a.fallback) a = night < 0.55 && z >= 3 ? strollAt(r, h, time) : null;
+      if (a && inV(a.x, a.y, 4)) { items.push({ y: a.y, av: a }); social.track(r, a); seen.push({ r, a }); }
+    }
+    if (selected && selected.tg && selected.home && !$('card').hidden) { if (!seen.some(o => o.r === selected)) routine.at(selected, selected.home, time, null); $('card-now').textContent = selected.now || '…'; }
+    routine.frame(seen, social);
+  }
   if (!BAKE && !frame.force && !VIDEO) { // spend this frame's sprite budget on the houses nearest the middle of the screen first
     const bl = []; for (const it of items) if (it.b) bl.push([it.b, Math.hypot((it.b.bb[0] + it.b.bb[2]) / 2 - cam.x, (it.b.bb[1] + it.b.bb[3]) / 2 - cam.y)]);
     bl.sort((a, b) => a[1] - b[1]);
@@ -725,7 +731,7 @@ function frame(now) {
     else if (it.stand) drawStand(ctx, it.stand, time, night > 0.4);
     else if (it.stall) drawStall(ctx, it.stall, time, night > 0.4);
     else if (it.ball) drawBall(ctx, it.ball);
-    else if (it.av) drawAvatar(ctx, it.av.x, it.av.y, it.av.look, it.av.dir, it.av.step, 0.85);
+    else if (it.av) { const a = it.av; if (a.alpha < 1) ctx.globalAlpha = Math.max(0, a.alpha); if (a.dog) drawDog(ctx, a, time); drawAvatar(ctx, a.x, a.y, a.look, a.dir, a.step, 0.85); if (a.bag) drawBag(ctx, a); ctx.globalAlpha = 1; }
   }
   if (s >= 2 && z >= VEC_MIN) for (const t of tilesV) drawCatWires(ctx, catenaryOf(t), s);
   // high-voltage wires between pylons (above everything at street level)
@@ -980,7 +986,7 @@ function drawLabels(v, z, W, H) {
   for (const list of homesByBld.values()) for (const { r, h } of list) {
     const sel = r === selected;
     if (!(sel || z >= 2.5)) continue;
-    const x = sx(h.x), y = sy(h.y - (h.floor * 3 + 3.2) * K) - 4;
+    const av = r.tg && routine.drawn.get(r), x = av ? sx(av.x) : sx(h.x), y = av ? sy(av.y - 3.9) - 4 : sy(h.y - (h.floor * 3 + 3.2) * K) - 4; // a player out of the house: the label follows the figure
     if (x < -60 || x > W + 60 || y < -20 || y > H + 40) continue;
     const fr = r.tg && social.isFriend(r.n); // neighbours' labels come first and carry a heart
     cand.push({ r, x, y, sel, fr, d: sel ? -1 : Math.hypot(x - W / 2, y - H / 2) - (fr ? 1e4 : 0) });
@@ -990,7 +996,7 @@ function drawLabels(v, z, W, H) {
   for (const c of cand.slice(0, 60)) {
     const big = c.sel, fs = big ? 15 : 11, ph = big ? 22 : 17;
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
-    const t = c.r.tg ? (c.fr ? '♥ ' : '') + c.r.n : '@' + c.r.u, w = ctx.measureText(t).width + 12;
+    const t = c.r.tg ? (c.fr ? '♥ ' : '') + c.r.n + (c.r.icon ? ' ' + c.r.icon : '') : '@' + c.r.u, w = ctx.measureText(t).width + 12;
     if (!big && (used.length >= 40 || used.some(p => Math.abs(p[0] - c.x) < (p[2] + w) / 2 && Math.abs(p[1] - c.y) < ph))) continue;
     used.push([c.x, c.y, w]);
     ctx.fillStyle = big ? 'rgba(214,58,58,.95)' : c.r.tg ? (me.player && c.r.n === me.player.name ? 'rgba(42,120,70,.92)' : 'rgba(176,112,20,.9)') : 'rgba(22,28,40,.72)';
@@ -1009,6 +1015,7 @@ async function api(path, body = {}) {
     return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) };
   } catch (e) { return { ok: false, status: 0, d: {} }; }
 }
+const routine = new Routine();
 const social = new Social({ api, me: () => me, inTg, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
@@ -1016,7 +1023,13 @@ async function loadMe() {
   if (me.conf.tg && inTg()) { const r = await api('/api/me'); if (r.ok) { me.member = !!r.d.member; me.player = r.d.player; me.channel = r.d.channel; } }
   me.channel = me.channel || me.conf.channel;
   updateMeBtn(); $('mebtn').hidden = VIDEO || TIMELAPSE;
-  social.start();
+  social.start(); syncPois();
+}
+// the places near my home (kr/routine.js) go to the server once, so its cron knows where I go and whom I meet
+async function syncPois() {
+  const p = me.player; if (!p || !p.home || (Array.isArray(p.pois) && p.pois.length) || syncPois.busy) return;
+  syncPois.busy = true;
+  try { const pois = await poisFor(p.home); if (pois.length) { const r = await api('/api/me/pois', { pois }); if (r.ok) p.pois = r.d.pois; } } finally { syncPois.busy = false; }
 }
 function updateMeBtn() {
   const p = me.player;
@@ -1096,7 +1109,7 @@ function errText(d) {
 async function saveMe(home) {
   const r = await api('/api/me/save', { name: draft.name, look: draft.look, ...(home ? { home } : {}) });
   if (!r.ok) { if (r.d.error === 'not a member') { me.member = false; } return r; }
-  me.player = r.d.player; updateMeBtn(); if (!social.data) social.start();
+  me.player = r.d.player; updateMeBtn(); if (!social.data) social.start(); syncPois();
   await loadState();
   return r;
 }
@@ -1226,6 +1239,6 @@ if (!TIMELAPSE && !BAKE) {
 $('loading').remove();
 if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 if (!BAKE) requestAnimationFrame(frame);
-window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social };
+window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
 $('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });

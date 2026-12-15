@@ -35,8 +35,8 @@ export function kyivTime(ms) {
 
 // places near home: [{ id: 'atb:28_46:15' | 'shop:…' | 'kiosk:x_y' | 'stop:x_y' | 'bench:x_y', n: label }]
 export const POI_RE = /^(atb|shop|kiosk|stop|tram|bench):[0-9_:]{3,30}$/;
-const kindOf = id => id.slice(0, id.indexOf(':'));
-function byKind(pois) {
+export const kindOf = id => id.slice(0, id.indexOf(':'));
+export function byKind(pois) {
   const o = { atb: [], shop: [], kiosk: [], stop: [], bench: [] };
   for (const p of pois || []) { if (!p || !POI_RE.test(p.id)) continue; const k = kindOf(p.id); (o[k === 'tram' ? 'stop' : k] || []).push(p); }
   return o;
@@ -68,8 +68,17 @@ const inRange = (s, a, b) => a <= b ? s >= a && s < b : s >= a || s < b; // slot
 
 // what player pid is doing at UTC time ms -> { kind, dest, t0, t1, a0, a1, slot, day, dog, seed }
 // dest: a poi { id, n } (or { id: 'bld:'+homeId } for a stroll); a0/a1: UTC ms at the destination
+// Hook for other modules (needs / hangouts): bias(pid, activity, poisByKind) may return a replacement activity
+// ({ ...activity, kind, dest, a0, a1 }) or null to keep it. Client-side only: the server's encounter check uses
+// the plain schedule, so a bias should keep to the same slot and to places in the player's list.
+export const hooks = { bias: null };
 export function schedule(pid, pois, ms, homeId = '') {
-  pid = String(pid).toLowerCase();
+  const o = schedule0(String(pid).toLowerCase(), pois, ms, homeId);
+  if (hooks.bias) { try { const b = hooks.bias(String(pid).toLowerCase(), o, byKind(pois)); if (b) return b; } catch (e) { /* a broken hook never stops the city */ } }
+  return o;
+}
+export function scheduleBase(pid, pois, ms, homeId = '') { return schedule0(String(pid).toLowerCase(), pois, ms, homeId); }
+function schedule0(pid, pois, ms, homeId) {
   const T = kyivTime(ms), P = dayPlan(pid, T.day, T.dow), s = T.slot, by = byKind(pois);
   const r = (...k) => u01(pid, T.day, s, ...k);
   const o = { kind: 'home', dest: null, t0: T.t0, t1: T.t0 + SLOT, a0: 0, a1: 0, slot: s, day: T.day, dog: P.dog, seed: mix(hashStr(pid), T.day * 48 + s) };
@@ -102,7 +111,7 @@ export function schedule(pid, pois, ms, homeId = '') {
 export function presence(pid, pois, homeId, fromMs, toMs) {
   const out = [];
   for (let t = Math.floor(fromMs / SLOT) * SLOT; t < toMs; t += SLOT) {
-    const a = schedule(pid, pois, t + 1, homeId);
+    const a = schedule0(String(pid).toLowerCase(), pois, t + 1, homeId);
     if (a.dest && a.a1 > fromMs && a.a0 <= toMs) out.push({ dest: a.dest, a0: a.a0, a1: a.a1, kind: a.kind, day: a.day, slot: a.slot });
   }
   return out;
