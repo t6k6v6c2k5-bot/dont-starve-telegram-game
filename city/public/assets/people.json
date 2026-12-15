@@ -1,0 +1,1 @@
+{"cw":34,"ch":61,"ppm":26,"disp":1.5,"walk":6,"ay":53,"rows":["down","left","right","up"],"regions":{"fix":0,"coat":1,"hat":2,"legs":3,"acc":4,"hair":5,"skin":6,"hue":7,"coat2":8},"models":[{"name":"man_puffer","x":0,"y":0,"tags":["adult","man"],"top":12,"ref":{"coat":149.8,"hat":176.1,"legs":101.0,"skin":156.6}}]}

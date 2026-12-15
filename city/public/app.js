@@ -965,14 +965,15 @@ function drawLabels(v, z, W, H) {
     if (!(sel || z >= 2.5)) continue;
     const x = sx(h.x), y = sy(h.y - (h.floor * 3 + 3.2) * K) - 4;
     if (x < -60 || x > W + 60 || y < -20 || y > H + 40) continue;
-    cand.push({ r, x, y, sel, d: sel ? -1 : Math.hypot(x - W / 2, y - H / 2) });
+    const fr = r.tg && social.isFriend(r.n); // neighbours' labels come first and carry a heart
+    cand.push({ r, x, y, sel, fr, d: sel ? -1 : Math.hypot(x - W / 2, y - H / 2) - (fr ? 1e4 : 0) });
   }
   cand.sort((a, b) => a.d - b.d);
   const used = [];
   for (const c of cand.slice(0, 60)) {
     const big = c.sel, fs = big ? 15 : 11, ph = big ? 22 : 17;
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
-    const t = c.r.tg ? c.r.n : '@' + c.r.u, w = ctx.measureText(t).width + 12;
+    const t = c.r.tg ? (c.fr ? '♥ ' : '') + c.r.n : '@' + c.r.u, w = ctx.measureText(t).width + 12;
     if (!big && (used.length >= 40 || used.some(p => Math.abs(p[0] - c.x) < (p[2] + w) / 2 && Math.abs(p[1] - c.y) < ph))) continue;
     used.push([c.x, c.y, w]);
     ctx.fillStyle = big ? 'rgba(214,58,58,.95)' : c.r.tg ? (me.player && c.r.n === me.player.name ? 'rgba(42,120,70,.92)' : 'rgba(176,112,20,.9)') : 'rgba(22,28,40,.72)';

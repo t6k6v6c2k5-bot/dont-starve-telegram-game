@@ -112,7 +112,8 @@ function vehFrame(name, c, col) {
 export function drawVeh(ctx, name, c, col) {
   const fr = vehFrame(name, c, col); if (!fr) return false;
   const W = fr.w / fr.ppm, H = fr.h / fr.ppm;
-  ctx.drawImage(fr.src, fr.sx, fr.sy, fr.w, fr.h, c.x - W / 2, c.y - H / 2, W, H);
+  const bx = c.sbx || 0, by = (c.sby || 0) - (c.sbz || 0) * K; // the body on its springs (traffic.js carPhysics)
+  ctx.drawImage(fr.src, fr.sx, fr.sy, fr.w, fr.h, c.x + bx - W / 2, c.y + by - H / 2, W, H);
   return true;
 }
 

@@ -395,7 +395,44 @@ export function stepCars(life, dt, inV) {
     c.x = p.x - p.dy * off; c.y = p.y + p.dx * off;
     c.z = liftAt(c.r, c.d);
   }
+  for (const c of cars) if (!c.gone) carPhysics(c, dt);
   life.cars = cars.filter(c => !c.gone && inV(c.x, c.y, 150));
+}
+// ---- body physics, for the picture only (the lane logic never sees it):
+// the body turns with a steering limit (no snapping at the bends of a street polyline), and sits on springs:
+// it squats under acceleration, dives under braking, leans out of a turn, bounces over speed bumps.
+// c.sbx/c.sby: the body pushed off its wheels on the ground (m), c.sbz: lifted (m); drawVeh draws the body there.
+const PHYS = { car: [10, 0.32, 0.045], police: [10, 0.32, 0.045], bus: [6.5, 0.28, 0.06], trolley: [5.5, 0.26, 0.07], truck: [7, 0.3, 0.05] };
+export function carPhysics(c, dt) {
+  if (!(dt > 0)) return;
+  dt = Math.min(dt, 0.05);
+  const [w, zeta, gain] = PHYS[c.type] || PHYS.car, L = lenOf(c);
+  // heading: turn toward the lane's direction no faster than the wheels allow (bicycle model, ~32° lock)
+  if (c.hdx === undefined) { c.hdx = c.dx; c.hdy = c.dy; }
+  else {
+    const want = Math.atan2(c.dy, c.dx), have = Math.atan2(c.hdy, c.hdx);
+    let da = want - have; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+    const maxRate = 0.35 + Math.max(0, c.v || 0) / Math.max(2.5, L * 0.6) * 0.62;
+    const step = Math.abs(da) > 1.2 ? da : Math.max(-maxRate * dt, Math.min(maxRate * dt, da)); // a U-turn or a jump: no slow spin
+    const a = have + step; c.hdx = Math.cos(a); c.hdy = Math.sin(a);
+    c.yaw = step / dt;
+  }
+  c.dx = c.hdx; c.dy = c.hdy; // drawn turned this way
+  // acceleration of the wheels on the ground (world m/s²), from the change of velocity; jumps between roads are ignored
+  const vx = (c.v || 0) * c.hdx, vy = (c.v || 0) * c.hdy;
+  let ax = 0, ay = 0;
+  if (c.pvx !== undefined) { ax = (vx - c.pvx) / dt; ay = (vy - c.pvy) / dt; const m = Math.hypot(ax, ay); if (m > 9) { ax *= 9 / m; ay *= 9 / m; } }
+  c.pvx = vx; c.pvy = vy;
+  // the body lags behind the wheels: a damped spring pulled by -a (inertia), per axis; and a vertical spring
+  c.sbx = c.sbx || 0; c.sby = c.sby || 0; c.sbz = c.sbz || 0; c.svx = c.svx || 0; c.svy = c.svy || 0; c.svz = c.svz || 0;
+  const tx = -ax * gain, ty = -ay * gain;
+  c.svx += (w * w * (tx - c.sbx) - 2 * zeta * w * c.svx) * dt; c.sbx += c.svx * dt;
+  c.svy += (w * w * (ty - c.sby) - 2 * zeta * w * c.svy) * dt; c.sby += c.svy * dt;
+  // over a speed bump: a kick up as the axles cross it; a little road roughness at speed
+  if (c.r && !c.bz && c.v > 0.4) for (const bd of bumpsOf(c.r)) { const u = (bd - c.d) * c.dirn; if (Math.abs(u) < c.v * dt * 1.5 + 0.05 || Math.abs(u + L * 0.6) < c.v * dt * 1.5 + 0.05) c.svz += 0.5 + c.v * 0.18; }
+  if (c.v > 6 && Math.random() < dt * 2) c.svz += (Math.random() - 0.5) * 0.08;
+  c.svz += (w * w * (0 - c.sbz) - 2 * 0.22 * w * c.svz) * dt; c.sbz += c.svz * dt;
+  const lim = 0.28; c.sbx = Math.max(-lim, Math.min(lim, c.sbx)); c.sby = Math.max(-lim, Math.min(lim, c.sby)); c.sbz = Math.max(-0.12, Math.min(0.25, c.sbz));
 }
 // a cubic curve from the car's lane to the lane of the next street, tangent to both
 function bez(b, t) {

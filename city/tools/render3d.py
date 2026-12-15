@@ -271,7 +271,7 @@ def pack_vehicles():
 
 
 if __name__ == '__main__':
-    names = sys.argv[1:] or sorted(f[:-7] for f in os.listdir(MODELS) if f.endswith('.sculta'))
+    names = sys.argv[1:] or sorted(f[:-7] for f in os.listdir(MODELS) if f.endswith('.sculta') and not f.startswith('person_'))  # people: tools/build_people.py
     widths = {}
     wf = os.path.join(OUT, 'widths.json')
     if os.path.exists(wf): widths = json.load(open(wf))

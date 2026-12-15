@@ -52,6 +52,7 @@ export class Social {
     this.busy = 0;
     this.timer = null;
   }
+  isFriend(n) { return this.friends.has(String(n).toLowerCase()); }
   myName() { const p = this.o.me().player; return p ? p.name : null; }
   start() {
     if (!this.o.inTg() || !this.o.me().player) return;
@@ -235,14 +236,13 @@ export class Social {
   }
   draw(ctx, time, z, v) {
     const inV = (p, m = 4) => p && p.x > v.x0 - m && p.x < v.x1 + m && p.y > v.y0 - m && p.y < v.y1 + m;
-    // friends' windows: a little heart over the flat
-    if (z >= 1.2 && this.friends.size) for (const n of this.friends) {
+    // friends' windows from afar: a little heart over the flat (closer up, their name labels carry it)
+    if (z >= 1.2 && z < 2.5 && this.friends.size) for (const n of this.friends) {
       const w = this.winOf(this.o.find(n)); if (!inV(w, 2)) continue;
       ctx.save(); ctx.translate(w.x, w.y - 1.6); ctx.scale(1 / z, 1 / z);
-      const s = z >= 3 ? 1 : 0.8; ctx.scale(s, s);
       ctx.fillStyle = 'rgba(22,26,48,.9)'; ctx.beginPath(); ctx.arc(0, -9, 9, 0, 7); ctx.fill();
       ctx.beginPath(); ctx.moveTo(-3, -1); ctx.lineTo(3, -1); ctx.lineTo(0, 3); ctx.fill();
-      heart(ctx, 0, -9, '#ffc446');
+      ctx.translate(0, -9); ctx.scale(1.5, 1.5); heart(ctx, 0, 0, '#ffc446');
       ctx.restore();
     }
     // a greeting between two characters standing near each other, now and then (only for fun: nothing is sent)
@@ -251,8 +251,8 @@ export class Social {
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
         const A = list[i], B = list[j], d = Math.hypot(A.x - B.x, A.y - B.y);
         if (d > 11 || d < 0.8) continue;
-        const ph = hash(A.r.n + '|' + B.r.n), P = 18, t = time + (ph % 1000) / 1000 * P, slot = Math.floor(t / P), k = t - slot * P;
-        if ((hash(ph + ':' + slot) % 3) || k > 4) continue;
+        const ph = hash(A.r.n + '|' + B.r.n), P = 14, t = time + (ph % 1000) / 1000 * P, slot = Math.floor(t / P), k = t - slot * P;
+        if ((hash(ph + ':' + slot) % 2) || k > 4) continue;
         const e1 = AMBIENT[hash(slot + 'a' + ph) % AMBIENT.length], e2 = AMBIENT[hash(slot + 'b' + ph) % AMBIENT.length];
         if (k < 2) bubble(ctx, A.x, A.y - HEAD - 0.4, e1, z, fade(k, 2), k);
         if (k > 1.4 && k < 3.8) bubble(ctx, B.x, B.y - HEAD - 0.4, e2, z, fade(k - 1.4, 2.4), k);
@@ -264,7 +264,7 @@ export class Social {
       const B = this.spot(f.to, f.kind === 'knock'), A = this.spot(f.from);
       if (f.start == null) {
         if (now - f.born > 180) return false; // the target never came on screen
-        if (now - f.born < f.delay || !inV(B, 0) || z < 1.5) return true;
+        if (now - f.born < f.delay || !inV(B, 0) || z < 1.5 || covered(B, v, z)) return true; // wait until it can be seen
         f.start = time;
       }
       const t = time - f.start, act = ACTS[f.kind] || ACTS.wave;
@@ -299,6 +299,10 @@ export class Social {
     });
     this.prev = this.cur; this.cur = new Map();
   }
+}
+function covered(p, v, z) { // under the open card at the bottom of the screen
+  const c = document.getElementById('card');
+  return !!(c && !c.hidden && (p.y - v.y0) * z > c.getBoundingClientRect().top - 30);
 }
 const fade = (t, d) => Math.max(0, Math.min(1, t / 0.18, (d - t) / 0.35));
 // a speech bubble with an emoji, constant size on screen; its tail points down at (x, y)
