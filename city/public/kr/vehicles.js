@@ -423,7 +423,6 @@ export function drawRailCar(ctx, rc, night) {
   if (nm && drawVeh(ctx, nm, c)) { // the Sculta model; live on top: the ore load, the driver, the lit windows at night
     if (rc.kind === 'hopper' && rc.load) oreLoad(ctx, c, 0.85, L / 2 - 0.9, -L / 2 + 0.9, 1.35, 2.7, ((rc.x * 13) | 0) % 997 + 1); // the ore heaped in the dump car
     if (rc.kind === 'ladle') moltenTop(ctx, c, night);
-    railWheels(ctx, c, rc);
     if (night && rc.kind === 'emu') { ctx.fillStyle = 'rgba(255,226,168,.55)'; for (let a = -9; a <= 9; a += 1.8) { const p = S(G(c, a, 1.56), 2.7); ctx.fillRect(p[0] - 0.5, p[1] - 0.35, 1.0, 0.7); } }
     return;
   }
@@ -469,21 +468,6 @@ function moltenTop(ctx, c, night) {
   }
   ctx.globalAlpha = 1;
 }
-// the wheels on the near side turn: a bright spoke on each dark wheel going round with the distance run
-const AXLES = { loco: [5.8, 3.9, 2.0, -2.0, -3.9, -5.8], hopper: [4.9, 3.1, -3.1, -4.9], ladle: [3.3, 1.6, -1.6, -3.3], emu: [8.9, 6.5, -6.5, -8.9] };
-function railWheels(ctx, c, rc) {
-  const ax = AXLES[rc.kind]; if (!ax || Math.abs(c.dx) < 0.15) return;
-  const m = ctx.getTransform(); if (Math.hypot(m.a, m.b) < 6) return; // too small to tell
-  const sg = c.dx > 0 ? 1 : -1, r = 0.46, th = (rc.odo || 0) / r;
-  for (const a of ax) {
-    const p = S(G(c, a, sg * 1.42), r);
-    ctx.fillStyle = '#1d2024'; ctx.beginPath(); ctx.ellipse(p[0], p[1], r * 0.95, r * 0.8, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#8a9096'; ctx.lineWidth = 0.09; ctx.beginPath();
-    for (const o of [0, Math.PI / 2]) { const ca = Math.cos(th + o), sa = Math.sin(th + o); ctx.moveTo(p[0] - ca * r * 0.8, p[1] - sa * r * 0.65); ctx.lineTo(p[0] + ca * r * 0.8, p[1] + sa * r * 0.65); }
-    ctx.stroke();
-  }
-}
-
 // a guard at the lift gate / in the booth door: grey-black uniform, cap, a hi-vis vest at night
 export function drawGuard(ctx, x, y, now, night) {
   ctx.save(); ctx.translate(x, y); ctx.scale(1.6, 1.6); ctx.translate(-x, -y);
