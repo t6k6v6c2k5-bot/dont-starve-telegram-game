@@ -328,7 +328,8 @@ export class Control {
     if (info.mine) acts.push(['🚪 Зайти домой', () => { if (Math.hypot(tx - a.x, ty - a.y) < 30 || !this.active) this.o.enterHome && this.o.enterHome(); else this.o.toast('🚶 Иду домой — зайду, как только дойду', 3000); }, true]);
     else if (info.players) acts.push(['🔔 Домофон', () => { if (Math.hypot(tx - a.x, ty - a.y) < 40 || !this.active) this.o.intercom(B); else { const th = { place: title, icom: B }; if (far) this.offerWays(tx, ty, th, title); else this.walkTo(tx, ty, th); this.o.toast('🚶 Иду к подъезду — там позвоню в домофон', 3000); } }, true]);
     if (D) acts.push(['🚗 Выбрать машину', () => this.o.openCars && this.o.openCars(), true]);
-    else if (s || B.atb) acts.push([B.atb ? '🛒 Зайти' : '🚪 Зайти', () => this.o.toast(`${ico} Скоро: внутри ${B.atb ? 'АТБ' : title} можно будет что-то купить`, 3000), !info.players]);
+    else if (B.atb) acts.push(['🛒 Зайти', () => this.o.enterShop(B), !info.players]);
+    else if (s) acts.push(['🚪 Зайти', () => this.o.toast(`${ico} Скоро: внутри ${title} можно будет что-то купить`, 3000), !info.players]);
     acts.push(['🚶 Подойти', () => go(), false]);
     if (!far && acts.length < 2) return true; // nothing special: just walk there
     this.showCtx(ico, title, sub, acts);

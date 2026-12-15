@@ -4,10 +4,11 @@ import { kyivOffset } from '../public/kr/schedule.js';
 import { CAR_MODELS, ensurePresence } from './presence.js';
 
 let ready;
-function ensureFlats(db) {
+export function ensureFlats(db) {
   return ready ||= db.batch([
     db.prepare('CREATE TABLE IF NOT EXISTS wallets (tg_id INTEGER PRIMARY KEY, coins INTEGER NOT NULL, ts INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS car_sales (tg_id INTEGER PRIMARY KEY, latest INTEGER NOT NULL, previous INTEGER, oldest INTEGER)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS shop_sales (tg_id INTEGER NOT NULL, ts INTEGER NOT NULL, food INTEGER NOT NULL, PRIMARY KEY (tg_id, ts))'),
     db.prepare('CREATE TABLE IF NOT EXISTS flats (tg_id INTEGER PRIMARY KEY, patch TEXT NOT NULL, month INTEGER NOT NULL, ts INTEGER NOT NULL)'),
   ]).catch(e => { ready = null; throw e; });
 }
