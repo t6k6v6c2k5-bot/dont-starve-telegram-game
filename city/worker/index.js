@@ -443,7 +443,7 @@ async function socialCleanup(env) {
 }
 
 // ---------------------------------------------------------------- map files in D1
-const MAP_TYPES = { json: 'application/json; charset=utf-8', webp: 'image/webp' };
+const MAP_TYPES = { json: 'application/json; charset=utf-8', webp: 'image/webp', png: 'image/png' };
 const MAP_PATH = /^[a-z0-9_\/.-]{1,80}$/;
 async function serveMap(request, url, env, ctx) {
   const path = url.pathname.slice(5);
@@ -619,6 +619,7 @@ export default {
         return json({ ok: true });
       }
       if (url.pathname.startsWith('/map/') && request.method === 'GET') return serveMap(request, url, env, ctx);
+      if (url.pathname.startsWith('/assets/') && !STATIC[url.pathname] && request.method === 'GET') return serveMap(request, new URL('/map' + url.pathname + url.search, url), env, ctx); // big atlases live with the map files (tools/upload-assets.sh), not in the bundle
       if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
       return serveStatic(request, url);
     } catch (e) {

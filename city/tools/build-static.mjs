@@ -7,12 +7,14 @@ import { createHash } from 'node:crypto';
 const root = new URL('../public/', import.meta.url).pathname;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.css': 'text/css' };
 const files = {};
+const BIG = /^assets\/.*\.(webp|png)$/; // large atlases are uploaded separately so the Worker bundle stays small
 (function walk(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) { walk(p); continue; }
     const type = TYPES[extname(name)];
     if (!type) continue;
+    if (BIG.test(relative(root, p)) && statSync(p).size > 100000) continue; // served from the map store, see tools/upload-assets.sh
     const buf = readFileSync(p);
     const etag = '"' + createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"';
     const text = type.startsWith('text/') || type === 'application/json';
