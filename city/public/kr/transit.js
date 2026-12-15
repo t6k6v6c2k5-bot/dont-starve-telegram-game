@@ -5,8 +5,8 @@
 // goes (c.pick, a hook in continueOnto) and keeps its number. Buses where no line is mapped become marshrutkas with
 // a number of their street (deterministic: the same street, the same number) that keep to the main road.
 // The vehicles still run on the sim's own rules (lights, give way, IDM, body physics) and call at every stop pole.
-import { getTile, requestTile, tilesIn, pointAt, MAP_BASE } from './data.js';
-import { busStopsOf, continueOnto, laneOffset, project, drivable } from './traffic.js';
+import { getTile, hasTile, requestTile, tilesIn, pointAt, MAP_BASE } from './data.js';
+import { nextBusStop, continueOnto, laneOffset, project, drivable } from './traffic.js';
 
 const KIND = { trolley: ['троллейбус', '🚎'], bus: ['автобус', '🚌'], mini: ['маршрутка', '🚐'] };
 const GC = 50; // grid cell (m) of the line index
@@ -123,22 +123,25 @@ export class Transit {
   nextStops(c, n = 2, maxD = 3000) {
     const tl = this.lineOf(c);
     const g = { r: c.r, d: c.d, dirn: c.dirn, type: c.type, seed: c.seed, vk: c.vk, laneK: 0, lane: c.lane, dx: c.dx, dy: c.dy, tl: tl ? { ...tl } : null, pick: c.pick };
-    const out = [], half = (c.type === 'trolley' ? 12 : 7) / 2;
-    let acc = 0, first = true;
+    const out = [];
+    let acc = 0, served = c.served;
     for (let k = 0; k < 30 && acc < maxD && out.length < n; k++) {
       if (!g.r || g.r.pts.length > 6 && Math.hypot(g.r.pts[0] - g.r.pts[g.r.pts.length - 2], g.r.pts[1] - g.r.pts[g.r.pts.length - 1]) < 0.5) break; // a roundabout: the ghost stops guessing
-      const sts = busStopsOf(g.r).filter(s => Math.sign(s.side) === g.dirn && s !== c.served && (s.d - g.d) * g.dirn - (first ? half : 0) > (first ? -2 : -1e9)).sort((a, b) => (a.d - b.d) * g.dirn);
-      for (const s of sts) {
-        if (out.length >= n) break;
+      let d = g.d;
+      while (out.length < n) {
+        const s = nextBusStop(g.r, d, g.dirn, served);
+        if (!s || acc + (s.d - g.d) * g.dirn > maxD) break;
+        served = s; d = s.d;
         const p = pointAt(g.r.pts, s.d), off = (g.r.w / 2 + 1.6) * Math.sign(s.side), x = p.x - p.dy * off, y = p.y + p.dx * off;
         out.push({ st: s, r: g.r, x, y, dist: acc + (s.d - g.d) * g.dirn, name: this.stopName(x, y, tl && tl.L) });
       }
+      if (out.length >= n) break;
       acc += g.dirn > 0 ? g.r.len - g.d : g.d;
       const e = pointAt(g.r.pts, g.dirn > 0 ? g.r.len : 0); g.dx = e.dx * g.dirn; g.dy = e.dy * g.dirn;
       if (g.tl && g.tl.L) { const q = this.projL(g.tl.L, e.x, e.y, g.tl.i - 10, g.tl.i + 250); if (q.d < 25) g.tl.i = q.i; }
       g.d = g.dirn > 0 ? g.r.len + 0.01 : -0.01;
       if (!continueOnto(g)) break;
-      first = false;
+      served = null;
     }
     return out;
   }
@@ -178,6 +181,7 @@ export class Transit {
   // is vehicle c standing with open doors at stop S?
   dwellingAt(c, S) {
     if (!(c.dwell > 0) || !c.served || !c.r) return false;
+    if (S.road === c.r && S.side !== Math.sign(c.served.side)) return false;
     const p = pointAt(c.r.pts, c.served.d), off = (c.r.w / 2 + 1.6) * Math.sign(c.served.side);
     return Math.hypot(p.x - p.dy * off - S.px, p.y + p.dx * off - S.py) < 10; // the kerb on its side: not the stop across the road
   }
@@ -190,7 +194,7 @@ export class Transit {
       if (this.dwellingAt(c, S)) { out.push({ c, lab, eta: 0, dist: 0, here: true }); continue; }
       if (Math.hypot(c.x - S.px, c.y - S.py) > 2600) continue;
       if (!c._ns || this.t - c._nsT > 1) { c._ns = this.nextStops(c, 6, 2600); c._nsT = this.t; }
-      const hit = c._ns.find(o => Math.hypot(o.x - S.px, o.y - S.py) < 10);
+      const hit = c._ns.find(o => (S.road !== o.r || S.side === Math.sign(o.st.side)) && Math.hypot(o.x - S.px, o.y - S.py) < 10);
       if (hit) out.push({ c, lab, eta: hit.dist / 6.5 + 4, dist: hit.dist, here: false });
     }
     return out.sort((a, b) => a.eta - b.eta);
@@ -214,7 +218,7 @@ export class Transit {
       c.tl = { L: o.L, i, t: o.L.t, ref: o.L.ref, lostT: 0 }; c.pick = pickFor; c.pin = true; c.pinFor = S; c.pinT = this.t;
       S.cool[key] = this.t + 75; made.push(c);
     }
-    if (!S.lines.length && S.road && !onlyRef) { // no mapped line: a street marshrutka from up the road
+    if (!S.lines.length && S.road && !onlyRef && coming < 2) { // no mapped line: a street marshrutka from up the road
       S.cool = S.cool || {};
       if (!(S.cool.syn > this.t)) {
         const r = S.road, q = project(r.pts, S.px, S.py), dirn = S.side; // it stops at poles on its right: it runs this way
@@ -240,7 +244,7 @@ export class Transit {
   }
   // a new bus / trolleybus on the road at (x, y) heading (hx, hy)
   place(life, x, y, hx, hy, type, road = null) {
-    for (const [i, j] of tilesIn(x - 30, y - 30, x + 30, y + 30)) if (!getTile(i, j)) { requestTile(i, j); return null; }
+    for (const [i, j] of tilesIn(x - 30, y - 30, x + 30, y + 30)) if (hasTile(i, j) && !getTile(i, j)) { requestTile(i, j); return null; }
     let best = null, bq = null;
     if (road) { best = road; bq = project(road.pts, x, y); }
     else for (const [i, j] of tilesIn(x - 12, y - 12, x + 12, y + 12)) {
@@ -248,6 +252,7 @@ export class Transit {
       for (const r of t.roads) {
         if (!drivable(r) || r.len < 20) continue;
         const q = project(r.pts, x, y); if (q.dist > r.w / 2 + 4 || Math.abs(q.dx * hx + q.dy * hy) < 0.7) continue;
+        if ((r.flags & 8) && q.dx * hx + q.dy * hy < 0) continue;
         const sc = q.dist + (type === 'trolley' && !(r.flags & 4) ? 6 : 0);
         if (!bq || sc < bq.sc) { best = r; bq = { ...q, sc }; }
       }

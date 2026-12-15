@@ -1,7 +1,7 @@
 // Traffic: real signalised junctions and crossings from the map (OSM highway=traffic_signals,
 // crossing=traffic_signals, zebras), working lights, cars that queue at the stop line on red,
 // give way to people on a zebra, and pedestrians who cross on green.
-import { getTile, tilesIn, pointAt, liftAt } from './data.js';
+import { getTile, hasTile, tilesIn, pointAt, liftAt } from './data.js';
 
 const K = 0.8;
 export const CYCLE = 36; // seconds
@@ -201,14 +201,8 @@ function stopsOf(r) {
 // car following by the Intelligent Driver Model, city settings: b comfortable braking, s0 jam gap, T time headway;
 // winter: no braking harder than B_MAX unless something is about to be hit
 const IDM_B = 2.0, IDM_S0 = 2.0, IDM_T = 1.2, B_MAX = 4, B_EMERG = 8, CROSS = 2.6;
-const lenOf = c => c.type === 'bus' || c.type === 'trolley' ? 11 : c.type === 'truck' ? 8 : 4.6;
-// acceleration at speed v toward v0 with something s metres ahead (bumper to bumper) closing at dv m/s
-function idm(v, v0, a, s, dv) {
-  const free = 1 - Math.pow(v / Math.max(0.1, v0), 4);
-  if (!(s < 1e8)) return a * free;
-  const sStar = IDM_S0 + Math.max(0, v * IDM_T + v * dv / (2 * Math.sqrt(a * IDM_B)));
-  return a * (free - (sStar / Math.max(0.1, s)) ** 2);
-}
+const BUS_LEN = 11;
+const lenOf = c => c.type === 'bus' || c.type === 'trolley' ? BUS_LEN : c.type === 'truck' ? 8 : 4.6;
 // the junction registry: which cars are on a curve through which junction. Junctions are keyed by a 6 m cell of their
 // centre (every road meeting there has its own J object); it is rebuilt each frame, so cars that left or were removed drop out
 const jkey = J => Math.round(J.x / 6) + ',' + Math.round(J.y / 6);
@@ -234,16 +228,23 @@ export function stepCars(life, dt, inV) {
   const occ = new Map(); // junction cell -> cars on their curve through it
   for (const c of cars) if (c.bz && c.bz.jk) addTo(occ, c.bz.jk, c);
   const waitPrev = life._jwait || new Map(), waitNext = new Map(); life._jwait = waitNext; // cars waiting at a junction mouth
-  for (const c of cars) c.jw0 = c.jwait || 0;
+  for (const c of cars) { c.jw0 = c.jwait || 0; if (c.v === undefined) c.v = c.sp; }
   const solid = life.solid && life.solid.length ? cars.concat(life.solid) : cars; // waiting times as of the frame start: the priority order between two waiting cars must not flip mid-frame
   for (const c of cars) {
-    if (c.v === undefined) c.v = c.sp;
-    const hx = c.dx || 1, hy = c.dy || 0, ang = Math.atan2(hy, hx);
+    const hx = c.dx ?? 1, hy = c.dy ?? 0, ang = Math.atan2(hy, hx);
     let v0 = c.sp, halt = !!c.hold;
-    const obs = []; // what is ahead: [bumper gap, closing speed, a real car]
-    const standAt = g => obs.push([g + IDM_S0 - 0.4, c.v, false]); // a virtual standing leader: the bumper comes to rest at g
     const myLen = lenOf(c), nose = Math.max(0, myLen / 2 - 2.3); // stop lines are for the front bumper
     const acc0 = c.type === 'bus' || c.type === 'trolley' || c.type === 'truck' ? 0.8 : 1.2;
+    // The free-road term is common to all obstacles. Keep only the strongest IDM penalty.
+    let penalty = 0, emerg = false, room = Infinity;
+    const obstacle = (s, dv) => {
+      if (!(s < 1e8)) return;
+      const gap = Math.max(0.1, s);
+      const target = IDM_S0 + Math.max(0, c.v * IDM_T + c.v * dv / (2 * Math.sqrt(acc0 * IDM_B)));
+      penalty = Math.max(penalty, (target / gap) ** 2);
+      if (s < 1.2 || (dv > 0 && dv * dv / (2 * gap) > B_MAX)) emerg = true;
+    };
+    const standAt = g => obstacle(g + IDM_S0 - 0.4, c.v);
     c.latV = 0;
     if (c.laneT !== undefined) { const dl = (c.laneT - c.lane) * Math.min(1, dt * 1.2); c.lane += dl; c.latV = dl / Math.max(dt, 1e-3); } // pulling over to the kerb / back out
     if (c.stopBehind) { // the patrol pulls in 7 m behind the car it stopped, never past it
@@ -262,13 +263,13 @@ export function stepCars(life, dt, inV) {
     // buses and trolleybuses call at their stops: the front at the pole, doors open 10-25 s
     if ((c.type === 'bus' || c.type === 'trolley') && !c.ignoreLights) {
       if (c.dwell > 0) { c.dwell -= dt; halt = true; }
-      else for (const st of busStopsOf(c.r)) {
-        if (st === c.served || (c.served && Math.abs(st.d - c.served.d) < 20) || Math.sign(st.side) !== c.dirn) continue; // a stop mapped twice (pole and platform) is one stop
-        const ahead = (st.d - c.d) * c.dirn - myLen / 2;
-        if (ahead < -2 || ahead > 45) continue;
-        if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 12 + Math.random() * 12; c.served = st; halt = true; break; }
-        standAt(Math.max(0, ahead));
-        break;
+      else {
+        const st = nextBusStop(c.r, c.d, c.dirn, c.served);
+        if (st) {
+          const ahead = (st.d - c.d) * c.dirn - myLen / 2;
+          if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 12 + Math.random() * 12; c.served = st; halt = true; }
+          else if (ahead <= 45) standAt(Math.max(0, ahead));
+        }
       }
     }
     // the garbage truck pulls up level with the bins of a yard: the crew rolls them out and tips them (life.js finds the bins)
@@ -287,8 +288,11 @@ export function stepCars(life, dt, inV) {
       if (ex * ex + ey * ey > 1600) continue;
       const along = ex * hx + ey * hy, lat = Math.abs(ex * hy - ey * hx), hd = o.dx * hx + o.dy * hy;
       const oLen = lenOf(o), gap = along - (myLen + oLen) / 2;
-      if (along > 0 && along < 40 && lat < 1.7 && hd > 0.5) obs.push([gap, c.v - o.v * hd, true]); // the car in front, same way
-      else if (along > 0 && along < (myLen + oLen) / 2 + 3.5 + c.v * 0.6 && lat < 2.4 && !(c.bz && o.jblk && gap > 0.5) && !(-(ex * o.dx + ey * o.dy) > 0 && Math.abs(ex * o.dy - ey * o.dx) < 2.4 && (c.seed | 0) < (o.seed | 0))) obs.push([gap + 0.8, c.v - o.v * hd, true]); // anything across the bonnet: never drive through it (a car on its curve does not stop for one waiting at the mouth)
+      if (along > 0 && along < 40 && lat < 1.7 && hd > 0.5) {
+        obstacle(gap, c.v - (o.v ?? 0) * hd);
+        room = Math.min(room, Math.max(0, gap)); // even emergency braking can overshoot in a long frame
+      }
+      else if (along > 0 && along < (myLen + oLen) / 2 + 3.5 + c.v * 0.6 && lat < 2.4 && !(c.bz && o.jblk && gap > 0.5) && !(-(ex * o.dx + ey * o.dy) > 0 && Math.abs(ex * o.dy - ey * o.dx) < 2.4 && (c.seed | 0) < (o.seed | 0))) obstacle(gap + 0.8, c.v - (o.v ?? 0) * hd); // anything across the bonnet: never drive through it (a car on its curve does not stop for one waiting at the mouth)
     }
     // on the curve: keep the distance to a car that entered the junction earlier and stands on the rest of my path
     if (c.bz && c.bz.jk) {
@@ -298,7 +302,7 @@ export function stepCars(life, dt, inV) {
         for (let k = Math.ceil(b.t * 8); k < b.s.length; k++) {
           const q = b.s[k];
           if (Math.hypot(q[0] - o.x, q[1] - o.y) > CROSS || q[2] * o.dx + q[3] * o.dy < -0.9) continue;
-          obs.push([(k / 8 - b.t) * b.len - (myLen + lenOf(o)) / 2, c.v - o.v * (o.dx * hx + o.dy * hy), true]);
+          obstacle((k / 8 - b.t) * b.len - (myLen + lenOf(o)) / 2, c.v - o.v * (o.dx * hx + o.dy * hy));
           break;
         }
       }
@@ -363,25 +367,25 @@ export function stepCars(life, dt, inV) {
     let acc;
     if (halt) acc = -Math.min(B_MAX, c.v / Math.max(dt, 1e-3));
     else {
-      let emerg = false; acc = idm(c.v, v0, acc0, Infinity, 0);
-      for (const [s, dv] of obs) {
-        acc = Math.min(acc, idm(c.v, v0, acc0, s, dv));
-        if (s < 1.2 || (dv > 0 && dv * dv / (2 * Math.max(0.1, s)) > B_MAX)) emerg = true;
-      }
+      const ratio = c.v / Math.max(0.1, v0);
+      acc = acc0 * (1 - ratio * ratio * ratio * ratio - penalty);
       acc = Math.max(emerg ? -B_EMERG : -B_MAX, Math.min(acc0, acc));
     }
     c.v = Math.max(0, c.v + acc * dt);
+    let travel = c.v * dt;
+    if (travel > room) { travel = room; c.v = room / dt; }
     if (c.bz) {
-      const b = c.bz; b.t += c.v * dt / b.len;
+      const b = c.bz; b.t += travel / b.len;
       if (b.t < 1) { const [x, y, tx, ty] = bez(b, b.t), L = Math.hypot(tx, ty) || 1; c.x = x; c.y = y; c.dx = tx / L; c.dy = ty / L; c.z = 0; continue; }
       const l = occ.get(b.jk); if (l) l.splice(l.indexOf(c) >>> 0, l.includes(c) ? 1 : 0); // out of the junction: off the registry
+      travel = (b.t - 1) * b.len;
       c.bz = null;
     } else if (J && !c.ignoreLights && toEnd < Math.max(3, J.w / 2 + 1) && !isRing(c.r)) {
-      if (blocked) c.v = Math.min(c.v, Math.max(0, toEnd - 0.3) / Math.max(dt, 1e-3)); // wait at the mouth, never past the road end
+      if (blocked) { travel = Math.min(travel, Math.max(0, toEnd - 0.3)); if (dt > 0) c.v = travel / dt; } // wait at the mouth, never past the road end
       else if (c.jplan ? commitTurn(c, c.jplan) : startTurn(c, J)) { addTo(occ, c.bz.jk, c); continue; }
     }
     const d0 = c.d;
-    c.d += c.dirn * c.v * dt;
+    c.d += c.dirn * travel;
     if (isRing(c.r)) { // on the roundabout: leave by a chosen exit after some way round
       c.ringRun = (c.ringRun || 0) + Math.abs(c.d - d0);
       if (c.ringGoal === undefined) c.ringGoal = 12 + Math.random() * Math.max(10, c.r.len * 0.75);
@@ -408,6 +412,7 @@ export function stepCars(life, dt, inV) {
 const PHYS = { car: [10, 0.32, 0.045], police: [10, 0.32, 0.045], bus: [6.5, 0.28, 0.06], trolley: [5.5, 0.26, 0.07], truck: [7, 0.3, 0.05] };
 export function carPhysics(c, dt) {
   if (!(dt > 0)) return;
+  const elapsed = dt;
   dt = Math.min(dt, 0.05);
   const [w, zeta, gain] = PHYS[c.type] || PHYS.car, L = lenOf(c);
   // heading: turn toward the lane's direction no faster than the wheels allow (bicycle model, ~32° lock)
@@ -416,15 +421,15 @@ export function carPhysics(c, dt) {
     const want = Math.atan2(c.dy, c.dx), have = Math.atan2(c.hdy, c.hdx);
     let da = want - have; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
     const maxRate = 0.35 + Math.max(0, c.v || 0) / Math.max(2.5, L * 0.6) * 0.62;
-    const step = Math.abs(da) > 1.2 ? da : Math.max(-maxRate * dt, Math.min(maxRate * dt, da)); // a U-turn or a jump: no slow spin
+    const step = Math.abs(da) > 1.2 ? da : Math.max(-maxRate * elapsed, Math.min(maxRate * elapsed, da)); // a U-turn or a jump: no slow spin
     const a = have + step; c.hdx = Math.cos(a); c.hdy = Math.sin(a);
-    c.yaw = step / dt;
+    c.yaw = step / elapsed;
   }
   c.dx = c.hdx; c.dy = c.hdy; // drawn turned this way
   // acceleration of the wheels on the ground (world m/s²), from the change of velocity; jumps between roads are ignored
   const vx = (c.v || 0) * c.hdx, vy = (c.v || 0) * c.hdy;
   let ax = 0, ay = 0;
-  if (c.pvx !== undefined) { ax = (vx - c.pvx) / dt; ay = (vy - c.pvy) / dt; const m = Math.hypot(ax, ay); if (m > 9) { ax *= 9 / m; ay *= 9 / m; } }
+  if (c.pvx !== undefined) { ax = (vx - c.pvx) / elapsed; ay = (vy - c.pvy) / elapsed; const m = Math.hypot(ax, ay); if (m > 9) { ax *= 9 / m; ay *= 9 / m; } }
   c.pvx = vx; c.pvy = vy;
   // the body lags behind the wheels: a damped spring pulled by -a (inertia), per axis; and a vertical spring
   c.sbx = c.sbx || 0; c.sby = c.sby || 0; c.sbz = c.sbz || 0; c.svx = c.svx || 0; c.svy = c.svy || 0; c.svz = c.svz || 0;
@@ -523,6 +528,7 @@ export function busStopsOf(r) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (let i = 0; i < n; i += 2) { x0 = Math.min(x0, r.pts[i]); x1 = Math.max(x1, r.pts[i]); y0 = Math.min(y0, r.pts[i + 1]); y1 = Math.max(y1, r.pts[i + 1]); }
   for (const [i, j] of tilesIn(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
+    if (!hasTile(i, j)) continue;
     const t = getTile(i, j); if (!t) return []; // not all loaded yet: ask again later
     for (const p of t.pts) {
       if (p.kind !== 'bus_stop' && p.kind !== 'tram_stop') continue;
@@ -533,6 +539,16 @@ export function busStopsOf(r) {
     }
   }
   return (r._bs = out);
+}
+// Both the driver and the arrival forecast use the same front bumper and duplicate-pole rule.
+export function nextBusStop(r, d, dirn, served) {
+  let best = null;
+  for (const st of busStopsOf(r)) {
+    if (Math.sign(st.side) !== dirn || (served && Math.abs(st.d - served.d) < 20)) continue;
+    if ((st.d - d) * dirn - BUS_LEN / 2 < -2) continue;
+    if (!best || (st.d - best.d) * dirn < 0) best = st;
+  }
+  return best;
 }
 // at the end of a road piece carry on along the next one (straight on, or turning)
 export function continueOnto(c) {
@@ -687,9 +703,8 @@ export function stepPolice(life, dt, v, z, inV) {
         if (cop) { cop.lights = 'blue'; cop.target = x; }
       } else if (roll < 0.55 && cand.length) {   // chase
         const x = cand[R() * cand.length | 0];
-        x.flee = true; x.sp = 17; x.ignoreLights = true;
         const cop = spawnBehind(life, x, 30, 'chase', inV);
-        if (cop) { cop.lights = 'redblue'; cop.sp = 18; cop.ignoreLights = true; cop.target = x; }
+        if (cop) { x.flee = true; x.sp = 17; x.ignoreLights = true; cop.lights = 'redblue'; cop.sp = 18; cop.ignoreLights = true; cop.target = x; }
       } else {                                     // plain patrol with the blue lights on
         const r = cand.length ? cand[R() * cand.length | 0] : null;
         if (r) { const cop = spawnBehind(life, r, 45, 'patrol', inV); if (cop) { cop.lights = R() < 0.5 ? 'blue' : undefined; cop.sp = 8; } }
@@ -719,14 +734,14 @@ export function stepPolice(life, dt, v, z, inV) {
       if (L < 0.1) { if (o.state === 'go') { o.state = 'talk'; o.talking = true; o.walking = false; o.t = 0; } else { o.state = 'done'; } }
       else { const st = Math.min(L, 1.3 * dt); o.x += dx / L * st; o.y += dy / L * st; }
     } else if (o.state === 'talk' && o.t > (o.dur ??= 10 + R() * 10)) { o.state = 'return'; o.talking = false; o.walking = true; }
-    if (o.state === 'done') { // drive on: the driver first, then the patrol
+    if (o.state === 'done' || !inV(o.x, o.y, 80)) { // drive on: the driver first, then the patrol
       const cop = o.cop, x = cop.target;
       if (x) { x.hold = false; x.pull = false; x.laneT = Math.max(1.2, x.r.w / 4); x.ignoreLights = false; x.sp = 9 + R() * 4; }
       cop.hold = false; cop.stopBehind = null; cop.phase = 'gone'; cop.mode = 'patrol'; cop.lights = undefined; cop.ignoreLights = false; cop.laneT = Math.max(1.2, cop.r.w / 4); cop.sp = 9;
       o.state = 'gone';
     }
   }
-  life.officers = life.officers.filter(o => o.state !== 'gone' && inV(o.x, o.y, 80));
+  life.officers = life.officers.filter(o => o.state !== 'gone');
 }
 const Gp = (c, a, b) => [c.x + c.dx * a - c.dy * b, c.y + c.dy * a + c.dx * b];
 function safeToPull(x) { // never on a ring, a one-way, in a junction or at a stop line
