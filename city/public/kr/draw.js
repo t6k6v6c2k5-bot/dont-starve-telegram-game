@@ -239,13 +239,13 @@ const SUN_L = Math.hypot(SUN.sx, SUN.sy), SUN_UX = SUN.sx / SUN_L, SUN_UY = SUN.
 // so the shadow still reads as belonging to its tree. Drawn as one path (no double darkening where they overlap).
 export function treeShadow(ctx, x, y, size, r = 0) {
   const R = r ? Math.min(6, Math.max(1.4, r * 0.95)) : 1.8 + size * 0.6, H = Math.max(7, Math.min(12, R * 2.8));
-  const L = H * 1.1, cx = x + SUN_UX * L * 0.62, cy = y + SUN_UY * L * 0.62, ax = L * 0.36, by = R * 0.85, nx = -SUN_UY, ny = SUN_UX;
+  const L = H * 1.05, cx = x + SUN_UX * L * 0.62, cy = y + SUN_UY * L * 0.62, ax = L * 0.34, by = R * 0.78, nx = -SUN_UY, ny = SUN_UX;
   ctx.beginPath();
   ctx.moveTo(x + nx * 0.25, y + ny * 0.25); ctx.lineTo(cx + nx * by * 0.5 - SUN_UX * ax * 0.6, cy + ny * by * 0.5 - SUN_UY * ax * 0.6);
   ctx.lineTo(cx - nx * by * 0.5 - SUN_UX * ax * 0.6, cy - ny * by * 0.5 - SUN_UY * ax * 0.6); ctx.lineTo(x - nx * 0.25, y - ny * 0.25); ctx.closePath();
   ctx.fill();
   const a0 = ctx.globalAlpha; // soft edge: a faint wider penumbra, then the core
-  ctx.globalAlpha = a0 * 0.45; ctx.beginPath(); ctx.ellipse(cx, cy, ax * 1.18, by * 1.25, SUN_A, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = a0 * 0.4; ctx.beginPath(); ctx.ellipse(cx, cy, ax * 1.12, by * 1.16, SUN_A, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = a0; ctx.beginPath(); ctx.ellipse(cx, cy, ax, by, SUN_A, 0, Math.PI * 2); ctx.fill();
 }
 export function treeType(seed, kind) {
@@ -1073,9 +1073,9 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
     if (a.cls === 'water') { drawWater(ctx, a, s, pat); continue; }
     if (a.cls === 'quarry') { drawQuarry(ctx, a, s, pat); continue; }
     if (a.cls === 'wood' && s < 4) { ctx.fillStyle = pat('woodFar'); ctx.fill(a.path, 'evenodd'); continue; }
-    if (a.cls === 'ind' && TEX.ready && s > TEX.ppm) { // close up the ore-dust texels would blow up into pink speckle: a flat dusty base, the texture faint and smoothed
+    if (a.cls === 'ind' && TEX.ready && s >= 4) { // close up the ore-dust texels would blow up into pink speckle: a flat dusty base, the texture faint and smoothed
       ctx.fillStyle = '#d3c5bf'; ctx.fill(a.path, 'evenodd');
-      ctx.save(); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.45; ctx.fillStyle = pat('ind'); ctx.fill(a.path, 'evenodd'); ctx.restore();
+      ctx.save(); ctx.imageSmoothingEnabled = s > TEX.ppm; ctx.globalAlpha = 0.4; ctx.fillStyle = pat('ind'); ctx.fill(a.path, 'evenodd'); ctx.restore();
       continue;
     }
     if (a.cls === 'play' && s >= 2) { // the playground: fresh snow inside a low painted border, trodden along the inside of it
