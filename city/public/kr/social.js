@@ -49,7 +49,8 @@ export class Social {
     this.unread = 0;
     this.fx = []; // queued and running effects
     this.cur = new Map(); this.prev = new Map(); // characters seen this frame / the last one: name -> { x, y, r }
-    this.busy = 0;
+    this.busy = -Infinity; this.pending = new Set(); this.revision = 0;
+    this.nearby = [];
     this.timer = null;
   }
   isFriend(n) { return this.friends.has(String(n).toLowerCase()); }
@@ -62,15 +63,42 @@ export class Social {
       onAppVisibility(() => { if (appVisible()) this.refresh(); });
     }
   }
+  async request(path, body, key = path) {
+    if (this.pending.has(key)) return null;
+    this.pending.add(key);
+    try {
+      const r = await this.o.api('/api/social/' + path, body);
+      if (r?.ok && r.d) return r.d;
+      if (path !== 'inbox') this.o.toast(ERR[r?.d?.error] || 'Не получилось, попробуй ещё раз', 3500);
+    } catch {
+      if (path !== 'inbox') this.o.toast('Нет связи. Попробуй ещё раз', 3500);
+    } finally { this.pending.delete(key); }
+    if (path !== 'inbox') this.o.buzz('err');
+    return null;
+  }
   async refresh() {
-    const r = await this.o.api('/api/social/inbox');
-    if (!r.ok || !r.d.player) return;
-    this.data = r.d;
-    this.friends = new Set(r.d.friends.map(f => f.n.toLowerCase()));
-    this.ignored = new Set(r.d.ignored.map(n => n.toLowerCase()));
-    const fresh = r.d.items.filter(i => i.fresh);
+    if (this.pending.has('inbox')) return;
+    const revision = this.revision, d = await this.request('inbox');
+    if (!d?.player || !['friends', 'fans', 'items', 'ignored'].every(k => Array.isArray(d[k]))) {
+      const box = document.getElementById('card-social');
+      if (!this.data && box && this.isMe(this.o.card())) {
+        box.textContent = '';
+        const retry = el('button', 'chip', 'Не удалось загрузить приветы. Повторить');
+        retry.type = 'button'; retry.onclick = () => this.card(this.o.card()); box.appendChild(retry);
+      }
+      return;
+    }
+    for (const k of ['friends', 'fans', 'items']) d[k] = d[k].filter(i => typeof i?.n === 'string');
+    d.ignored = d.ignored.filter(n => typeof n === 'string');
+    const fresh = d.items.filter(i => i.fresh);
     if (fresh.length) this.announce(fresh);
-    const c = this.o.card(); if (c && this.isMe(c)) this.card(c); // the "me" card is open: show what came
+    if (revision !== this.revision) return this.refresh();
+    const c = this.o.card(), name = c?.n?.toLowerCase();
+    const friend = this.friends.has(name), ignored = this.ignored.has(name);
+    this.data = d;
+    this.friends = new Set(d.friends.map(f => f.n.toLowerCase()));
+    this.ignored = new Set(d.ignored.map(n => n.toLowerCase()));
+    if (c && (this.isMe(c) || friend !== this.friends.has(name) || ignored !== this.ignored.has(name))) this.card(c);
   }
   isMe(r) { const n = this.myName(); return !!(r && r.tg && n && r.n.toLowerCase() === n.toLowerCase()); }
   announce(fresh) {
@@ -175,7 +203,11 @@ export class Social {
     const chips = el('div', 'chips');
     for (const [on, label] of [[false, 'Сообщать о приветах'], [true, 'Не сообщать']]) {
       const c = el('button', 'chip' + (!!d.mute === on ? ' on' : ''), label); c.type = 'button';
-      c.onclick = async () => { const r = await this.o.api('/api/social/prefs', { mute: on }); if (r.ok) { d.mute = on; this.o.buzz('sel'); this.card(this.o.card()); } else this.o.toast(ERR[r.d.error] || 'Не получилось', 3000); };
+      c.onclick = async () => {
+        if (!!this.data.mute === on || !await this.request('prefs', { mute: on })) return;
+        this.revision++; this.data.mute = on; this.o.buzz('sel');
+        const current = this.o.card(); if (this.isMe(current)) this.card(current);
+      };
       chips.appendChild(c);
     }
     row.appendChild(chips); box.appendChild(row);
@@ -183,16 +215,15 @@ export class Social {
   }
   async send(name, kind) {
     const now = performance.now();
-    if (now - this.busy < 900) return; this.busy = now;
-    const r = await this.o.api('/api/social/send', { to: name, kind });
-    if (!r.ok) { this.o.toast(ERR[r.d.error] || 'Не получилось, попробуй ещё раз', 3500); this.o.buzz('err'); return; }
+    if (this.pending.has('send') || now - this.busy < 900) return; this.busy = now;
+    if (!await this.request('send', { to: name, kind })) return;
     this.o.buzz('ok');
     this.o.toast(`${ACTS[kind].e} → ${name}`, 2200);
     this.play(kind, this.myName(), name);
   }
   async friend(r, on) {
-    const res = await this.o.api('/api/social/friend', { to: r.n, on });
-    if (!res.ok) { this.o.toast(ERR[res.d.error] || 'Не получилось, попробуй ещё раз', 3500); this.o.buzz('err'); return; }
+    if (!await this.request('friend', { to: r.n, on }, 'player:' + r.n.toLowerCase())) return;
+    this.revision++;
     const k = r.n.toLowerCase();
     if (on) this.friends.add(k); else this.friends.delete(k);
     if (this.data) {
@@ -205,8 +236,8 @@ export class Social {
     const c = this.o.card(); if (c) this.card(c);
   }
   async ignore(r, on) {
-    const res = await this.o.api('/api/social/ignore', { to: r.n, on });
-    if (!res.ok) { this.o.toast(ERR[res.d.error] || 'Не получилось', 3000); return; }
+    if (!await this.request('ignore', { to: r.n, on }, 'player:' + r.n.toLowerCase())) return;
+    this.revision++;
     const k = r.n.toLowerCase();
     if (on) { this.ignored.add(k); this.friends.delete(k); } else this.ignored.delete(k);
     if (this.data) {
@@ -246,8 +277,9 @@ export class Social {
       ctx.restore();
     }
     // a greeting between two characters standing near each other, now and then (only for fun: nothing is sent)
-    if (z >= 3) {
-      const list = [...this.prev.values()];
+    if (z >= 3 && this.prev.size > 1) {
+      const list = this.nearby; list.length = 0;
+      for (const a of this.prev.values()) list.push(a);
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
         const A = list[i], B = list[j], d = Math.hypot(A.x - B.x, A.y - B.y);
         if (d > 11 || d < 0.8) continue;
@@ -260,7 +292,7 @@ export class Social {
     }
     // effects of real interactions
     const now = performance.now() / 1000;
-    this.fx = this.fx.filter(f => {
+    if (this.fx.length) this.fx = this.fx.filter(f => {
       const B = this.spot(f.to, f.kind === 'knock'), A = this.spot(f.from);
       if (f.start == null) {
         if (now - f.born > 180) return false; // the target never came on screen
@@ -297,7 +329,7 @@ export class Social {
       if (t2 > 0) bubble(ctx, B.x, B.y, f.kind === 'friend' ? '🏠❤️' : act.e, z, fade(t2, 4), t2, f.kind === 'wave');
       return t2 < 4;
     });
-    this.prev = this.cur; this.cur = new Map();
+    const old = this.prev; this.prev = this.cur; this.cur = old; old.clear();
   }
 }
 function covered(p, v, z) { // under the open card at the bottom of the screen

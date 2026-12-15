@@ -3,7 +3,7 @@
 // and serves them) and the client (which only draws what the worker sent), so every viewer sees the same mood.
 // The day itself comes from schedule.js: sleeping restores energy, meals and trips to the shop restore
 // fullness, strolls and benches give a little fun; chats, greetings and hangouts restore company and fun.
-import { dayPlan, kyivTime, schedule, SLOT } from './schedule.js';
+import { dayPlan, kyivTime, scheduleBase, SLOT } from './schedule.js';
 
 export const NEEDS = ['food', 'energy', 'social', 'fun'];
 export const NEED_LABEL = { food: 'Сытость', energy: 'Энергия', social: 'Общение', fun: 'Веселье' };
@@ -55,8 +55,8 @@ export function needsAt(pid, ms, events = [], pois = [], homeId = '') {
     if (!sleep) {
       if (mealDay !== T.day) { meals = mealSlots(pid, T.day, P); mealDay = T.day; }
       if (meals.includes(T.slot) && f >= 0.5) v.food += 32;
-      const a = schedule(pid, pois, t + 1, homeId);
       if (f >= 0.5) {
+        const a = scheduleBase(pid, pois, t + 1, homeId);
         if (a.kind === 'atb' || a.kind === 'shop') v.food += 14;
         else if (a.kind === 'kiosk') v.food += 6;
         else if (a.kind === 'stroll') { v.fun += 7; v.energy -= 1; }

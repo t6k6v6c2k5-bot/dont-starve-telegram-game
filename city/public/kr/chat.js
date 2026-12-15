@@ -21,12 +21,13 @@ function mini(look) {
   try { c.getContext('2d').drawImage(avatarSprite(cleanLook(look || {}), 'down', 0), 0, 0); } catch (e) {}
   return c;
 }
-const hm = t => new Date(t).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' });
+const kyivFormat = options => new Intl.DateTimeFormat('ru', { timeZone: 'Europe/Kyiv', ...options });
+const hm = kyivFormat({ hour: '2-digit', minute: '2-digit' }), day = kyivFormat({}), date = kyivFormat({ day: 'numeric', month: 'short' });
 function when(t) {
-  const d = Date.now() - t;
-  if (d < 60e3) return 'сейчас';
-  const day = x => new Date(x).toLocaleDateString('ru', { timeZone: 'Europe/Kyiv' });
-  return day(t) === day(Date.now()) ? hm(t) : new Date(t).toLocaleDateString('ru', { day: 'numeric', month: 'short', timeZone: 'Europe/Kyiv' }) + ' ' + hm(t);
+  if (!Number.isFinite(t) || Math.abs(t) > 864e13) return '';
+  const now = Date.now();
+  if (now - t < 60e3) return 'сейчас';
+  return day.format(t) === day.format(now) ? hm.format(t) : date.format(t) + ' ' + hm.format(t);
 }
 
 export class Chat {
@@ -35,12 +36,17 @@ export class Chat {
     this.o = o;
     this.tab = 'city'; this.dm = null; // the open private thread: a name
     this.rooms = { city: [], district: [] }; this.threads = new Map(); // name -> messages
-    this.last = { city: 0, district: 0 }; this.dmLast = new Map();
+    this.last = { city: null, district: null }; this.dmLast = new Map();
     this.unread = 0; this.byThread = {};
     this.bubbles = new Map(); // name (lower case) -> { text, t0 }
     this.district = null; this.player = false;
     this.timer = null; this.busy = false; this.sending = false;
-    this.api = o.demo ? demoApi(o) : o.api;
+    this.drafts = new Map(); this.view = 'city';
+    const api = o.demo ? demoApi(o) : o.api;
+    this.api = async (...args) => {
+      try { const r = await api(...args); if (r?.d) return r; } catch {}
+      return { ok: false, d: {} };
+    };
     this.build();
   }
   // ---- the button and the sheet
@@ -77,7 +83,7 @@ export class Chat {
     for (const id of ['card', 'hcard']) { const e = document.getElementById(id); if (e) e.hidden = true; }
     this.back(true);
     this.openTab(tab || (this.dm ? 'dm' : this.tab === 'dm' ? 'dms' : this.tab));
-    this.loop();
+    this.loop(false);
   }
   close() { this.sheet.hidden = true; this.back(false); this.loop(); }
   back(on) {
@@ -86,11 +92,16 @@ export class Chat {
   }
   openDm(name) { this.dm = name; this.open('dm'); }
   openTab(tab) {
-    if (tab !== 'dm') this.dm = tab === 'dms' ? null : this.dm;
+    if (tab !== 'dm') this.dm = null;
+    const view = tab === 'dm' ? 'dm:' + this.dm : tab;
+    if (view !== this.view) {
+      if (this.input.value) this.drafts.set(this.view, this.input.value); else this.drafts.delete(this.view);
+      this.view = view; this.input.value = this.drafts.get(view) || '';
+    }
     this.tab = tab;
     this.renderTabs();
     this.render(true);
-    this.poll();
+    this.poll(true);
   }
   renderTabs() {
     this.tabs.textContent = '';
@@ -114,6 +125,8 @@ export class Chat {
     if (!write) this.note.textContent = 'Читать могут все, писать — жители: создай персонажа и заселись.';
     if (tab === 'dms') return this.renderThreads();
     const msgs = tab === 'dm' ? this.threads.get(this.dm) || [] : this.rooms[tab] || [];
+    const loading = tab === 'dm' ? !this.dmLast.has(this.dm) : this.last[tab] == null;
+    if (!msgs.length && loading) { L.appendChild(el('div', 'soc-note ch-empty', 'Загружаю…')); return; }
     if (!msgs.length) L.appendChild(el('div', 'soc-note ch-empty', tab === 'dm' ? 'Напиши первым — ' + this.dm + ' увидит сообщение в городе.' : tab === 'district' ? 'Здесь пишут соседи по району. Поздоровайся!' : 'Здесь пишет весь город. Будь вежлив(а) 🙂'));
     let prevN = null;
     for (const m of msgs) {
@@ -137,8 +150,10 @@ export class Chat {
     if (this.tab !== 'dm' && this.canWrite()) { const d = btn('chip', '💬 Написать лично'); d.onclick = () => this.openDm(m.n); a.appendChild(d); }
     const r = btn('chip', '⚑ Пожаловаться'); r.onclick = async () => {
       if (r.dataset.sure !== '1') { r.dataset.sure = '1'; r.textContent = 'Точно пожаловаться?'; return; }
+      if (r.disabled) return;
+      r.disabled = true;
       const res = await this.api('/api/chat/report', { id: m.id });
-      if (!res.ok) { this.o.toast(ERR[res.d.error] || 'Не получилось', 2500); return; }
+      if (!res.ok) { r.disabled = false; this.o.toast(ERR[res.d.error] || 'Не получилось', 2500); return; }
       this.drop(m.id); this.o.toast('Спасибо! Сообщение скрыто', 2500); this.o.buzz('ok');
     };
     a.appendChild(r); row.appendChild(a);
@@ -150,14 +165,19 @@ export class Chat {
   }
   async renderThreads() {
     const L = this.list;
-    if (!this.threadList) L.appendChild(el('div', 'soc-note', 'Загружаю…'));
+    if (!L.childNodes.length) L.appendChild(el('div', 'soc-note', 'Загружаю…'));
+    if (this.loadingThreads) { this.reloadThreads = true; return; }
+    this.loadingThreads = true;
     const r = await this.api('/api/chat/threads');
-    if (this.tab !== 'dms') return;
+    this.loadingThreads = false;
+    const again = this.reloadThreads; this.reloadThreads = false;
+    if (!this.isOpen() || this.tab !== 'dms') return;
+    if (again) return this.renderThreads();
     L.textContent = '';
-    if (!r.ok) { L.appendChild(el('div', 'soc-note', ERR[r.d.error] || 'Не получилось загрузить')); return; }
-    this.threadList = r.d.threads;
+    if (!r.ok || !Array.isArray(r.d.threads)) { L.appendChild(el('div', 'soc-note', ERR[r.d.error] || 'Не получилось загрузить')); return; }
     if (!r.d.threads.length) L.appendChild(el('div', 'soc-note ch-empty', 'Пока нет личных сообщений. Нажми на жителя на карте или на сообщение в чате города — и напиши ему.'));
     for (const t of r.d.threads) {
+      if (!t?.n) continue;
       const row = btn('ch-th');
       const mid = el('span', 'ch-th-m'); mid.append(el('b', null, t.n), el('span', null, (t.me ? 'Ты: ' : '') + t.x));
       row.append(mini(t.look), mid, el('span', 'ch-t', when(t.t)));
@@ -169,34 +189,60 @@ export class Chat {
   // ---- network
   start() {
     this.show(true);
+    if (this.started) return; this.started = true;
     this.loop();
     onAppVisibility(() => this.loop());
     const dm = new URLSearchParams(location.search).get('dm');
     if (dm && this.canWrite()) setTimeout(() => this.openDm(dm.slice(0, 16)), 600);
   }
-  loop() {
+  loop(immediate = true) {
     clearTimeout(this.timer);
-    if (!this.o.demo && !this.o.inTg()) return;
+    if ((!this.o.demo && !this.o.inTg()) || !appVisible()) return;
     const tick = async () => {
+      const timer = this.timer;
       if (appVisible()) await this.poll();
-      this.timer = setTimeout(tick, this.isOpen() ? 3500 : 15000);
+      if (timer === this.timer && appVisible()) this.loop(false);
     };
-    this.timer = setTimeout(tick, 50);
+    this.timer = setTimeout(tick, immediate ? 50 : this.isOpen() ? 3500 : 15000);
   }
-  async poll() {
-    if (this.busy || (!this.o.demo && !this.o.inTg())) return;
+  async poll(switched = false) {
+    if (!this.o.demo && !this.o.inTg()) return;
+    if (this.busy) { if (switched) this.repoll = true; return; }
     this.busy = true;
     try {
-      const tab = this.isOpen() ? this.tab : 'city';
-      if (tab === 'dms') { const r = await this.api('/api/chat/poll', { room: 'city', after: this.last.city }); if (r.ok) this.took('city', r.d); return; }
-      const room = tab === 'dm' ? 'dm' : tab, after = tab === 'dm' ? this.dmLast.get(this.dm) || 0 : this.last[tab] || 0;
-      const r = await this.api('/api/chat/poll', { room, after, to: tab === 'dm' ? this.dm : undefined });
-      if (r.ok) this.took(tab, r.d);
-    } finally { this.busy = false; }
+      const room = this.isOpen() && this.tab !== 'dms' ? this.tab : 'city';
+      const to = room === 'dm' ? this.dm : undefined;
+      const after = (to ? this.dmLast.get(to) : this.last[room]) || 0;
+      const r = await this.api('/api/chat/poll', { room, after, to });
+      if (r.ok && Array.isArray(r.d.msgs)) this.took(room, r.d, to);
+      else if (this.isOpen() && this.tab === room && (!to || this.dm === to)) {
+        const msg = ERR[r.d.error] || 'Не удалось обновить чат. Повторю через несколько секунд.';
+        const empty = this.list.querySelector('.ch-empty');
+        if (empty) empty.textContent = msg;
+        else this.note.textContent = msg;
+        this.pollError = this.view;
+      }
+    } finally {
+      this.busy = false;
+      if (this.repoll) { this.repoll = false; if (appVisible()) this.poll(); }
+    }
   }
-  took(tab, d) {
-    const first = tab === 'dm' ? !this.dmLast.has(this.dm) : !this.last[tab];
-    if (d.district !== undefined && d.district !== this.district) { this.district = d.district; if (this.isOpen()) this.renderTabs(); }
+  took(tab, d, to) {
+    if (d.district !== undefined && d.district !== this.district) {
+      if (tab === 'district' && this.last.district && d.district) {
+        // The cursor belonged to the old district. Fetch the new history from scratch.
+        d = { ...d, msgs: [] }; this.repoll = true;
+      }
+      this.district = d.district; this.rooms.district = []; this.last.district = null;
+      this.drafts.delete('district');
+      if (this.tab === 'district') {
+        this.input.value = '';
+        if (!this.district) { this.tab = this.view = 'city'; this.input.value = this.drafts.get('city') || ''; }
+        if (this.isOpen()) this.render(true);
+      }
+      if (this.isOpen()) this.renderTabs();
+    }
+    const first = tab === 'dm' ? !this.dmLast.has(to) : this.last[tab] == null;
     this.player = !!d.player;
     const prevU = this.unread;
     this.unread = d.unread || 0; this.byThread = d.threads || {};
@@ -205,21 +251,28 @@ export class Chat {
       const who = Object.keys(this.byThread)[0];
       if (who && !(this.isOpen() && this.tab === 'dm' && this.dm === who)) { this.o.toast('💬 Новое сообщение от ' + who, 3500); this.o.buzz('ok'); }
     }
-    const msgs = d.msgs || [];
-    if (tab === 'dm') {
-      const l = this.threads.get(this.dm) || [];
-      const add = msgs.filter(m => !l.some(x => x.id === m.id));
-      this.threads.set(this.dm, [...l, ...add].slice(-200));
-      if (msgs.length) this.dmLast.set(this.dm, msgs[msgs.length - 1].id); else if (first) this.dmLast.set(this.dm, 0);
-    } else {
-      const l = this.rooms[tab] || [];
-      const add = msgs.filter(m => !l.some(x => x.id === m.id));
-      this.rooms[tab] = [...l, ...add].slice(-200);
-      if (msgs.length) this.last[tab] = msgs[msgs.length - 1].id;
-      if (!first) for (const m of add) if (!m.me) this.say(m.n, m.x); // speech bubbles for what is new (not the backlog)
+    const l = tab === 'dm' ? this.threads.get(to) || [] : this.rooms[tab];
+    const msgs = d.msgs.filter(m => m?.id != null);
+    const add = msgs.filter(m => !l.some(x => x.id === m.id));
+    if (add.length) {
+      l.push(...add); l.sort((a, b) => a.id - b.id);
+      if (l.length > 200) l.splice(0, l.length - 200);
     }
-    if (this.isOpen() && (this.tab === tab || (this.tab === 'dms' && this.unread !== prevU))) { if (this.tab === 'dms') this.renderTabs(); else if (msgs.length || first) this.render(); }
-    if (this.isOpen() && this.unread !== prevU) this.renderTabs();
+    if (tab === 'dm') {
+      this.threads.set(to, l);
+      if (msgs.length || first) this.dmLast.set(to, msgs.at(-1)?.id || 0);
+    } else if (tab !== 'district' || this.district) {
+      if (msgs.length || first) this.last[tab] = msgs.at(-1)?.id || 0;
+      if (!first) for (const m of add) if (!m.me) this.say(m.n, m.x);
+    }
+    if (!this.isOpen()) return;
+    if (this.unread !== prevU) {
+      this.renderTabs();
+      if (this.tab === 'dms') this.renderThreads();
+    }
+    if (this.tab === tab && (!to || this.dm === to) && (add.length || first || this.pollError === this.view)) {
+      this.pollError = null; this.render();
+    }
   }
   badge() {
     let d = this.btn.querySelector('.ch-dot');
@@ -229,17 +282,25 @@ export class Chat {
   }
   async send() {
     const text = this.input.value.trim();
-    if (!text || this.sending) return;
-    const tab = this.tab, to = this.dm;
+    if (!text || this.sending || this.form.hidden) return;
+    const tab = this.tab, to = this.dm, view = this.view, district = this.district;
     this.sending = true;
     try {
       const r = await this.api('/api/chat/send', { room: tab === 'dm' ? 'dm' : tab, to: tab === 'dm' ? to : undefined, text });
-      if (!r.ok) { this.o.toast(ERR[r.d.error] || 'Не отправилось, попробуй ещё раз', 3000); this.o.buzz('err'); return; }
-      this.input.value = ''; this.o.buzz('light');
+      if (!r.ok || r.d.msg?.id == null) { this.o.toast(ERR[r.d.error] || 'Не отправилось, попробуй ещё раз', 3000); this.o.buzz('err'); return; }
+      if (tab === 'district' && this.district !== district) return;
+      if (this.view === view && this.input.value.trim() === text) this.input.value = '';
+      if (this.drafts.get(view)?.trim() === text) this.drafts.delete(view);
+      this.o.buzz('light');
       const m = r.d.msg;
-      if (tab === 'dm') { const l = this.threads.get(to) || []; if (!l.some(x => x.id === m.id)) l.push(m); this.threads.set(to, l); }
-      else { const l = this.rooms[tab]; if (!l.some(x => x.id === m.id)) l.push(m); this.say(m.n, m.x); }
-      this.render(true);
+      const l = tab === 'dm' ? this.threads.get(to) || [] : this.rooms[tab];
+      if (!l.some(x => x.id === m.id)) {
+        l.push(m); l.sort((a, b) => a.id - b.id);
+        if (l.length > 200) l.shift();
+      }
+      if (tab === 'dm') this.threads.set(to, l); else this.say(m.n, m.x);
+      if (this.isOpen() && this.view === view) this.render(true);
+      else if (this.isOpen() && this.tab === 'dms' && tab === 'dm') this.renderThreads();
     } finally { this.sending = false; }
   }
   // ---- speech bubbles over characters on the map (general rooms only)
@@ -275,13 +336,15 @@ function demoApi(o) {
     { id: 3, n: 'Катя', look: L(3), x: 'В «Noble Brew» сегодня отличный капучино ☕', t: t - 9 * 60e3 },
     { id: 4, n: 'Дима', look: L(2), x: 'Пойдём вечером погулять в сквер?', t: t - 4 * 60e3 },
   ];
-  const dmList = [{ id: 5, n: 'Оля', look: L(1), x: 'Привет! Пойдём на кофе?', t: t - 30 * 60e3 }];
+  const dmList = [{ id: 5, n: 'Оля', look: L(1), x: 'Привет! Пойдём на кофе?', t: t - 30 * 60e3 }, { id: 7, n: 'Дима', look: L(2), x: 'До встречи у фонтана', t: t - 3 * 3600e3 }];
+  let unread = 1;
   return async (path, body = {}) => {
     if (path === '/api/chat/poll') {
-      const msgs = body.room === 'dm' ? dmList : body.room === 'district' ? [{ id: 6, n: 'Сосед', look: L(4), x: 'У нас во дворе горка — дети в восторге', t: t - 50 * 60e3 }] : city;
-      return { ok: true, d: { msgs: msgs.filter(m => m.id > (body.after || 0)), district: 'Соцгород', unread: body.room === 'dm' ? 0 : 1, threads: body.room === 'dm' ? {} : { 'Оля': 1 }, player: true } };
+      if (body.room === 'dm' && body.to === 'Оля') unread = 0;
+      const msgs = body.room === 'dm' ? dmList.filter(m => m.n === body.to) : body.room === 'district' ? [{ id: 6, n: 'Сосед', look: L(4), x: 'У нас во дворе горка — дети в восторге', t: t - 50 * 60e3 }] : city;
+      return { ok: true, d: { msgs: msgs.filter(m => m.id > (body.after || 0)), district: 'Соцгород', unread, threads: unread ? { 'Оля': 1 } : {}, player: true } };
     }
-    if (path === '/api/chat/threads') return { ok: true, d: { threads: [{ n: 'Оля', look: L(1), x: 'Привет! Пойдём на кофе?', t: t - 30 * 60e3, me: 0, u: 1 }, { n: 'Дима', look: L(2), x: 'До встречи у фонтана', t: t - 3 * 3600e3, me: 1, u: 0 }] } };
+    if (path === '/api/chat/threads') return { ok: true, d: { threads: dmList.map(m => ({ ...m, u: m.n === 'Оля' ? unread : 0 })) } };
     if (path === '/api/chat/send') { const m = { id: ++id, n: 'Я', look: L(0), x: String(body.text).slice(0, 300), t: Date.now(), me: 1 }; return { ok: true, d: { ok: true, msg: m } }; }
     if (path === '/api/chat/report') return { ok: true, d: { ok: true } };
     return o.api(path, body);

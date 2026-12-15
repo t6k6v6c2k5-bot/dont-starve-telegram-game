@@ -25,6 +25,7 @@
 //     updateSound is cheap: it throttles itself to ~12 Hz and does nothing while muted or before the first gesture.
 //  Optional: triggerSound('bell'|'horn'|'crow'|'dog'|'kids'|'flap'|'step'|'clank') for game events (e.g. tapping a tram).
 
+let muteTimer;
 let ctx = null, muted = true, master = null, tone = null, evBus = null, L = null, installed = false;
 let white = null, brown = null, lastT = 0, active = 0;
 const S = { z: 3, night: 0, wind: 0.3, snow: 0.3, nearCars: 0, nearTram: false, nearPeople: 0, kidsNear: false, dogsNear: false, birdsNear: false, industryNear: 0 };
@@ -100,7 +101,7 @@ function set(p, v, tc = 0.35) { p.setTargetAtTime(v, ctx.currentTime, tc); }
 
 export function initSound() {
   if (installed) return; installed = true;
-  const go = () => { ensure(); if (ctx && !muted) ctx.resume().catch(() => {}); off(); };
+  const go = () => { if (!muted && ensure()) ctx.resume().catch(() => {}); off(); };
   const evs = ['pointerdown', 'touchstart', 'keydown'];
   const off = () => evs.forEach(e => window.removeEventListener(e, go, true));
   evs.forEach(e => window.addEventListener(e, go, { capture: true, passive: true }));
@@ -111,7 +112,8 @@ export function setMuted(m) {
   try { localStorage.setItem('kr.sound', muted ? 'off' : 'on'); } catch (e) { /* ignore */ }
   if (!muted) ensure();
   if (!ctx) return;
-  if (muted) { set(master.gain, 0, 0.08); const c = ctx; setTimeout(() => { if (muted && c.state === 'running') c.suspend().catch(() => {}); }, 400); }
+  clearTimeout(muteTimer);
+  if (muted) { set(master.gain, 0, 0.08); const c = ctx; muteTimer = setTimeout(() => { if (muted && c.state === 'running') c.suspend().catch(() => {}); }, 400); }
   else { ctx.resume().catch(() => {}); master.gain.cancelScheduledValues(ctx.currentTime); set(master.gain, 0.55, 0.6); }
 }
 
@@ -165,7 +167,7 @@ export function triggerSound(name, g = 0.05) { if (ctx && !muted && ctx.state ==
 
 // ---------------------------------------------------------------- one-shots (short-lived nodes, capped)
 function fire(kind, g) {
-  if (g < 0.002 || active > 8 || !SYN[kind]) return;
+  if (g < 0.002 || active >= 8 || !Object.hasOwn(SYN, kind)) return;
   const t = ctx.currentTime + 0.03, out = gainNode(g, evBus);
   const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
   if (p) { p.pan.value = rnd(-0.7, 0.7); p.connect(out); }
@@ -174,7 +176,7 @@ function fire(kind, g) {
   setTimeout(() => { active--; out.disconnect(); if (p) p.disconnect(); }, (dur + 0.4) * 1000);
 }
 function env(t, a, peak, d, to) { const g = gainNode(0, to); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.setTargetAtTime(0, t + a, d); return g; }
-function noiseAt(t, dur, to) { const s = ctx.createBufferSource(); s.buffer = white; s.connect(to); s.start(t, Math.random() * 1.5); s.stop(t + dur); return s; }
+function noiseAt(t, dur, to) { const s = ctx.createBufferSource(); s.buffer = white; s.connect(to); s.start(t, Math.random() * Math.max(0, white.duration - dur)); s.stop(t + dur); return s; }
 function oscAt(type, f, t, dur, to) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.connect(to); o.start(t); o.stop(t + dur); return o; }
 
 const SYN = {
