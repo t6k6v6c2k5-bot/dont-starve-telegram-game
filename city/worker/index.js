@@ -75,7 +75,8 @@ async function state(env) {
 async function sync(request, env) {
   const body = await request.json().catch(() => null);
   if (!body) return json({ error: 'bad json' }, 400);
-  const clean = list => [...new Set((list || []).map(u => String(u).trim().toLowerCase().replace(/^@/, '')).filter(u => USERNAME.test(u)))];
+  if (['followers', 'add', 'remove'].some(k => body[k] !== undefined && !Array.isArray(body[k]))) return json({ error: 'bad list' }, 400);
+  const clean = list => new Set((list || []).map(u => String(u).trim().toLowerCase().replace(/^@/, '')).filter(u => USERNAME.test(u)));
   const full = Array.isArray(body.followers);
   const incoming = clean(full ? body.followers : body.add);
   const removed = clean(body.remove);
@@ -83,7 +84,8 @@ async function sync(request, env) {
 
   const existing = new Map((await db.prepare('SELECT username, active FROM residents').all()).results.map(r => [r.username, r.active]));
   const blocked = new Set((await db.prepare('SELECT username FROM blocklist').all()).results.map(r => r.username));
-  let nextPlot = await getMeta(db, 'next_plot');
+  // A previous sync may have committed a batch before updating next_plot.
+  let nextPlot = (await db.prepare("SELECT MAX(value, COALESCE((SELECT MAX(plot) + 1 FROM residents), 0)) AS n FROM meta WHERE key = 'next_plot'").first()).n;
   let population = [...existing.values()].filter(Boolean).length;
 
   const stmts = [], events = [];
@@ -97,13 +99,14 @@ async function sync(request, env) {
       stmts.push(db.prepare('INSERT INTO residents (username, plot, job, salary, joined_at) VALUES (?, ?, ?, ?, ?)').bind(u, plot, job, JOBS[job].salary, now));
       newcomers.push(u);
     } else if (!existing.get(u)) {
+      population++;
       stmts.push(db.prepare('UPDATE residents SET active = 1 WHERE username = ?').bind(u));
       events.push(`@${u} вернулся(лась) домой`);
     }
   }
-  const leaving = full ? [...existing].filter(([u, a]) => a && !incoming.includes(u)).map(([u]) => u) : removed.filter(u => existing.get(u));
+  const leaving = full ? [...existing].filter(([u, a]) => a && !incoming.has(u)).map(([u]) => u) : [...removed].filter(u => existing.get(u));
   for (const u of leaving) stmts.push(db.prepare('UPDATE residents SET active = 0 WHERE username = ?').bind(u));
-  stmts.push(db.prepare("UPDATE meta SET value = ? WHERE key = 'next_plot'").bind(nextPlot));
+  stmts.push(db.prepare("UPDATE meta SET value = MAX(value, ?) WHERE key = 'next_plot'").bind(nextPlot));
 
   for (let i = 0; i < stmts.length; i += 90) await db.batch(stmts.slice(i, i + 90));
 
@@ -116,7 +119,7 @@ async function sync(request, env) {
 
 // remove a resident completely and never add them again (for "remove me" requests)
 async function removeResident(request, env) {
-  const { username } = await request.json().catch(() => ({}));
+  const { username } = await request.json().catch(() => null) || {};
   const u = String(username || '').toLowerCase().replace(/^@/, '');
   if (!USERNAME.test(u)) return json({ error: 'bad username' }, 400);
   await env.DB.batch([
@@ -131,14 +134,14 @@ async function economy(env) {
   const db = env.DB;
   const costCase = 'CASE level ' + Object.entries(UPGRADE_COST).map(([l, c]) => `WHEN ${l} THEN ${c}`).join(' ') + ' END';
   const tax = await db.prepare('SELECT COALESCE(SUM(salary / 10), 0) AS t FROM residents WHERE active = 1').first();
-  const ready = await db.prepare(`SELECT username, level FROM residents WHERE active = 1 AND level < 6 AND coins + salary - salary / 10 >= ${costCase} ORDER BY coins DESC LIMIT 10`).all();
+  const ready = await db.prepare(`SELECT username, level FROM residents WHERE active = 1 AND level < 6 AND coins + salary - salary / 10 >= ${costCase} ORDER BY coins DESC LIMIT 5`).all();
   await db.batch([
     db.prepare('UPDATE residents SET coins = coins + salary - salary / 10 WHERE active = 1'),
     db.prepare("UPDATE meta SET value = value + ? WHERE key = 'budget'").bind(tax.t),
     db.prepare(`UPDATE residents SET coins = coins - ${costCase}, level = level + 1 WHERE active = 1 AND level < 6 AND coins >= ${costCase}`),
     db.prepare('DELETE FROM events WHERE id < (SELECT COALESCE(MAX(id), 0) - 300 FROM events)'),
   ]);
-  await addEvents(db, ready.results.slice(0, 5).map(r => `@${r.username} сделал(а) ремонт: квартира уровня ${r.level + 1}`));
+  await addEvents(db, ready.results.map(r => `@${r.username} сделал(а) ремонт: квартира уровня ${r.level + 1}`));
 }
 
 // ---------------------------------------------------------------- players (Telegram channel members)
@@ -181,7 +184,7 @@ async function isMember(env, id) {
 const channelUrl = env => env.TG_CHANNEL ? 'https://t.me/' + String(env.TG_CHANNEL).replace(/^@/, '') : null;
 function cleanHome(h) {
   if (!h || typeof h !== 'object') return null;
-  const n = v => (Number.isFinite(+v) ? Math.round(+v * 10) / 10 : null);
+  const n = v => (v != null && Number.isFinite(+v) ? Math.round(+v * 10) / 10 : null);
   const o = { ti: n(h.ti) | 0, tj: n(h.tj) | 0, bi: n(h.bi) | 0, x: n(h.x), y: n(h.y), ax: n(h.ax), ay: n(h.ay), bx: n(h.bx), by: n(h.by),
     floor: Math.max(0, Math.min(29, n(h.floor) | 0)), levels: Math.max(1, Math.min(30, n(h.levels) | 0)), ent: Math.max(0, Math.min(30, n(h.ent) | 0)),
     street: String(h.street || '').slice(0, 40), district: String(h.district || '').slice(0, 40),
@@ -194,7 +197,7 @@ const ensurePlayers = db => playersReady || (playersReady = db.prepare(`CREATE T
 const playerOut = r => ({ id: r.tg_id, name: r.name, look: JSON.parse(r.look), home: r.home ? JSON.parse(r.home) : null, joined: r.joined_at, moved: r.moved_at, pois: r.pois ? JSON.parse(r.pois) : null });
 // GET-like: who am I, am I in the channel, do I have a character
 async function me(request, env) {
-  const body = await request.json().catch(() => ({}));
+  const body = await request.json().catch(() => null) || {};
   if (!env.BOT_TOKEN || !env.TG_CHANNEL) return json({ configured: false });
   const u = await tgUser(body.initData, env);
   if (!u) return json({ configured: true, error: 'bad initData' }, 401);
@@ -205,7 +208,7 @@ async function me(request, env) {
   return json({ configured: true, member, channel: channelUrl(env), user: { id: u.id, first: u.first_name || '' }, player: row ? playerOut(row) : null, car });
 }
 async function savePlayer(request, env, ctx, url) {
-  const body = await request.json().catch(() => ({}));
+  const body = await request.json().catch(() => null) || {};
   const u = await tgUser(body.initData, env);
   if (!u) return json({ error: 'bad initData' }, 401);
   const mem = await isMember(env, u.id);
@@ -225,11 +228,12 @@ async function savePlayer(request, env, ctx, url) {
     if (!h) return json({ error: 'bad home' }, 400);
     if (row && row.home && now - row.moved_at < MOVE_EVERY && JSON.stringify(h) !== row.home) return json({ error: 'moved recently', next: row.moved_at + MOVE_EVERY }, 429);
     if (!row || JSON.stringify(h) !== row.home) moved = now;
-    if (row && row.home && JSON.stringify(h) !== row.home) body.newHome = true; // the places near the old home no longer apply
     home = JSON.stringify(h);
   }
-  if (row && body.newHome) await db.prepare('UPDATE players SET pois = NULL WHERE tg_id = ?').bind(u.id).run();
-  if (row) await db.prepare('UPDATE players SET name = ?, look = ?, home = ?, moved_at = ?, active = 1, checked_at = ? WHERE tg_id = ?').bind(name, look, home, moved, now, u.id).run();
+  if (row && home !== row.home) {
+    const c = await db.prepare('UPDATE players SET name = ?, look = ?, home = ?, moved_at = ?, pois = NULL, active = 1, checked_at = ? WHERE tg_id = ? AND home IS ?').bind(name, look, home, moved, now, u.id, row.home).run();
+    if (!c.meta || !c.meta.changes) return json({ error: 'home changed' }, 409);
+  } else if (row) await db.prepare('UPDATE players SET name = ?, look = ?, active = 1, checked_at = ? WHERE tg_id = ?').bind(name, look, now, u.id).run();
   else {
     await db.prepare('INSERT INTO players (tg_id, name, look, home, moved_at, joined_at, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(u.id, name, look, home, moved, now, now).run();
   }
@@ -244,7 +248,7 @@ async function savePlayer(request, env, ctx, url) {
 // the bot: /start answers with the game button and the channel; members who leave the channel move out
 async function webhook(request, env, ctx) {
   if (!env.BOT_TOKEN || !safeEq(request.headers.get('x-telegram-bot-api-secret-token') || '', hex(await hmac('tg-webhook', env.BOT_TOKEN)).slice(0, 48))) return new Response('no', { status: 401 });
-  const up = await request.json().catch(() => ({}));
+  const up = await request.json().catch(() => null) || {};
   if (up.callback_query) { ctx.waitUntil(lifeCallback(up.callback_query, env, ctx, LIFE_H).catch(e => console.error('callback', e))); return json({ ok: true }); } // "Пойду / Не смогу" under a hangout invite
   const app = appUrl(env);
   const priv = up.message && up.message.chat && up.message.chat.type === 'private' && up.message.from;
@@ -318,7 +322,7 @@ const ensureSocial = db => socialReady || (socialReady = db.batch([
 ]).catch(e => { socialReady = null; throw e; }));
 // the sender: a valid initData of a player who is still in the channel
 async function socialAuth(request, env) {
-  const body = await request.json().catch(() => ({}));
+  const body = await request.json().catch(() => null) || {};
   const u = await tgUser(body.initData, env);
   if (!u) return { err: json({ error: 'bad initData' }, 401) };
   const row = await env.DB.prepare('SELECT tg_id, name, active FROM players WHERE tg_id = ?').bind(u.id).first();
@@ -408,7 +412,7 @@ async function socialPrefs(request, env) {
 }
 // POST { initData } — what came to me this week (marked delivered), my neighbours, who added me, my settings
 async function socialInbox(request, env) {
-  const body = await request.json().catch(() => ({}));
+  const body = await request.json().catch(() => null) || {};
   const u = await tgUser(body.initData, env);
   if (!u) return json({ error: 'bad initData' }, 401);
   const db = env.DB, id = u.id, now = Date.now();
@@ -428,7 +432,8 @@ async function socialInbox(request, env) {
     db.prepare('SELECT pl.name FROM ignores i JOIN players pl ON pl.tg_id = i.to_id WHERE i.from_id = ?').bind(id).all(),
     db.prepare('SELECT mute, bot_ok FROM social_prefs WHERE tg_id = ?').bind(id).first(),
   ]);
-  if (items.results.some(r => r.seen === 0)) await db.prepare('UPDATE pokes SET seen = 1 WHERE to_id = ? AND seen = 0').bind(id).run();
+  const fresh = items.results.filter(r => r.seen === 0).map(r => r.id);
+  if (fresh.length) await db.prepare(`UPDATE pokes SET seen = 1 WHERE seen = 0 AND id IN (${fresh.map(() => '?').join(',')})`).bind(...fresh).run();
   return json({
     player: true,
     items: items.results.map(r => ({ id: r.id, k: r.kind, t: r.ts, n: r.name, look: look(r.look), fresh: r.seen === 0 })),
@@ -514,7 +519,7 @@ export function weatherKind(code) {
 // the Open-Meteo answer -> the compact object the client gets; null if it is not a usable answer
 export function parseWeather(om) {
   const c = om && om.current;
-  if (!c || typeof c.temperature_2m !== 'number' || c.weather_code == null) return null;
+  if (!c || !Number.isFinite(c.temperature_2m) || !Number.isFinite(c.weather_code)) return null;
   const n = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
   const r1 = v => Math.round(v * 10) / 10;
   let kind = weatherKind(c.weather_code);
@@ -569,7 +574,7 @@ export default {
         }
         return res;
       }
-      if (url.pathname === '/api/weather' && request.method === 'GET') return weather(url, ctx);
+      if (url.pathname === '/api/weather' && request.method === 'GET') return await weather(url, ctx);
       if (url.pathname.startsWith('/api/resident/') && request.method === 'GET') {
         const u = decodeURIComponent(url.pathname.slice(14)).toLowerCase().replace(/^@/, '');
         const r = await env.DB.prepare('SELECT username, plot, level, job, coins, joined_at, active FROM residents WHERE username = ?').bind(u).first();
@@ -583,11 +588,13 @@ export default {
       }
       if (url.pathname === '/api/admin/remove' && request.method === 'POST') {
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
-        return removeResident(request, env);
+        const res = await removeResident(request, env);
+        if (res.ok) ctx.waitUntil(caches.default.delete(new Request(url.origin + '/api/state')));
+        return res;
       }
       if (url.pathname === '/api/admin/car' && request.method === 'POST') { // give a player their own car (kr/control.js drives it)
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
-        return adminCar(request, env, json);
+        return await adminCar(request, env, json);
       }
       if (url.pathname === '/api/admin/economy' && request.method === 'POST') {
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
@@ -596,44 +603,45 @@ export default {
       }
       if (url.pathname.startsWith('/api/admin/map/') && request.method === 'PUT') {
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
-        return putMap(request, url, env);
+        return await putMap(request, url, env);
       }
       if (url.pathname === '/api/admin/gen' && request.method === 'POST') { // art generation via Workers AI (admin only)
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
         if (!env.AI) return json({ error: 'no AI binding' }, 500);
-        const { model, input } = await request.json();
+        const { model, input } = await request.json().catch(() => null) || {};
+        if (!model || input == null) return json({ error: 'bad request' }, 400);
         try {
           const out = await env.AI.run(model, input);
           if (out instanceof ReadableStream) return new Response(out, { headers: { 'content-type': 'image/png' } });
           return json(out);
         } catch (e) { return json({ error: String(e && e.message || e) }, 500); }
       }
-      if (url.pathname === '/api/me' && request.method === 'POST') return me(request, env);
-      if (url.pathname === '/api/me/save' && request.method === 'POST') return savePlayer(request, env, ctx, url);
-      if (url.pathname === '/api/me/pos' && request.method === 'POST') return postPos(request, env, ctx, tgUser, json);
-      if (url.pathname === '/api/presence' && request.method === 'GET') return getPresence(request, env, ctx, json);
-      if (url.pathname === '/api/me/pois' && request.method === 'POST') return savePois(request, env, ctx, url, tgUser, json);
-      if (url.pathname === '/api/social/inbox' && request.method === 'POST') return socialInbox(request, env);
-      if (url.pathname === '/api/social/send' && request.method === 'POST') return socialSend(request, env, ctx);
-      if (url.pathname === '/api/social/friend' && request.method === 'POST') return socialFriend(request, env, ctx);
-      if (url.pathname === '/api/social/ignore' && request.method === 'POST') return socialIgnore(request, env);
-      if (url.pathname === '/api/social/prefs' && request.method === 'POST') return socialPrefs(request, env);
-      if (url.pathname.startsWith('/api/chat/') || url.pathname.startsWith('/api/hangout/') || url.pathname === '/api/life/pulse') { await ensurePlayers(env.DB); await ensureSocial(env.DB); return lifeRoute(request, env, ctx, url, LIFE_H); } // worker/chat.js
+      if (url.pathname === '/api/me' && request.method === 'POST') return await me(request, env);
+      if (url.pathname === '/api/me/save' && request.method === 'POST') return await savePlayer(request, env, ctx, url);
+      if (url.pathname === '/api/me/pos' && request.method === 'POST') return await postPos(request, env, ctx, tgUser, json);
+      if (url.pathname === '/api/presence' && request.method === 'GET') return await getPresence(request, env, ctx, json);
+      if (url.pathname === '/api/me/pois' && request.method === 'POST') return await savePois(request, env, ctx, url, tgUser, json);
+      if (url.pathname === '/api/social/inbox' && request.method === 'POST') return await socialInbox(request, env);
+      if (url.pathname === '/api/social/send' && request.method === 'POST') return await socialSend(request, env, ctx);
+      if (url.pathname === '/api/social/friend' && request.method === 'POST') return await socialFriend(request, env, ctx);
+      if (url.pathname === '/api/social/ignore' && request.method === 'POST') return await socialIgnore(request, env);
+      if (url.pathname === '/api/social/prefs' && request.method === 'POST') return await socialPrefs(request, env);
+      if (url.pathname.startsWith('/api/chat/') || url.pathname.startsWith('/api/hangout/') || url.pathname === '/api/life/pulse') { await ensurePlayers(env.DB); await ensureSocial(env.DB); return await lifeRoute(request, env, ctx, url, LIFE_H); } // worker/chat.js
       if (url.pathname === '/api/config' && request.method === 'GET') return json({ tg: !!(env.BOT_TOKEN && env.TG_CHANNEL), channel: channelUrl(env), bot: env.BOT_NAME || null });
-      if (url.pathname === '/tg/webhook' && request.method === 'POST') return webhook(request, env, ctx);
+      if (url.pathname === '/tg/webhook' && request.method === 'POST') return await webhook(request, env, ctx);
       if (url.pathname === '/api/admin/tg-setup' && request.method === 'POST') {
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
-        return tgSetup(env, url);
+        return await tgSetup(env, url);
       }
       if (url.pathname === '/api/admin/player-remove' && request.method === 'POST') { // moderation: a rude name, a spammer
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
-        const { name } = await request.json().catch(() => ({}));
+        const { name } = await request.json().catch(() => null) || {};
         await env.DB.prepare('DELETE FROM players WHERE name = ?').bind(String(name || '')).run();
         ctx.waitUntil(caches.default.delete(new Request(url.origin + '/api/state')));
         return json({ ok: true });
       }
-      if (url.pathname.startsWith('/map/') && request.method === 'GET') return serveMap(request, url, env, ctx);
-      if (url.pathname.startsWith('/assets/') && !STATIC[url.pathname] && request.method === 'GET') return serveMap(request, new URL('/map' + url.pathname + url.search, url), env, ctx); // big atlases live with the map files (tools/upload-assets.sh), not in the bundle
+      if (url.pathname.startsWith('/map/') && request.method === 'GET') return await serveMap(request, url, env, ctx);
+      if (url.pathname.startsWith('/assets/') && !STATIC[url.pathname] && request.method === 'GET') return await serveMap(request, new URL('/map' + url.pathname + url.search, url), env, ctx); // big atlases live with the map files (tools/upload-assets.sh), not in the bundle
       if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
       return serveStatic(request, url);
     } catch (e) {

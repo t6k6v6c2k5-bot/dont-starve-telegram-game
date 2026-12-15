@@ -3,7 +3,7 @@
 // a yard bench, their own yard) and, now and then, records a greeting between them — as a poke of kind meet_*
 // in the social tables, with a bot message to both: "Встреча у АТБ, пр. Металургів: Оля машет тебе 👋".
 // Places come from the player's own client (POST /api/me/pois), computed from the map around their home.
-import { presence, meetKind, meetWhere, POI_RE } from '../public/kr/schedule.js';
+import { kyivTime, presence, meetKind, meetWhere, POI_RE } from '../public/kr/schedule.js';
 
 const MAX_POIS = 10;
 // [{ id, n }] from the client -> clean list (or null)
@@ -22,7 +22,7 @@ export function cleanPois(list) {
 
 // POST { initData, pois } — the places near my home
 export async function savePois(request, env, ctx, url, tgUser, json) {
-  const body = await request.json().catch(() => ({}));
+  const body = await request.json().catch(() => null) || {};
   const u = await tgUser(body.initData, env);
   if (!u) return json({ error: 'bad initData' }, 401);
   const pois = cleanPois(body.pois);
@@ -83,6 +83,6 @@ export async function encounters(env, notify, now = Date.now()) {
     if (notify) { await notify(env, m.B.tg_id, m.A.name, m.kind, now, m.where); await notify(env, m.A.tg_id, m.B.name, kindB, now, m.where); }
   }
   await db.prepare("INSERT INTO meta (key, value) VALUES ('meet_t', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(now).run();
-  await db.prepare('DELETE FROM meets WHERE day < ?').bind(Math.floor(now / 864e5) - 3).run();
+  await db.prepare('DELETE FROM meets WHERE day < ?').bind(kyivTime(now).day - 3).run();
   return { players: rows.results.length, windows, meetings, ms: Date.now() - t0 };
 }

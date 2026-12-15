@@ -8,6 +8,7 @@
 // capped, stripped of control characters and (in the public rooms) masked; rate limits per sender; the
 // existing `ignores` table hides people from each other both ways; reports hide a message for the reporter
 // (and for everyone after 3 reports). Nothing here ever reveals a Telegram id or a house number.
+import { kyivTime } from '../public/kr/schedule.js';
 import { needsAt, moodOf, asleepAt } from '../public/kr/needs.js';
 
 export const CHAT_LIMITS = { len: 300, gap: 2000, min: 30, day: 600, newDm: 15, reportsToHide: 3 };
@@ -66,7 +67,7 @@ const dmRoom = (a, b) => 'dm:' + Math.min(a, b) + ':' + Math.max(a, b);
 const districtRoom = h => h && h.district ? 'd:' + String(h.district).toLowerCase().slice(0, 40) : null;
 const ERR = (H, e, s) => H.json({ error: e }, s);
 async function auth(request, env, H, needPlayer = true) {
-  const body = await request.json().catch(() => ({}));
+  const body = await request.json().catch(() => null) || {};
   const u = await H.tgUser(body.initData, env);
   if (!u) return { err: ERR(H, 'bad initData', 401) };
   const me = await env.DB.prepare('SELECT tg_id, name, look, home, active FROM players WHERE tg_id = ?').bind(u.id).first();
@@ -122,6 +123,7 @@ async function unreadDm(db, id) {
     LEFT JOIN chat_reads rd ON rd.tg_id = ?1 AND rd.room = m.room
     WHERE m.to_id = ?1 AND m.hidden = 0 AND m.id > COALESCE(rd.last_id, 0) AND pl.active = 1
     AND NOT EXISTS (SELECT 1 FROM ignores i WHERE i.from_id = ?1 AND i.to_id = m.from_id)
+    AND NOT EXISTS (SELECT 1 FROM chat_reports r WHERE r.msg_id = m.id AND r.reporter_id = ?1)
     GROUP BY m.from_id LIMIT 50`).bind(id).all();
   const by = {}; let total = 0;
   for (const x of r.results) { by[x.name] = x.n; total += x.n; }
@@ -219,7 +221,7 @@ async function chatReport(request, env, H) {
 const poiOut = s => { try { return JSON.parse(s); } catch { return null; } };
 export function cleanPoi(p, kind) {
   if (!p || typeof p !== 'object') return null;
-  const x = +p.x, y = +p.y;
+  const x = p.x, y = p.y;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   const n = cleanText(p.n, 40) || (kind === 'walk' ? 'парк' : 'кафе');
   const o = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, n: n.replace(/\s*\d+[а-яa-z]?\s*$/i, '').trim() || n }; // a name, never a house number
@@ -229,8 +231,8 @@ export function cleanPoi(p, kind) {
 const kyivHourAt = ms => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Kyiv', hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms));
 const hhmm = ms => new Intl.DateTimeFormat('ru', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
 function whenText(ms, now) {
-  const day = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' }).format(new Date(t));
-  const d = day(ms) === day(now) ? 'сегодня' : day(ms) === day(now + 864e5) ? 'завтра' : '';
+  const days = kyivTime(ms).day - kyivTime(now).day;
+  const d = days === 0 ? 'сегодня' : days === 1 ? 'завтра' : '';
   return (d ? d + ' ' : '') + 'в ' + hhmm(ms);
 }
 // the end of a hangout: the meeting, then roughly the walk home (the client walks the real path)
@@ -284,9 +286,16 @@ async function hgAnswerCore(env, ctx, H, myId, id, yes) {
   if (!h || h.to_id !== myId) return 'no such hangout';
   if (h.status !== 'pending') return h.status === 'accepted' ? 'already' : 'gone';
   if (h.at < now) return 'late';
-  if (yes && await busyAt(db, myId, h.at, h.dur)) return 'busy';
-  const c = await db.prepare("UPDATE hangouts SET status = ?, answered = ? WHERE id = ? AND status = 'pending'").bind(yes ? 'accepted' : 'declined', now, id).run();
-  if (!c.meta || !c.meta.changes) return 'gone';
+  // Both calendars must still be free when the answer is written.
+  const c = yes
+    ? await db.prepare(`UPDATE hangouts SET status = 'accepted', answered = ?1 WHERE id = ?2 AND status = 'pending'
+        AND NOT EXISTS (SELECT 1 FROM hangouts WHERE status = 'accepted' AND (from_id IN (?3, ?4) OR to_id IN (?3, ?4))
+          AND at < ?5 AND at + dur * 60000 + 3600000 > ?6)`).bind(now, id, h.from_id, myId, h.at + h.dur * 60e3 + 3600e3, h.at).run()
+    : await db.prepare("UPDATE hangouts SET status = 'declined', answered = ? WHERE id = ? AND status = 'pending'").bind(now, id).run();
+  if (!c.meta || !c.meta.changes) {
+    const cur = await db.prepare('SELECT status FROM hangouts WHERE id = ?').bind(id).first();
+    return cur && cur.status === 'pending' ? 'busy' : 'gone';
+  }
   pulseMem = null;
   const [from, to] = await Promise.all([
     db.prepare('SELECT tg_id, name FROM players WHERE tg_id = ?').bind(h.from_id).first(),
@@ -314,7 +323,8 @@ async function hgCancel(request, env, ctx, H, url) {
   const h = await db.prepare('SELECT * FROM hangouts WHERE id = ?').bind(id).first();
   if (!h || (h.from_id !== myId && h.to_id !== myId)) return ERR(H, 'no such hangout', 404);
   if (!['pending', 'accepted', 'swallowed'].includes(h.status) || h.at < now) return ERR(H, 'gone', 409);
-  await db.prepare("UPDATE hangouts SET status = 'cancelled', answered = ? WHERE id = ?").bind(now, id).run();
+  const c = await db.prepare("UPDATE hangouts SET status = 'cancelled', answered = ? WHERE id = ? AND status = ?").bind(now, id, h.status).run();
+  if (!c.meta || !c.meta.changes) return ERR(H, 'gone', 409);
   const other = h.from_id === myId ? h.to_id : h.from_id;
   if (h.status === 'accepted' && env.BOT_TOKEN) ctx.waitUntil((async () => {
     if (await botOk(db, other)) await H.tg(env, 'sendMessage', { chat_id: other, text: `${a.me.name} отменяет встречу (${HG_KIND[h.kind].title.toLowerCase()}, ${whenText(h.at, now)}).` });

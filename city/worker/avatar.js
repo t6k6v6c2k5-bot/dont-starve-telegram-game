@@ -16,7 +16,7 @@ export function cleanAv(av) {
 }
 // the stored JSON of a look from the request body, or null if it is not an object (a bad av is dropped, not fatal)
 export function lookJson(look) {
-  if (!look || typeof look !== 'object') return null;
+  if (!look || typeof look !== 'object' || Array.isArray(look)) return null;
   const o = Object.fromEntries(Object.entries(look).filter(([k]) => k !== 'av').slice(0, 12).map(([k, v]) => [String(k).slice(0, 12), String(v).slice(0, 12)]));
   const av = cleanAv(look.av);
   if (av) o.av = av;

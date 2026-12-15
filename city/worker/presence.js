@@ -23,7 +23,7 @@ export const ensurePresence = db => ready || (ready = db.prepare('CREATE TABLE I
 const clean = s => String(s == null ? '' : s).replace(/[^\p{L}\p{N} .,'’«»"\-№]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 34);
 export function cleanPos(b) {
   if (!b || typeof b !== 'object') return null;
-  const x = +b.x, y = +b.y;
+  const x = b.x, y = b.y;
   if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > W || y > H) return null;
   const mode = MODES.has(b.mode) ? b.mode : 'walk';
   let veh = null;
@@ -45,7 +45,7 @@ export function cleanPos(b) {
 }
 
 export async function postPos(request, env, ctx, tgUser, json) {
-  const body = await request.json().catch(() => ({}));
+  const body = await request.json().catch(() => null) || {};
   const u = await tgUser(body.initData, env);
   if (!u) return json({ error: 'bad initData' }, 401);
   await ensurePresence(env.DB);
@@ -88,7 +88,7 @@ export async function getPresence(request, env, ctx, json) {
   if (res) return res;
   await ensurePresence(env.DB);
   const now = Date.now();
-  const { results } = await env.DB.prepare('SELECT name, x, y, mode, veh, ts FROM presence WHERE ts > ? ORDER BY ts DESC LIMIT 300').bind(now - KEEP).all();
+  const { results } = await env.DB.prepare('SELECT p.name, r.x, r.y, r.mode, r.veh, r.ts FROM presence r JOIN players p ON p.tg_id = r.tg_id WHERE r.ts > ? AND p.active = 1 ORDER BY r.ts DESC LIMIT 300').bind(now - KEEP).all();
   const players = (results || []).map(r => ({ n: r.name, x: r.x, y: r.y, m: r.mode, veh: r.veh ? JSON.parse(r.veh) : null, ts: r.ts, age: now - r.ts }));
   const cr = await env.DB.prepare('SELECT p.name, c.model, c.col, c.x, c.y, c.dx, c.dy, c.ts FROM cars c JOIN players p ON p.tg_id = c.tg_id WHERE p.active = 1').all();
   const driving = new Set(players.filter(p => p.m === 'car' && p.age < FRESH).map(p => p.n));
@@ -105,15 +105,15 @@ export async function carOf(env, tgId) {
 }
 // admin: give a player a car, parked in their yard ({ name, x, y, dx, dy, model?, col? }), or take it ({ name, remove: true })
 export async function adminCar(request, env, json) {
-  const b = await request.json().catch(() => ({}));
+  const b = await request.json().catch(() => null) || {};
   await ensurePresence(env.DB);
   const pl = await env.DB.prepare('SELECT tg_id FROM players WHERE name = ?').bind(String(b.name || '')).first();
   if (!pl) return json({ error: 'no such player' }, 404);
   if (b.remove) { await env.DB.prepare('DELETE FROM cars WHERE tg_id = ?').bind(pl.tg_id).run(); return json({ ok: true }); }
-  const x = +b.x, y = +b.y, L = Math.hypot(+b.dx || 0, +b.dy || 0) || 1;
+  const x = b.x, y = b.y, dx = Number.isFinite(b.dx) ? b.dx : 0, dy = Number.isFinite(b.dy) ? b.dy : 0, L = Math.hypot(dx, dy);
   if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > W || y > H) return json({ error: 'bad pos' }, 400);
   const model = CAR_MODELS.includes(b.model) ? b.model : 'octavia', col = /^#[0-9a-f]{6}$/i.test(b.col || '') ? b.col : '#2b3a55';
   await env.DB.prepare('INSERT INTO cars (tg_id, model, col, x, y, dx, dy, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET model = excluded.model, col = excluded.col, x = excluded.x, y = excluded.y, dx = excluded.dx, dy = excluded.dy, ts = excluded.ts')
-    .bind(pl.tg_id, model, col, x, y, (+b.dx || 1) / L, (+b.dy || 0) / L, Date.now()).run();
+    .bind(pl.tg_id, model, col, x, y, L ? dx / L : 1, L ? dy / L : 0, Date.now()).run();
   return json({ ok: true });
 }
