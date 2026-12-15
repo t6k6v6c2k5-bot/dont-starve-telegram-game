@@ -196,7 +196,7 @@ function clearPaved(t) {
     if (p.kind === 'garden') continue;
     let ok = false;
     for (const d of [1.5, 3]) { for (let k = 0; k < 8 && !ok; k++) { const a = k * Math.PI / 4, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; if (!pavedAt(t, x, y, m)) { p.x = x; p.y = y; ok = true; } } if (ok) break; }
-    if (ok && !(p.kind === 'bins' && noParking(t, p.x, p.y, null))) out.push(p);
+    if (ok && !(p.kind === 'bins' && (noParking(t, p.x, p.y, null) || t.pts.some(c => c.kind === 'car' && Math.abs(c.x - p.x) < 4.5 && Math.abs(c.y - p.y) < 4.5)))) out.push(p);
   }
   t.pts = out;
 }

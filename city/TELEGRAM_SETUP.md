@@ -1,4 +1,4 @@
-# Подключение Telegram к Pixel Кривой Рог
+# Подключение Telegram к Mini KR
 
 Город: **https://pixel-city.vladgol2284.workers.dev**
 
@@ -20,8 +20,8 @@
 ## 1. Создать бота (@BotFather)
 
 1. В Telegram открой **@BotFather** → `/newbot`.
-2. Имя (видно людям), например `Pixel Кривой Рог`.
-3. Username (должен кончаться на `bot`), например `pixel_kr_bot`. **Запомни его без `@`** — это `BOT_NAME`.
+2. Имя (видно людям), например `Mini KR`.
+3. Username (должен кончаться на `bot`), например `minikr_bot`. **Запомни его без `@`** — это `BOT_NAME`.
 4. BotFather пришлёт токен. **Не копируй его никуда, кроме шага 4 (панель Cloudflare).**
 5. Необязательно, но красиво: `/setdescription`, `/setabouttext`, `/setuserpic`.
 
@@ -33,7 +33,7 @@
 1. @BotFather → `/newapp` → выбери бота.
 2. Название, описание, картинка 640×360 (можно любую).
 3. **Web App URL:** `https://pixel-city.vladgol2284.workers.dev`
-4. Short name, например `city` → ссылка будет `https://t.me/pixel_kr_bot/city`.
+4. Short name, например `city` → ссылка будет `https://t.me/minikr_bot/city`.
 
 Если хочешь задать кнопку вручную, а не через шаг 5: @BotFather → `/mybots` → бот →
 **Bot Settings → Menu Button → Configure menu button** → URL
@@ -42,7 +42,7 @@
 ## 3. Канал города
 
 1. Создай канал (Telegram → «Новый канал»).
-2. Сделай его **публичным** и задай ссылку, например `t.me/pixel_kr` → тогда `TG_CHANNEL` = `@pixel_kr`.
+2. Сделай его **публичным** и задай ссылку, например `t.me/minikr` → тогда `TG_CHANNEL` = `@minikr`.
    (Сервер строит ссылку «Вступить в канал» из этого имени, поэтому нужен именно публичный `@username`.)
 3. Добавь бота **администратором** канала: канал → Управление → Администраторы → Добавить
    администратора → найди бота по username. Права можно снять почти все (публиковать не нужно) —
@@ -56,8 +56,8 @@ Cloudflare Dashboard → **Workers & Pages → pixel-city → Settings → Varia
 | Имя | Тип | Значение | Зачем |
 |---|---|---|---|
 | `BOT_TOKEN` | **Secret** | токен от @BotFather (вставлять только сюда) | проверка подписи Mini App, вызовы Bot API |
-| `TG_CHANNEL` | Secret* | `@pixel_kr` (с собачкой) | канал, подписку на который проверяем |
-| `BOT_NAME` | Secret* | `pixel_kr_bot` (без `@`) | ссылка «Открыть в Telegram» для тех, кто зашёл с обычного браузера |
+| `TG_CHANNEL` | Secret* | `@minikr` (с собачкой) | канал, подписку на который проверяем |
+| `BOT_NAME` | Secret* | `minikr_bot` (без `@`) | ссылка «Открыть в Telegram» для тех, кто зашёл с обычного браузера |
 | `SYNC_TOKEN` | **Secret** | уже должен быть (им пользуется Instagram-бот); если нет — длинная случайная строка | доступ к админ-командам, в т.ч. настройке вебхука |
 | `APP_URL` | Secret* | не нужно; по умолчанию `https://pixel-city.vladgol2284.workers.dev/` | адрес Mini App, если город переедет на свой домен |
 
@@ -81,7 +81,7 @@ curl -X POST https://pixel-city.vladgol2284.workers.dev/api/admin/tg-setup \
 Хороший ответ выглядит так:
 
 ```json
-{"webhook":{"ok":true,...},"menu":{"ok":true,...},"channel":"Название канала","bot":"pixel_kr_bot"}
+{"webhook":{"ok":true,...},"menu":{"ok":true,...},"channel":"Название канала","bot":"minikr_bot"}
 ```
 
 - `channel` показывает текст ошибки вместо названия → бот не админ канала или `TG_CHANNEL` записан неверно.
@@ -93,7 +93,7 @@ curl -X POST https://pixel-city.vladgol2284.workers.dev/api/admin/tg-setup \
 
 ## 6. Проверка
 
-1. `https://pixel-city.vladgol2284.workers.dev/api/config` в браузере → `{"tg":true,"channel":"https://t.me/pixel_kr","bot":"pixel_kr_bot"}`.
+1. `https://pixel-city.vladgol2284.workers.dev/api/config` в браузере → `{"tg":true,"channel":"https://t.me/minikr","bot":"minikr_bot"}`.
 2. Напиши боту `/start` → придёт сообщение с кнопками «🏙 Открыть город» и «📣 Канал города».
 3. **Не подписан** на канал → открой город → должно попросить вступить в канал.
 4. Подпишись → вернись в город → создай персонажа (имя 2–16 букв/цифр) → выбери дом, подъезд, этаж.

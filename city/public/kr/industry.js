@@ -123,42 +123,42 @@ function quarryPlan(a) {
   const routes = benchRoutes(a), cx = (a.bb[0] + a.bb[2]) / 2, cy = (a.bb[1] + a.bb[3]) / 2;
   const j = routes.length > 1 ? Math.min(routes.length - 1, 2) : 0, r0 = routes[0], rj = routes[j];
   const out = (p, k) => { const ox = p.x - cx, oy = p.y - cy, L = Math.hypot(ox, oy) || 1; return { x: p.x + ox / L * k, y: p.y + oy / L * k, ox: ox / L, oy: oy / L }; };
-  let ramp = null;
-  if (j) { // the ramp leaves the rim road and runs down across the benches at a slant
-    const d0 = r0.len * 0.1, P0 = pointAt(r0.pts, d0), q = project(rj.pts, P0.x, P0.y), dj = (q.d + 70) % rj.len, Pj = pointAt(rj.pts, dj);
-    ramp = { d0, dj, P0, Pj };
+  // work sites around the pit, each a short haul: a ramp, a shovel or two on the deep bench, a tipping point on the rim
+  const sites = [], ns = Math.max(1, Math.min(4, Math.round(r0.len / 1500)));
+  for (let k = 0; k < ns; k++) {
+    const d0 = r0.len * (0.1 + k / ns), P0 = pointAt(r0.pts, d0);
+    let dj = d0, ramp = null;
+    if (j) { const q = project(rj.pts, P0.x, P0.y); dj = (q.d + 70) % rj.len; ramp = { d0, dj, P0, Pj: pointAt(rj.pts, dj) }; } // the ramp runs down across the benches at a slant
+    const excs = [];
+    for (const off of a.area > 2e6 ? [130, 260] : [150]) {
+      const d = (dj + off) % rj.len, p = pointAt(rj.pts, d), o = out(p, 15);
+      excs.push({ kind: 'exc', a, d, x: o.x, y: o.y, ox: o.ox, oy: o.oy, t: Math.random() * 7, truck: null, ang: Math.atan2(o.oy, o.ox), drop: [], seed: k * 77 + off });
+    }
+    const dd = (d0 - 160 + r0.len) % r0.len, pd = pointAt(r0.pts, dd), oh = out(pd, 11);
+    const heap = { kind: 'heap', a, x: oh.x, y: oh.y, ox: oh.ox, oy: oh.oy, fresh: 0.3, seed: ((a.area | 0) + k * 131) % 997 };
+    sites.push({ ramp, excs, dump: { d: dd, busy: null, heap }, d0, dj });
   }
-  const excs = [], n = a.area > 2e6 ? 2 : 1;
-  for (let i = 0; i < n; i++) {
-    const d = ((ramp ? ramp.dj : 0) + rj.len * (0.22 + 0.4 * i)) % rj.len, p = pointAt(rj.pts, d), o = out(p, 15);
-    excs.push({ kind: 'exc', a, d, x: o.x, y: o.y, ox: o.ox, oy: o.oy, t: Math.random() * 7, truck: null, ang: Math.atan2(o.oy, o.ox), drop: [], seed: i * 77 + 13 });
-  }
-  const dd = ((ramp ? ramp.d0 : 0) + r0.len * 0.5) % r0.len, pd = pointAt(r0.pts, dd), oh = out(pd, 11);
-  const heap = { kind: 'heap', a, x: oh.x, y: oh.y, ox: oh.ox, oy: oh.oy, fresh: 0.3, seed: (a.area | 0) % 997 };
-  return (a._plan = { routes, j, ramp, excs, dump: { d: dd, busy: null, heap } });
+  return (a._plan = { routes, j, sites });
 }
 // the next leg: drive along the bench road to a point, or along the ramp, or work at a station
 function nextLeg(b) {
-  const P = b.plan, rt = P.routes[b.ri];
+  const P = b.plan, S = b.site, rt = P.routes[b.ri];
   const go = (to, then) => { const f = loopDelta(rt, b.d, to); b.dirn = f <= rt.len / 2 ? 1 : -1; b.left = b.dirn > 0 ? f : rt.len - f; b.then = then; b.ph = 'drive'; };
   if (!b.loaded) {
-    if (b.ri !== P.j) { if (P.ramp) go(P.ramp.d0, 'rampDown'); else b.ri = P.j; return; }
-    const e = P.excs.reduce((m, e) => (!m || (e.q || 0) < (m.q || 0) ? e : m), null); b.exc = e; e.q = (e.q || 0) + 1;
+    if (b.ri !== P.j) { if (S.ramp) go(S.ramp.d0, 'rampDown'); else b.ri = P.j; return; }
+    const e = S.excs.reduce((m, e) => (!m || (e.q || 0) < (m.q || 0) ? e : m), null); b.exc = e; e.q = (e.q || 0) + 1;
     go(e.d, 'load');
   } else {
-    if (b.ri !== 0) { go(P.ramp.dj, 'rampUp'); return; }
-    go(P.dump.d, 'dump');
+    if (b.ri !== 0) { go(S.ramp.dj, 'rampUp'); return; }
+    go(S.dump.d, 'dump');
   }
 }
-function arrive(b, R) {
-  const P = b.plan;
+function arrive(b) {
+  const S = b.site, P = b.plan;
   if (b.then === 'rampDown' || b.then === 'rampUp') {
-    const up = b.then === 'rampUp', A = up ? P.ramp.Pj : P.ramp.P0, B = up ? P.ramp.P0 : P.ramp.Pj;
-    b.ph = 'ramp'; b.line = { ax: A.x, ay: A.y, bx: B.x, by: B.y, L: Math.hypot(B.x - A.x, B.y - A.y), s: 0, ri: up ? 0 : P.j, d: up ? P.ramp.d0 : P.ramp.dj };
-  } else if (b.then === 'load') { b.ph = 'queue'; }
-  else if (b.then === 'dump') { b.ph = 'queueDump'; }
-  else nextLeg(b);
-  void R;
+    const up = b.then === 'rampUp', A = up ? S.ramp.Pj : S.ramp.P0, B = up ? S.ramp.P0 : S.ramp.Pj;
+    b.ph = 'ramp'; b.line = { ax: A.x, ay: A.y, bx: B.x, by: B.y, L: Math.hypot(B.x - A.x, B.y - A.y), s: 0, ri: up ? 0 : P.j, d: up ? S.ramp.d0 : S.ramp.dj };
+  } else nextLeg(b);
 }
 function placeOnRoute(b) {
   const rt = b.plan.routes[b.ri], p = pointAt(rt.pts, b.d), lane = 2.6 * b.dirn; // keep right: two lanes on the haul road
@@ -174,11 +174,12 @@ function stepBelaz(life, dt, v, z, R, inV) {
     if (a.cls !== 'quarry' || a.area < 300000 || a.bb[2] < v.x0 - 50 || a.bb[0] > v.x1 + 50 || a.bb[3] < v.y0 - 50 || a.bb[1] > v.y1 + 50) continue;
     const routes = benchRoutes(a); if (!routes.length) continue;
     const P = quarryPlan(a);
-    for (const e of [...P.excs, P.dump.heap]) if (!life.belaz.includes(e) && inV(e.x, e.y, 300)) life.belaz.push(e);
+    for (const S of P.sites) for (const e of [...S.excs, S.dump.heap]) if (!life.belaz.includes(e) && inV(e.x, e.y, 300)) life.belaz.push(e);
     const mine = life.belaz.filter(b => b.a === a && b.kind === 'truck').length, want = Math.min(10, Math.round(a.area / 400000) + 2);
     if (mine < want && R() < 0.1) {
-      const loaded = R() < 0.5, ri = R() < 0.5 ? 0 : P.j, rt = routes[ri];
-      const b = { kind: 'truck', a, plan: P, ri, d: R() * rt.len, dirn: 1, sp: 7 + R() * 3, loaded, fill: loaded ? 1 : 0, tip: 0, x: 0, y: 0, dx: 1, dy: 0, col: R() < 0.8 ? '#c8a018' : '#b8b2a6', seed: R() * 1e6 | 0 };
+      const S = P.sites.reduce((m, S) => { const q = pointAt(routes[0].pts, S.d0), dd = Math.hypot(q.x - (v.x0 + v.x1) / 2, q.y - (v.y0 + v.y1) / 2); return !m || dd < m[1] ? [S, dd] : m; }, null)[0]; // the site nearest the view
+      const loaded = R() < 0.5, ri = R() < 0.5 ? 0 : P.j, rt = routes[ri], dc = ri ? S.dj : S.d0;
+      const b = { kind: 'truck', a, plan: P, site: S, ri, d: (dc + (R() - 0.3) * 300 + rt.len) % rt.len, dirn: 1, sp: 7 + R() * 3, loaded, fill: loaded ? 1 : 0, tip: 0, x: 0, y: 0, dx: 1, dy: 0, col: R() < 0.8 ? '#c8a018' : '#b8b2a6', seed: R() * 1e6 | 0 };
       nextLeg(b); placeOnRoute(b);
       if (inV(b.x, b.y, -10) && (life.age || 0) > 3) continue; // do not pop up in plain sight
       life.belaz.push(b);
@@ -186,7 +187,7 @@ function stepBelaz(life, dt, v, z, R, inV) {
   }
   const trucks = life.belaz.filter(b => b.kind === 'truck');
   for (const e of life.belaz) if (e.kind === 'exc') { e.q = trucks.filter(b => b.exc === e && b.ph !== 'load').length; if (e.truck && !trucks.includes(e.truck)) e.truck = null; }
-  for (const a of new Set(trucks.map(b => b.plan))) if (a.dump.busy && !trucks.includes(a.dump.busy)) a.dump.busy = null;
+  for (const S of new Set(trucks.map(b => b.site))) if (S.dump.busy && !trucks.includes(S.dump.busy)) S.dump.busy = null;
   for (const b of trucks) {
     const P = b.plan, sp = b.sp * (b.loaded ? 0.65 : 1);
     b.mv = 0;
@@ -195,15 +196,15 @@ function stepBelaz(life, dt, v, z, R, inV) {
       // keep distance behind a truck ahead going the same way (the queue at a shovel or at the tipping point)
       let gap = Infinity;
       for (const o of trucks) if (o !== b && o.ri === b.ri && (o.ph !== 'ramp') && (o.dirn === b.dirn || o.ph !== 'drive')) { const f = b.dirn > 0 ? loopDelta(rt, b.d, o.d) : loopDelta(rt, o.d, b.d); if (f > 0 && f < gap) gap = f; }
-      const st = b.then === 'load' ? b.exc && b.exc.truck && b.exc.truck !== b : b.then === 'dump' ? P.dump.busy && P.dump.busy !== b : false;
+      const st = b.then === 'load' ? b.exc && b.exc.truck && b.exc.truck !== b : b.then === 'dump' ? b.site.dump.busy && b.site.dump.busy !== b : false;
       let lim = gap - 16; if (st) lim = Math.min(lim, b.left - 20);
       const step = Math.max(0, Math.min(sp * dt, lim, b.left));
       b.d = ((b.d + b.dirn * step) % rt.len + rt.len) % rt.len; b.left -= step; b.mv = step / dt;
       placeOnRoute(b);
       if (b.left <= 0.05) {
         if (b.then === 'load') { if (!b.exc.truck) { b.exc.truck = b; b.ph = 'load'; } }
-        else if (b.then === 'dump') { if (!P.dump.busy) { P.dump.busy = b; b.ph = 'dump'; b.tt = 0; b.h0 = Math.atan2(b.dy, b.dx); } }
-        else arrive(b, R);
+        else if (b.then === 'dump') { if (!b.site.dump.busy) { b.site.dump.busy = b; b.ph = 'dump'; b.tt = 0; b.h0 = Math.atan2(b.dy, b.dx); } }
+        else arrive(b);
       }
     } else if (b.ph === 'ramp') {
       const l = b.line; l.s = Math.min(l.L, l.s + sp * (b.loaded ? 0.75 : 1) * dt); b.mv = sp;
@@ -212,14 +213,14 @@ function stepBelaz(life, dt, v, z, R, inV) {
     } else if (b.ph === 'load') {
       if (b.fill >= 1) { b.loaded = true; b.exc.truck = null; b.exc = null; nextLeg(b); }
     } else if (b.ph === 'dump') { // turn and back up to the berm, raise the body, pour, lower it, turn back
-      b.tt += dt; const t = b.tt, h = P.dump.heap, hin = Math.atan2(-h.oy, -h.ox); // face into the pit, the tail to the berm
+      b.tt += dt; const t = b.tt, h = b.site.dump.heap, hin = Math.atan2(-h.oy, -h.ox); // face into the pit, the tail to the berm
       let dh = ((hin - b.h0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       const turn = t < 3 ? t / 3 : t < 12 ? 1 : Math.max(0, 1 - (t - 12) / 2.5), ang = b.h0 + dh * (turn * turn * (3 - 2 * turn));
       b.dx = Math.cos(ang); b.dy = Math.sin(ang);
       const rt = P.routes[b.ri], p = pointAt(rt.pts, b.d), back = 4.5 * turn; b.x = p.x + h.ox * back; b.y = p.y + h.oy * back;
       b.tip = t < 3.5 ? 0 : t < 6 ? (t - 3.5) / 2.5 : t < 9.5 ? 1 : t < 12 ? 1 - (t - 9.5) / 2.5 : 0;
       if (t > 5 && t < 9.5) { b.fill = Math.max(0, b.fill - dt / 4); h.fresh = Math.min(1, h.fresh + dt / 30); if (R() < dt * 8) { const rx = b.x - b.dx * 7, ry = b.y - b.dy * 7; (b.dust || (b.dust = [])).push({ x: rx + (R() - 0.5) * 6, y: ry + (R() - 0.5) * 3, z: 1 + R() * 2, vx: 0.6 + (R() - 0.5), vz: 1 + R(), r: 1.4 + R(), t: 0, T: 4 + R() * 2 }); } }
-      if (t > 14.5) { b.loaded = false; b.fill = 0; b.tip = 0; P.dump.busy = null; nextLeg(b); placeOnRoute(b); }
+      if (t > 14.5) { b.loaded = false; b.fill = 0; b.tip = 0; b.site.dump.busy = null; nextLeg(b); placeOnRoute(b); }
       if (turn > 0 && turn < 1) b.mv = 2;
     } else if (b.ph === 'queue' || b.ph === 'queueDump') { b.ph = 'drive'; b.left = 0; }
     // dust: always some off the haul road, a cloud behind a loaded truck on the ramp

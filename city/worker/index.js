@@ -242,7 +242,7 @@ async function webhook(request, env, ctx) {
   if (up.message && up.message.chat && up.message.chat.type === 'private' && /^\/start(\s|@|$)/.test(up.message.text || '')) {
     const kb = [[{ text: '🏙 Открыть город', web_app: { url: app } }]];
     if (channelUrl(env)) kb.push([{ text: '📣 Канал города', url: channelUrl(env) }]);
-    ctx.waitUntil(tg(env, 'sendMessage', { chat_id: up.message.chat.id, text: 'Pixel Кривой Рог — пиксельная копия нашего города.\n\nВступи в канал, создай своего персонажа и заселись в свой дом: твоё окно будет светиться на карте.', reply_markup: { inline_keyboard: kb } }));
+    ctx.waitUntil(tg(env, 'sendMessage', { chat_id: up.message.chat.id, text: 'Mini KR — Кривой Рог в кармане: пиксельная копия нашего города.\n\nВступи в канал, создай своего персонажа и заселись в свой дом: твоё окно будет светиться на карте.', reply_markup: { inline_keyboard: kb } }));
   }
   const cm = up.chat_member;
   const chan = String(env.TG_CHANNEL || '').replace(/^@/, '').toLowerCase();
