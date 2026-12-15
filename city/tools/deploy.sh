@@ -9,4 +9,4 @@ if [ -n "$B" ] && [ ! -f ".prev-bundles/$B" ]; then curl -sf "$SITE/$B" -o ".pre
 ls -t .prev-bundles/app.*.js 2>/dev/null | tail -n +3 | xargs -r rm -f # the last two are enough
 node tools/check-syntax.mjs
 node tools/build-static.mjs
-npx wrangler deploy
+for i in 1 2 3 4; do npx wrangler deploy && exit 0; echo "deploy failed, retry $i"; sleep 15; done; exit 1 # the API now and then answers 500
