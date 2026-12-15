@@ -131,10 +131,10 @@ function quarryPlan(a) {
     if (j) { const q = project(rj.pts, P0.x, P0.y); dj = (q.d + 70) % rj.len; ramp = { d0, dj, P0, Pj: pointAt(rj.pts, dj) }; } // the ramp runs down across the benches at a slant
     const excs = [];
     for (const off of a.area > 2e6 ? [130, 260] : [150]) {
-      const d = (dj + off) % rj.len, p = pointAt(rj.pts, d), o = out(p, 15);
+      const d = (dj + off) % rj.len, p = pointAt(rj.pts, d), o = out(p, 19);
       excs.push({ kind: 'exc', a, d, x: o.x, y: o.y, ox: o.ox, oy: o.oy, t: Math.random() * 7, truck: null, ang: Math.atan2(o.oy, o.ox), drop: [], seed: k * 77 + off });
     }
-    const dd = (d0 - 160 + r0.len) % r0.len, pd = pointAt(r0.pts, dd), oh = out(pd, 11);
+    const dd = (d0 - 160 + r0.len) % r0.len, pd = pointAt(r0.pts, dd), oh = out(pd, 19);
     const heap = { kind: 'heap', a, x: oh.x, y: oh.y, ox: oh.ox, oy: oh.oy, fresh: 0.3, seed: ((a.area | 0) + k * 131) % 997 };
     sites.push({ ramp, excs, dump: { d: dd, busy: null, heap }, d0, dj });
   }

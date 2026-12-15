@@ -338,7 +338,7 @@ export function drawBelaz(ctx, t) {
       // cover the lowered body of the picture with the frame under it, then draw the body raised on its hoists
       const hull = [[-L / 2 - 0.4, -W - 0.1], [1.7, -W - 0.1], [1.7, W + 0.1], [-L / 2 - 0.4, W + 0.1]];
       ctx.fillStyle = '#34373a'; ctx.beginPath(); for (const [a, b] of hull) ctx.lineTo(...S(G(c, a, b), 2.9)); ctx.closePath(); ctx.fill();
-      tippedBody(ctx, c, t, t.col || '#c8a018');
+      tippedBody(ctx, c, t, '#d4a81e');
     } else oreLoad(ctx, c, fill, 1.2, -5.3, 2.6, 4.9, (t.seed | 0) % 1000);
   } else {
     ctx.fillStyle = '#111316'; // six huge tyres, 3.2 m
@@ -399,14 +399,19 @@ function drawShovel(ctx, e) {
 }
 // the spoil / ore heap at the tipping point: red ore over grey, fresh ore on top as trucks tip
 function drawSpoil(ctx, h) {
-  const n = 26, s = h.seed | 0;
-  for (let i = 0; i < n; i++) {
-    const u = hrand(s + i * 5) * 2 - 1, v = hrand(s + i * 5 + 1) * 2 - 1, r = 1 - Math.hypot(u, v) * 0.7; if (r <= 0) continue;
-    const x = h.x + u * 9 + h.ox * 3, y = h.y + v * 5 + h.oy * 3, z = r * 4.5 * (0.6 + 0.4 * h.fresh), w = 2.2 + hrand(s + i * 5 + 2) * 2;
-    ctx.fillStyle = i % 4 === 0 ? '#5c2c1e' : i % 3 === 0 ? '#8e4630' : '#7a3b26';
-    ctx.beginPath(); ctx.ellipse(x, y - z * K, w, w * 0.55, 0, 0, 7); ctx.fill();
+  const s = h.seed | 0, H = 7 + 3 * h.fresh, R = 9.5, steps = 9;
+  for (let k = 0; k < steps; k++) { // stacked rings: a cone of ore, darker at the foot
+    const u = k / steps, r = R * (1 - u * 0.85), z = H * u, l = 0.72 + 0.3 * u;
+    ctx.fillStyle = shade('#7a3b26', l); ctx.beginPath(); ctx.ellipse(h.x, h.y - z * K, r, r * 0.6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = shade('#7a3b26', l + 0.12); ctx.beginPath(); ctx.ellipse(h.x - r * 0.25, h.y - z * K - r * 0.12, r * 0.6, r * 0.32, 0, 0, 7); ctx.fill();
   }
-  ctx.fillStyle = 'rgba(240,244,248,.45)'; for (let i = 0; i < 6; i++) { const u = hrand(s + 200 + i) * 2 - 1, v = hrand(s + 210 + i) * 2 - 1; ctx.beginPath(); ctx.ellipse(h.x + u * 6 + h.ox * 3, h.y + v * 3 + h.oy * 3 - 3.4 * K * (1 - Math.abs(u) * 0.5), 1.4, 0.6, 0, 0, 7); ctx.fill(); }
+  for (let i = 0; i < 60; i++) { // lumps rolled down the slopes
+    const a = hrand(s + i * 5) * 6.283, d = Math.sqrt(hrand(s + i * 5 + 1)), z = H * (1 - d) * 0.95;
+    const x = h.x + Math.cos(a) * R * d * 0.95, y = h.y + Math.sin(a) * R * d * 0.57 - z * K, w = 0.3 + hrand(s + i) * 0.4;
+    ctx.fillStyle = ORE[i % ORE.length]; ctx.fillRect(x - w, y - w * 0.7, w * 2, w * 1.4);
+  }
+  ctx.fillStyle = 'rgba(240,244,248,.4)'; // snow on the old side away from the trucks
+  for (let i = 0; i < 9; i++) { const a = Math.atan2(h.oy, h.ox) + (hrand(s + 300 + i) - 0.5) * 2.2, d = 0.3 + hrand(s + 320 + i) * 0.6; ctx.beginPath(); ctx.ellipse(h.x + Math.cos(a) * R * d, h.y + Math.sin(a) * R * d * 0.57 - H * (1 - d) * K, 1.3, 0.5, 0, 0, 7); ctx.fill(); }
 }
 
 // ---------------------------------------------------------------- railway: TEM2 shunter, ore hoppers (думпкар), EPL9 commuter car
