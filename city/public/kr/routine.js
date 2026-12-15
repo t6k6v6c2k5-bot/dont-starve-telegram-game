@@ -108,9 +108,13 @@ const cross2 = (ax, ay, bx, by, cx, cy, dx, dy) => { // do segments ab and cd pr
   const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
   return d1 * d2 < 0 && d3 * d4 < 0;
 };
-class Graph {
-  constructor(cx, cy, R) {
-    this.cx = cx; this.cy = cy; this.R = R;
+let GID = 0;
+export class Graph {
+  constructor(cx, cy, R) { this.cx = cx; this.cy = cy; this.R = R; this.gid = ++GID; }
+  buildSync() { for (const _ of this.build()); return this; }
+  // built in small steps (a generator), so a phone never stalls on it: see startHome
+  *build() {
+    const cx = this.cx, cy = this.cy, R = this.R;
     this.X = []; this.Y = []; this.adj = []; this.ng = new Map(); this.anchors = new Map();
     const CC = 8, BC = 16, NC = 10;
     this.cg = new Map(); this.bg = new Map(); this.CC = CC; this.BC = BC; this.NC = NC;
@@ -121,7 +125,7 @@ class Graph {
       for (const b of t.blds) {
         if (seenB.has(b) || b.bb[2] < cx - R - 30 || b.bb[0] > cx + R + 30 || b.bb[3] < cy - R - 30 || b.bb[1] > cy + R + 30) continue;
         seenB.add(b);
-        for (let gx = Math.floor(b.bb[0] / BC); gx <= Math.floor(b.bb[2] / BC); gx++) for (let gy = Math.floor(b.bb[1] / BC); gy <= Math.floor(b.bb[3] / BC); gy++) put(this.bg, gx + ',' + gy, b);
+        for (let gx = Math.floor(b.bb[0] / BC); gx <= Math.floor(b.bb[2] / BC); gx++) for (let gy = Math.floor(b.bb[1] / BC); gy <= Math.floor(b.bb[3] / BC); gy++) put(this.bg, gx * 65536 + gy, b);
       }
       for (const p of t.pts) if ((p.kind === 'crossing' || p.kind === 'crossing_sig') && Math.hypot(p.x - cx, p.y - cy) < R + 20) xings.push(p);
     }
@@ -133,10 +137,10 @@ class Graph {
         const s = [P[i - 2], P[i - 1], P[i], P[i + 1], hw, r.cls !== 'res' ? 1 : 0];
         const m = hw + 1.5;
         for (let gx = Math.floor((Math.min(s[0], s[2]) - m) / CC); gx <= Math.floor((Math.max(s[0], s[2]) + m) / CC); gx++)
-          for (let gy = Math.floor((Math.min(s[1], s[3]) - m) / CC); gy <= Math.floor((Math.max(s[1], s[3]) + m) / CC); gy++) put(this.cg, gx + ',' + gy, s);
+          for (let gy = Math.floor((Math.min(s[1], s[3]) - m) / CC); gy <= Math.floor((Math.max(s[1], s[3]) + m) / CC); gy++) put(this.cg, gx * 65536 + gy, s);
       }
     }
-    this.xings = xings;
+    this.xings = xings; const T0 = performance.now(); this.prof = {};
     // pavements: both kerbs of every street, footpaths along their line, sampled every 5 m
     const chains = [];
     for (const r of roads) {
@@ -153,11 +157,13 @@ class Graph {
           prev = id;
         }
       }
+      yield;
     }
+    this.prof.pave = performance.now() - T0;
     // zebras: from kerb to kerb across the whole carriageway (both halves of a dual one)
     for (const p of xings) {
       let best = null, bd = 3;
-      for (const s of this.cg.get(Math.floor(p.x / CC) + ',' + Math.floor(p.y / CC)) || []) { const d = segD(p.x, p.y, s[0], s[1], s[2], s[3]) - s[4]; if (d < bd) { bd = d; best = s; } }
+      for (const s of this.cg.get(Math.floor(p.x / CC) * 65536 + Math.floor(p.y / CC)) || []) { const d = segD(p.x, p.y, s[0], s[1], s[2], s[3]) - s[4]; if (d < bd) { bd = d; best = s; } }
       if (!best) continue;
       const L = Math.hypot(best[2] - best[0], best[3] - best[1]) || 1, nx = -(best[3] - best[1]) / L, ny = (best[2] - best[0]) / L;
       const ends = [];
@@ -172,21 +178,27 @@ class Graph {
       const [a, b] = ends, d = Math.hypot(this.X[a] - this.X[b], this.Y[a] - this.Y[b]);
       this.link(a, b, d * 1.1 + 3, true);
       for (const e of ends) this.connect(e, 12, false);
+      yield;
     }
+    this.prof.zebra = performance.now() - T0;
     // corners and short hops between pavements; over a yard road anywhere, over a street only at a zebra
-    const N = this.X.length;
+    // (only to the nearest node of each other pavement: enough to turn a corner, and a fraction of the work)
+    const N = this.X.length, done = new Set();
     for (let i = 0; i < N; i++) {
-      const x = this.X[i], y = this.Y[i], gx = Math.floor(x / NC), gy = Math.floor(y / NC);
-      for (let ax = gx - 1; ax <= gx + 1; ax++) for (let ay = gy - 1; ay <= gy + 1; ay++) for (const j of this.ng.get(ax + ',' + ay) || []) {
-        if (j <= i || this.ch[j] === this.ch[i] && this.ch[i] >= 0) continue;
+      const x = this.X[i], y = this.Y[i], gx = Math.floor(x / NC), gy = Math.floor(y / NC), best = new Map();
+      for (let ax = gx - 1; ax <= gx + 1; ax++) for (let ay = gy - 1; ay <= gy + 1; ay++) for (const j of this.ng.get(ax * 65536 + ay) || []) {
+        if (j === i || this.ch[j] === this.ch[i] && this.ch[i] >= 0) continue;
         const d = Math.hypot(this.X[j] - x, this.Y[j] - y); if (d > 10) continue;
-        this.tryLink(i, j, d, true);
+        const c = this.ch[j] >= 0 ? this.ch[j] : -1 - j, b = best.get(c); if (!b || d < b[0]) best.set(c, [d, j]);
       }
+      for (const [d, j] of best.values()) { const k = i < j ? i * 65536 + j : j * 65536 + i; if (done.has(k)) continue; done.add(k); this.tryLink(i, j, d, true); }
+      if ((i & 63) === 63) yield;
     }
+    this.prof.hops = performance.now() - T0;
   }
   node(x, y, ch) {
     const id = this.X.length; this.X.push(x); this.Y.push(y); this.adj.push([]); (this.ch || (this.ch = [])).push(ch);
-    const k = Math.floor(x / this.NC) + ',' + Math.floor(y / this.NC), l = this.ng.get(k); if (l) l.push(id); else this.ng.set(k, [id]);
+    const k = Math.floor(x / this.NC) * 65536 + Math.floor(y / this.NC), l = this.ng.get(k); if (l) l.push(id); else this.ng.set(k, [id]);
     return id;
   }
   link(a, b, c, cr = false) { this.adj[a].push(b, c, cr ? 1 : 0); this.adj[b].push(a, c, cr ? 1 : 0); }
@@ -195,7 +207,7 @@ class Graph {
     const x0 = this.X[i], y0 = this.Y[i], x1 = this.X[j], y1 = this.Y[j];
     if (this.segBld(x0, y0, x1, y1)) return false;
     let big = false, any = false, mx = 0, my = 0;
-    for (let k = 1, n = Math.max(2, Math.ceil(d / 0.8)); k < n; k++) {
+    for (let k = 1, n = Math.max(2, Math.ceil(d / 1.1)); k < n; k++) {
       const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n, c = this.carAt(x, y, -0.4);
       if (c < 0) continue; any = true; mx = x; my = y; if (c) big = true;
     }
@@ -209,7 +221,7 @@ class Graph {
   connect(a, maxD, allowCross) { // link a node to the nearest graph nodes around it
     const x = this.X[a], y = this.Y[a], cand = [], r = Math.ceil(maxD / this.NC);
     const gx = Math.floor(x / this.NC), gy = Math.floor(y / this.NC);
-    for (let ax = gx - r; ax <= gx + r; ax++) for (let ay = gy - r; ay <= gy + r; ay++) for (const j of this.ng.get(ax + ',' + ay) || []) {
+    for (let ax = gx - r; ax <= gx + r; ax++) for (let ay = gy - r; ay <= gy + r; ay++) for (const j of this.ng.get(ax * 65536 + ay) || []) {
       if (j === a) continue; const d = Math.hypot(this.X[j] - x, this.Y[j] - y); if (d <= maxD) cand.push([d, j]);
     }
     cand.sort((p, q) => p[0] - q[0]);
@@ -225,19 +237,19 @@ class Graph {
   }
   carAt(x, y, m) { // -1 off the carriageways; 0 on a yard road; 1 on a street
     let r = -1;
-    for (const s of this.cg.get(Math.floor(x / this.CC) + ',' + Math.floor(y / this.CC)) || []) if (segD(x, y, s[0], s[1], s[2], s[3]) < s[4] + m) { if (s[5]) return 1; r = 0; }
+    for (const s of this.cg.get(Math.floor(x / this.CC) * 65536 + Math.floor(y / this.CC)) || []) if (segD(x, y, s[0], s[1], s[2], s[3]) < s[4] + m) { if (s[5]) return 1; r = 0; }
     return r;
   }
   onCar(x, y, m) { return this.carAt(x, y, m) >= 0; }
   inBld(x, y) {
-    for (const b of this.bg.get(Math.floor(x / this.BC) + ',' + Math.floor(y / this.BC)) || []) if (x > b.bb[0] && x < b.bb[2] && y > b.bb[1] && y < b.bb[3] && pointInRing(b.rings[0], x, y)) return true;
+    for (const b of this.bg.get(Math.floor(x / this.BC) * 65536 + Math.floor(y / this.BC)) || []) if (x > b.bb[0] && x < b.bb[2] && y > b.bb[1] && y < b.bb[3] && pointInRing(b.rings[0], x, y)) return true;
     return false;
   }
   segBld(x0, y0, x1, y1) {
-    const BC = this.BC, seen = new Set();
+    const BC = this.BC, stamp = this.stamp = (this.stamp || 0) + 1;
     for (let gx = Math.floor(Math.min(x0, x1) / BC); gx <= Math.floor(Math.max(x0, x1) / BC); gx++) for (let gy = Math.floor(Math.min(y0, y1) / BC); gy <= Math.floor(Math.max(y0, y1) / BC); gy++) {
-      for (const b of this.bg.get(gx + ',' + gy) || []) {
-        if (seen.has(b)) continue; seen.add(b);
+      for (const b of this.bg.get(gx * 65536 + gy) || []) {
+        if (b._rst === stamp && b._rsg === this.gid) continue; b._rst = stamp; b._rsg = this.gid;
         if (Math.max(x0, x1) < b.bb[0] || Math.min(x0, x1) > b.bb[2] || Math.max(y0, y1) < b.bb[1] || Math.min(y0, y1) > b.bb[3]) continue;
         const r = b.rings[0], n = r.length / 2;
         for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (cross2(x0, y0, x1, y1, r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1])) return true; }
@@ -331,8 +343,18 @@ function startHome(H, h) {
     building = 1;
     await new Promise(r => setTimeout(r, 0));
     const t0 = performance.now();
-    try { H.G = new Graph(ex, ey, R_GRAPH); } catch (e) { console.warn('routine graph', e); H.G = null; H.failed = true; }
-    buildMs.push(performance.now() - t0); if (buildMs.length > 20) buildMs.shift();
+    let work = 0, slices = 0;
+    try {
+      const G = new Graph(ex, ey, R_GRAPH), it = G.build();
+      for (let done = false; !done;) { // ~5 ms of work per macrotask
+        const s0 = performance.now(); slices++;
+        while (performance.now() - s0 < 5) if (it.next().done) { done = true; break; }
+        work += performance.now() - s0;
+        if (!done) await new Promise(r => setTimeout(r, 0));
+      }
+      H.G = G;
+    } catch (e) { console.warn('routine graph', e); H.G = null; H.failed = true; }
+    buildMs.push([Math.round(work), Math.round(performance.now() - t0), slices]); if (buildMs.length > 20) buildMs.shift();
     building = 0;
   };
   go();
@@ -523,3 +545,5 @@ export function drawDog(ctx, a, time) {
   ctx.fillRect(bx - 0.35, by - 0.45, 0.7, 0.3); ctx.fillRect(bx + (side > 0 ? 0.25 : -0.47), by - 0.62, 0.22, 0.22);
   ctx.fillRect(bx - 0.3, by - 0.18, 0.08, 0.18 + run * 0.05); ctx.fillRect(bx + 0.2, by - 0.18, 0.08, 0.23 - run * 0.05);
 }
+// for tests and other modules (hangouts): a walking route from a home's entrance to a place on a given graph
+export const _route = (G, h, dest) => route({ G, paths: new Map() }, h, dest);

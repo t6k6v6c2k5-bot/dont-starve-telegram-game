@@ -3,6 +3,7 @@
   python3 tools/build_people.py              -> every tools/models/person_*.sculta
   python3 tools/build_people.py man_puffer   -> re-render that one (the others come from the cache)
   python3 tools/build_people.py --tex        -> only rebuild the cloth texture tiles
+  python3 tools/build_people.py --acts       -> the act sheet (sit, wave, talk, phone, smoke, shovel, feed)
 
 Each model file starts with '# person: <tags>' (adult/old/kid/teen/worker, man/woman); tools/models/person_rig.inc
 (legs, arms, the face, the walk) is put in front of it with _f = walk phase and _w = 1 walking / 0 standing.
@@ -211,7 +212,7 @@ def render_model(name, tex):
     cells = {}
     with tempfile.TemporaryDirectory() as td:
         for fi, (f, w) in enumerate(frames):
-            ms = sculta(f'_f = {f}\n_w = {w}\n' + rig + '\n' + text, td, f'{name}_{fi}')
+            ms = sculta(f'_f = {f}\n_w = {w}\n' + pose_head() + rig + '\n' + text, td, f'{name}_{fi}')
             for di, (dn, ang) in enumerate(DIRS):
                 im, _, _, rid = R3.raster(ms, heading=ang if ang else None, snow=False, ppm=PPM, box=BOX, tex=tex,
                                           regions=REGIONS, edge_dz=0.1, yk=YK)
@@ -258,11 +259,83 @@ def pack():
           os.path.getsize(os.path.join(PUB, 'people_mask.png')) // 1024, 'KB mask')
 
 
+# ---------------------------------------------------------------- the act sheet: people doing something other than walking
+# Per model 2 rows (facing down, facing right; the game mirrors right for left) x the frames of every act below, standing
+# still (_w = 0). A frame: sit, then per arm (swing a: - = forward, outward spread o, elbow bend e) or None (the model's
+# own hanging arm), and what the right hand holds. Output next to the walk sheet: people_act.webp / _mask.png / .json.
+ACT_DIRS = [('down', 0.0), ('right', np.pi / 2)]
+def F(sit=0, r=None, l=None, ph=0, sh=0, cg=0): return dict(sit=sit, r=r, l=l, ph=ph, sh=sh, cg=cg)
+ACTS = [
+    ('sit', [F(1, (-38, 4, 50), (-38, 4, 50)), F(1, (-48, 6, 85), (-38, 4, 50))]),
+    ('wave', [F(0, (-34, 135, 10)), F(0, (-34, 150, 45)), F(0, (-34, 130, 10)), F(0, (-34, 150, 45))]),
+    ('talk', [F(0, (-22, 8, 80), (-12, 6, 40)), F(0, (-28, 14, 100), (-14, 6, 50)), F(0, (-14, 8, 60), (-24, 10, 90)), F(0, (-20, 6, 70), (-18, 6, 60))]),
+    ('phone', [F(0, (-18, 10, 100), (-14, 8, 75), ph=1), F(0, (-20, 12, 106), (-14, 8, 78), ph=1)]),
+    ('smoke', [F(0, (-10, 10, 40), cg=1), F(0, (-22, 18, 110), cg=1), F(0, (-26, 22, 150), cg=1), F(0, (-16, 14, 90), cg=1)]),
+    ('shovel', [F(0, (-30, 6, 8), (-42, 2, 34), sh=1), F(0, (-48, 6, 18), (-56, 2, 46), sh=1), F(0, (-70, 22, 26), (-74, 10, 60), sh=1), F(0, (-44, 10, 16), (-52, 4, 40), sh=1)]),
+    ('feed', [F(0, (-24, 6, 64), (-22, 6, 70)), F(0, (-44, 8, 40), (-22, 6, 70)), F(0, (-64, 10, 14), (-22, 6, 70)), F(0, (-34, 6, 52), (-22, 6, 70))]),
+]
+
+
+def pose_head(fr=None):
+    fr = fr or F()
+    r, l = fr['r'], fr['l']
+    v = dict(_sit=fr['sit'], _rk=1 if r else 0, _ra=r[0] if r else 0, _ro=r[1] if r else 0, _re=r[2] if r else 0,
+             _lk=1 if l else 0, _la=l[0] if l else 0, _lo=l[1] if l else 0, _le=l[2] if l else 0,
+             _kph=fr['ph'], _ksh=fr['sh'], _kcg=fr['cg'])
+    return ''.join(f'{k} = {val}\n' for k, val in v.items())
+
+
+def render_acts(name, tex):
+    text = open(os.path.join(MODELS, 'person_' + name + '.sculta')).read()
+    rig = open(os.path.join(MODELS, 'person_rig.inc')).read()
+    frames = [fr for _, fl in ACTS for fr in fl]
+    cells = {}
+    with tempfile.TemporaryDirectory() as td:
+        for fi, fr in enumerate(frames):
+            ms = sculta('_f = 0\n_w = 0\n' + pose_head(fr) + rig + '\n' + text, td, f'{name}_a{fi}')
+            for di, (dn, ang) in enumerate(ACT_DIRS):
+                im, _, _, rid = R3.raster(ms, heading=ang if ang else None, snow=False, ppm=PPM, box=BOX, tex=tex,
+                                          regions=REGIONS, edge_dz=0.1, yk=YK)
+                cells[(di, fi)] = pixelate(im, rid)
+    cw, ch = cells[(0, 0)][0].size
+    col = Image.new('RGBA', (cw * len(frames), ch * len(ACT_DIRS))); msk = np.zeros((ch * len(ACT_DIRS), cw * len(frames)), np.uint8)
+    for (di, fi), (im, rid) in cells.items():
+        col.paste(im, (fi * cw, di * ch)); msk[di * ch:(di + 1) * ch, fi * cw:(fi + 1) * cw] = rid
+    os.makedirs(CACHE, exist_ok=True)
+    col.save(os.path.join(CACHE, name + '_act.png')); Image.fromarray(msk).save(os.path.join(CACHE, name + '_act_m.png'))
+    print('acts', name, len(frames), 'frames')
+
+
+def pack_acts():
+    meta = json.load(open(os.path.join(PUB, 'people.json')))
+    names = [m['name'] for m in meta['models'] if os.path.exists(os.path.join(CACHE, m['name'] + '_act.png'))]
+    blocks = [(n, Image.open(os.path.join(CACHE, n + '_act.png')), np.asarray(Image.open(os.path.join(CACHE, n + '_act_m.png')))) for n in names]
+    bw, bh = blocks[0][1].size
+    per = max(1, int(np.ceil(np.sqrt(len(blocks) * bh / bw))))
+    rows = (len(blocks) + per - 1) // per
+    atlas = Image.new('RGBA', (bw * per, bh * rows)); mask = np.zeros((bh * rows, bw * per), np.uint8)
+    nf = sum(len(fl) for _, fl in ACTS)
+    out = {'cw': bw // nf, 'ch': bh // len(ACT_DIRS), 'rows': [d for d, _ in ACT_DIRS], 'acts': {}, 'models': {}}
+    k = 0
+    for a, fl in ACTS: out['acts'][a] = [k, len(fl)]; k += len(fl)
+    for i, (n, im, m) in enumerate(blocks):
+        x, y = (i % per) * bw, (i // per) * bh
+        atlas.paste(im, (x, y)); mask[y:y + bh, x:x + bw] = m
+        out['models'][n] = [x, y]
+    atlas.save(os.path.join(PUB, 'people_act.webp'), lossless=True, quality=100, method=6)
+    Image.fromarray(mask * 16).save(os.path.join(PUB, 'people_act_mask.png'), optimize=True)
+    json.dump(out, open(os.path.join(PUB, 'people_act.json'), 'w'), separators=(',', ':'))
+    print('act atlas', atlas.size, len(blocks), 'models', os.path.getsize(os.path.join(PUB, 'people_act.webp')) // 1024, 'KB')
+
+
 if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     tex = textures()
     if '--tex' in sys.argv: sys.exit()
     if '--sheet' in sys.argv: sheet(args[0]); sys.exit()
+    if '--acts' in sys.argv:  # python3 tools/build_people.py --acts [model...]: the act sheet only
+        for n in args or [m['name'] for m in json.load(open(os.path.join(PUB, 'people.json')))['models']]: render_acts(n, tex)
+        pack_acts(); sys.exit()
     names = args or sorted(f[7:-7] for f in os.listdir(MODELS) if f.startswith('person_') and f.endswith('.sculta'))
     if '--pack' not in sys.argv:
         for n in names: render_model(n, tex)

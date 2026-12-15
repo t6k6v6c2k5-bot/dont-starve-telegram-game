@@ -8,14 +8,25 @@ _s = sin(2 * pi * _f) * _w
 _c = cos(2 * pi * _f) * _w
 _bob = 0.025 * (1 - abs(_s)) * _w
 
+# poses (the act sheet: sitting, waving, talking, a phone, a cigarette, a shovel, feeding the pigeons). build_people.py
+# sets them before this file: _sit (0/1: thighs forward, shins down), per arm a weight (_rk right = the x<0 arm, _lk left)
+# and the swing / outward spread / elbow bend that replace the model's own (_ra _ro _re, _la _lo _le), and what the
+# right hand holds (_kph phone, _ksh shovel, _kcg cigarette). All 0 for the walk sheet.
+def _sd(x) = clamp(x * 1000, -1, 1)
+def _pk(x) = (_rk * (1 - _sd(x)) + _lk * (1 + _sd(x))) / 2
+def _bl(x, v, rv, lv) = v * (1 - _pk(x)) + (rv * (1 - _sd(x)) + lv * (1 + _sd(x))) / 2 * _pk(x)
+def _kz(k) = max(k, 0.001)
+def _hold(x, k) = _kz(k * (1 - _sd(x)) / 2)
+def hprops(x, L2, r) = union([box(0.07, 0.025, 0.13, at=(0, -r * 1.1, -L2 - r * 0.5)) | scale(_hold(x, _kph), _hold(x, _kph), _hold(x, _kph)) | mat("fix_phone", color=(0.1, 0.11, 0.14)), union([box(0.035, 0.035, 1.0, at=(0, 0, -L2 - 0.4)) | mat("fix_handle", color=(0.55, 0.4, 0.25)), box(0.28, 0.05, 0.32, at=(0, -0.03, -L2 - 1.0)) | mat("fix_blade", color=(0.25, 0.38, 0.6))]) | scale(_hold(x, _ksh), _hold(x, _ksh), _hold(x, _ksh)), box(0.016, 0.08, 0.016, at=(0, -r - 0.04, -L2 - r * 0.4)) | scale(_hold(x, _kcg), _hold(x, _kcg), _hold(x, _kcg)) | mat("fix_cig", color=(0.95, 0.93, 0.9))])
+
 # an ellipse section for loft()
 def ell(rx, ry, n=16, dy=0) = [(rx * cos(2 * pi * i / n), ry * sin(2 * pi * i / n) + dy) for i in range(n)]
 
 # a leg hanging from the hip at (x, 0, hz): thigh L1, shin L2, radius r; swing a (deg, - = forward), knee bend k (deg)
-def leg(x, hz, L1, L2, r, a, k, n, c, bn, bc, bh=0.11) = union([cone(r * 0.82, r, L1 + 0.02, z0=-L1 - 0.02) | mat(n, color=c), cone(r * 0.72, r * 0.84, L2, z0=-L2) | rot(k, 0, 0) | move(0, 0, -L1) | mat(n, color=c), box(r * 2.1, r * 3.3, bh, at=(0, -r * 0.65, -L2 + bh / 2)) | rot(k, 0, 0) | move(0, 0, -L1) | mat(bn, color=bc)]) | rot(a, 0, 0) | move(x, 0, hz)
+def leg(x, hz, L1, L2, r, a0, k0, n, c, bn, bc, bh=0.11) = union([cone(r * 0.82, r, L1 + 0.02, z0=-L1 - 0.02) | mat(n, color=c), cone(r * 0.72, r * 0.84, L2, z0=-L2) | rot(k0 * (1 - _sit) + 86 * _sit, 0, 0) | move(0, 0, -L1) | mat(n, color=c), box(r * 2.1, r * 3.3, bh, at=(0, -r * 0.65, -L2 + bh / 2)) | rot(k0 * (1 - _sit) + 86 * _sit, 0, 0) | move(0, 0, -L1) | mat(bn, color=bc)]) | rot(a0 * (1 - _sit) - 86 * _sit, 0, 0) | move(x, 0, hz)
 
 # an arm from the shoulder at (x, 0, sz): upper L1, forearm L2 (bent forward by e deg), radius r, a mitten; swing a, spread o
-def arm(x, sz, L1, L2, r, a, n, c, hn, hc, e=18, o=0) = union([cone(r * 0.85, r, L1 + 0.02, z0=-L1 - 0.02) | mat(n, color=c), cone(r * 0.75, r * 0.85, L2, z0=-L2) | rot(-e, 0, 0) | move(0, 0, -L1) | mat(n, color=c), sphere(r * 0.95, segs=10) | scale(0.9, 1, 1.15) | move(0, 0, -L2 - r * 0.6) | rot(-e, 0, 0) | move(0, 0, -L1) | mat(hn, color=hc)]) | rot(a, o, 0) | move(x, 0, sz)
+def arm(x, sz, L1, L2, r, a, n, c, hn, hc, e=18, o=0) = union([cone(r * 0.85, r, L1 + 0.02, z0=-L1 - 0.02) | mat(n, color=c), cone(r * 0.75, r * 0.85, L2, z0=-L2) | rot(-_bl(x, e, _re, _le), 0, 0) | move(0, 0, -L1) | mat(n, color=c), sphere(r * 0.95, segs=10) | scale(0.9, 1, 1.15) | move(0, 0, -L2 - r * 0.6) | rot(-_bl(x, e, _re, _le), 0, 0) | move(0, 0, -L1) | mat(hn, color=hc), hprops(x, L2, r) | rot(-_bl(x, e, _re, _le), 0, 0) | move(0, 0, -L1)]) | rot(_bl(x, a, _ra, _la), 0, 0) | rot(0, _bl(x, o, _ro, -_lo), 0) | move(x, 0, sz)
 
 # a head: centre z, radius r; eyes and a nose on the -y side
 def face(z, r, sk) = union([sphere(r, segs=16) | scale(0.95, 1, 1.05) | move(0, 0, z) | mat("skin_x", color=sk), sphere(r * 0.2, segs=8) | move(0, -r * 0.95, z - r * 0.1) | mat("skin_x", color=sk)])
@@ -49,4 +60,4 @@ def hood(z, r, n, c, k=1.25) = sphere(r * k, segs=16) | scale(1, 1.08, 1) | cut(
 def scarf(z, rr, n, c, end=0.3) = union([torus(rr, 0.04, segs=16, rings=8) | scale(1, 0.85, 1.4) | move(0, 0, z), box(0.09, 0.05, end, at=(0.06, -rr * 0.85 - 0.02, z - end / 2))]) | mat(n, color=c)
 
 # something hanging from the hand of an arm (as arm(): x, sz, length L to the hand, swing a): a bag, a briefcase
-def carry(x, sz, L, a, w, d, h, n, c) = union([box(w, d, h, at=(0, 0, -L - h / 2 - 0.02)), box(0.02, 0.02, 0.08, at=(0, 0, -L - 0.01))]) | rot(a, 0, 0) | move(x, 0, sz) | mat(n, color=c)
+def carry(x, sz, L, a, w, d, h, n, c) = union([box(w, d, h, at=(0, 0, -L - h / 2 - 0.02)), box(0.02, 0.02, 0.08, at=(0, 0, -L - 0.01))]) | scale(_kz(1 - _pk(x)), _kz(1 - _pk(x)), _kz(1 - _pk(x))) | rot(a, 0, 0) | move(x, 0, sz) | mat(n, color=c)
