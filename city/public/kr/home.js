@@ -45,7 +45,7 @@ export class HomeScene {
   // home: { ti, tj, bi, floor, levels, street, district }
   // opt: { owner: whose flat (its look), title, outLabel, onOut, others: () => [{ n, x, y, look, a }], stairs: { door, then } }
   open(home, opt = {}) {
-    if (!home) return false;
+    if (!home || this.isOpen()) return false;
     this.build(); this.opt = opt; this.home = home; this.figs = new Map();
     const id = home.ti + '_' + home.tj + ':' + home.bi, f = (home.floor | 0) + 1, lv = home.levels | 0, owner = opt.owner || (this.o.who ? this.o.who() : ''), h = hash(id + ':' + f + ':' + owner);
     const series = lv <= 2 ? 'private' : lv >= 9 ? 'panel9' : lv <= 4 ? 'stalinka' : 'khrushchevka', month = this.o.kyiv().getMonth() + 1;
@@ -72,22 +72,23 @@ export class HomeScene {
     this.mode = 'stairs'; this.setPlan(stairPlan(id + '#stairs', { levels: lv }));
     const P = this.p, n = P.doors.length - 3, di = 3 + hash(id + ':' + f) % n, dd = P.doors[di];
     this.av = { x: P.doors[0][0], y: P.doors[0][1], dir: 'up', step: 0 }; this.fit();
-    const fl = this.el.querySelector('.hm-fl'), wait = ms => new Promise(r => setTimeout(r, ms)), walk = to => new Promise(r => { this.go(to, null); this.arrived = r; if (!this.path) r(); });
+    const fl = this.el.querySelector('.hm-fl'), wait = ms => new Promise(r => setTimeout(r, ms)), walk = to => new Promise(r => { this.go(to, null); if (this.path) this.arrived = r; else r(); });
     this.status('Подъезд. Поднимаюсь на ' + f + ' этаж…');
     (async () => {
       await walk([9, 7]);
-      for (let k = 2; k <= f && this.mode === 'stairs'; k++) { fl.hidden = false; fl.textContent = '⬆ ' + k + ' этаж'; this.av.y = 7; await wait(f > 6 ? 450 : 750); }
-      fl.hidden = true; if (this.mode !== 'stairs') return;
-      await walk([dd[0], 1]); if (this.mode !== 'stairs') return;
+      for (let k = 2; k <= f && this.p === P; k++) { fl.hidden = false; fl.textContent = '⬆ ' + k + ' этаж'; this.av.y = 7; await wait(f > 6 ? 450 : 750); }
+      if (this.p !== P) return; fl.hidden = true;
+      await walk([dd[0], 1]); if (this.p !== P) return;
       this.av.dir = 'up'; this.status('Тук-тук-тук… 🚪'); if (this.o.buzz) this.o.buzz('medium');
-      await wait(1600); if (this.mode !== 'stairs') return;
-      this.status(st.text || 'Дверь открывается'); await wait(700); if (this.mode !== 'stairs') return;
+      await wait(1600); if (this.p !== P) return;
+      this.status(st.text || 'Дверь открывается'); await wait(700); if (this.p !== P) return;
       this.enterFlat(); if (st.then) st.then();
     })();
   }
   close(out) {
     if (!this.p) return;
     this.p = null; this.mode = null; this.el.hidden = true; this.el.querySelector('.hm-fl').hidden = true; cancelAnimationFrame(this.raf); this.raf = 0;
+    this.arrived = null; this.path = null; this.figs.clear(); this.opt = {}; this.flat = null; this.grid = null;
     if (this.o.changed) this.o.changed(false, out);
   }
   fit() {
@@ -138,6 +139,7 @@ export class HomeScene {
   go(to, act) {
     const at = [Math.round(this.av.x), Math.round(this.av.y)], path = pathIn(this.p, at, to);
     if (!path.length) return;
+    if (path.length === 1) { this.path = this.pending = null; this.act = act ? act.txt : ''; if (act) this.status(act.txt); return; }
     this.path = path; this.pi = 1; this.pending = act; this.act = '';
     if (act) this.status('Иду…');
   }
@@ -173,6 +175,9 @@ export class HomeScene {
       const dx = o.x - F.x, dy = o.y - F.y, d = Math.hypot(dx, dy), v = Math.min(d, dt * 2.6);
       if (d > 0.02) { F.x += dx / d * v; F.y += dy / d * v; F.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); F.step = 1 + Math.floor(t * 8) % 4; } else F.step = 0;
       items.push([F.y, () => { drawAvatar(g, (F.x + 0.5) * S, (F.y + 0.8) * S, o.look, F.dir, F.step, 12.5); g.font = '600 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,38,.75)'; const w = g.measureText(o.n).width + 8; g.fillRect((F.x + 0.5) * S - w / 2, (F.y + 0.8) * S - 52, w, 12); g.fillStyle = '#ffe9c7'; g.fillText(o.n, (F.x + 0.5) * S, (F.y + 0.8) * S - 43); }]);
+    }
+    if (this.figs.size > (figs ? figs.length : 0)) {
+      for (const name of this.figs.keys()) if (!figs || !figs.some(o => o.n === name)) this.figs.delete(name);
     }
     items.sort((p, q) => p[0] - q[0]); for (const it of items) it[1]();
     g.restore();

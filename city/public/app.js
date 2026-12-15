@@ -466,11 +466,12 @@ function drawHouseSide() {
 }
 addEventListener('resize', () => { if (house) drawHouseSide(); });
 function closeHouse() { cardRequest++; house = null; $('hcard').hidden = true; $('hcard-settle').hidden = true; syncBack(); }
-function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; let open = !$('hcard').hidden || !$('card').hidden; try { const cs = document.getElementById('ctl-sheet'); open = open || (cs && !cs.hidden && control.mode !== 'ride' && control.mode !== 'board') || chat.isOpen() || avatarEditorOpen() || phone.isOpen() || homeScene.isOpen(); } catch (e) { /* before the chat and the walk exist */ } if (open !== tg.BackButton.isVisible) open ? tg.BackButton.show() : tg.BackButton.hide(); }
+function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; let open = !$('hcard').hidden || !$('card').hidden; try { const cs = document.getElementById('ctl-sheet'); open = open || (cs && !cs.hidden && control.mode !== 'ride' && control.mode !== 'board') || chat.isOpen() || avatarEditorOpen() || phone.isOpen() || homeScene.isOpen() || !!visit.panel || !!visit.ask; } catch (e) { /* before the chat and the walk exist */ } if (open !== tg.BackButton.isVisible) open ? tg.BackButton.show() : tg.BackButton.hide(); }
 function buzz(kind = 'light') { try { const hf = tg && tg.initData && tg.HapticFeedback; if (!hf) return; kind === 'ok' ? hf.notificationOccurred('success') : kind === 'err' ? hf.notificationOccurred('error') : kind === 'sel' ? hf.selectionChanged() : hf.impactOccurred(kind); } catch (e) {} }
 function closeCards() { closeHouse(); closeCard(); }
 if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(() => { // one layer per press: the editor and the chat handle their own; then the cards; then the walk's sheet
   if (avatarEditorOpen() || chat.isOpen()) return;
+  if (visit.back()) return;
   if (phone.back()) { setTimeout(syncBack, 0); return; }
   if (homeScene.isOpen()) { homeScene.close(true); setTimeout(syncBack, 0); return; }
   if (!$('hcard').hidden || !$('card').hidden) closeCards(); else control.closeSheet();
@@ -1210,7 +1211,7 @@ const phone = new Phone({ ctl: () => control, chat, mine: openMine, editLook: ()
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, mine: openMine, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 const homeScene = new HomeScene({ kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, snow: () => WEATHER.snowRate > 0.05, buzz, look: () => me.player ? cleanLook(me.player.look) : draft.look, who: () => me.player ? me.player.name : '', phone: () => phone.open(),
   changed: (open, out) => { athome = open; document.body.classList.toggle('athome', open); syncBack(); if (open) return; const h = homeScene.home || myHome(); if (visit.cur && visit.cur.st === 'in') visit.leave(); visit.hostOut(); if (out && h) { const a = control.av; if (control.active && a) { a.x = h.ex; a.y = h.ey; control.path = null; } cam.x = h.ex; cam.y = h.ey; cam.z = Math.max(cam.z, 4.5); } last = performance.now(); scheduleFrame(); } });
-const visit = new Visit({ api, toast, buzz, home: () => homeScene, myHome: () => myHome(), resident: n => { const r = byName.get(('tg:' + n).toLowerCase()); return r ? { home: r.home || homeFor(r.p), look: r.look } : null; } });
+const visit = new Visit({ syncBack, api, toast, buzz, home: () => homeScene, myHome: () => myHome(), resident: n => { const r = byName.get(('tg:' + n).toLowerCase()); return r ? { home: r.home || homeFor(r.p), look: r.look } : null; } });
 chat.o.onRing = r => visit.onRing(r);
 function intercom(B) { // the context menu's "🔔 Домофон": the players living in this house (kr/visit.js)
   if (!me.player || !me.player.home) { toast('🔔 Сначала заселись — тогда сможешь ходить в гости', 3500); return; }

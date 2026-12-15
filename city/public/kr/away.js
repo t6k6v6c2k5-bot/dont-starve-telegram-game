@@ -43,7 +43,7 @@ export class Away {
       if (this.plans.size > 1200) this.plans.delete(this.plans.keys().next().value);
     }
     const t = (now - rec.t0) / 1000;
-    if (P.st === 'new') { P.st = 'wait'; this.queue.push(() => this.plan(rec, door, P)); this.work(); }
+    if (P.st === 'new') { P.st = 'wait'; this.queue.push(() => this.plan(rec, door, P).catch(e => { P.st = 'fail'; throw e; })); this.work(); }
     const L = G && G.l ? G.l : '', to = G ? (L ? ': ' + L : ' по делам') : ' домой';
     if (P.st === 'wait' || P.st === 'fail') { // the way is being worked out (or there is none): they stand where they were for now
       if (P.st === 'fail' && t > P.D / WALK + 30) return G ? { x: door.x, y: door.y, dir: 'down', step: 0, text: 'ждёт на месте' + (L ? ': ' + L : '') } : null;

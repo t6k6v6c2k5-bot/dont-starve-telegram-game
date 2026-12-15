@@ -835,7 +835,9 @@ export class Control {
   goalOf() { // "Дойти и ждать": the place the character is on its way to, unless it is home or a stop
     if (leaveMode() !== 'wait' || !this.av) return null;
     const a = this.av, ok = (x, y, then) => !(then && (then.home || then.stop || then.car)) && Math.hypot(x - a.x, y - a.y) > 30;
-    const n = this.nav || (this.homePlan && this.homePlan.dest && { ...this.homePlan.dest, then: this.homePlan.then }), d = this.dest;
+    const plan = this.afterAlight || this.homePlan, d = this.dest;
+    if (plan?.then?.home || d?.then?.home) return null;
+    const n = plan?.dest ? { ...plan.dest, then: plan.then } : this.nav;
     if (n && ok(n.x, n.y, n.then)) return { x: Math.round(n.x * 10) / 10, y: Math.round(n.y * 10) / 10, l: (n.then && n.then.place) || n.label || '' };
     if (d && ok(d.x, d.y, d.then)) return { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, l: (d.then && d.then.place) || '' };
     return null;
@@ -855,8 +857,8 @@ export class Control {
           awaySeen.add(k);
           const t0 = p.ts + off + (p.m === 'away' ? 0 : 20e3), was = p.m === 'away' ? (p.veh && p.veh.was) || 'walk' : p.m;
           const o = this.away.get(k);
-          const goal = p.veh && p.veh.goal && Number.isFinite(p.veh.goal.x) ? p.veh.goal : null;
-          if (!o || o.x !== p.x || o.y !== p.y || Math.abs(o.t0 - t0) > 30e3 || (o.goal && o.goal.x) !== (goal && goal.x)) this.away.set(k, { n: p.n, x: p.x, y: p.y, t0, ts: p.ts, was, goal });
+          const goal = p.veh && p.veh.goal && Number.isFinite(p.veh.goal.x) && Number.isFinite(p.veh.goal.y) ? p.veh.goal : null;
+          if (!o || o.x !== p.x || o.y !== p.y || o.ts !== p.ts || o.was !== was || o.goal?.x !== goal?.x || o.goal?.y !== goal?.y || o.goal?.l !== goal?.l) this.away.set(k, { n: p.n, x: p.x, y: p.y, t0, ts: p.ts, was, goal });
           continue;
         }
         seen.add(k);
