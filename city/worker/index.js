@@ -494,7 +494,11 @@ const sameTag = (request, tag) => (request.headers.get('if-none-match') || '').s
 const decoded = new Map();
 function serveStatic(request, url) {
   let path = url.pathname === '/' ? '/index.html' : url.pathname;
-  const f = STATIC[path] || (!path.includes('.') ? STATIC['/index.html'] : null);
+  let f = STATIC[path] || (!path.includes('.') ? STATIC['/index.html'] : null);
+  if (!f && /^\/app\.[0-9a-f]{12}\.js$/.test(path)) { // a bundle this version doesn't have (a page from another version while a deploy spreads): ours, never cached under that name
+    const cur = (STATIC['/index.html'].text || '').match(/\/app\.[0-9a-f]{12}\.js/), g = cur && STATIC[cur[0]];
+    if (g) return new Response(g.text != null ? g.text : Uint8Array.from(atob(g.b64), c => c.charCodeAt(0)), { headers: { 'content-type': g.type, 'cache-control': 'no-store' } });
+  }
   if (!f) return new Response('Not found', { status: 404 });
   const hashed = /^\/app\.[0-9a-f]{12}\.js$/.test(path); // the bundle from tools/build-static.mjs: its name changes with its content
   const headers = { 'content-type': f.type, etag: f.etag, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : path.startsWith('/assets/') ? 'public, max-age=86400' : 'public, max-age=60' };
