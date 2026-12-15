@@ -1442,6 +1442,8 @@ function bakeTrees(ctx, areas, x0, y0, cm, s, roads = [], ts = []) {
       segs.push([ax, ay, bx, by, Math.min(ax, bx) - hw, Math.max(ax, bx) + hw, Math.min(ay, by) - hw, Math.max(ay, by) + hw, hw]);
     }
   }
+  const plays = areas.filter(a => a.cls === 'play'); // the woods and parks leave a playground open (OSM trees mapped there stay)
+  const inPlay = (x, y) => plays.some(q => x > q.bb[0] - 1.5 && x < q.bb[2] + 1.5 && y > q.bb[1] - 1.5 && y < q.bb[3] + 1.5 && (inPath(q.path, x, y) || inPath(q.path, x + 1.5, y) || inPath(q.path, x - 1.5, y) || inPath(q.path, x, y + 1.5) || inPath(q.path, x, y - 1.5)));
   for (const a of areas) {
     const dens = a.cls === 'wood' ? 4.2 : a.cls === 'park' ? 7.5 : a.cls === 'scrub' ? 9 : a.cls === 'cem' ? 5.5 : 0;
     if (!dens) continue;
@@ -1454,6 +1456,7 @@ function bakeTrees(ctx, areas, x0, y0, cm, s, roads = [], ts = []) {
       if (!inPath(a.path, x, y)) continue;
       if (pavedSpot(segs, parks, x, y, 0.7)) continue; // a drive or a car park through the wood keeps clear
       if (nearWall(x, y, treeClear(1.8 + ((h >>> 8) % 4) * 0.6))) continue;
+      if (plays.length && inPlay(x, y)) continue;
       trees.push({ h, x, y, t: a.cls === 'scrub' ? 'oak' : treeType(h >>> 20, a.cls === 'wood' ? 'wood' : 'park'), sz: a.cls === 'scrub' ? 0 : (h >>> 8) % 4 });
     }
   }
