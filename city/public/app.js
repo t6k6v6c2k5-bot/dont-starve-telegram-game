@@ -640,7 +640,7 @@ function frame(now) {
           }
           items.push({ y: p._sy, stand: p }); continue;
         }
-        if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
+        if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'snowman' || p.kind === 'car' || p.kind === 'grannies' || (p.kind === 'bench' && z >= 3 && night < 0.55 && p.n % 3 !== 0) || (TALL.has(p.kind) && p.kind !== 'lamp')) items.push({ y: p.y, p });
         else if (p.kind === 'kids' && z >= 3) { const g = life.ensureGroup(p); for (const k of g.kids) items.push({ y: k.y, kid: k }); }
       }
       if (z >= 4) for (const a of t.areas) if (a.cls === 'market' && !(a.bb[0] > v.x1 || a.bb[2] < v.x0 || a.bb[1] > v.y1 + 5 || a.bb[3] < v.y0)) for (const st of marketStalls(a, (x, y) => inPath(a.path, x, y) && !t.blds.some(b => x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && y > b.bb[1] - 1.5 && y < b.bb[3] + 1.5 && (pointInRing(b.rings[0], x, y) || pointInRing(b.rings[0], x + 1.5, y) || pointInRing(b.rings[0], x - 1.5, y) || pointInRing(b.rings[0], x, y + 1.5) || pointInRing(b.rings[0], x, y - 1.5))))) if (inV(st.x, st.y, 4)) items.push({ y: st.y, stall: st });
@@ -681,7 +681,7 @@ function frame(now) {
       if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n, p.r);
       else if (p.kind === 'snowman') drawSnowman(ctx, p.x, p.y, p.n);
       else if (p.kind === 'car') drawParkedCar(ctx, p);
-      else if (p.kind === 'grannies') drawGrannies(ctx, p, time);
+      else if (p.kind === 'grannies' || p.kind === 'bench') drawGrannies(ctx, p, time, night);
       else if (TALL.has(p.kind)) groundProp(ctx, p, s, true);
       else if (p.kind === 'chimney') { drawStack(ctx, p.x, p.y, p.n); smokeSrc.push([p.x, p.y, p.n, true]); }
     } else if (it.kid) drawKid(ctx, it.kid, time);

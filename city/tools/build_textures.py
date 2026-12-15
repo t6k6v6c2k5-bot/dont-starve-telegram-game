@@ -180,6 +180,15 @@ def main():
                 pieces[f"fac:{name}:{k}L"] = lit_mask(img)
         a = np.asarray((mods.get("f") or mods.get("s") or mods.get("g")).convert("RGB")).reshape(-1, 3)
         meta["fac"][name]["col"] = "#%02x%02x%02x" % tuple(int(v) for v in np.median(a, axis=0))
+    for name in ("atb_dark", "atb_blue"):  # whole shopfronts, drawn once across the main wall
+        f = GEN / "v2" / f"{name}_c.png"
+        if not f.exists():
+            continue
+        img = quantize(Image.open(f), 64)
+        pieces[f"fac:{name}:w"] = img.convert("RGBA")
+        pieces[f"fac:{name}:wL"] = lit_mask(img)
+        a = np.asarray(img).reshape(-1, 3)
+        meta["fac"][name] = {"col": "#%02x%02x%02x" % tuple(int(v) for v in np.median(a, axis=0))}
     for name in SURFACES:
         if (GEN / f"raw_{name}.jpg").exists():
             pieces[f"sur:{name}"] = surface(name)

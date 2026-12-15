@@ -3,7 +3,7 @@
 import { META, hash, rand2, tilesIn, getTile, pointAt, liftAt, quarryBands } from './data.js';
 import { drawLandmark, drawLandmarkOverlay, LM_HEIGHT } from './landmarks.js';
 import { bakeCemeteries } from './scenery.js';
-import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf } from './facade.js';
+import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrances } from './facade.js';
 import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
 import { bumpsOf } from './traffic.js';
 
@@ -336,8 +336,12 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   if (b.lm && drawLandmark(ctx, b, walls, s, emi)) return;
   const roof = () => { if (b.flags & 8 || (b.kind === 'church' && !(b.flags & 1))) polyHipRoof(ctx, b, outer, wallH, s); else if (b.flags & 1) pitchedRoof(ctx, b, outer, wallH, s); else flatRoof(ctx, b, hk, s); };
   if (b.kind === 'church' && s >= 1) { drawChurch(ctx, b, walls, s, emi, wallH, roof); return; }
-  if (b.atb && s >= 1) { drawAtb(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
-  if (archOf(b) && s >= 1) drawFacade(ctx, b, walls, s, emi, litFrac, wallH);
+  if (b.atb && s >= 1) { if (!atbFacade(ctx, b, walls, s, emi, wallH)) drawAtb(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
+  const fst = s >= 1 && !b.lm && b.kind !== 'church' && facadeStyle(b);
+  if (fst) { // walls dressed in the generated facade pictures, the real entrances as door sprites on top
+    for (const w of walls) texturedWall(ctx, b, w, wallH, s, fst, emi, litFrac);
+    if (!emi && s >= 2 && b.kind === 'apt') entranceDoors(ctx, b, walls, s);
+  } else if (archOf(b) && s >= 1) drawFacade(ctx, b, walls, s, emi, litFrac, wallH);
   else if (!emi) {
     for (const w of walls) {
       const light = 0.66 + 0.34 * (-w.nx * 0.55 + w.ny * 0.83);
@@ -496,6 +500,67 @@ function texturedWall(ctx, b, w, wallH, s, st, emi, litFrac) {
   // snow drift along the base, corner line, cornice edge
   ctx.fillStyle = '#f4f7fa'; ctx.beginPath(); wq(ctx, w, 0, w.L, 0, 0.3); ctx.fill();
   ctx.fillStyle = 'rgba(40,40,60,.35)'; ctx.fillRect(w.x1 - 0.5 / s, w.y1 - wallH * K, 1 / s, wallH * K);
+}
+
+// a sprite painted flat onto a wall, its bottom centre at distance t along the wall and height z
+function sprOnWall(ctx, name, w, t, z, wm, flip) {
+  if (!SPR.ready || !SPR.info[name]) return false;
+  const ux = (w.x2 - w.x1) / w.L, uy = (w.y2 - w.y1) / w.L, fx = ux < 0 ? -ux : ux, fy = ux < 0 ? -uy : uy;
+  ctx.save(); ctx.transform(fx, fy, 0, 1, w.x1 + ux * t, w.y1 + uy * t - z * K);
+  const ok = drawSpr(ctx, name, 0, 0, { w: wm, flip }); ctx.restore(); return ok;
+}
+// the entrances (pidyezd) of a block: a generated door with its canopy at each real staircase
+function entranceDoors(ctx, b, walls, s) {
+  const door = ['door_grey', 'door_green', 'door_grey', 'door_white'][(b.seed >>> 9) % 4];
+  for (const w of walls) {
+    if (w.inner || w.L < 6 || Math.abs((w.x2 - w.x1) / w.L) < 0.35) continue;
+    const en = entrances(b, w);
+    for (const t of en.ts) {
+      const ux = (w.x2 - w.x1) / w.L, uy = (w.y2 - w.y1) / w.L;
+      ctx.fillStyle = '#b9b4aa'; ctx.beginPath(); // the step in front of the door
+      ctx.moveTo(w.x1 + ux * (t - 1.2), w.y1 + uy * (t - 1.2)); ctx.lineTo(w.x1 + ux * (t + 1.2), w.y1 + uy * (t + 1.2));
+      ctx.lineTo(w.x1 + ux * (t + 1.2) + w.nx * 0.9, w.y1 + uy * (t + 1.2) + w.ny * 0.9); ctx.lineTo(w.x1 + ux * (t - 1.2) + w.nx * 0.9, w.y1 + uy * (t - 1.2) + w.ny * 0.9); ctx.closePath(); ctx.fill();
+      sprOnWall(ctx, door, w, t, 0, 2.2);
+    }
+  }
+}
+// ATB: the generated shopfront picture across the main wall (dark graphite or the older blue-and-yellow), the logo on top
+function atbFacade(ctx, b, walls, s, emi, wallH) {
+  const st = (b.seed >>> 6) % 3 === 0 ? 'atb_blue' : 'atb_dark', img = TEX.mods[st + ':w'];
+  if (!img) return false;
+  const vis = walls.filter(w => !w.inner && w.L > 3), main = vis.slice().sort((a, c) => c.L * c.ny - a.L * a.ny)[0];
+  const col = TEX.fac[st].col, hk = wallH * K;
+  for (const w of walls) {
+    const ux = (w.x2 - w.x1) / w.L, uy = (w.y2 - w.y1) / w.L, light = 0.66 + 0.34 * (-w.nx * 0.55 + w.ny * 0.83);
+    if (w === main) {
+      const pw = Math.min(w.L, wallH * img.width / img.height), t0 = (w.L - pw) / 2;
+      const src = emi ? TEX.mods[st + ':wL'] : img;
+      // the shopfront in the middle, the plain cladding of its sides repeated out to the corners
+      const side = (a, c) => { if (c - a < 0.05) return; ctx.save(); ctx.transform(ux, uy, 0, 1, w.x1 + ux * a, w.y1 + uy * a - hk); ctx.drawImage(src, 0, 0, img.width * 0.1, img.height, 0, 0, c - a, hk); ctx.restore(); };
+      if (!emi || st === 'atb_blue') { side(0, t0); side(t0 + pw, w.L); }
+      ctx.save(); ctx.transform(ux, uy, 0, 1, w.x1 + ux * t0, w.y1 + uy * t0 - hk); ctx.drawImage(src, 0, 0, pw, hk); ctx.restore();
+      continue;
+    }
+    if (emi) continue;
+    ctx.fillStyle = shade(col, light * 0.95); ctx.beginPath(); wq(ctx, w, 0, w.L, 0, wallH); ctx.fill();
+    if (st === 'atb_blue') { ctx.fillStyle = shade('#2f6fb3', light); ctx.beginPath(); wq(ctx, w, 0, w.L, wallH * 0.62, wallH); ctx.fill(); }
+    else if (s >= 3) { ctx.fillStyle = 'rgba(0,0,0,.12)'; for (let x = 1.2; x < w.L; x += 1.2) { ctx.beginPath(); wq(ctx, w, x, x + 0.06, 0, wallH); ctx.fill(); } }
+  }
+  if (!main) return true;
+  // the logo: red slanted АТБ on a white box (new shops) / red with a white outline on the blue band (old ones)
+  const ux = (main.x2 - main.x1) / main.L, uy = (main.y2 - main.y1) / main.L, fx = ux < 0 ? -ux : ux, fy = ux < 0 ? -uy : uy;
+  ctx.save(); ctx.transform(fx, fy, 0, 1, main.x1 + ux * main.L / 2, main.y1 + uy * main.L / 2 - (st === 'atb_dark' ? wallH * 0.7 : wallH * 0.8) * K);
+  const lw = Math.min(5.5, main.L * 0.35), lh = 1.5;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `italic 900 ${lh * 0.95}px "Arial Black", "DejaVu Sans", sans-serif`;
+  if (emi) { ctx.fillStyle = 'rgba(255,90,80,.95)'; ctx.fillText('АТБ', 0, 0, lw * 0.85); ctx.restore(); return true; }
+  if (st === 'atb_dark') { ctx.fillStyle = '#f6f6f4'; ctx.fillRect(-lw / 2, -lh / 2, lw, lh); ctx.fillStyle = '#e3262d'; ctx.fillText('АТБ', 0, 0.05, lw * 0.85); if (main.L > 14) { ctx.font = `700 ${lh * 0.55}px "DejaVu Sans", sans-serif`; ctx.fillStyle = '#ffffff'; ctx.fillText('маркет', lw / 2 + 2, 0.05, 3.2); } }
+  else { ctx.lineWidth = 0.3; ctx.strokeStyle = '#ffffff'; ctx.lineJoin = 'round'; ctx.strokeText('АТБ', 0, 0.05, lw); ctx.fillStyle = '#e3262d'; ctx.fillText('АТБ', 0, 0.05, lw); }
+  ctx.restore();
+  if (s >= 4 && main.L > 8) { // the trolleys by the door
+    const t = main.L / 2 + Math.min(main.L * 0.3, 8);
+    if (t < main.L - 1) drawSpr(ctx, 'trolleys', main.x1 + ux * t + main.nx * 1.5, main.y1 + uy * t + main.ny * 1.5, { w: 1.8 });
+  }
+  return true;
 }
 
 function wq(ctx, w, t0, t1, z0, z1) { // quad on a wall between distances t0..t1 and heights z0..z1
@@ -1273,9 +1338,29 @@ export function groundProp(ctx, p, s, asItem = false) {
     default: break;
   }
 }
+// a fence from a generated section sprite, repeated along a polyline: the picture is sheared onto each segment
+const FENCE_SPR = { picket: 'fence_green', sheet: 'fence_blue', mesh: 'fence_mesh', concrete: 'fence_conc', wall: 'fence_conc2' };
+function sprFence(ctx, name, r, n, closed, h, s) {
+  if (!SPR.ready || s < 2 || !SPR.info[name]) return false;
+  const a = Math.abs(ctx.getTransform().a), ps = a <= 3 ? 2 : a <= 6 ? 4 : a <= 12 ? 8 : 16, sec = SPR.info[name][4];
+  const c = spriteAt(name, ps, sec); if (!c) return false;
+  const pat = ctx.createPattern(c.c, 'repeat-x'); if (!pat) return false;
+  const pw = c.c.width, ph = c.c.height;
+  let acc = 0;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const j = (i + 1) % n, x1 = r[2 * i], y1 = r[2 * i + 1], x2 = r[2 * j], y2 = r[2 * j + 1], L = Math.hypot(x2 - x1, y2 - y1);
+    if (L < 0.2) continue;
+    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, k = sec / pw, v = h * K / ph;
+    pat.setTransform(new DOMMatrix([ux * k, uy * k, 0, v, x1 - ux * acc, y1 - uy * acc - h * K]));
+    ctx.fillStyle = pat; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x2, y2 - h * K); ctx.lineTo(x1, y1 - h * K); ctx.closePath(); ctx.fill();
+    acc = (acc + L) % sec;
+  }
+  return true;
+}
 const FENCE = [['#7a5c44', 1.3, 'picket'], ['#4b6b4f', 1.3, 'picket'], ['#8a4a3a', 1.9, 'sheet'], ['#56708f', 1.9, 'sheet'], ['#9aa1a7', 1.5, 'mesh'], ['#6e5440', 1.4, 'picket']];
 function drawFence(ctx, g, s) {
   const [col, h, type] = FENCE[g.n % FENCE.length], r = g.ring, n = r.length / 2;
+  if (sprFence(ctx, FENCE_SPR[type], r, n, !g.open, h + 0.2, s)) return;
   for (let i = 0; i < (g.open ? n - 1 : n); i++) {
     const j = (i + 1) % n, x1 = r[2 * i], y1 = r[2 * i + 1], x2 = r[2 * j], y2 = r[2 * j + 1], L = Math.hypot(x2 - x1, y2 - y1);
     if (L < 0.3) continue;
@@ -1303,6 +1388,7 @@ function drawBarrier(ctx, l, s) {
   const r = l.pts, n = r.length / 2;
   if (l.kind === 'fence') { drawFence(ctx, { ring: r, n: l.n, open: true }, s); return; }
   const [col, h] = BARRIER[l.kind] || BARRIER.wall;
+  if (FENCE_SPR[l.kind] && sprFence(ctx, FENCE_SPR[l.kind], r, n, false, h, s)) return;
   for (let i = 0; i < n - 1; i++) {
     const x1 = r[2 * i], y1 = r[2 * i + 1], x2 = r[2 * i + 2], y2 = r[2 * i + 3], L = Math.hypot(x2 - x1, y2 - y1);
     if (L < 0.2) continue;

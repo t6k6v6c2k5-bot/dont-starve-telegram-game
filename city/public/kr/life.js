@@ -267,6 +267,7 @@ export function drawWalker(ctx, w, time) {
     }
     return;
   }
+  if (w.seed % 11 === 0 && drawSpr(ctx, 'pram', w.x, w.y + 0.1, { flip: (w.dx || 1) > 0 })) return; // a young mum with the pram
   const dir = dirOf(w.dx || 1, w.dy || 0), fr = Math.floor(time * 6 + (w.seed & 7)) % 4;
   if (w.kind === 'sled') { // a parent pulling a kid on a sled
     const bx = w.x - (w.dx || 1) * 1.6, by = w.y - (w.dy || 0) * 1.6;
@@ -287,7 +288,16 @@ export function drawKid(ctx, k, time) {
   drawPerson(ctx, k.x, k.y, k.seed, k.throwT > 0 ? k.face : 'down', k.throwT > 0 ? 1 : 0, { scale: 0.68, lift });
   if (k.throwT > 0) { ctx.fillStyle = '#fff'; ctx.fillRect(k.x + (k.face === 'right' ? 0.25 : -0.4), k.y - 1.25, 0.16, 0.16); }
 }
-export function drawGrannies(ctx, p, time) {
+export function drawGrannies(ctx, p, time, night = 0) {
+  if (night > 0.55) return; // home for the evening, the bench is empty
+  // the generated sprite: two grannies on a green yard bench, in their winter coats and headscarves
+  if (drawSpr(ctx, ['gran_a', 'gran_b', 'gran_c'][p.n % 3], p.x, p.y + 0.15, { w: 2.6, flip: (p.n & 8) === 8 })) {
+    if (p.n % 4 === 1) for (let i = 0; i < 3; i++) { // pigeons pecking at the seeds she throws
+      const a = time * 0.7 + i * 2.1 + p.n, x = p.x + Math.cos(a * 0.4) * 0.9 + (i - 1) * 0.6, y = p.y + 1.0 + Math.sin(a * 0.3 + i) * 0.35;
+      drawSpr(ctx, 'pigeon', x, y + (Math.sin(time * 9 + i * 3) > 0.7 ? -0.05 : 0), { flip: Math.sin(a * 0.4) > 0 });
+    }
+    return;
+  }
   for (let i = 0; i < 2; i++) {
     const x = p.x - 0.45 + i * 0.9, y = p.y - 0.15;
     const bob = Math.sin(time * 1.3 + i * 2 + p.n) * 0.03;
