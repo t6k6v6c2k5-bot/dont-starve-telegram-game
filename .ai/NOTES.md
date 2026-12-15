@@ -13,3 +13,4 @@
 - `park()` never leaves the car in a lane of a through street (`parkSpot(x, y, R, offMain)`); leaving while driving sends one `off` request with `parked` (no race).
 - Открытки: `kr/cards.js`, localStorage `kr_cards_v1`; a new card posts `/api/me/outing` (fun +7, once in 20 min, table `outings`).
 - Telegram Back: one handler in app.js closes one layer; editor and chat handle their own.
+- Deploy: if `wrangler deploy` fails with 500 on /deployments (code 10013), the version is already uploaded: `npx wrangler versions list`, then `npx wrangler versions deploy <id>@100% -y`.
