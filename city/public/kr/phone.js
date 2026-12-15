@@ -28,6 +28,12 @@ body.video #phone-btn,body.picking #phone-btn,body.ctl #phone-btn,body:has(#card
 #phone .it.on{background:#ffd200;color:#151820}
 #phone .note{font-size:12px;opacity:.7;line-height:1.4;margin:6px 2px}
 #phone .card{display:flex;gap:10px;align-items:center;padding:8px 10px;margin-bottom:6px;border-radius:12px;background:rgba(255,255,255,.08);font-size:13px}
+#phone .offer{background:rgba(15,20,40,.45);padding:12px;margin:10px 0;border-radius:15px;font-size:13px}
+#phone .paint{display:flex;justify-content:space-between;margin:12px 0}
+#phone .paint button{width:26px;height:26px;padding:0;border-radius:50%;border:1px solid #ffffff55}
+#phone .paint [aria-pressed=true]{outline:2px solid white;outline-offset:2px}
+#phone .offer .it{justify-content:center;margin:0}
+#phone .offer .it:disabled{background:#ffffff20;color:white}
 #phone .card i{font-style:normal;font-size:22px}
 `;
 const pad = n => String(n).padStart(2, '0');
@@ -70,6 +76,60 @@ export class Phone {
     return `<div class="scr" style="background:${this.wall()}"><div class="notch"></div><div class="sb"><span>${tm}</span><span>▂▄▆ 4G 🔋</span></div><div class="body">${body}</div><button class="hb" data-a="close" aria-label="Убрать телефон"></button></div>`;
   }
   head(t) { return `<div class="hd"><button data-a="back" aria-label="Назад">‹</button><h4>${t}</h4></div>`; }
+  async loadCars(panel) {
+    const api = this.o.api || this.o.ctl()?.o?.api;
+    const r = await api?.('/api/car/shop');
+    if (!panel.isConnected) return;
+    if (!r?.ok || !r.d.models) {
+      const msg = r?.d.error === 'bad initData' ? 'Открой город заново из Telegram.' : 'Не удалось загрузить цены.';
+      panel.innerHTML = `<div class="note">${msg}</div><button class="it" data-app="cars">Попробовать снова</button>`;
+      return;
+    }
+    const { models, car, coins } = r.d;
+    const current = models.find(m => m.model === car?.model);
+    const credit = current ? Math.floor(current.price * 0.4) : 0;
+    panel.innerHTML = `<b>🪙 ${coins}</b><div class="note">${current
+      ? `При покупке отдаёшь ${esc(current.name)} в обмен. Зачтём 40% цены — ${credit} 🪙.`
+      : 'От дешёвых к дорогим. Доставим к подъезду.'}</div>` + models.map(m => {
+      const cost = m.price - credit, refund = Math.min(-cost, 5000 - coins);
+      const label = cost > coins ? `Не хватает ${cost - coins} 🪙` : cost > 0 ? `Купить за ${cost} 🪙`
+        : refund ? `Купить · вернём ${refund} 🪙` : 'Купить без доплаты';
+      const color = m === current && m.cols.includes(car.col) ? car.col : m.cols[0];
+      return `<div class="offer"><b>🚗 ${esc(m.name)}${m === current ? ' · твоя' : ''}</b> · ${m.price} 🪙
+        <div class="paint">${m.cols.map(col => `<button data-col="${col}" style="background:${col}" aria-label="Цвет ${col}" aria-pressed="${col === color}"></button>`).join('')}</div>
+        ${refund < -cost ? '<div class="note">В кошельке поместится до 5000 🪙.</div>' : ''}
+        <button class="it on" data-model="${m.model}" ${cost > coins ? 'disabled' : ''}>${label}</button></div>`;
+    }).join('');
+    panel.onclick = e => {
+      const btn = e.target.closest('button');
+      if (!btn || this.buying) return;
+      const selected = btn.closest('.offer').querySelector('[aria-pressed="true"]');
+      if (btn.dataset.col) {
+        selected.setAttribute('aria-pressed', 'false');
+        btn.setAttribute('aria-pressed', 'true');
+      } else this.buyCar(api, panel, btn.dataset.model, selected.dataset.col, car?.model ?? null);
+    };
+  }
+  async buyCar(api, panel, model, col, trade) {
+    const o = this.o, spot = o.parkSpot?.();
+    if (!spot) return o.toast('Не нашлось места у подъезда');
+    this.buying = true;
+    panel.inert = true;
+    const { x, y, dx, dy } = spot;
+    const { ok, d } = await api('/api/car/buy', { model, col, trade, x, y, dx, dy });
+    this.buying = false;
+    panel.inert = false;
+    if (ok && d.ok) {
+      o.toast('🚗 Машина ждёт у подъезда');
+      o.carBought?.();
+    } else {
+      const messages = { coins: `Не хватает ${d.need} 🪙`, spot: 'Нужна стоянка в пределах 80 м от подъезда',
+        daily: 'Можно купить только 3 машины за 24 часа', 'too often': 'Подожди 10 секунд между покупками',
+        stale: 'Машина изменилась. Проверь условия обмена' };
+      o.toast(messages[d.error] || 'Не удалось подтвердить покупку. Проверь баланс');
+    }
+    if (this.isOpen() && this.screen === 'cars') this.render();
+  }
   render() {
     const s = this.screen, c = this.o.ctl(), walking = !!(c && c.active);
     let body = '';
@@ -87,12 +147,15 @@ export class Phone {
       const h = this.o.home();
       body = this.head('Мой дом') + (h ? `<button class="it" data-a="gohome">🚪<span>Зайти домой<small>Квартира — отдельный мир, город подождёт</small></span></button><button class="it" data-a="flyhome">🔭<span>Показать дом на карте</span></button><div class="note">Скоро: обои, пол и мебель — обставишь квартиру как хочешь, а друзья смогут зайти в гости через домофон.</div>` : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
     } else if (s === 'cars') {
-      body = this.head('Автосалон') + '<div class="note">Скоро: машины из настоящих автосалонов Кривого Рога. Купленная машина приедет к твоему подъезду.</div>';
+      body = this.head('Автосалон') + (this.o.home() ? '<div class="dealer"><div class="note">Загружаем цены…</div></div>'
+        : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
     } else if (s === 'set') {
       const m = leaveMode();
       body = this.head('Настройки') + `<div class="note">Когда я выхожу из игры, мой персонаж…</div><button class="it ${m === 'life' ? 'on' : ''}" data-a="leave-life">🏠<span>Живёт своей жизнью<small>Вернётся домой и пойдёт по распорядку дня</small></span></button><button class="it ${m === 'wait' ? 'on' : ''}" data-a="leave-wait">🏁<span>Доходит до цели и ждёт меня<small>Если задан маршрут — дойдёт, напишу «Ты на месте», подождёт до 3 часов</small></span></button>`;
     }
     this.el.innerHTML = this.frame(body);
+    const panel = s === 'cars' && this.el.querySelector('.dealer');
+    if (panel) this.loadCars(panel);
   }
   click(e) {
     const t = e.target.closest('button'); if (!t) return;

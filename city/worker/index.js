@@ -640,7 +640,7 @@ export default {
       if (url.pathname === '/api/social/friend' && request.method === 'POST') return await socialFriend(request, env, ctx);
       if (url.pathname === '/api/social/ignore' && request.method === 'POST') return await socialIgnore(request, env);
       if (url.pathname === '/api/social/prefs' && request.method === 'POST') return await socialPrefs(request, env);
-      if (url.pathname.startsWith('/api/flat/') && request.method === 'POST') { await ensurePlayers(env.DB); return await flatRoute(request, env, url.pathname, LIFE_H); }
+      if ((url.pathname.startsWith('/api/flat/') || url.pathname.startsWith('/api/car/')) && request.method === 'POST') { await ensurePlayers(env.DB); return await flatRoute(request, env, url.pathname, LIFE_H); }
       if (url.pathname.startsWith('/api/visit/') && request.method === 'POST') { await ensurePlayers(env.DB); await ensureSocial(env.DB); await ensurePresence(env.DB); await ensureLife(env.DB); return await visitRoute(request, env, ctx, url.pathname, LIFE_H); }
       if (url.pathname.startsWith('/api/chat/') || url.pathname.startsWith('/api/hangout/') || url.pathname === '/api/life/pulse') { await ensurePlayers(env.DB); await ensureSocial(env.DB); return await lifeRoute(request, env, ctx, url, LIFE_H); } // worker/chat.js
       if (url.pathname === '/api/config' && request.method === 'GET') return json({ tg: !!(env.BOT_TOKEN && env.TG_CHANNEL), channel: channelUrl(env), bot: env.BOT_NAME || null });
