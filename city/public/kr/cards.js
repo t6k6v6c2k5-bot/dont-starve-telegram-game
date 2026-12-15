@@ -3,8 +3,8 @@
 import { getTile, tilesIn } from './data.js';
 
 const KEY = 'kr_cards_v1';
-const SIGN = { cafe: ['☕', 'Кафе'], food: ['🍞', 'Продукты'], shop: ['🛍', 'Магазин'], pharmacy: ['💊', 'Аптека'], bank: ['🏦', 'Банк'], post: ['📮', 'Почта'], beauty: ['💇', 'Салон'], other: ['🏛', 'Учреждение'] };
-const short = s => String(s || '').replace(/^вулиця\s+/i, 'вул. ').replace(/^проспект\s+/i, 'просп. ').replace(/^бульвар\s+/i, 'бульв. ').replace(/^площа\s+/i, 'пл. ').replace(/\s+вулиця$/i, ' вул.').replace(/\s+проспект$/i, ' просп.');
+export const SIGN = { cafe: ['☕', 'Кафе'], food: ['🍞', 'Продукты'], shop: ['🛍', 'Магазин'], pharmacy: ['💊', 'Аптека'], bank: ['🏦', 'Банк'], post: ['📮', 'Почта'], beauty: ['💇', 'Салон'], other: ['🏛', 'Учреждение'] };
+export const short = s => String(s || '').replace(/^вулиця\s+/i, 'вул. ').replace(/^проспект\s+/i, 'просп. ').replace(/^бульвар\s+/i, 'бульв. ').replace(/^площа\s+/i, 'пл. ').replace(/\s+вулиця$/i, ' вул.').replace(/\s+проспект$/i, ' просп.');
 
 let list = null;
 function load() {

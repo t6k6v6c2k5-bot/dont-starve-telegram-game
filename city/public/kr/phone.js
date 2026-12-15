@@ -1,0 +1,116 @@
+// Mini KR phone: the character takes out a phone and the long-term things live in its apps (the way, messages,
+// meetings, postcards, my home, the car dealer, settings). What to do with a thing on the map is the context menu
+// (kr/control.js ctxMenu); what I do for myself is the phone. A DOM overlay, nothing drawn per frame.
+import { cards } from './cards.js';
+
+const CSS = `
+#phone-btn{position:fixed;right:10px;bottom:calc(var(--bot) + 288px);width:44px;height:44px;padding:0;border-radius:50%;background:var(--ink);color:#fff;font-size:20px;box-shadow:var(--sh);z-index:2}
+@media (max-width:500px){#phone-btn{bottom:calc(var(--bot) + 204px)}}
+body.video #phone-btn,body.picking #phone-btn,body.ctl #phone-btn,body:has(#card:not([hidden])) #phone-btn,body:has(#hcard:not([hidden])) #phone-btn,body:has(#join:not([hidden])) #phone-btn,body:has(#chat:not([hidden])) #phone-btn,body:has(#phone:not([hidden])) #phone-btn{display:none!important}
+#phone{position:fixed;left:50%;bottom:calc(var(--bot) + 8px);transform:translateX(-50%);width:min(320px,92vw);height:min(560px,78vh);z-index:30;border-radius:34px;background:#15171c;padding:10px;box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 0 0 2px #2c3038;animation:phUp .22s ease-out}
+@keyframes phUp{from{transform:translate(-50%,40px);opacity:0}to{transform:translateX(-50%);opacity:1}}
+#phone .scr{position:relative;width:100%;height:100%;border-radius:26px;overflow:hidden;display:flex;flex-direction:column;color:#fff;font-family:inherit}
+#phone .sb{display:flex;justify-content:space-between;align-items:center;padding:8px 18px 4px;font-size:12px;font-weight:700;letter-spacing:.02em}
+#phone .notch{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:84px;height:18px;border-radius:10px;background:#15171c}
+#phone .body{flex:1;overflow:auto;padding:6px 14px 12px}
+#phone .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 8px;padding:14px 4px}
+#phone .app{display:flex;flex-direction:column;align-items:center;gap:5px;background:none;padding:0;color:#fff;font-size:11px;font-weight:600;height:auto;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+#phone .app i{display:grid;place-items:center;width:54px;height:54px;border-radius:15px;font-size:27px;font-style:normal;box-shadow:0 3px 8px rgba(0,0,0,.3),inset 0 -3px 0 rgba(0,0,0,.18)}
+#phone .app b{position:absolute;margin:-6px 0 0 40px;min-width:18px;height:18px;border-radius:9px;background:#ff3b30;font-size:11px;line-height:18px;text-align:center;padding:0 4px}
+#phone .clock{text-align:center;font-size:46px;font-weight:300;margin:10px 0 0;letter-spacing:.02em}
+#phone .date{text-align:center;font-size:13px;opacity:.85}
+#phone .hb{display:block;width:110px;height:5px;margin:4px auto 6px;border-radius:3px;background:rgba(255,255,255,.75);padding:0}
+#phone .hd{display:flex;align-items:center;gap:8px;padding:4px 0 10px}
+#phone .hd button{width:32px;height:32px;padding:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:16px}
+#phone .hd h4{margin:0;font-size:17px}
+#phone .it{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;margin:0 0 8px;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;font-size:14px;text-align:left;height:auto;font-weight:600}
+#phone .it small{display:block;font-weight:500;opacity:.7;font-size:12px;margin-top:2px}
+#phone .it.on{background:#ffd200;color:#151820}
+#phone .note{font-size:12px;opacity:.7;line-height:1.4;margin:6px 2px}
+#phone .card{display:flex;gap:10px;align-items:center;padding:8px 10px;margin-bottom:6px;border-radius:12px;background:rgba(255,255,255,.08);font-size:13px}
+#phone .card i{font-style:normal;font-size:22px}
+`;
+const pad = n => String(n).padStart(2, '0');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const LEAVE_KEY = 'kr_leave_v1'; // what the character does when I leave the game: 'life' | 'wait'
+export function leaveMode() { try { return localStorage.getItem(LEAVE_KEY) === 'wait' ? 'wait' : 'life'; } catch (e) { return 'life'; } }
+
+export class Phone {
+  // o: { ctl: () => Control, chat, mine, editLook, kyiv: () => Date (Kyiv wall clock in UTC fields), weather: () => text,
+  //      night: () => 0..1, buzz, toast, home: () => my home or null, goHome, unread: () => n }
+  constructor(o) {
+    this.o = o;
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    const b = document.createElement('button'); b.id = 'phone-btn'; b.type = 'button'; b.setAttribute('aria-label', 'Телефон'); b.textContent = '📱'; b.hidden = true;
+    b.onclick = () => { o.buzz('sel'); this.open(); }; document.body.appendChild(b); this.btn = b;
+    const p = document.createElement('div'); p.id = 'phone'; p.hidden = true; document.body.appendChild(p); this.el = p;
+    p.onclick = e => this.click(e);
+    this.screen = 'home'; this.tick = null;
+  }
+  show(on) { this.btn.hidden = !on; }
+  isOpen() { return !this.el.hidden; }
+  open(screen = 'home') {
+    this.screen = screen; this.el.hidden = false; this.render();
+    const c = this.o.ctl(); if (c && c.av) c.av.phone = true;
+    clearInterval(this.tick); this.tick = setInterval(() => { if (this.screen === 'home') this.render(); }, 15000);
+  }
+  close() {
+    if (this.el.hidden) return false;
+    this.el.hidden = true; clearInterval(this.tick);
+    const c = this.o.ctl(); if (c && c.av) c.av.phone = false;
+    return true;
+  }
+  back() { if (this.el.hidden) return false; if (this.screen !== 'home') { this.screen = 'home'; this.render(); return true; } return this.close(); }
+  wall() { // the wallpaper follows the real sky over Kryvyi Rih
+    const n = this.o.night();
+    return n > 0.6 ? 'linear-gradient(170deg,#0e1a3a,#2b2350 55%,#5b2e3a)' : n > 0.2 ? 'linear-gradient(170deg,#3a4f8f,#c0687a 60%,#f2a65a)' : 'linear-gradient(170deg,#3f8fd8,#86c3ef 55%,#e9f3fb)';
+  }
+  frame(body) {
+    const d = this.o.kyiv(), tm = pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+    return `<div class="scr" style="background:${this.wall()}"><div class="notch"></div><div class="sb"><span>${tm}</span><span>▂▄▆ 4G 🔋</span></div><div class="body">${body}</div><button class="hb" data-a="close" aria-label="Убрать телефон"></button></div>`;
+  }
+  head(t) { return `<div class="hd"><button data-a="back" aria-label="Назад">‹</button><h4>${t}</h4></div>`; }
+  render() {
+    const s = this.screen, c = this.o.ctl(), walking = !!(c && c.active);
+    let body = '';
+    if (s === 'home') {
+      const d = this.o.kyiv(), M = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'], W = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+      const un = this.o.unread ? this.o.unread() : 0, nc = cards().length;
+      const apps = [['route', '🧭', 'Маршрут', '#2f7cf6'], ['msg', '💬', 'Сообщения', '#34c759', un], ['meet', '☕', 'Встречи', '#b0703a'], ['cards', '📮', 'Открытки', '#ff9f0a', 0, nc], ['flat', '🏠', 'Мой дом', '#ff6b6b'], ['cars', '🚗', 'Автосалон', '#5856d6'], ['look', '👕', 'Внешность', '#af52de'], ['joy', '🕹', 'Джойстик', '#636366'], ['set', '⚙️', 'Настройки', '#8e8e93']];
+      body = `<div class="clock">${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}</div><div class="date">${W[d.getUTCDay()]}, ${d.getUTCDate()} ${M[d.getUTCMonth()]} · ${esc(this.o.weather())}</div><div class="grid">${apps.map(([k, ico, t, col, badge]) => `<button class="app" data-app="${k}"><i style="background:${col}">${ico}</i>${badge ? `<b>${badge}</b>` : ''}${t}</button>`).join('')}</div>`;
+    } else if (s === 'route') {
+      body = this.head('Маршрут') + `<button class="it" data-a="home">🏠<span>Домой<small>Пешком, на транспорте или на машине</small></span></button><button class="it" data-a="stop">🚏<span>Ближайшая остановка<small>Там выберешь номер</small></span></button><button class="it" data-a="pick">📍<span>Выбрать на карте<small>Нажми на любое место — подскажу, как добраться</small></span></button>` + (walking ? '' : '<div class="note">Маршрут начнёт прогулку.</div>');
+    } else if (s === 'cards') {
+      const L = cards().slice().reverse();
+      body = this.head('Открытки · ' + L.length) + (L.length ? L.slice(0, 80).map(c => `<div class="card"><i>${esc(c.ico || '📮')}</i><span><b>${esc(c.n || '')}</b><br><small>${esc(c.kind || '')}${c.st ? ' · ' + esc(c.st) : ''}</small></span></div>`).join('') : '<div class="note">Подходи к кафе, аптекам, почте и памятникам — каждое новое место попадёт сюда открыткой.</div>');
+    } else if (s === 'flat') {
+      const h = this.o.home();
+      body = this.head('Мой дом') + (h ? `<button class="it" data-a="gohome">🚪<span>Зайти домой<small>Квартира — отдельный мир, город подождёт</small></span></button><button class="it" data-a="flyhome">🔭<span>Показать дом на карте</span></button><div class="note">Скоро: обои, пол и мебель — обставишь квартиру как хочешь, а друзья смогут зайти в гости через домофон.</div>` : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
+    } else if (s === 'cars') {
+      body = this.head('Автосалон') + '<div class="note">Скоро: машины из настоящих автосалонов Кривого Рога. Купленная машина приедет к твоему подъезду.</div>';
+    } else if (s === 'set') {
+      const m = leaveMode();
+      body = this.head('Настройки') + `<div class="note">Когда я выхожу из игры, мой персонаж…</div><button class="it ${m === 'life' ? 'on' : ''}" data-a="leave-life">🏠<span>Живёт своей жизнью<small>Вернётся домой и пойдёт по распорядку дня</small></span></button><button class="it ${m === 'wait' ? 'on' : ''}" data-a="leave-wait">🏁<span>Доходит до цели и ждёт меня<small>Если задан маршрут — дойдёт, напишу «Ты на месте», подождёт до 3 часов</small></span></button>`;
+    }
+    this.el.innerHTML = this.frame(body);
+  }
+  click(e) {
+    const t = e.target.closest('button'); if (!t) return;
+    const o = this.o, c = o.ctl(); o.buzz('sel');
+    const app = t.dataset.app, a = t.dataset.a;
+    if (a === 'close') return this.close();
+    if (a === 'back') return this.back();
+    if (app === 'msg') { this.close(); o.chat.open(); return; }
+    if (app === 'meet') { this.close(); o.mine(); return; }
+    if (app === 'look') { this.close(); o.editLook(); return; }
+    if (app === 'joy') { this.close(); if (c) { if (!c.active) c.start(); c.toggleJoy(); } return; }
+    if (app) { this.screen = app; this.render(); return; }
+    const walk = () => { if (c && !c.active) c.start(); return c && c.active; };
+    if (a === 'home') { this.close(); if (walk()) setTimeout(() => c.goHome(), c.active ? 0 : 300); return; }
+    if (a === 'stop') { this.close(); if (walk()) setTimeout(() => c.nearestStop(), 300); return; }
+    if (a === 'pick') { this.close(); walk(); o.toast('📍 Нажми на карте, куда хочешь попасть', 3500); return; }
+    if (a === 'gohome') { this.close(); o.enterHome(); return; }
+    if (a === 'flyhome') { this.close(); o.flyHome(); return; }
+    if (a === 'leave-life' || a === 'leave-wait') { try { localStorage.setItem(LEAVE_KEY, a.slice(6)); } catch (err) { /* private mode */ } o.toast(a === 'leave-wait' ? '🏁 Персонаж будет доходить до цели и ждать тебя' : '🏠 Персонаж будет жить своей жизнью'); this.render(); }
+  }
+}

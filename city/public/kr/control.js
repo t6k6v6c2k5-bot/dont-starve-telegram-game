@@ -18,7 +18,7 @@ import { Transit, bindTransit } from './transit.js';
 import { Car, parkSpot, streetAt, RoadGraph, pilot } from './drive.js';
 import { drawVehicle } from './vehicles.js';
 import { Away } from './away.js';
-import { scanCards, addCard, cards } from './cards.js';
+import { scanCards, addCard, cards, SIGN, short } from './cards.js';
 
 export const CONTROL_ON = true; // the feature switch: false = nothing of this module shows or runs unless the URL has ?ctl=1
 const WALK = 1.45, RUN_K = 1.25; // m/s
@@ -74,11 +74,15 @@ body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,bod
 #ctl-bar button.sec{background:rgba(22,26,48,.07);color:var(--ink)}
 #ctl-bar button.on{background:var(--acc);color:var(--ink)}
 #ctl-bar button.car{background:var(--ink);color:#fff}
-body.ctl-drive #ctl-bar [data-k=home],body.ctl-drive #ctl-bar [data-k=joy],body.ctl-drive #ctl-bar [data-k=stop]{display:none}
+
 #ctl-nav{position:fixed;left:50%;top:calc(var(--top, 0px) + 64px);transform:translateX(-50%);padding:7px 14px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:var(--sh)}
 body:has(#ctl-nav:not([hidden])) #toast{top:calc(var(--top, 0px) + 108px)}body:has(#ctl-cards:not([hidden])) #toast{max-width:calc(100vw - 120px)}
 #ctl-nav b.nx{margin-left:8px;opacity:.5;font-weight:600}#ctl-nav{cursor:pointer}
 #ctl-nav i{display:inline-block;font-style:normal;margin-right:6px;transition:transform .2s}
+#ctl-ctx{left:10px;right:10px;bottom:calc(var(--bot) + 54px);padding:10px 12px;display:flex;flex-direction:column;gap:8px;animation:ctxIn .16s ease-out}@keyframes ctxIn{from{transform:translateY(10px);opacity:0}}
+#ctl-ctx .h{font-size:14px;font-weight:700;display:flex;gap:8px;align-items:center}#ctl-ctx .h small{font-weight:500;color:var(--ink2);font-size:12px}
+#ctl-ctx .a{display:flex;gap:6px;flex-wrap:wrap}#ctl-ctx .a button{height:36px;padding:0 14px;border-radius:999px;font-size:13px}#ctl-ctx .a button.sec{background:rgba(22,26,48,.07);color:var(--ink)}
+body:has(#ctl-sheet:not([hidden])) #ctl-ctx{display:none}
 #ctl-sheet{left:10px;right:10px;bottom:calc(var(--bot) + 54px);padding:12px 14px;max-height:46vh;overflow:auto}
 #ctl-sheet h3{margin:0 30px 2px 0;font-size:16px;line-height:1.25}
 #ctl-sheet .sub{font-size:12px;color:var(--ink2);margin-bottom:6px}
@@ -120,14 +124,16 @@ export class Control {
     const el = (tag, id, cls, html, parent = document.body) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent.appendChild(e); return e; };
     this.ui = {
       go: el('button', 'ctl-go', '', '🚶 Гулять'),
-      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="stop" aria-label="К остановке">🚏</button><button class="sec" data-k="joy" aria-label="Джойстик">🕹</button><button class="sec" data-k="home">Домой</button><button data-k="end">Закончить</button>'),
+      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="end">Закончить</button>'),
       nav: el('div', 'ctl-nav', 'panel', ''),
       sheet: el('div', 'ctl-sheet', 'panel', ''),
       joy: el('div', 'ctl-joy', '', '<i></i>'),
       me: el('button', 'ctl-me', '', '◎ К персонажу'),
       cards: el('button', 'ctl-cards', 'panel', ''),
+      ctx: el('div', 'ctl-ctx', 'panel', ''),
     };
-    for (const k of ['go', 'bar', 'sheet', 'joy', 'me', 'nav', 'cards']) this.ui[k].hidden = true;
+    for (const k of ['go', 'bar', 'sheet', 'joy', 'me', 'nav', 'cards', 'ctx']) this.ui[k].hidden = true;
+    this.ui.ctx.onclick = e => { const t = e.target.closest('button'); if (!t || !this.ctxAct) return; o.buzz('sel'); const f = this.ctxAct[t.dataset.i]; this.hideCtx(); if (f) f(); };
     this.ui.cards.onclick = () => { o.buzz('sel'); this.showCards(); };
     this.away = new Map(); this.A = new Away(); this.met = new Map(); this.clockOff = 0; // players gone home from where they left the game
     this.cars = new Map(); this.car = null; this.nav = null; // players' cars by name; the one I drive; where I am heading
@@ -141,7 +147,8 @@ export class Control {
       else if (k === 'stop') this.nearestStop();
       else if (k === 'car') this.carBtn();
       else if (k === 'auto') { if (this.auto) this.stopAuto('✋ Ведёшь сам'); else if (this.nav) this.startAuto(this.nav); }
-      else if (k === 'joy') { this.ui.joy.hidden = !this.ui.joy.hidden; e.target.classList.toggle('on', !this.ui.joy.hidden); }
+      else if (k === 'joy') this.toggleJoy();
+      else if (k === 'phone' && o.phone) o.phone().open();
     };
     this.ui.sheet.onclick = e => this.sheetClick(e);
     // the stick
@@ -165,6 +172,7 @@ export class Control {
     }); // left the game: the car stays parked, the character goes home from here (kr/away.js)
   }
 
+  toggleJoy() { this.ui.joy.hidden = !this.ui.joy.hidden; }
   // ------------------------------------------------------------ start / end
   player() { const m = this.o.me(); return m && m.player && m.player.home ? m.player : null; }
   canStart() { return !this.o.me().player || !!this.player() || this.dbg; } // a guest walks too (nobody sees them); a resident without a home picks one first
@@ -184,12 +192,12 @@ export class Control {
     this.av = { x, y, dir: 'down', step: 0, alpha: 0, moving: false };
     this.active = true; this.mode = 'walk'; this.follow = true; this.idleT = 0; this.path = null; this.homePlan = null;
     if (this.o.unwatch) this.o.unwatch();
-    this.ui.bar.querySelector('[data-k=home]').hidden = !p; // a guest has no home to go to
+
     document.body.classList.add('ctl');
     this.ui.bar.hidden = false; this.ui.me.hidden = true; this.ui.go.hidden = true;
     if (cam.z < 4) this.zoomTo = 5;
     this.status('Нажми на карту');
-    this.o.toast('👆 Нажми на карту — пойдёшь туда. 🚏 — к ближайшей остановке, там сядешь в транспорт', 5500);
+    this.o.toast('👆 Нажми на карту — пойдёшь туда. На дом — к подъезду, на автобус у остановки — сядешь. 📱 — маршрут, сообщения и всё остальное', 6500);
     this.ensureGraph(x, y, 320);
     this.send(false, true);
   }
@@ -204,7 +212,7 @@ export class Control {
     this.active = false; this.mode = 'off'; this.veh = null; this.stop = null; this.path = null; this.joy = null; this.homePlan = null; this.nav = null; this.afterAlight = null; this.ways = null;
     document.body.classList.remove('ctl', 'ctl-sheet', 'ctl-drive');
     for (const k of ['bar', 'sheet', 'joy', 'me', 'nav', 'cards']) this.ui[k].hidden = true;
-    this.ui.bar.querySelector('[data-k=joy]').classList.remove('on');
+
     this.send(true, true);
     if (msg) this.o.toast(msg);
   }
@@ -285,11 +293,41 @@ export class Control {
     { const V = this.vehAt(p); if (V) { this.tapVehicle(V); return true; } } // a bus or trolleybus: get on it, never walk off the stop
     for (const S of (this.stopsVis || []).slice().reverse()) if (Math.abs(p.x - S.px) < 1.6 + 14 / z && p.y < S.py + 0.5 + 6 / z && p.y > S.py - 5.5 - 16 / z) { this.o.buzz('sel'); this.homePlan = null; this.goStop(S); return true; }
     if (this.o.hit(p)) return false; // a player: their card as usual
+    { const B = (this.mode === 'walk' || this.mode === 'wait') && this.o.house && this.o.house(p); if (B && this.ctxBuilding(B)) return true; } // a house: go to its door, with what can be done there
+    this.hideCtx();
     this.o.buzz('light');
     this.homePlan = null; this.afterAlight = null; this.wantBoard = null; // my own tap: whatever plan there was is off
     if ((this.mode === 'walk' || this.mode === 'wait') && Math.hypot(p.x - this.av.x, p.y - this.av.y) > 300) { this.mark = { x: p.x, y: p.y, t: this.time }; this.offerWays(p.x, p.y, {}, 'Точка на карте'); return true; } // far: how to get there
     this.walkTo(p.x, p.y);
     this.mark = { x: p.x, y: p.y, t: this.time };
+    return true;
+  }
+  hideCtx() { if (!this.ui.ctx.hidden) { this.ui.ctx.hidden = true; this.ctxAct = null; } clearTimeout(this.ctxT); }
+  showCtx(ico, title, sub, acts) { // acts: [[label, fn, primary]]
+    this.ctxAct = acts.map(a => a[1]);
+    this.ui.ctx.innerHTML = `<div class="h"><span>${ico}</span><span>${esc(title)}${sub ? `<br><small>${esc(sub)}</small>` : ''}</span></div><div class="a">${acts.map((a, i) => `<button data-i="${i}" class="${a[2] ? '' : 'sec'}">${esc(a[0])}</button>`).join('')}</div>`;
+    this.ui.ctx.hidden = false; clearTimeout(this.ctxT); this.ctxT = setTimeout(() => this.hideCtx(), 7000);
+  }
+  ctxBuilding(B) { // the context menu of a house: the character already walks to its door; the chips say what else
+    const a = this.av; if (!a) return false;
+    let door = null, bd = 1e9;
+    for (const e of B.ents || []) { const d = Math.hypot(e.x - a.x, e.y - a.y); if (d < bd) { bd = d; door = e; } }
+    if (!door) { const r = B.rings[0]; for (let i = 0; i < r.length; i += 2) { const j = (i + 2) % r.length, x0 = r[i], y0 = r[i + 1], dx = r[j] - x0, dy = r[j + 1] - y0, L2 = dx * dx + dy * dy || 1, k = Math.max(0, Math.min(1, ((a.x - x0) * dx + (a.y - y0) * dy) / L2)), x = x0 + dx * k, y = y0 + dy * k, d = Math.hypot(x - a.x, y - a.y); if (d < bd) { bd = d; door = { x, y }; } } }
+    if (!door) return false;
+    const info = this.o.bldInfo ? this.o.bldInfo(B) : {}, s = B.atb ? null : (B.signs || []).find(q => q.name && q.name.length > 1);
+    const [ico, kind] = info.mine ? ['🏠', 'Мой дом'] : B.atb ? ['🛒', 'Супермаркет'] : s ? (SIGN[s.k] || SIGN.other) : ['🏢', B.kind === 'church' ? 'Храм' : B.lv > 2 ? B.lv + '-этажный дом' : 'Здание'];
+    const title = info.mine ? 'Мой дом' : B.atb ? 'АТБ' : s ? s.name : short(B.st) || kind, sub = (info.mine ? short(B.st) : s || B.atb ? kind + (B.st ? ' · ' + short(B.st) : '') : '') + (info.players ? (info.mine ? '' : ' · ') + 'жильцов-игроков: ' + info.players : ''); // never the house number
+    const tx = door.x, ty = door.y, far = Math.hypot(tx - a.x, ty - a.y) > 300;
+    const go = () => { if (far) this.offerWays(tx, ty, info.mine ? { home: true } : { place: title }, title); else this.walkTo(tx, ty, info.mine ? { home: true } : null); };
+    this.homePlan = null; this.afterAlight = null; this.wantBoard = null; this.o.buzz('light');
+    go(); this.mark = { x: tx, y: ty, t: this.time };
+    const acts = [];
+    if (info.mine) acts.push(['🚪 Зайти домой', () => this.o.enterHome && this.o.enterHome(), true]);
+    else if (info.players) acts.push(['🔔 Домофон', () => this.o.toast('🔔 Скоро: позвонишь в домофон, и соседи впустят тебя в гости', 3500), true]);
+    if (s || B.atb) acts.push([B.atb ? '🛒 Зайти' : '🚪 Зайти', () => this.o.toast(`${ico} Скоро: внутри ${B.atb ? 'АТБ' : title} можно будет что-то купить`, 3000), !info.players]);
+    acts.push(['🚶 Подойти', () => go(), false]);
+    if (!far && acts.length < 2) return true; // nothing special: just walk there
+    this.showCtx(ico, title, sub, acts);
     return true;
   }
   vehAt(p) { // a line vehicle under the finger (the body stands about 3 m tall: the tap lands above its ground point)
@@ -691,7 +729,7 @@ export class Control {
     this.car = new Car(rec); this.car.rec = rec; rec.drive = true;
     this.mode = 'drive'; this.path = null; this.dest = null; this.av.alpha = 0;
     document.body.classList.add('ctl-drive');
-    this.ui.joy.hidden = false; this.ui.bar.querySelector('[data-k=joy]').classList.add('on');
+    this.ui.joy.hidden = false;
     if (this.o.cam.z > 4.5 || this.o.cam.z < 2.6) this.zoomTo = 3.6;
     this.status('🚗 Заводим…'); this.send(false, true); this.o.buzz('ok');
     if (this.pendingAuto) { const n = this.pendingAuto; this.pendingAuto = null; this.startAuto(n, true); }
