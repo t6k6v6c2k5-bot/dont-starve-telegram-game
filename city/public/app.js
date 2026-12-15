@@ -25,6 +25,7 @@ import { Hangouts } from './kr/hangout.js';
 import { Phone } from './kr/phone.js';
 import { HomeScene } from './kr/home.js';
 import { Visit } from './kr/visit.js';
+import { plantItems } from './kr/plants.js';
 import { short } from './kr/cards.js';
 import { kyivOffset } from './kr/schedule.js';
 import { Routine, drawBag, drawDog, poisFor, kyivHourNow } from './kr/routine.js';
@@ -801,6 +802,7 @@ function frame(now) {
     }
   }
   for (const t of tilesV) for (const p of t.pts) if (p.kind === 'chimney' && inV(p.x, p.y, 60)) items.push({ y: p.y, p });
+  plantItems(v, items, smokeSrc, s, night, time, WEATHER.snowRate > 0.02 || WEATHER.t < 1); // the blast furnaces (kr/plants.js)
   for (const w of life.walkers) if (inV(w.x, w.y, 10)) items.push({ y: w.y, w }); // off-screen people cost draw calls for nothing
   for (const w of life.crossers) if (inV(w.x, w.y, 10)) items.push({ y: w.y, w });
   for (const o of life.officers || []) if (inV(o.x, o.y, 10)) items.push({ y: o.y, cop: o });
