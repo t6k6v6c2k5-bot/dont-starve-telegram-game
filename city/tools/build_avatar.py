@@ -151,7 +151,9 @@ def cell(parts, heading, cam):
     col = np.where(tinted[..., None], lum[..., None], rgb)
     img[..., :3] = np.clip(col * 255, 0, 255).astype(np.uint8)
     img[..., 3] = np.where(al, reg, 0).astype(np.uint8)
-    dep = np.where(al, np.clip(np.round(128 + yv * 200), 1, 255), 0).astype(np.uint8)
+    # hair and stubble lie a few mm off the scalp/skin: lift them two depth steps so the 5 mm quantisation never lets skin win
+    lift = np.where(reg == CODES['hair'], 2, 0) + np.where(reg == CODES['stub'], 1, 0)
+    dep = np.where(al, np.clip(np.round(128 + yv * 200) + lift, 1, 255), 0).astype(np.uint8)
     return img, dep
 
 

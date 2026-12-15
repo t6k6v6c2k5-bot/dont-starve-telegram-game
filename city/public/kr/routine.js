@@ -545,8 +545,8 @@ export function drawDog(ctx, a, time) {
   if (!a.dog) return;
   // the Sculta yard dog (assets sprites dog_run_0..5 / dog_sit, the street people's scale) beside the owner, on a thin lead
   const side = a.dir === 'left' ? -1 : 1, bx = a.x + side * 1.15, by = a.y + 0.35;
-  const spr = a.step ? 'dog_run_' + (Math.floor(time * 7 + (a.seed & 7)) % 6) : 'dog_run_0';
-  if (!drawSpr(ctx, spr, bx, by, { w: 0.95, flip: side < 0 })) return;
+  const spr = a.step ? 'dog_run_' + (Math.floor(time * 7 + (a.seed & 7)) % 6) : 'dog_sit'; // sits while the owner stands
+  if (!drawSpr(ctx, spr, bx, by, { w: a.step ? 0.95 : 0.79, flip: side < 0 })) return;
   const hx = a.x + side * 0.4, hy = a.y - 0.95, cx = bx + side * 0.27, cy = by - 0.58; // the hand, the collar
   ctx.strokeStyle = 'rgba(52,34,26,.85)'; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.moveTo(hx, hy);
   ctx.quadraticCurveTo((hx + cx) / 2, Math.max(hy, cy) + 0.25, cx, cy); ctx.stroke();

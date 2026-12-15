@@ -262,7 +262,7 @@ export function stepCars(life, dt, inV) {
     if ((c.type === 'bus' || c.type === 'trolley') && !c.ignoreLights) {
       if (c.dwell > 0) { c.dwell -= dt; halt = true; }
       else for (const st of busStopsOf(c.r)) {
-        if (st === c.served || Math.sign(st.side) !== c.dirn) continue;
+        if (st === c.served || (c.served && Math.abs(st.d - c.served.d) < 20) || Math.sign(st.side) !== c.dirn) continue; // a stop mapped twice (pole and platform) is one stop
         const ahead = (st.d - c.d) * c.dirn - myLen / 2;
         if (ahead < -2 || ahead > 45) continue;
         if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 12 + Math.random() * 12; c.served = st; halt = true; break; }

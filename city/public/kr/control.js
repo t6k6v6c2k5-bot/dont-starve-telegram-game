@@ -89,7 +89,7 @@ export class Control {
     this.o = o; this.active = false; this.mode = 'off'; this.follow = true; this.T = new Transit(); bindTransit(this.T);
     this.av = null; this.path = null; this.joy = null; this.G = null; this.seq = 0; this.time = 0;
     this.pres = new Map(); this.sentT = 0; this.pollT = 0; this.idleT = 0; this.uiT = 0;
-    const q = new URLSearchParams(location.search); this.dbg = q.has('ctl'); this.quick = q.has('bus');
+    const q = new URLSearchParams(location.search); this.dbg = q.has('ctl'); this.quick = q.has('bus'); this.fast = this.dbg ? Math.min(8, +q.get('fast') || 1) : 1; // tests: &ctl=1 start at the camera, &bus=1 the vehicles come quickly, &fast=4 walk faster
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const el = (tag, id, cls, html, parent = document.body) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent.appendChild(e); return e; };
     this.ui = {
@@ -231,7 +231,7 @@ export class Control {
   }
   atStop(S) {
     this.mode = 'wait'; this.stop = S; this.path = null; this.dest = null;
-    const a = this.av; a.dir = dirOf(-S.fx || 0.01, -S.fy); a.moving = false;
+    const a = this.av; a.dir = dirOf(S.fx || 0.01, S.fy); // facing the road a.moving = false;
     this.T.spawnFor(S, this.o.life, this.quick, this.homePlan && this.homePlan.ref);
     this.status('Остановка: ' + S.name);
     this.renderSheet(true);
@@ -275,6 +275,7 @@ export class Control {
     const tgt = this.mode === 'ride' && this.veh ? { x: this.veh.x, y: this.veh.y - 3 } : this.av ? { x: this.av.x, y: this.av.y - 1.5 } : null;
     if (!tgt) return;
     const cam = this.o.cam, k = 1 - Math.exp(-dt * (this.mode === 'ride' ? 6 : 4));
+    if (!this.ui.sheet.hidden) tgt.y += Math.min(innerHeight * 0.46, this.ui.sheet.offsetHeight) / 2 / cam.z; // keep the figure above the sheet
     cam.x += (tgt.x - cam.x) * k; cam.y += (tgt.y - cam.y) * k;
   }
   update(dt, time, v, z) {
@@ -308,7 +309,7 @@ export class Control {
   }
   walkPath(dt) {
     const a = this.av, P = this.path;
-    let left = WALK * dt * (Math.hypot((this.dest && this.dest.x) - a.x, (this.dest && this.dest.y) - a.y) > 250 ? RUN_K : 1);
+    let left = this.fast * WALK * dt * (Math.hypot((this.dest && this.dest.x) - a.x, (this.dest && this.dest.y) - a.y) > 250 ? RUN_K : 1);
     while (left > 0 && this.pi < P.length) {
       const t = P[this.pi];
       if (t.cross && !t.ok) { // at the kerb: look both ways; at a signal wait for the green man
@@ -336,6 +337,7 @@ export class Control {
     const S = this.stop; if (!S) return;
     const arr = this.T.arrivals(S, this.o.life);
     this.arr = arr;
+    for (const c of this.o.life.cars) if (c.pinFor === S && !c.rider && this.T.t - (c.pinT || 0) > 8 && !arr.some(o => o.c === c)) { c.pin = false; c.pinFor = null; } // gone past: the next one may come
     const rows = [], seen = new Set();
     for (const o of arr.slice(0, 6)) {
       const k = o.lab.t + o.lab.ref; seen.add(k);

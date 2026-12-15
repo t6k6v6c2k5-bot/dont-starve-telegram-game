@@ -178,8 +178,8 @@ export class Transit {
   // is vehicle c standing with open doors at stop S?
   dwellingAt(c, S) {
     if (!(c.dwell > 0) || !c.served || !c.r) return false;
-    const p = pointAt(c.r.pts, c.served.d);
-    return Math.hypot(p.x - S.px, p.y - S.py) < 16;
+    const p = pointAt(c.r.pts, c.served.d), off = (c.r.w / 2 + 1.6) * Math.sign(c.served.side);
+    return Math.hypot(p.x - p.dy * off - S.px, p.y + p.dx * off - S.py) < 10; // the kerb on its side: not the stop across the road
   }
   // what comes to stop S: [{ c, lab, eta (s), dist, here }], nearest first
   arrivals(S, life) {
@@ -190,7 +190,7 @@ export class Transit {
       if (this.dwellingAt(c, S)) { out.push({ c, lab, eta: 0, dist: 0, here: true }); continue; }
       if (Math.hypot(c.x - S.px, c.y - S.py) > 2600) continue;
       if (!c._ns || this.t - c._nsT > 1) { c._ns = this.nextStops(c, 6, 2600); c._nsT = this.t; }
-      const hit = c._ns.find(o => Math.hypot(o.x - S.x, o.y - S.y) < 14 || Math.hypot(pointAt(o.r.pts, o.st.d).x - S.px, pointAt(o.r.pts, o.st.d).y - S.py) < 14);
+      const hit = c._ns.find(o => Math.hypot(o.x - S.px, o.y - S.py) < 10);
       if (hit) out.push({ c, lab, eta: hit.dist / 6.5 + 4, dist: hit.dist, here: false });
     }
     return out.sort((a, b) => a.eta - b.eta);
@@ -201,7 +201,9 @@ export class Transit {
   spawnFor(S, life, quick = false, onlyRef = null) {
     const made = [];
     const L0 = S.lines.filter(o => !onlyRef || o.L.ref === onlyRef).slice(0, 4);
+    const coming = life.cars.filter(c => c.pinFor === S).length;
     for (const o of L0) {
+      if (coming + made.length >= 2) break; // two on their way at a time; the next lines follow as these arrive
       const key = o.L.t + o.L.ref; S.cool = S.cool || {};
       if (S.cool[key] > this.t) continue;
       const D = quick ? 140 + (made.length * 90) : 260 + (hashS(key) % 6) * 90;
@@ -209,7 +211,7 @@ export class Transit {
       const x = o.L.X[i], y = o.L.Y[i], ni = Math.min(o.L.n - 1, i + 3), tx = o.L.X[ni] - x, ty = o.L.Y[ni] - y, tl = Math.hypot(tx, ty) || 1;
       const c = this.place(life, x, y, tx / tl, ty / tl, o.L.t === 'trolley' ? 'trolley' : 'bus');
       if (!c) { S.cool[key] = this.t + 3; continue; } // tiles not in yet: try again soon
-      c.tl = { L: o.L, i, t: o.L.t, ref: o.L.ref, lostT: 0 }; c.pick = pickFor; c.pin = true; c.pinFor = S;
+      c.tl = { L: o.L, i, t: o.L.t, ref: o.L.ref, lostT: 0 }; c.pick = pickFor; c.pin = true; c.pinFor = S; c.pinT = this.t;
       S.cool[key] = this.t + 75; made.push(c);
     }
     if (!S.lines.length && S.road && !onlyRef) { // no mapped line: a street marshrutka from up the road
@@ -230,7 +232,7 @@ export class Transit {
         }
         const p = pointAt(g.r.pts, g.d);
         const c = this.place(life, p.x, p.y, -p.dx * g.dirn, -p.dy * g.dirn, 'bus', g.r);
-        if (c) { c.tl = { t: 'mini', ref: S.syn || '201', syn: true }; c.pick = pickFor; c.pin = true; c.pinFor = S; made.push(c); }
+        if (c) { c.tl = { t: 'mini', ref: S.syn || '201', syn: true }; c.pick = pickFor; c.pin = true; c.pinFor = S; c.pinT = this.t; made.push(c); }
         S.cool.syn = this.t + (c ? 75 : 3);
       }
     }
