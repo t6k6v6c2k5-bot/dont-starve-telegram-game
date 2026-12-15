@@ -495,8 +495,8 @@ function showCard(r) {
   const rank = state.residents.indexOf(r) + 1;
   $('card-rank').textContent = r.tg ? 'Житель-игрок №' + rank + ' из ' + (state.nPlayers || 1) : 'Житель №' + (rank - (state.nPlayers || 0)) + ' из ' + (state.pop || state.residents.length);
   const hb = getTile(h.ti, h.tj)?.blds?.[h.bi];
-  // players: the street, the entrance and the floor, never the house number
-  $('card-home').textContent = r.tg ? shortSt(h.street || hb?.st || 'двор') + (h.ent ? ' · подъезд ' + h.ent : '') + (h.levels > 1 ? ' · ' + (h.floor + 1) + ' этаж' : '')
+  // players: the street and the floor, never the house number or the entrance
+  $('card-home').textContent = r.tg ? shortSt(h.street || hb?.st || 'двор') + (h.levels > 1 ? ' · ' + (h.floor + 1) + ' этаж' : '')
     : shortSt(hb?.st || h.street || 'двор') + (hb?.hn ? ', ' + hb.hn : '') + (h.levels > 1 ? ' · ' + (h.floor + 1) + ' этаж' : ' · частный дом');
   $('card-job-row').hidden = $('card-coins-row').hidden = !!r.tg; $('card-ig').hidden = !!r.tg;
   const mine = !!(r.tg && me.player && me.player.name === r.n); $('card-edit').hidden = $('card-move').hidden = !mine;
@@ -643,7 +643,7 @@ $('search').addEventListener('submit', async e => {
   if (found) { buzz('ok'); return; }
   closeCard(); buzz('err');
   if (/\s/.test(q) || /\d/.test(q) && /\p{L}{3}/u.test(q)) toast('Не нашёл «' + q + '». Адрес пиши так: Металургів 15 п.3, ник — без пробелов', 5000);
-  else toast('@' + q.replace(/^@/, '') + ' ещё не живёт здесь. Подпишись в Instagram — квартиру выдадим в течение часа', 5000);
+  else toast('@' + q.replace(/^@/, '') + ' не нашёлся в городе. Проверь имя', 4000);
 });
 $('zin').onclick = () => flyTo(cam.x, cam.y, cam.z * 1.7, 350);
 $('zout').onclick = () => flyTo(cam.x, cam.y, cam.z / 1.7, 350);
@@ -1306,7 +1306,7 @@ $('join-check').onclick = async () => {
   $('join-gate-msg').textContent = 'Проверяю…';
   const r = await api('/api/me');
   if (r.ok && r.d.member) { me.member = true; me.player = r.d.player; buzz('ok'); openEditor(); }
-  else { $('join-gate-msg').textContent = 'Пока не вижу тебя в канале. Вступи и нажми ещё раз.'; buzz('err'); }
+  else { $('join-gate-msg').textContent = r.ok ? 'Пока не вижу тебя в канале. Вступи и нажми ещё раз.' : 'Не удалось проверить подписку. Попробуй ещё раз.'; buzz('err'); }
 };
 $('join-rand').onclick = () => { draft.look = randomLook(); renderOpts(); buzz('sel'); };
 $('join-name').addEventListener('input', () => { $('join-msg').textContent = ''; });

@@ -32,7 +32,7 @@ export class Away {
   at(rec, h, now) {
     if (!h || h.ex == null) return null;
     const door = { x: h.ex + (h.nx || 0) * 2.2, y: h.ey + (h.ny || 0) * 2.2 };
-    const key = rec.n + '|' + rec.t0 + '|' + rec.x + '|' + rec.y;
+    const key = rec.n + '|' + (rec.ts ?? rec.t0) + '|' + rec.x + '|' + rec.y; // the server's ts, so every viewer waits as long
     let P = this.plans.get(key);
     if (!P) {
       const D = Math.hypot(rec.x - door.x, rec.y - door.y), far = rec.was === 'ride' || D > NEAR;
@@ -40,7 +40,7 @@ export class Away {
       if (far) { P.wait = rec.was === 'ride' ? 0 : 90 + hash(key) % 200; P.T = P.wait + D / RIDE + 40; }
       if (D < 12) { P.st = 'ok'; P.far = false; P.P = [[rec.x, rec.y, 0], [door.x, door.y, D / WALK]]; P.T = D / WALK; }
       this.plans.set(key, P);
-      if (this.plans.size > 200) this.plans.delete(this.plans.keys().next().value);
+      if (this.plans.size > 1200) this.plans.delete(this.plans.keys().next().value);
     }
     const t = (now - rec.t0) / 1000;
     if (P.st === 'new') { P.st = 'wait'; this.queue.push(() => this.plan(rec, door, P)); this.work(); }

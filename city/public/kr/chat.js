@@ -127,7 +127,7 @@ export class Chat {
     const msgs = tab === 'dm' ? this.threads.get(this.dm) || [] : this.rooms[tab] || [];
     const loading = tab === 'dm' ? !this.dmLast.has(this.dm) : this.last[tab] == null;
     if (!msgs.length && loading) { L.appendChild(el('div', 'soc-note ch-empty', 'Загружаю…')); return; }
-    if (!msgs.length) L.appendChild(el('div', 'soc-note ch-empty', tab === 'dm' ? 'Напиши первым — ' + this.dm + ' увидит сообщение в городе.' : tab === 'district' ? 'Здесь пишут соседи по району. Поздоровайся!' : 'Здесь пишет весь город. Будь вежлив(а) 🙂'));
+    if (!msgs.length) L.appendChild(el('div', 'soc-note ch-empty', tab === 'dm' ? 'Начни разговор с приветствия 👋' : tab === 'district' ? 'Здесь пишут соседи по району. Поздоровайся!' : 'Здесь пишет весь город. Будь вежлив(а) 🙂'));
     let prevN = null;
     for (const m of msgs) {
       const row = el('div', 'ch-msg' + (m.me ? ' me' : ''));

@@ -384,7 +384,7 @@ export class Control {
     let bi = 0; W.forEach((w, i) => { if (!w.nb && w.min < W[bi].min) bi = i; });
     this.ways = { hx, hy, then, label, W };
     const rows = W.map((w, i) => `<div class="ctl-row ctl-opt${i === bi && W.length > 1 ? ' best' : ''}" data-opt="${i}"><span class="ico">${w.ico}</span><span class="to"><b>${esc(w.t)}</b><small>${esc(w.sub)}</small></span><span class="eta">${w.nb ? '' : fm(w.min)}${i === bi && W.length > 1 ? '<span class="tag">быстрее</span>' : ''}</span></div>`).join('');
-    const html = `<button class="x" data-k="close" aria-label="Закрыть">✕</button><h3>🧭 Как добраться</h3><div class="sub">${esc(label || 'Туда')} · ${km(D)} по прямой</div>${rows}${W.some(w => w.k === 'line') ? '<div class="ctl-hint">На транспорте: дойдёшь до остановки, сядешь в нужный номер сам и выйдешь где надо — можно просто смотреть.</div>' : ''}`;
+    const html = `<button class="x" data-k="close" aria-label="Закрыть">✕</button><h3>🧭 Как добраться</h3><div class="sub">${esc(label || 'Туда')} · ${km(D)} по прямой</div>${rows}${W.some(w => w.k === 'line') ? '<div class="ctl-hint">На транспорте посадка и выход — автоматически: персонаж дойдёт до остановки, сядет в нужный номер и выйдет где надо. Можно просто смотреть.</div>' : ''}`;
     this.stop = null; this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet');
     this.status('Выбери, как добраться');
   }
@@ -536,7 +536,7 @@ export class Control {
         rows.push(`<div class="ctl-row"><span class="ctl-num ${o.L.t}">${o.L.t === 'trolley' ? '🚎' : o.L.t === 'mini' ? '🚐' : '🚌'} ${esc(o.L.ref)}${pref}</span><span class="to">${o.L.t === 'trolley' ? 'троллейбус' : o.L.t === 'mini' ? 'маршрутка' : 'автобус'} → ${esc(o.L.to)}</span><span class="eta">${minTxt(eta)}</span></div>`); }); }
     if (!rows.length) rows.push('<div class="ctl-row"><span class="to" style="color:var(--ink2)">Пока ничего не видно — подожди немного</span></div>');
     const lines = S.lines.map(o => o.L.ref).filter((v, i, l) => l.indexOf(v) === i);
-    const hp = this.homePlan, hint = hp ? `Ждём ${hp.t === 'trolley' ? 'троллейбус' : hp.t === 'mini' ? 'маршрутку' : 'автобус'} №${esc(hp.ref)} (★) — сядешь сам, как только откроются двери. Выйдешь на ост. ${esc(hp.exit.name)}.` : 'Когда транспорт остановится и откроет двери, появится кнопка «Сесть». Едет туда, куда указано после стрелки.';
+    const hp = this.homePlan, hint = hp ? `Ждём ${hp.t === 'trolley' ? 'троллейбус' : hp.t === 'mini' ? 'маршрутку' : 'автобус'} №${esc(hp.ref)} (★). Посадка автоматическая — нажимать «Сесть» не нужно. Выход — ост. ${esc(hp.exit.name)}.` : 'Когда транспорт остановится и откроет двери, появится кнопка «Сесть». Едет туда, куда указано после стрелки.';
     const html = `<button class="x" data-k="close" aria-label="Уйти с остановки">✕</button><h3>🚏 ${esc(S.name)}</h3><div class="sub">${lines.length ? 'Здесь останавливаются: ' + esc(lines.join(', ')) : 'Маршрутки по улице'}</div><div class="ctl-hint">${hint}</div>${rows.join('')}`;
     if (this.ui.sheet.dataset.h !== html) { this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; }
     if (open) { this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet'); }
@@ -578,13 +578,13 @@ export class Control {
     const c = this.veh, life = this.o.life;
     if (!life.cars.includes(c)) { // the vehicle left the road network we know: off at the last spot
       const s = this.freeSpot(c.x, c.y); this.av.x = s.x; this.av.y = s.y; this.av.alpha = 0; this.veh = null; this.mode = 'walk';
-      this.ui.sheet.hidden = true; this.status('Конечная — все выходят'); this.o.toast('Конечная — все выходят'); return;
+      this.ui.sheet.hidden = true; this.status('Поездка прервалась — выбери путь на карте'); this.o.toast('Транспорт ушёл с маршрута — поездка прервалась'); return;
     }
     this.av.x = c.x; this.av.y = c.y; this.rideT += dt; this.idleT = 0;
     const tl = c.tl; // the end of the line (or off it): everybody out at the next stop, or right here if none comes
     const Ln = tl && tl.L, endD = Ln ? Math.hypot(c.x - Ln.X[Ln.n - 1], c.y - Ln.Y[Ln.n - 1]) : 1e9;
     if (Ln && this.rideT > 8 && ((tl.i >= Ln.n - 3 && endD < 80) || (tl.lost && tl.lostT > 90))) { // really at the end of the line, or off it for good (a red light off the polyline is not)
-      if (!this.termT) { this.termT = this.time; this.exitReq = true; this.o.toast('Конечная — выходим на ближайшей остановке', 3500); this.renderRide(true); }
+      if (!this.termT) { this.termT = this.time; this.exitReq = true; this.o.toast(tl.lost && endD >= 80 ? 'Транспорт сбился с маршрута — выходим на ближайшей остановке' : 'Конечная — выходим на ближайшей остановке', 3500); this.renderRide(true); }
       else if (this.time - this.termT > 25 && this.rideT > 3) { this.termT = 0; this.o.toast('Конечная — все выходят'); return this.alight(); }
     } else this.termT = 0;
     if (c.dwell > 0 && c.served && c.served !== this.served0) { // a new stop: the doors open
@@ -768,9 +768,10 @@ export class Control {
   presence(dt) {
     if (this.active) this.send();
     const conf = this.o.conf(); if (!conf || !conf.tg) return;
-    if ((this.pollT -= dt) > 0) return; this.pollT = 5;
-    fetch('/api/presence').then(r => r.ok ? r.json() : null).then(d => {
+    if ((this.pollT -= dt) > 0 || this.pollBusy) return; this.pollT = 5; this.pollBusy = true; // one poll in flight; an older snapshot never rolls anything back
+    fetch('/api/presence', { signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.json() : null).then(d => {
       if (!d || !Array.isArray(d.players)) return;
+      if (d.now) { if (this.pollNow && d.now < this.pollNow) return; this.pollNow = d.now; }
       const now = performance.now(), seen = new Set(), off = d.now ? Date.now() - d.now : 0, awaySeen = new Set();
       for (const p of d.players) {
         const k = String(p.n).toLowerCase();
@@ -779,12 +780,12 @@ export class Control {
           awaySeen.add(k);
           const t0 = p.ts + off + (p.m === 'away' ? 0 : 20e3), was = p.m === 'away' ? (p.veh && p.veh.was) || 'walk' : p.m;
           const o = this.away.get(k);
-          if (!o || o.x !== p.x || o.y !== p.y || Math.abs(o.t0 - t0) > 30e3) this.away.set(k, { n: p.n, x: p.x, y: p.y, t0, was });
+          if (!o || o.x !== p.x || o.y !== p.y || Math.abs(o.t0 - t0) > 30e3) this.away.set(k, { n: p.n, x: p.x, y: p.y, t0, ts: p.ts, was });
           continue;
         }
         seen.add(k);
         const o = this.pres.get(k);
-        if (o && o.ts === p.ts) continue;
+        if (o && o.ts >= p.ts) continue;
         const cur = o ? this.presPos(o, now) : { x: p.x, y: p.y };
         // the trail of the last seconds (the reporter samples it as it goes): played back a few seconds late, the figure
         // follows the very pavements they walked instead of a straight line between two reports
@@ -810,7 +811,7 @@ export class Control {
         }
         for (const k of [...this.cars.keys()]) if (!keep.has(k) && !(this.car && this.cars.get(k) === this.car.rec)) this.cars.delete(k);
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { this.pollBusy = false; });
   }
   presPos(o, now) {
     const B = o.buf;
