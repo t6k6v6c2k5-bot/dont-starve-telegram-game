@@ -20,6 +20,7 @@ import { Social } from './kr/social.js';
 import { Chat } from './kr/chat.js';
 import { Hangouts } from './kr/hangout.js';
 import { Routine, drawBag, drawDog, poisFor, kyivHourNow } from './kr/routine.js';
+import { Control } from './kr/control.js'; // walk your own character, ride the trolleybuses
 import { loadWeather, WEATHER, weatherLabel, onWeather } from './kr/weather.js';
 import { initSound, updateSound, setMuted, isMuted } from './kr/sound.js';
 import { ambientStep, ambientItems, drawAmbientGround, drawAmbientAir, drawAmbientNight, drawAmbientScreen, drawAmbientTop, ambientTap, lampK, treeShake, noteLitBuildings, WIN_TAPS } from './kr/ambient.js';
@@ -315,6 +316,7 @@ const flatY = h => h.y - (h.floor * 3 + 1.5) * K;
 function onTap(sx, sy) {
   const p = toWorld(sx, sy);
   if (picking) return pickHouseAt(p, sy);
+  if (control.tap(p, cam.z)) return; // in control mode a tap walks there
   const sr = social.hit(p, cam.z); if (sr) { select(sr.u, false); return; } // a tap on a player's character
   if (ambientTap(p, cam.z, life, performance.now() / 1000, nightAmount())) return; // a passer-by, a car, pigeons, a window, a tree
   let best = null, bd = 26 / cam.z + 2;
@@ -590,6 +592,7 @@ function frame(now) {
     if (Math.hypot(fling.vx, fling.vy) < 0.02) fling = null;
   }
   if (TIMELAPSE) timelapse(now);
+  control.camera(dt); // in control mode the camera follows the character / the vehicle you ride
   clampCam();
   const z = cam.z, W = innerWidth, H = innerHeight;
   const v = { x0: cam.x - W / 2 / z, y0: cam.y - H / 2 / z, x1: cam.x + W / 2 / z, y1: cam.y + H / 2 / z };
@@ -623,6 +626,7 @@ function frame(now) {
   // ---- living layer
   { const hr = kyivHour(); life.density = hr < 5 ? 0.3 : hr < 6.5 ? 0.55 : hr < 9.5 ? 1.35 : hr < 16.5 ? 1 : hr < 19.5 ? 1.35 : hr < 22 ? 0.85 : 0.5; } // rush hours and the empty night streets
   life.update(dt, v, z, now);
+  control.update(dt, time, v, z);
   const items = [], lampsVis = [], smokeSrc = [], winLights = [], cutaways = [];
   const tilesV = z >= VEC_MIN ? tilesIn(v.x0 - 20, v.y0 - 10, v.x1 + 20, v.y1 + 140).map(([i, j]) => getTile(i, j)).filter(Boolean) : [];
   const inV = (x, y, m = 6) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
@@ -687,12 +691,13 @@ function frame(now) {
   for (const b of life.balls) items.push({ y: Math.max(b.y0, b.y1), ball: b });
   { // the players' day (kr/routine.js): at home, out for a walk, to the ATB, to the stop; the old stroll is the fallback
     const seen = [];
+    control.items(items, inV, time, z, social); // your own character under control, and players others steer (kr/control.js)
     hangouts.items(items, inV, time, social, z); // players out for a coffee / a drink / a walk together (kr/hangout.js) replace their routine
-    if (z >= 2.5) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null && inV(h.ex, h.ey, 330) && !hangouts.busy(r)) {
+    if (z >= 2.5) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null && inV(h.ex, h.ey, 330) && !hangouts.busy(r) && !control.busy(r)) {
       let a = routine.at(r, h, time, life.cars); if (a && a.fallback) a = night < 0.55 && z >= 3 ? strollAt(r, h, time) : null;
       if (a && inV(a.x, a.y, 4)) { items.push({ y: a.y, av: a }); social.track(r, a); seen.push({ r, a }); }
     }
-    if (selected && selected.tg && selected.home && !$('card').hidden) { if (!seen.some(o => o.r === selected) && !hangouts.busy(selected)) routine.at(selected, selected.home, time, null); $('card-now').textContent = selected.now || '…'; }
+    if (selected && selected.tg && selected.home && !$('card').hidden) { if (!seen.some(o => o.r === selected) && !hangouts.busy(selected) && !control.busy(selected)) routine.at(selected, selected.home, time, null); $('card-now').textContent = selected.now || '…'; }
     routine.frame(seen, social);
   }
   if (!BAKE && !frame.force && !VIDEO) { // spend this frame's sprite budget on the houses nearest the middle of the screen first
@@ -804,6 +809,7 @@ function frame(now) {
   hangouts.draw(ctx, time, z, v, social); chat.draw(ctx, time, z, v, social.cur); // mood emojis, hangout chatter, chat speech bubbles (before social.draw swaps its frame)
   drawAmbientTop(ctx, time); // speech bubbles of the passers-by
   social.draw(ctx, time, z, v); // greetings between players: bubbles, snowballs, friends' windows
+  control.draw(ctx, M, time, z, v); // stop signs, route numbers, the way you walk
 
   // ---- screen-space finish: snowfall, grade, vignette, labels
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1035,6 +1041,7 @@ const routine = new Routine();
 const social = new Social({ api, me: () => me, inTg, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 const DEMO_LIFE = params.has('demo_life'); // canned chat + two hangouts near the camera, for screenshots outside Telegram
 const chat = new Chat({ api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
+const control = new Control({ life, cam, canvas, toast, buzz, api, me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, live: () => !!(me.conf && 'channel' in me.conf) });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
@@ -1267,6 +1274,6 @@ if (!TIMELAPSE && !BAKE) {
 $('loading').remove();
 if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 if (!BAKE) requestAnimationFrame(frame);
-window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts };
+window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts, control };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
 $('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });
