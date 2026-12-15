@@ -166,7 +166,39 @@ function decodeTile(i, j, raw) {
   }
   t.plots = (raw.g || []).map(g => { const ring = ringOf(g[2], ox, oy, q); return { type: g[0], n: g[1], ring, path: pathOf([ring], true), bb: bboxOf(ring) }; });
   yardify(t);
+  clearPaved(t);
   return t;
+}
+// trees and small yard props never stand on a carriageway or in a car park: OSM tree points and generated yard
+// points that fall there are nudged off to the nearest free verge (up to 3 m), or dropped
+const PAVED_KINDS = new Set(['tree', 'yard_tree', 'bins', 'bench', 'play', 'swing', 'slide', 'rack', 'woodpile', 'snowman', 'grannies', 'garden']);
+const CAR_ROAD = new Set(['pri', 'sec', 'ter', 'res', 'svc']);
+function pavedAt(t, x, y, m) {
+  for (const r of t.roads) {
+    if (!CAR_ROAD.has(r.cls) || r.flags & 2) continue;
+    const p = r.pts, lim = r.w / 2 + m;
+    for (let i = 2; i < p.length; i += 2) {
+      const ax = p[i - 2], ay = p[i - 1], dx = p[i] - ax, dy = p[i + 1] - ay;
+      if (Math.min(ax, p[i]) - lim > x || Math.max(ax, p[i]) + lim < x || Math.min(ay, p[i + 1]) - lim > y || Math.max(ay, p[i + 1]) + lim < y) continue;
+      const L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      if (Math.hypot(ax + dx * u - x, ay + dy * u - y) < lim) return true;
+    }
+  }
+  for (const a of t.areas) if (a.cls === 'parking' && x > a.bb[0] && x < a.bb[2] && y > a.bb[1] && y < a.bb[3] && inRing(a.rings[0], x, y)) return true;
+  return false;
+}
+function clearPaved(t) {
+  const out = [];
+  for (const p of t.pts) {
+    if (!PAVED_KINDS.has(p.kind) || p.kind === 'garden' && !p.x1) { out.push(p); continue; }
+    const tree = p.kind === 'tree' || p.kind === 'yard_tree', m = tree ? 0.6 + Math.min(1.2, (p.r || 1.5) * 0.25) : p.kind === 'bins' ? 2.2 : 0.9;
+    if (!pavedAt(t, p.x, p.y, m)) { out.push(p); continue; }
+    if (p.kind === 'garden') continue;
+    let ok = false;
+    for (const d of [1.5, 3]) { for (let k = 0; k < 8 && !ok; k++) { const a = k * Math.PI / 4, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; if (!pavedAt(t, x, y, m)) { p.x = x; p.y = y; ok = true; } } if (ok) break; }
+    if (ok && !(p.kind === 'bins' && noParking(t, p.x, p.y, null))) out.push(p);
+  }
+  t.pts = out;
 }
 
 // ---------------------------------------------------------------- courtyard details derived from the blocks
