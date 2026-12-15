@@ -282,16 +282,40 @@ export class Control {
     if (this.mode === 'ride' || this.mode === 'board' || this.mode === 'alight') return false;
     if (this.mode === 'drive') { this.o.buzz('light'); this.nav = { x: p.x, y: p.y, label: 'Точка на карте' }; this.mark = { x: p.x, y: p.y, t: this.time }; if (this.auto) this.startAuto(this.nav, false); return true; } // a new goal: the autopilot re-plans, it never keeps driving to the old one
     if (onCar(mine)) { this.o.buzz('sel'); this.carBtn(); return true; }
+    { const V = this.vehAt(p); if (V) { this.tapVehicle(V); return true; } } // a bus or trolleybus: get on it, never walk off the stop
     for (const S of (this.stopsVis || []).slice().reverse()) if (Math.abs(p.x - S.px) < 1.6 + 14 / z && p.y < S.py + 0.5 + 6 / z && p.y > S.py - 5.5 - 16 / z) { this.o.buzz('sel'); this.homePlan = null; this.goStop(S); return true; }
     if (this.o.hit(p)) return false; // a player: their card as usual
     this.o.buzz('light');
-    this.homePlan = null; this.afterAlight = null; // my own tap: whatever plan there was is off
+    this.homePlan = null; this.afterAlight = null; this.wantBoard = null; // my own tap: whatever plan there was is off
     if ((this.mode === 'walk' || this.mode === 'wait') && Math.hypot(p.x - this.av.x, p.y - this.av.y) > 300) { this.mark = { x: p.x, y: p.y, t: this.time }; this.offerWays(p.x, p.y, {}, 'Точка на карте'); return true; } // far: how to get there
     this.walkTo(p.x, p.y);
     this.mark = { x: p.x, y: p.y, t: this.time };
     return true;
   }
+  vehAt(p) { // a line vehicle under the finger (the body stands about 3 m tall: the tap lands above its ground point)
+    let best = null, bd = 1e9;
+    for (const c of this.o.life.cars) {
+      if ((c.type !== 'bus' && c.type !== 'trolley') || c.rider || !this.T.label(c) || (c.tl && c.tl.depot)) continue;
+      const qx = p.x - c.x, qy = p.y + 1.2 - c.y, al = qx * c.dx + qy * c.dy, la = -qx * c.dy + qy * c.dx;
+      if (Math.abs(al) < 6.5 && Math.abs(la) < 3.4) { const d = Math.hypot(qx, qy); if (d < bd) { bd = d; best = c; } }
+    }
+    return best;
+  }
+  tapVehicle(c) {
+    const lab = this.T.label(c), name = lab.text + (lab.to ? ' → ' + lab.to : '');
+    if (this.mode === 'wait' && this.stop && c.dwell > 0 && (this.T.dwellingAt(c, this.stop) || Math.hypot(c.x - this.stop.px, c.y - this.stop.py) < 25)) { this.o.buzz('sel'); this.homePlan = null; return this.board(c); }
+    if (this.mode === 'wait') { this.o.buzz('light'); this.o.toast(c.dwell > 0 ? name + ' стоит не у этой остановки' : name + ' — сядешь, когда остановится и откроет двери', 3000); return; }
+    if (this.mode !== 'walk') return;
+    let S = null; // stopped at a stop near me: walk there and get on if it still waits
+    if (c.dwell > 0) for (const q of this.T.stopsIn({ x0: c.x - 30, y0: c.y - 30, x1: c.x + 30, y1: c.y + 30 })) { const Q = this.T.stopInfo(q); if (this.T.dwellingAt(c, Q)) { S = Q; break; } }
+    if (!S) { let bd = 120; for (const q of this.T.stopsIn({ x0: c.x - 120, y0: c.y - 120, x1: c.x + 120, y1: c.y + 120 })) { const Q = this.T.stopInfo(q); if (!Q.lines.some(o => o.L.ref === lab.ref && o.L.t === lab.t)) continue; const d = Math.hypot(Q.x - this.av.x, Q.y - this.av.y); if (d < bd) { bd = d; S = Q; } } }
+    this.o.buzz('sel');
+    if (!S) { this.o.toast(name + '. Садятся на остановке — нажми на знак 🚏', 3500); return; }
+    this.homePlan = null; this.wantBoard = { t: lab.t, ref: lab.ref, S: S.p };
+    this.o.toast(`🚏 Иду на ост. ${S.name} — сяду в ${lab.text}`, 3500); this.goStop(S);
+  }
   goStop(S) {
+    if (this.wantBoard && this.wantBoard.S !== S.p) this.wantBoard = null;
     if (this.homePlan && this.homePlan.S && this.homePlan.S.p !== S.p) this.homePlan = null;
     if (this.mode === 'wait' && this.stop === S) return;
     const a = this.av;
@@ -540,6 +564,7 @@ export class Control {
     const html = `<button class="x" data-k="close" aria-label="Уйти с остановки">✕</button><h3>🚏 ${esc(S.name)}</h3><div class="sub">${lines.length ? 'Здесь останавливаются: ' + esc(lines.join(', ')) : 'Маршрутки по улице'}</div><div class="ctl-hint">${hint}</div>${rows.join('')}`;
     if (this.ui.sheet.dataset.h !== html) { this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; }
     if (open) { this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet'); }
+    if (this.wantBoard && this.wantBoard.S === S.p) { const W = this.wantBoard, o = arr.find(o => o.here && o.lab.ref === W.ref && o.lab.t === W.t); if (o) { this.wantBoard = null; return this.board(o.c); } } // the one I tapped on the street
     // going home by a chosen line: get on it by yourself
     if (this.homePlan && (!this.homePlan.S || (this.stop && this.stop.p === this.homePlan.S.p))) { const o = arr.find(o => o.here && o.lab.ref === this.homePlan.ref && o.lab.t === this.homePlan.t); if (o) this.board(o.c); }
   }
