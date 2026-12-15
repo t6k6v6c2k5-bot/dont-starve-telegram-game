@@ -238,10 +238,8 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
         const sd = i ? 1 : -1, x = s.x + s.ux * 0.55 * sd, y = s.y + s.uy * 0.55 * sd, dir = (s.ux * -sd) > 0 ? 'right' : 'left', seed = (s.seed * (i + 3)) >>> 0;
         const turn = Math.floor((time + (s.seed % 13)) / 3.2) % 2 === i; // they take turns talking
         const p = { x, y, scene: s, S: st(s.key + i, () => ({})), say: PHRASES, s: 1 };
-        p.draw = ctx => drawAct(ctx, p.x, p.y, seed, p.S.wave > time ? 'wave' : turn ? 'talk' : 'sit', p.S.wave > time ? Math.floor(time * 5) : turn ? Math.floor(time * 2.6 + i) : 0, dir, {}) && 0;
-        if (!turn && p.S.wave <= time) p.draw = ctx => drawAct(ctx, p.x, p.y, seed, 'talk', 3, dir, {}); // listening: hands still
-        if (!(p.S.wave > time) && turn) p.draw = ctx => drawAct(ctx, p.x, p.y, seed, 'talk', Math.floor(time * 2.6 + i), dir, {});
-        if (p.S.wave > time) p.draw = ctx => drawAct(ctx, p.x, p.y, seed, 'wave', Math.floor(time * 5), dir, {});
+        p.draw = ctx => p.S.wave > time ? drawAct(ctx, p.x, p.y, seed, 'wave', Math.floor(time * 5), dir, {})
+          : drawAct(ctx, p.x, p.y, seed, 'talk', turn ? Math.floor(time * 2.6 + i) : 3, dir, {}); // the other one listens, hands still
         people.push(p);
       }
     } else if (s.kind === 'shovel') {
