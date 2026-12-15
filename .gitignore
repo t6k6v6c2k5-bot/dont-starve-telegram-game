@@ -3,3 +3,4 @@ node_modules/
 __pycache__/
 city/promo/*.mp4
 city/.prev-bundles/
+.ai/handoff/*.log

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Run a Codex task in an isolated worktree: tools/codex-task.sh <id>
+# Reads .ai/tasks/<id>.md, works on branch codex/<id>, writes .ai/handoff/<id>.result.md.
+set -euo pipefail
+id="$1"; root="$(git rev-parse --show-toplevel)"
+task="$root/.ai/tasks/$id.md"; [ -f "$task" ] || { echo "no $task"; exit 1; }
+wt="${CODEX_WT:-/tmp/codex-wt}/$id"
+git -C "$root" worktree remove --force "$wt" 2>/dev/null || true
+git -C "$root" worktree add -B "codex/$id" "$wt" HEAD
+mkdir -p "$wt/.ai/tasks" "$wt/.ai/handoff"; cp "$task" "$wt/.ai/tasks/"
+cd "$wt"
+codex exec --sandbox workspace-write --skip-git-repo-check -C "$wt" \
+  "Read AGENTS.md and .ai/NOTES.md, then do the task in .ai/tasks/$id.md.
+When done: commit your changes on the current branch (git add -A && git commit), and write
+.ai/handoff/$id.result.md (what changed, files, how verified, open questions) and commit it too.
+Do not push, deploy, or touch secrets." | tee "$root/.ai/handoff/$id.log"
+cp "$wt/.ai/handoff/$id.result.md" "$root/.ai/handoff/" 2>/dev/null || true
+echo "--- diff: git diff HEAD...codex/$id"
+git -C "$root" diff --stat "HEAD...codex/$id"
