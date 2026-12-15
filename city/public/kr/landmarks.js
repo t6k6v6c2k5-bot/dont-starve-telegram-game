@@ -2,6 +2,7 @@
 // generic facade: own walls, cladding, canopies, signs, roof and grounds.
 import { K, P, quad, fq, box, shade } from './facade.js';
 import { kyivOffset } from './schedule.js';
+import { WEATHER } from './weather.js';
 
 export const LM_HEIGHT = { 1: 4.6, 2: 5.2, 3: 3.6 };
 export const LM_PAD = { 1: 9, 2: 6, 3: 14, 4: 4 };
@@ -182,21 +183,35 @@ function flowerClock(ctx, b, s, emi) {
     if (Math.sin((a0 + a1) / 2) < -0.05) continue; // only the front half shows
     const x0 = c.x + Math.cos(a0) * Rp, y0 = c.y + Math.sin(a0) * Rp, x1 = c.x + Math.cos(a1) * Rp, y1 = c.y + Math.sin(a1) * Rp;
     const L = 0.75 + 0.25 * Math.sin((a0 + a1) / 2) - 0.1 * Math.cos((a0 + a1) / 2);
-    ctx.fillStyle = emi ? (i % 2 ? '#ffe6b0' : 'rgba(0,0,0,0)') : shade(i % 2 === 0 ? '#e8ecef' : i % 7 === 3 ? '#4f6f82' : '#2f6db5', L); // white pilasters, blue poster panels, glazed doors
+    if (emi) { // night: only the glazed doors and a few lit poster boxes glow, inset in their panel
+      if ((i % 7 !== 3 && i % 4 !== 1) || Math.sin((a0 + a1) / 2) < 0.6) continue;
+      const ix0 = x0 + (x1 - x0) * 0.2, iy0 = y0 + (y1 - y0) * 0.2, ix1 = x0 + (x1 - x0) * 0.8, iy1 = y0 + (y1 - y0) * 0.8;
+      ctx.fillStyle = i % 7 === 3 ? 'rgba(255,214,150,.8)' : 'rgba(150,200,255,.55)';
+      ctx.beginPath(); ctx.moveTo(ix0, iy0 - 0.3 * K); ctx.lineTo(ix1, iy1 - 0.3 * K); ctx.lineTo(ix1, iy1 - 2.6 * K); ctx.lineTo(ix0, iy0 - 2.6 * K); ctx.closePath(); ctx.fill();
+      continue;
+    }
+    ctx.fillStyle = shade(i % 2 === 0 ? '#e8ecef' : i % 7 === 3 ? '#4f6f82' : '#2f6db5', L); // white pilasters, blue poster panels, glazed doors
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - Hp * K); ctx.lineTo(x0, y0 - Hp * K); ctx.closePath(); ctx.fill();
   }
   drawClockDial(ctx, b, emi);
   return true;
 }
 export function drawClockDial(ctx, b, emi) {
-  // after the Wikimedia photos and the satellite: the dial faces east toward просп. Металургів, 12 and the LED board at
-  // the high west edge, tilted about 11°; in winter dress a near-black green dial with white snowflakes
-  const r = b.rings[0], c = centroid(r), Hp = 3.6, R = 11, tilt = 0.19;
-  // a point on the dial: clock angle a (clockwise from 12), radius rr; 12 is west, 3 is north (as seen from the east)
-  const dial = (a, rr, lift = 0) => { const u = Math.cos(a) * rr, v = Math.sin(a) * rr, z = Hp + 0.6 + (u + R) * Math.sin(tilt) + lift; return [c.x - u * Math.cos(tilt), c.y - v - z * K]; };
+  // the real dial faces east toward просп. Металургів, but the map is seen from the south, so it is turned to the
+  // viewer: 12 and the LED board at the high far (north) edge, tilted about 11°; winter dress: dark green, snowflakes
+  const r = b.rings[0], c = centroid(r), Hp = 3.6, R = 11, tilt = 0.19, ct = Math.cos(tilt), st = Math.sin(tilt);
+  // a point on the dial: clock angle a (clockwise from 12), radius rr; 12 is north (up), 3 is east (right)
+  const dial = (a, rr, lift = 0) => { const u = Math.cos(a) * rr, v = Math.sin(a) * rr, z = Hp + 0.6 + (u + R) * st + lift; return [c.x + v, c.y - u * ct - z * K]; };
   const ring = (rr, lift = 0) => { ctx.beginPath(); for (let k = 0; k <= 64; k++) ctx.lineTo(...dial(k / 64 * Math.PI * 2, rr, lift)); ctx.closePath(); };
   if (!emi) {
     const ms = Date.now(), now = new Date(ms + kyivOffset(ms) * 60000);
+    // the 9 m LED board on two posts behind the high (north) edge: date, time and the real temperature
+    { const zb = Hp + 0.6 + 2 * R * st, top = zb + 2.9, by = c.y - (R + 0.8) * ct, Y = z => by - z * K;
+      ctx.fillStyle = '#5f656a'; for (const v of [-3.6, 3.6]) ctx.fillRect(c.x + v - 0.09, Y(top), 0.18, (top - zb + 0.6) * K);
+      ctx.fillStyle = '#111417'; ctx.fillRect(c.x - 4.5, Y(top + 0.5), 9, 1.5 * K);
+      ctx.fillStyle = '#2a2f33'; ctx.fillRect(c.x - 4.5, Y(top + 0.5) + 1.5 * K, 9, 0.12);
+      const t = Math.round(WEATHER.t ?? 0), dt = `${String(now.getUTCDate()).padStart(2, '0')}.${String(now.getUTCMonth() + 1).padStart(2, '0')}  ${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}  ${t > 0 ? '+' : ''}${t}°C`;
+      ctx.fillStyle = '#ff8a2a'; ctx.font = 'bold 0.8px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(dt, c.x, Y(top + 0.5) + 0.75 * K); }
     ctx.fillStyle = '#7d8388'; ring(R + 0.6); ctx.fill();             // grey rim fascia, 0.6 m
     ctx.fillStyle = '#1d3326'; ring(R); ctx.fill();                   // winter dial: near-black green
     ctx.fillStyle = 'rgba(240,245,250,.18)'; ring(R); ctx.fill();     // a dusting of snow
@@ -221,12 +236,6 @@ export function drawClockDial(ctx, b, emi) {
     hand(((now.getUTCHours() % 12) + now.getUTCMinutes() / 60) / 12 * Math.PI * 2, 7.6, 0.6);
     hand((now.getUTCMinutes() + now.getUTCSeconds() / 60) / 60 * Math.PI * 2, 10.2, 0.45);
     { const [x, y] = dial(0, 0, 0.7); ctx.fillStyle = '#d9dcde'; ctx.beginPath(); ctx.ellipse(x, y, 0.5, 0.45, 0, 0, 7); ctx.fill(); }
-    // the 9 m LED board on its frame at the high (west) edge; date, time and temperature
-    const top = Hp + 0.6 + 2 * R * Math.sin(tilt) + 2.6, bx = c.x - (R + 1.2) * Math.cos(tilt);
-    ctx.fillStyle = '#5f656a'; for (const v of [-4.3, 4.3]) ctx.fillRect(bx - 0.08, c.y + v - top * K, 0.16, (top - Hp) * K);
-    ctx.fillStyle = '#111417'; ctx.beginPath(); ctx.moveTo(bx - 0.4, c.y - 4.5 - top * K); ctx.lineTo(bx + 0.4, c.y - 4.5 - top * K); ctx.lineTo(bx + 0.4, c.y + 4.5 - top * K); ctx.lineTo(bx - 0.4, c.y + 4.5 - top * K); ctx.closePath(); ctx.fill();
-    ctx.save(); ctx.translate(bx, c.y - top * K); ctx.rotate(Math.PI / 2); ctx.fillStyle = '#ff8a2a'; ctx.font = 'bold 0.62px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`${String(now.getUTCDate()).padStart(2, '0')}.${String(now.getUTCMonth() + 1).padStart(2, '0')} ${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')} -3°C`, 0, 0); ctx.restore();
   } else {
     ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 0.2; ring(R + 0.6, 0.05); ctx.stroke();       // red LED strip along the rim
     for (let k = 0; k < 64; k++) { const [x, y] = dial(k / 64 * Math.PI * 2, R - 0.4, 0.15); ctx.fillStyle = ['#7ad0ff', '#ffffff'][k % 2]; ctx.fillRect(x - 0.1, y - 0.1, 0.2, 0.2); } // blue garland lights
