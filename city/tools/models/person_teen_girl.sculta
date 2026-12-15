@@ -1,0 +1,15 @@
+# person: teen woman
+# A schoolgirl: a long fitted puffer, a big knit hat with a pompom, a backpack, leggings, chunky white boots.
+_A = 26
+_hz = 0.8 + _bob
+_r = 0.14
+_hd = _hz + 0.72
+_C = (0.72, 0.72, 0.72)
+legs = union([leg(-0.065, _hz, 0.4, 0.39, 0.058, lega(_A), legk(32, 1), "legs_x", (0.25, 0.24, 0.26), "fix_boot", (0.88, 0.86, 0.84), bh=0.15), leg(0.065, _hz, 0.4, 0.39, 0.058, -lega(_A), legk(32, -1), "legs_x", (0.25, 0.24, 0.26), "fix_boot", (0.88, 0.86, 0.84), bh=0.15)])
+coat = union([torso(_hz - 0.05, _hz + 0.46, 0.18, 0.13, "coat_puffer", _C), skirt(_hz - 0.35, _hz, 0.17, 0.125, 1.15, "coat_puffer", _C)])
+arms = union([arm(-0.18, _hz + 0.42, 0.26, 0.24, 0.058, lega(-_A * 0.7), "coat_puffer", _C, "skin_x", (0.95, 0.8, 0.7), o=4), arm(0.18, _hz + 0.42, 0.26, 0.24, 0.058, lega(_A * 0.7), "coat_puffer", _C, "skin_x", (0.95, 0.8, 0.7), o=-4)])
+pack = box(0.28, 0.13, 0.34, at=(0, 0.18, _hz + 0.25)) | bevel(all, 0.03) | mat("acc_ripstop", color=(0.65, 0.65, 0.65))
+head = face(_hd, _r, (0.95, 0.8, 0.7))
+eye = eyes(_hd, _r)
+hairs = union([hair(_hd, _r, "hair_x", (0.6, 0.45, 0.3), fr=0.3, back=0.4, k=1.08), hairlong(_hd, _r, 0.36, "hair_x", (0.6, 0.45, 0.3))])
+hat = union([beanie(_hd, _r * 1.05, "hat_knit", (0.75, 0.75, 0.75), h=1.15), pompom(_hd + 0.03, _r * 1.2, "hat_knit", (0.75, 0.75, 0.75))])

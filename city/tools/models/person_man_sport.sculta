@@ -1,0 +1,15 @@
+# person: adult man
+# A lad from the district: a black tracksuit with three white stripes, a short padded vest, a kepka, trainers.
+_A = 28
+_hz = 0.87 + _bob
+_r = 0.145
+_hd = _hz + 0.79
+_C = (0.7, 0.7, 0.7)
+legs = union([leg(-0.085, _hz, 0.44, 0.42, 0.072, lega(_A), legk(36, 1), "legs_jersey", (0.3, 0.3, 0.32), "fix_sneaker", (0.9, 0.9, 0.88), bh=0.08), leg(0.085, _hz, 0.44, 0.42, 0.072, -lega(_A), legk(36, -1), "legs_jersey", (0.3, 0.3, 0.32), "fix_sneaker", (0.9, 0.9, 0.88), bh=0.08)])
+lstripes = union([box(0.02, 0.02, 0.8, at=(d * 0.16, 0, 0.45)) for d in [-1, 1]]) | mat("fix_stripe", color=(0.95, 0.95, 0.95))
+vest = torso(_hz - 0.08, _hz + 0.54, 0.22, 0.15, "coat_puffer", _C)
+arms = union([arm(-0.22, _hz + 0.5, 0.3, 0.28, 0.068, lega(-_A * 0.8), "legs_jersey", (0.3, 0.3, 0.32), "skin_x", (0.9, 0.72, 0.6), o=5), arm(0.22, _hz + 0.5, 0.3, 0.28, 0.068, lega(_A * 0.8), "legs_jersey", (0.3, 0.3, 0.32), "skin_x", (0.9, 0.72, 0.6), o=-5)])
+head = face(_hd, _r, (0.9, 0.72, 0.6))
+eye = eyes(_hd, _r)
+hairs = hair(_hd, _r, "hair_x", (0.25, 0.2, 0.15), fr=0.3, back=0.15, k=1.03)
+cap = flatcap(_hd, _r, "hat_leather", (0.6, 0.6, 0.6))

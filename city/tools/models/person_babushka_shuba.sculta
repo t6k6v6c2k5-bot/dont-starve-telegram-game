@@ -1,0 +1,16 @@
+# person: old woman
+# An older lady in a long fur coat (shuba) and a tall fur hat, a string bag of groceries; slow, upright.
+_A = 14
+_hz = 0.76 + _bob * 0.5
+_r = 0.145
+_hd = _hz + 0.76
+_C = (0.7, 0.7, 0.7)
+legs = union([leg(-0.08, _hz, 0.38, 0.37, 0.07, lega(_A), legk(18, 1), "legs_x", (0.4, 0.37, 0.35), "fix_boot", (0.14, 0.1, 0.09), bh=0.15), leg(0.08, _hz, 0.38, 0.37, 0.07, -lega(_A), legk(18, -1), "legs_x", (0.4, 0.37, 0.35), "fix_boot", (0.14, 0.1, 0.09), bh=0.15)])
+coat = union([torso(_hz - 0.03, _hz + 0.52, 0.25, 0.19, "coat_fur", _C, b=0.05), skirt(_hz - 0.55, _hz, 0.24, 0.185, 1.25, "coat_fur", _C)])
+_ba = lega(_A * 0.6)
+arms = union([arm(-0.245, _hz + 0.46, 0.27, 0.25, 0.085, lega(-_A * 0.6), "coat_fur", _C, "fix_glove", (0.2, 0.15, 0.13), o=6), arm(0.245, _hz + 0.46, 0.27, 0.25, 0.085, _ba, "coat_fur", _C, "fix_glove", (0.2, 0.15, 0.13), e=8, o=-6)])
+groceries = carry(0.27, _hz + 0.46, 0.56, _ba, 0.2, 0.22, 0.2, "acc_knit", (0.7, 0.7, 0.7))
+head = face(_hd, _r, (0.92, 0.77, 0.68))
+eye = eyes(_hd, _r)
+hairs = hair(_hd, _r, "hair_x", (0.75, 0.73, 0.7), fr=0.25, back=0.3)
+hat = furhat(_hd, _r, "hat_fur", (0.7, 0.7, 0.7), h=1.1)

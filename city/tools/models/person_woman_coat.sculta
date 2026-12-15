@@ -1,0 +1,17 @@
+# person: adult woman
+# A woman in her fifties: a belted wool coat to the knee, a knit beret, a handbag on the arm, low boots.
+_A = 20
+_hz = 0.82 + _bob
+_r = 0.145
+_hd = _hz + 0.77
+_C = (0.7, 0.7, 0.7)
+legs = union([leg(-0.075, _hz, 0.41, 0.4, 0.068, lega(_A), legk(26, 1), "legs_x", (0.3, 0.27, 0.27), "fix_boot", (0.16, 0.12, 0.1), bh=0.15), leg(0.075, _hz, 0.41, 0.4, 0.068, -lega(_A), legk(26, -1), "legs_x", (0.3, 0.27, 0.27), "fix_boot", (0.16, 0.12, 0.1), bh=0.15)])
+coat = union([torso(_hz - 0.05, _hz + 0.5, 0.215, 0.16, "coat_tweed", _C, b=0.03), skirt(_hz - 0.42, _hz, 0.205, 0.155, 1.2, "coat_tweed", _C)])
+belt = cyl(0.218, 0.05, segs=16, z0=_hz + 0.08) | scale(1, 0.75, 1) | mat("acc_leather", color=(0.6, 0.6, 0.6))
+collar = torus(0.09, 0.045, segs=16, rings=8) | move(0, 0, _hz + 0.52) | mat("coat2_fur", color=(0.6, 0.55, 0.5))
+arms = union([arm(-0.215, _hz + 0.45, 0.28, 0.26, 0.068, lega(-_A * 0.7), "coat_tweed", _C, "fix_glove", (0.2, 0.15, 0.13), o=4), arm(0.215, _hz + 0.45, 0.28, 0.26, 0.068, -10, "coat_tweed", _C, "fix_glove", (0.2, 0.15, 0.13), e=80, o=-8)])
+handbag = box(0.08, 0.24, 0.18, at=(0.27, -0.05, _hz + 0.12)) | mat("acc_leather", color=(0.6, 0.6, 0.6))
+head = face(_hd, _r, (0.93, 0.77, 0.68))
+eye = eyes(_hd, _r)
+hairs = hair(_hd, _r, "hair_x", (0.45, 0.3, 0.2), fr=0.25, back=0.35, k=1.1)
+beret = sphere(_r * 1.25, segs=16) | scale(1.05, 1.05, 0.42) | rot(0, 8, 0) | move(0.02, 0.02, _hd + _r * 0.72) | mat("hat_knit", color=(0.75, 0.75, 0.75))

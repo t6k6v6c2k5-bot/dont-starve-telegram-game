@@ -1,0 +1,17 @@
+# person: adult man
+# An office worker: a long dark wool overcoat, a plaid scarf, bare head with short hair, a briefcase.
+_A = 24
+_hz = 0.9 + _bob
+_r = 0.145
+_hd = _hz + 0.82
+_C = (0.7, 0.7, 0.7)
+legs = union([leg(-0.085, _hz, 0.45, 0.44, 0.07, lega(_A), legk(30, 1), "legs_x", (0.5, 0.5, 0.52), "fix_shoe", (0.1, 0.08, 0.07), bh=0.08), leg(0.085, _hz, 0.45, 0.44, 0.07, -lega(_A), legk(30, -1), "legs_x", (0.5, 0.5, 0.52), "fix_shoe", (0.1, 0.08, 0.07), bh=0.08)])
+coat = union([torso(_hz - 0.05, _hz + 0.56, 0.215, 0.145, "coat_tweed", _C), skirt(_hz - 0.42, _hz, 0.2, 0.14, 1.12, "coat_tweed", _C)])
+buttons = [box(0.025, 0.02, 0.025, at=(0.05, -0.15, _hz + 0.12 + i * 0.12)) for i in range(3)] | mat("fix_button", color=(0.12, 0.1, 0.1))
+sc = scarf(_hz + 0.57, 0.09, "hue_plaid", (0.8, 0.3, 0.3), end=0.28)
+_ba = lega(_A * 0.6)
+arms = union([arm(-0.22, _hz + 0.5, 0.31, 0.28, 0.07, lega(-_A * 0.7), "coat_tweed", _C, "fix_glove", (0.14, 0.12, 0.12), o=4), arm(0.22, _hz + 0.5, 0.31, 0.28, 0.07, _ba, "coat_tweed", _C, "fix_glove", (0.14, 0.12, 0.12), e=6, o=-4)])
+case = carry(0.24, _hz + 0.5, 0.62, _ba, 0.08, 0.36, 0.26, "acc_leather", (0.6, 0.6, 0.6))
+head = face(_hd, _r, (0.92, 0.75, 0.64))
+eye = eyes(_hd, _r)
+hairs = hair(_hd, _r, "hair_x", (0.3, 0.22, 0.16), fr=0.4, back=0.25, k=1.07)

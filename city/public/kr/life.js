@@ -15,10 +15,11 @@ export function setPeopleSheet(img, m) { sheetImg = img; FW = m.frameW; FH = m.f
 const COATS = ['#2c3340', '#5a2a35', '#3b4a3a', '#6b4a33', '#24415f', '#7a2f2f', '#4d4d55', '#8a6a3c', '#2f5d6b', '#b8463d', '#d9a441', '#5f4b8b'];
 const HATS = ['#b8463d', '#2c3340', '#e9e2cf', '#3a6ea5', '#d9a441', '#6b4a33', '#4f7a4c', '#c0c4ca'];
 const tints = new Map();
+const LEGS = [[46, 52, 66], [38, 40, 44], [58, 66, 92], [70, 62, 54]], BOOTS = [30, 28, 28];
 function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 export function personSheet(seed, coatOver) {
   seed = seed >>> 0;
-  const key = (seed % HATS.length) + ':' + (coatOver || (seed >>> 8) % COATS.length);
+  const key = (seed % HATS.length) + ':' + (coatOver || (seed >>> 8) % COATS.length) + ':' + (seed % LEGS.length);
   let cv = tints.get(key);
   if (cv || !sheetImg) return cv || null;
   cv = mkCanvas(sheetImg.width, sheetImg.height);
@@ -31,7 +32,8 @@ export function personSheet(seed, coatOver) {
     const sat = Math.max(r, g, b) - Math.min(r, g, b), lum = (r + g + b) / 3;
     if (sat > 28 || lum < 70) continue;
     const y = ((i / 4) / cv.width | 0) % FH;
-    const col = y < FH * 0.4 ? hat : coat, k = lum / 200;
+    // hat/hair on top, the coat in the middle, dark trousers and boots below: not one colour head to toe
+    const col = y < FH * 0.4 ? hat : y > FH * 0.74 ? (y > FH * 0.9 ? BOOTS : LEGS[seed % LEGS.length]) : coat, k = lum / 200;
     px[i] = Math.min(255, col[0] * k); px[i + 1] = Math.min(255, col[1] * k); px[i + 2] = Math.min(255, col[2] * k);
   }
   c.putImageData(d, 0, 0);
@@ -43,12 +45,15 @@ export function drawPerson(ctx, x, y, seed, dir, frame, opts = {}) {
   const sh = personSheet(seed, opts.coat); if (!sh) return;
   const sc = (opts.scale || 1) * PERSON_H / FH, w = FW * sc, h = FH * sc;
   const row = { down: 0, left: 1, right: 2, up: 3 }[dir] || 0;
+  const sm = ctx.imageSmoothingEnabled, big = Math.hypot(ctx.getTransform().a, ctx.getTransform().b) * h > FH * 1.5;
+  if (big) ctx.imageSmoothingEnabled = false; // close up: crisp pixels, not a blur
   ctx.fillStyle = 'rgba(40,55,80,.22)'; ctx.beginPath(); ctx.ellipse(x + 0.15, y, w * 0.32, w * 0.12, 0, 0, 7); ctx.fill();
   if (opts.rot) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(opts.rot);
     ctx.drawImage(sh, frame * FW, row * FH, FW, FH, -w / 2, -h, w, h);
     ctx.restore();
   } else ctx.drawImage(sh, frame * FW, row * FH, FW, FH, x - w / 2, y - h - (opts.lift || 0), w, h);
+  ctx.imageSmoothingEnabled = sm;
 }
 const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
 

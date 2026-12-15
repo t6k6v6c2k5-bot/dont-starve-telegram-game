@@ -1,0 +1,15 @@
+# person: kid
+# A girl of about eight: a puffer coat to the knees with a fur-trimmed hood down, knit hat, tights, boots.
+_A = 26
+_hz = 0.6 + _bob
+_r = 0.15
+_hd = _hz + 0.6
+_C = (0.72, 0.72, 0.72)
+legs = union([leg(-0.065, _hz, 0.3, 0.29, 0.06, lega(_A), legk(28, 1), "legs_x", (0.5, 0.5, 0.52), "fix_boot", (0.25, 0.2, 0.22), bh=0.13), leg(0.065, _hz, 0.3, 0.29, 0.06, -lega(_A), legk(28, -1), "legs_x", (0.5, 0.5, 0.52), "fix_boot", (0.25, 0.2, 0.22), bh=0.13)])
+coat = union([torso(_hz - 0.05, _hz + 0.4, 0.165, 0.13, "coat_puffer", _C), skirt(_hz - 0.27, _hz, 0.16, 0.13, 1.25, "coat_puffer", _C)])
+hoodb = torus(0.1, 0.05, segs=16, rings=8) | move(0, 0.05, _hz + 0.42) | mat("coat2_fur", color=(0.75, 0.72, 0.68))
+arms = union([arm(-0.165, _hz + 0.36, 0.2, 0.18, 0.055, lega(-_A * 0.8), "coat_puffer", _C, "acc_x", (0.7, 0.7, 0.7), o=10), arm(0.165, _hz + 0.36, 0.2, 0.18, 0.055, lega(_A * 0.8), "coat_puffer", _C, "acc_x", (0.7, 0.7, 0.7), o=-10)])
+head = face(_hd, _r, (0.96, 0.8, 0.72))
+eye = eyes(_hd, _r)
+hairs = union([hair(_hd, _r, "hair_x", (0.6, 0.42, 0.25), fr=0.2, back=0.4), box(0.07, 0.07, 0.22, at=(-_r * 0.95, 0.03, _hd - 0.17)), box(0.07, 0.07, 0.22, at=(_r * 0.95, 0.03, _hd - 0.17))]) | mat("hair_x", color=(0.6, 0.42, 0.25))
+hat = union([beanie(_hd, _r, "hat_knit", (0.75, 0.75, 0.75)), pompom(_hd, _r, "hat_knit", (0.75, 0.75, 0.75))])

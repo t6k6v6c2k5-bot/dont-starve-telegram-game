@@ -546,7 +546,8 @@ export function drawSway(ctx, name, x, y, sh, opts) {
   ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, sh, 1, 0, 0);
   const ok = drawSpr(ctx, name, 0, 0, opts); ctx.restore(); return ok;
 }
-export const windAt = (x, y, time) => 0.035 * Math.sin(time * 1.1 + x * 0.05 + y * 0.03) + 0.02 * Math.sin(time * 2.3 + x * 0.11) + 0.03 * Math.max(0, Math.sin(time * 0.21 + x * 0.004)) ** 3; // a breeze with gusts rolling across the city
+let windK = 1; export const setWind = k => { windK = k; };
+export const windAt = (x, y, time) => windK * (0.035 * Math.sin(time * 1.1 + x * 0.05 + y * 0.03) + 0.02 * Math.sin(time * 2.3 + x * 0.11) + 0.03 * Math.max(0, Math.sin(time * 0.21 + x * 0.004)) ** 3); // a breeze with gusts rolling across the city
 
 // a wall dressed in a generated facade: ground floor, repeated floors, cornice; at night only the lit windows
 function texturedWall(ctx, b, w, wallH, s, st, emi, litFrac) {

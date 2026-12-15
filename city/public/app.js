@@ -7,7 +7,7 @@ import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, drawAvatar, drawAvatarPreview, roomColours } from './kr/avatar.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
-import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawCat, drawFlag } from './kr/draw.js';
+import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawCat, drawFlag, setWind } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
@@ -15,6 +15,8 @@ import {
   drawKid, drawGrannies, stepFlocks, drawFlocks, stepDogs, dogItems, crewItems, riderItems, winterKidsItems, drawBall, drawFx, drawSmoke, drawFirework, roomImage, drawRoomOnWall,
 } from './kr/life.js';
 import { Social } from './kr/social.js';
+import { loadWeather, WEATHER, weatherLabel, onWeather } from './kr/weather.js';
+import { initSound, updateSound, setMuted, isMuted } from './kr/sound.js';
 
 const params = new URLSearchParams(location.search);
 const VIDEO = params.has('video');
@@ -302,6 +304,11 @@ function lampsOf(t) {
 // ---------------------------------------------------------------- selection / search
 let selected = null;
 const life = new Life(), snowfall = new Snowfall();
+// real weather in Kryvyi Rih: falling snow, wind in the trees, the label in the top bar
+onWeather(w => { setWind(w.sway); snowfall.wind = w.windX / 6; const el = $('wx'); if (el) el.textContent = weatherLabel('ru'); });
+if (!VIDEO && !TIMELAPSE && !BAKE) loadWeather();
+initSound();
+{ const sb = $('snd'); if (sb) { const lbl = () => { sb.textContent = isMuted() ? '🔇' : '🔊'; sb.setAttribute('aria-label', isMuted() ? 'Включить звук' : 'Выключить звук'); }; lbl(); sb.onclick = e => { e.stopPropagation(); setMuted(!isMuted()); lbl(); }; } }
 const flatY = h => h.y - (h.floor * 3 + 1.5) * K;
 function onTap(sx, sy) {
   const p = toWorld(sx, sy);
@@ -779,7 +786,17 @@ function frame(now) {
 
   // ---- screen-space finish: snowfall, grade, vignette, labels
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (SNOW > 0) snowfall.draw(ctx, W, H, dt, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z, SNOW, night);
+  const snowK = params.has('snow') || VIDEO || TIMELAPSE ? SNOW : WEATHER.snowRate;
+  if (snowK > 0) snowfall.draw(ctx, W, H, dt, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z, snowK, night);
+  { // the city's sound around the camera (muted until the player turns it on)
+    const R2 = 60 * 60, nr = (x, y) => (x - cam.x) ** 2 + (y - cam.y) ** 2 < R2; let nc = 0, np = 0, tr = false, dg = false, bd = false;
+    for (const c of life.cars) if (nr(c.x, c.y)) { nc++; if (c.type === 'trolley') tr = true; }
+    for (const t of life.trams) if (nr(t.x, t.y)) tr = true;
+    for (const w of life.walkers) if (nr(w.x, w.y)) np++;
+    for (const d of life.dogs || []) if (nr(d.x, d.y)) dg = true;
+    for (const f of life.flocks || []) if (nr(f.cx, f.cy)) bd = true;
+    updateSound({ z: cam.z, night, wind: snowfall.wind, snow: Math.min(1, snowK), nearCars: nc, nearTram: tr, nearPeople: np, kidsNear: false, dogsNear: dg, birdsNear: bd, industryNear: mood.ti || 0 });
+  }
   const graded = atmosphere(W, H, z, night, tilesV, now);
 
   if (night > 0.3) { // low cloud lit orange from below by the town and the steelworks

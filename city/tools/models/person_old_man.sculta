@@ -1,0 +1,16 @@
+# person: old man
+# An elderly man: an ushanka, a long heavy coat, a slight stoop, a walking stick in the right hand; slow short steps.
+_A = 14
+_hz = 0.84 + _bob * 0.5
+_r = 0.145
+_C = (0.7, 0.7, 0.7)
+_hd = _hz + 0.76
+legs = union([leg(-0.09, _hz, 0.42, 0.41, 0.075, lega(_A), legk(18, 1), "legs_x", (0.45, 0.43, 0.4), "fix_boot", (0.15, 0.12, 0.1)), leg(0.09, _hz, 0.42, 0.41, 0.075, -lega(_A), legk(18, -1), "legs_x", (0.45, 0.43, 0.4), "fix_boot", (0.15, 0.12, 0.1))])
+coat = union([torso(_hz - 0.04, _hz + 0.52, 0.225, 0.155, "coat_tweed", _C, b=0.03), skirt(_hz - 0.4, _hz, 0.215, 0.15, 1.15, "coat_tweed", _C)]) | rot(-6, 0, 0) | move(0, -0.06, 0.02)
+collar = torus(0.1, 0.045, segs=16, rings=8) | move(0, -0.1, _hz + 0.53) | mat("coat2_fur", color=(0.6, 0.55, 0.5))
+arms = union([arm(-0.225, _hz + 0.47, 0.29, 0.27, 0.072, lega(-_A * 0.6), "coat_tweed", _C, "fix_glove", (0.2, 0.15, 0.12), o=4) | move(0, -0.06, 0), arm(0.225, _hz + 0.47, 0.29, 0.27, 0.072, -20, "coat_tweed", _C, "fix_glove", (0.2, 0.15, 0.12), e=40, o=-4) | move(0, -0.06, 0)])
+stick = union([cyl(0.017, _hz + 0.08, segs=6, z0=0), cyl(0.02, 0.12, segs=6, axis=x, at=(0.03, 0, _hz + 0.08))]) | rot(-6 + 6 * _s, 0, 0) | move(0.27, -0.34, 0) | mat("fix_wood", color=(0.35, 0.24, 0.15))
+head = face(_hd, _r, (0.9, 0.74, 0.65)) | move(0, -0.1, 0)
+eye = eyes(_hd, _r) | move(0, -0.1, 0)
+hairs = hair(_hd, _r, "hair_x", (0.75, 0.74, 0.72), fr=0.1, back=0.2) | move(0, -0.1, 0)
+hat = ushanka(_hd, _r, "hat_fur", (0.7, 0.7, 0.7)) | move(0, -0.1, 0)

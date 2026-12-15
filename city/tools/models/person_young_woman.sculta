@@ -1,0 +1,16 @@
+# person: adult woman
+# A young woman: a short cropped puffer, a long plaid scarf, slim jeans, ankle boots, long loose hair and knit ear-band.
+_A = 25
+_hz = 0.86 + _bob
+_r = 0.14
+_hd = _hz + 0.76
+_C = (0.72, 0.72, 0.72)
+legs = union([leg(-0.07, _hz, 0.44, 0.42, 0.062, lega(_A), legk(32, 1), "legs_denim", (0.55, 0.58, 0.66), "fix_boot", (0.18, 0.13, 0.1), bh=0.13), leg(0.07, _hz, 0.44, 0.42, 0.062, -lega(_A), legk(32, -1), "legs_denim", (0.55, 0.58, 0.66), "fix_boot", (0.18, 0.13, 0.1), bh=0.13)])
+hips = torso(_hz - 0.1, _hz + 0.1, 0.165, 0.12, "legs_denim", (0.55, 0.58, 0.66))
+jacket = torso(_hz + 0.04, _hz + 0.5, 0.195, 0.14, "coat_puffer", _C)
+sc = scarf(_hz + 0.52, 0.085, "hue_plaid", (0.8, 0.3, 0.3), end=0.36)
+arms = union([arm(-0.195, _hz + 0.45, 0.27, 0.25, 0.062, lega(-_A * 0.7), "coat_puffer", _C, "skin_x", (0.95, 0.8, 0.7), o=4), arm(0.195, _hz + 0.45, 0.27, 0.25, 0.062, lega(_A * 0.7), "coat_puffer", _C, "skin_x", (0.95, 0.8, 0.7), o=-4)])
+head = face(_hd, _r, (0.95, 0.8, 0.7))
+eye = eyes(_hd, _r)
+hairs = union([hair(_hd, _r, "hair_x", (0.45, 0.3, 0.2), fr=0.35, back=0.4, k=1.1), hairlong(_hd, _r * 1.1, 0.42, "hair_x", (0.45, 0.3, 0.2))])
+band = cyl(_r * 1.13, 0.06, segs=16, z0=_hd + 0.02) | mat("hat_knit", color=(0.75, 0.75, 0.75))

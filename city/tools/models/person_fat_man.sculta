@@ -1,0 +1,15 @@
+# person: adult man
+# A big heavy man: a wide parka with a belly, dark trousers, a fur-trimmed hood down, a flat cap; a rolling walk.
+_A = 18
+_hz = 0.82 + _bob
+_r = 0.155
+_hd = _hz + 0.83
+_C = (0.72, 0.72, 0.72)
+legs = union([leg(-0.12, _hz, 0.41, 0.4, 0.1, lega(_A), legk(22, 1), "legs_x", (0.45, 0.45, 0.47), "fix_boot", (0.14, 0.12, 0.1)), leg(0.12, _hz, 0.41, 0.4, 0.1, -lega(_A), legk(22, -1), "legs_x", (0.45, 0.45, 0.47), "fix_boot", (0.14, 0.12, 0.1))])
+body = torso(_hz - 0.14, _hz + 0.58, 0.31, 0.22, "coat_ripstop", _C, b=0.1) | rot(0, 3 * _s, 0)
+hoodb = torus(0.13, 0.065, segs=16, rings=8) | scale(1.1, 1, 1) | move(0, 0.06, _hz + 0.6) | mat("coat2_fur", color=(0.75, 0.72, 0.68))
+arms = union([arm(-0.31, _hz + 0.52, 0.3, 0.27, 0.09, lega(-_A * 0.6), "coat_ripstop", _C, "fix_glove", (0.16, 0.14, 0.13), o=10), arm(0.31, _hz + 0.52, 0.3, 0.27, 0.09, lega(_A * 0.6), "coat_ripstop", _C, "fix_glove", (0.16, 0.14, 0.13), o=-10)])
+head = face(_hd, _r, (0.93, 0.72, 0.62)) | scale(1.08, 1, 1) 
+eye = eyes(_hd, _r)
+hairs = hair(_hd, _r, "hair_x", (0.25, 0.2, 0.16), fr=0.3, back=0.2)
+cap = flatcap(_hd, _r, "hat_leather", (0.6, 0.6, 0.6))

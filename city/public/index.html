@@ -30,6 +30,9 @@
   .stat .ico { display: none; }
   .stat:first-of-type::before { content: ""; width: 13px; height: 13px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%235b6178'%3E%3Ccircle cx='12' cy='7.5' r='4'/%3E%3Cpath d='M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z'/%3E%3C/svg%3E") center / contain no-repeat; }
   .stat:nth-of-type(2) { display: none; }
+  #wx { font-size: 13px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
+  #wx:empty { display: none; }
+  #snd { font-size: 15px !important; }
   #search { display: flex; flex: 1; min-width: 0; gap: 4px; margin-left: auto; max-width: 340px; }
   #q { flex: 1; min-width: 0; font: inherit; font-size: 14px; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(22,26,48,.06); color: var(--ink); outline: none; transition: background .15s; }
   #q:focus { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -157,6 +160,7 @@
 <div id="top" class="panel">
   <h1>Mini KR</h1>
   <div class="stat" title="Жители"><i class="ico" id="ico-people"></i><span id="pop">0</span></div>
+  <span id="wx" title="Погода в Кривом Роге"></span>
   <div class="stat" title="Казна города"><i class="ico" id="ico-coin"></i><span id="budget">0</span></div>
   <form id="search"><input id="q" type="search" enterkeyhint="search" placeholder="Ник или адрес" autocomplete="off" autocapitalize="off"><button type="submit" aria-label="Найти">Найти</button></form>
 </div>
@@ -165,6 +169,7 @@
   <button id="zin" aria-label="Приблизить">+</button>
   <button id="zout" aria-label="Отдалить">−</button>
   <button id="home" aria-label="К центру">⌂</button>
+  <button id="snd" aria-label="Звук">🔇</button>
 </div>
 
 <button id="mebtn" hidden><canvas id="mebtn-av" width="12" height="23"></canvas><span id="mebtn-t">Заселиться</span></button>
