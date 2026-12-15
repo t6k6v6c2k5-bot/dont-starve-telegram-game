@@ -49,16 +49,18 @@ async function addEvents(db, texts) {
 // ---------------------------------------------------------------- handlers
 async function state(env) {
   const db = env.DB;
-  const [rows, budget, events] = await Promise.all([
+  const [rows, budget, events, players] = await Promise.all([
     db.prepare('SELECT username, plot, level, job, coins, joined_at, active FROM residents ORDER BY plot').all(),
     getMeta(db, 'budget'),
     db.prepare('SELECT ts, text FROM events ORDER BY id DESC LIMIT 20').all(),
+    db.prepare('SELECT name, look, home, joined_at FROM players WHERE active = 1 AND home IS NOT NULL ORDER BY joined_at').all().catch(() => ({ results: [] })),
   ]);
   const residents = rows.results.map(r => ({ u: r.username, p: r.plot, l: r.level, j: r.job, c: r.coins, t: r.joined_at, a: r.active }));
   return {
     pop: residents.filter(r => r.a).length,
     budget,
     residents,
+    players: players.results.map(r => ({ n: r.name, look: JSON.parse(r.look), h: JSON.parse(r.home), t: r.joined_at })),
     events: events.results.map(e => [e.ts, e.text]),
     jobs: Object.fromEntries(Object.entries(JOBS).map(([k, j]) => [k, j.title])),
   };
@@ -135,6 +137,138 @@ async function economy(env) {
   await addEvents(db, ready.results.slice(0, 5).map(r => `@${r.username} сделал(а) ремонт: квартира уровня ${r.level + 1}`));
 }
 
+// ---------------------------------------------------------------- players (Telegram channel members)
+// Secrets/vars: BOT_TOKEN (secret, from @BotFather), TG_CHANNEL ("@channelname"; the bot must be an admin there).
+const NAME = /^[\p{L}\p{N} _.\-]{2,16}$/u;
+const MOVE_EVERY = 7 * 864e5;
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+async function hmac(key, data) {
+  const k = await crypto.subtle.importKey('raw', typeof key === 'string' ? new TextEncoder().encode(key) : key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return crypto.subtle.sign('HMAC', k, new TextEncoder().encode(data));
+}
+// Telegram Mini App initData: HMAC-SHA256 with the key HMAC("WebAppData", bot token)
+async function tgUser(initData, env) {
+  if (!env.BOT_TOKEN || !initData) return null;
+  const p = new URLSearchParams(initData), h = p.get('hash'); p.delete('hash');
+  const dcs = [...p.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => k + '=' + v).join('\n');
+  const sig = hex(await hmac(await hmac('WebAppData', env.BOT_TOKEN), dcs));
+  if (sig !== h) return null;
+  if (Date.now() / 1000 - Number(p.get('auth_date') || 0) > 7 * 86400) return null;
+  try { return JSON.parse(p.get('user')); } catch { return null; }
+}
+async function tg(env, method, body) {
+  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json().catch(() => ({ ok: false }));
+}
+async function isMember(env, id) {
+  if (!env.TG_CHANNEL) return false;
+  const r = await tg(env, 'getChatMember', { chat_id: env.TG_CHANNEL, user_id: id });
+  const st = r.ok && r.result && r.result.status;
+  return st === 'member' || st === 'administrator' || st === 'creator' || (st === 'restricted' && r.result.is_member);
+}
+const channelUrl = env => env.TG_CHANNEL ? 'https://t.me/' + String(env.TG_CHANNEL).replace(/^@/, '') : null;
+function cleanHome(h) {
+  if (!h || typeof h !== 'object') return null;
+  const n = v => (Number.isFinite(+v) ? Math.round(+v * 10) / 10 : null);
+  const o = { ti: n(h.ti) | 0, tj: n(h.tj) | 0, bi: n(h.bi) | 0, x: n(h.x), y: n(h.y), ax: n(h.ax), ay: n(h.ay), bx: n(h.bx), by: n(h.by),
+    floor: Math.max(0, Math.min(29, n(h.floor) | 0)), levels: Math.max(1, Math.min(30, n(h.levels) | 0)), ent: Math.max(0, Math.min(30, n(h.ent) | 0)),
+    street: String(h.street || '').slice(0, 40), district: String(h.district || '').slice(0, 40),
+    ex: n(h.ex), ey: n(h.ey), nx: Math.round((+h.nx || 0) * 100) / 100, ny: Math.round((+h.ny || 0) * 100) / 100 }; // the entrance door and the wall's outward normal: where the character strolls
+  if ([o.x, o.y, o.ax, o.ay, o.bx, o.by].some(v => v == null) || Math.hypot(o.bx - o.ax, o.by - o.ay) > 12 || o.floor >= o.levels) return null;
+  return o;
+}
+let playersReady = null; // the table is created by the worker itself (no D1 console access from the tools)
+const ensurePlayers = db => playersReady || (playersReady = db.prepare(`CREATE TABLE IF NOT EXISTS players (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, look TEXT NOT NULL, home TEXT, moved_at INTEGER NOT NULL DEFAULT 0, joined_at INTEGER NOT NULL, checked_at INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)`).run().catch(e => { playersReady = null; throw e; }));
+const playerOut = r => ({ id: r.tg_id, name: r.name, look: JSON.parse(r.look), home: r.home ? JSON.parse(r.home) : null, joined: r.joined_at, moved: r.moved_at });
+// GET-like: who am I, am I in the channel, do I have a character
+async function me(request, env) {
+  const body = await request.json().catch(() => ({}));
+  if (!env.BOT_TOKEN || !env.TG_CHANNEL) return json({ configured: false });
+  const u = await tgUser(body.initData, env);
+  if (!u) return json({ configured: true, error: 'bad initData' }, 401);
+  const row = await env.DB.prepare('SELECT * FROM players WHERE tg_id = ?').bind(u.id).first();
+  const member = await isMember(env, u.id);
+  if (row && row.active !== (member ? 1 : 0)) await env.DB.prepare('UPDATE players SET active = ?, checked_at = ? WHERE tg_id = ?').bind(member ? 1 : 0, Date.now(), u.id).run();
+  return json({ configured: true, member, channel: channelUrl(env), user: { id: u.id, first: u.first_name || '' }, player: row ? playerOut(row) : null });
+}
+async function savePlayer(request, env, ctx, url) {
+  const body = await request.json().catch(() => ({}));
+  const u = await tgUser(body.initData, env);
+  if (!u) return json({ error: 'bad initData' }, 401);
+  if (!(await isMember(env, u.id))) return json({ error: 'not a member', channel: channelUrl(env) }, 403);
+  const name = String(body.name || '').trim().replace(/\s+/g, ' ');
+  if (!NAME.test(name)) return json({ error: 'bad name' }, 400);
+  const look = body.look && typeof body.look === 'object' ? JSON.stringify(Object.fromEntries(Object.entries(body.look).slice(0, 12).map(([k, v]) => [String(k).slice(0, 12), String(v).slice(0, 12)]))) : null;
+  if (!look) return json({ error: 'bad look' }, 400);
+  const db = env.DB, now = Date.now();
+  const row = await db.prepare('SELECT * FROM players WHERE tg_id = ?').bind(u.id).first();
+  const taken = await db.prepare('SELECT tg_id FROM players WHERE name = ? AND tg_id != ?').bind(name, u.id).first();
+  if (taken) return json({ error: 'name taken' }, 409);
+  let home = row && row.home, moved = row ? row.moved_at : 0;
+  if (body.home !== undefined) {
+    const h = cleanHome(body.home);
+    if (!h) return json({ error: 'bad home' }, 400);
+    if (row && row.home && now - row.moved_at < MOVE_EVERY && JSON.stringify(h) !== row.home) return json({ error: 'moved recently', next: row.moved_at + MOVE_EVERY }, 429);
+    home = JSON.stringify(h); moved = now;
+  }
+  if (row) await db.prepare('UPDATE players SET name = ?, look = ?, home = ?, moved_at = ?, active = 1, checked_at = ? WHERE tg_id = ?').bind(name, look, home, moved, now, u.id).run();
+  else {
+    await db.prepare('INSERT INTO players (tg_id, name, look, home, moved_at, joined_at, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(u.id, name, look, home, moved, now, now).run();
+  }
+  if (!row || (body.home !== undefined && !row.home)) {
+    const h = home && JSON.parse(home);
+    await addEvents(db, [h ? `${name} заселился(ась): ${h.street || 'новый дом'}, ${h.floor + 1} этаж` : `В городе новый житель: ${name}`]);
+  }
+  ctx.waitUntil(caches.default.delete(new Request(url.origin + '/api/state')));
+  const out = await db.prepare('SELECT * FROM players WHERE tg_id = ?').bind(u.id).first();
+  return json({ ok: true, player: playerOut(out) });
+}
+// the bot: /start answers with the game button and the channel; members who leave the channel move out
+async function webhook(request, env, ctx) {
+  if (request.headers.get('x-telegram-bot-api-secret-token') !== hex(await hmac('tg-webhook', env.BOT_TOKEN || '')).slice(0, 48)) return new Response('no', { status: 401 });
+  const up = await request.json().catch(() => ({}));
+  const app = env.APP_URL || 'https://pixel-city.vladgol2284.workers.dev/';
+  if (up.message && up.message.chat && up.message.chat.type === 'private' && /^\/start/.test(up.message.text || '')) {
+    const kb = [[{ text: '🏙 Открыть город', web_app: { url: app } }]];
+    if (channelUrl(env)) kb.push([{ text: '📣 Канал города', url: channelUrl(env) }]);
+    ctx.waitUntil(tg(env, 'sendMessage', { chat_id: up.message.chat.id, text: 'Pixel Кривой Рог — пиксельная копия нашего города.\n\nВступи в канал, создай своего персонажа и заселись в свой дом: твоё окно будет светиться на карте.', reply_markup: { inline_keyboard: kb } }));
+  }
+  const cm = up.chat_member;
+  if (cm && cm.new_chat_member && cm.new_chat_member.user) {
+    const st = cm.new_chat_member.status, inCh = st === 'member' || st === 'administrator' || st === 'creator' || (st === 'restricted' && cm.new_chat_member.is_member);
+    const id = cm.new_chat_member.user.id;
+    const row = await env.DB.prepare('SELECT name, active FROM players WHERE tg_id = ?').bind(id).first();
+    if (row && row.active !== (inCh ? 1 : 0)) {
+      await env.DB.prepare('UPDATE players SET active = ?, checked_at = ? WHERE tg_id = ?').bind(inCh ? 1 : 0, Date.now(), id).run();
+      await addEvents(env.DB, [inCh ? `${row.name} вернулся(лась) в город` : `${row.name} уехал(а) из города`]);
+    }
+  }
+  return json({ ok: true });
+}
+async function tgSetup(env, url) {
+  if (!env.BOT_TOKEN) return json({ error: 'BOT_TOKEN is not set' }, 400);
+  const app = env.APP_URL || url.origin + '/';
+  const secret = hex(await hmac('tg-webhook', env.BOT_TOKEN)).slice(0, 48);
+  const a = await tg(env, 'setWebhook', { url: url.origin + '/tg/webhook', secret_token: secret, allowed_updates: ['message', 'chat_member'] });
+  const b = await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Город', web_app: { url: app } } });
+  const c = env.TG_CHANNEL ? await tg(env, 'getChat', { chat_id: env.TG_CHANNEL }) : { ok: false, description: 'TG_CHANNEL is not set' };
+  const meBot = await tg(env, 'getMe', {});
+  return json({ webhook: a, menu: b, channel: c.ok ? c.result.title : c.description, bot: meBot.ok ? meBot.result.username : null });
+}
+// hourly: re-check a few players whose membership was not seen for a day (the webhook catches most leaves at once)
+async function recheckPlayers(env) {
+  if (!env.BOT_TOKEN || !env.TG_CHANNEL) return;
+  await ensurePlayers(env.DB);
+  const rows = (await env.DB.prepare('SELECT tg_id, name, active FROM players WHERE checked_at < ? ORDER BY checked_at LIMIT 40').bind(Date.now() - 864e5).all()).results;
+  const ev = [];
+  for (const r of rows) {
+    const m = await isMember(env, r.tg_id);
+    await env.DB.prepare('UPDATE players SET active = ?, checked_at = ? WHERE tg_id = ?').bind(m ? 1 : 0, Date.now(), r.tg_id).run();
+    if (r.active && !m) ev.push(`${r.name} уехал(а) из города`);
+  }
+  await addEvents(env.DB, ev.slice(0, 5));
+}
+
 // ---------------------------------------------------------------- map files in D1
 const MAP_TYPES = { json: 'application/json; charset=utf-8', webp: 'image/webp' };
 const MAP_PATH = /^[a-z0-9_\/.-]{1,80}$/;
@@ -184,6 +318,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT' } });
     try {
+      if (url.pathname.startsWith('/api/me') || url.pathname === '/tg/webhook' || url.pathname === '/api/state' || url.pathname.startsWith('/api/admin/player')) await ensurePlayers(env.DB);
       if (url.pathname === '/api/state' && request.method === 'GET') {
         const cache = caches.default, key = new Request(url.origin + '/api/state');
         let res = await cache.match(key);
@@ -227,6 +362,21 @@ export default {
           return json(out);
         } catch (e) { return json({ error: String(e && e.message || e) }, 500); }
       }
+      if (url.pathname === '/api/me' && request.method === 'POST') return me(request, env);
+      if (url.pathname === '/api/me/save' && request.method === 'POST') return savePlayer(request, env, ctx, url);
+      if (url.pathname === '/api/config' && request.method === 'GET') return json({ tg: !!(env.BOT_TOKEN && env.TG_CHANNEL), channel: channelUrl(env), bot: env.BOT_NAME || null });
+      if (url.pathname === '/tg/webhook' && request.method === 'POST') return webhook(request, env, ctx);
+      if (url.pathname === '/api/admin/tg-setup' && request.method === 'POST') {
+        if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
+        return tgSetup(env, url);
+      }
+      if (url.pathname === '/api/admin/player-remove' && request.method === 'POST') { // moderation: a rude name, a spammer
+        if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
+        const { name } = await request.json().catch(() => ({}));
+        await env.DB.prepare('DELETE FROM players WHERE name = ?').bind(String(name || '')).run();
+        ctx.waitUntil(caches.default.delete(new Request(url.origin + '/api/state')));
+        return json({ ok: true });
+      }
       if (url.pathname.startsWith('/map/') && request.method === 'GET') return serveMap(request, url, env, ctx);
       if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
       return serveStatic(request, url);
@@ -237,5 +387,6 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(economy(env));
+    ctx.waitUntil(recheckPlayers(env));
   },
 };

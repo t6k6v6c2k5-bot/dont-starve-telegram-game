@@ -57,9 +57,31 @@
     #card { width: calc(100% - 20px); bottom: max(54px, calc(env(safe-area-inset-bottom) + 50px)); }
   }
   /* clean frame for recording videos */
-  body.video #top, body.video #zoom, body.video #search, body.video #card { display: none !important; }
+  body.video #mebtn, body.video #top, body.video #zoom, body.video #search, body.video #card { display: none !important; }
   body.video #news { display: none; }
   #vtitle { display: none; }
+  #mebtn { position: fixed; left: 10px; bottom: max(52px, calc(env(safe-area-inset-bottom) + 44px)); margin-bottom: 18px; padding: 6px 12px 6px 8px; box-shadow: 0 3px 0 #3b2a1c; }
+  #mebtn canvas { width: 18px; height: 34px; image-rendering: pixelated; margin: -8px 0 -6px; }
+  #join { left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); width: min(420px, calc(100% - 20px)); padding: 12px 14px; max-height: calc(100% - 90px); overflow: auto; z-index: 5; }
+  #join h2 { margin: 0 24px 6px 0; font-size: 18px; }
+  #join p { margin: 4px 0 8px; font-size: 14px; line-height: 1.35; }
+  #join .note { font-size: 12px; color: #7a6650; }
+  #join-close { position: absolute; top: 6px; right: 6px; padding: 0 8px; background: #f3e3c2; }
+  #join .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  #join-prev { width: 100%; aspect-ratio: 8 / 3; image-rendering: pixelated; border: 3px solid #3b2a1c; border-radius: 6px; display: block; }
+  #join-name { width: 100%; font: inherit; font-size: 16px; padding: 8px 10px; border: 2px solid #3b2a1c; border-radius: 8px; margin: 8px 0 4px; }
+  .optrow { display: flex; align-items: center; gap: 6px; margin: 5px 0; font-size: 13px; }
+  .optrow > span { width: 86px; flex: none; color: #7a6650; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { min-width: 26px; height: 26px; padding: 0 7px; border: 2px solid #3b2a1c; border-radius: 6px; background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .chip.sw { width: 26px; padding: 0; }
+  .chip.on { outline: 3px solid #d63a3a; outline-offset: 1px; }
+  #pickbar { left: 10px; right: 10px; top: calc(max(10px, env(safe-area-inset-top)) + 4px); padding: 10px 12px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; z-index: 4; }
+  #pickbar span { flex: 1; }
+  body.picking #top { visibility: hidden; }
+  #hcard-settle { margin-top: 8px; padding-top: 6px; border-top: 3px solid #3b2a1c; }
+  #hcard-settle .optrow > span { width: 70px; }
+  #hcard-settle .msg { font-size: 12px; color: #b0413e; min-height: 14px; }
   body.video #vtitle { display: block; position: fixed; top: 13%; left: 0; right: 0; text-align: center; color: #fff; text-shadow: 0 4px 0 #2b1d12, 0 0 18px rgba(0,0,0,.4); font-weight: 900; }
   #vtitle .big { font-size: 13vw; line-height: 1; }
   #vtitle .small { font-size: 5vw; margin-top: 2vw; }
@@ -83,6 +105,35 @@
   <button id="home" aria-label="К центру">⌂</button>
 </div>
 
+<button id="mebtn" hidden><canvas id="mebtn-av" width="12" height="23"></canvas><span id="mebtn-t">Заселиться</span></button>
+<div id="pickbar" class="panel" hidden><span>Нажми на свой дом (или любой другой)</span><button id="pick-cancel">Отмена</button></div>
+<div id="join" class="panel" hidden>
+  <button id="join-close" aria-label="Закрыть">✕</button>
+  <div id="join-gate">
+    <h2>Стань жителем города</h2>
+    <p>Жители Pixel Кривого Рога — участники нашего Telegram-канала. Вступи, создай своего персонажа и заселись: в твоём окне будет гореть свет, а у подъезда будешь гулять ты.</p>
+    <div class="actions"><button id="join-ch">Вступить в канал</button><button id="join-check" style="background:#f3e3c2">Я вступил(а)</button></div>
+    <div class="note" id="join-gate-msg"></div>
+  </div>
+  <div id="join-out" hidden>
+    <h2>Стань жителем города</h2>
+    <p>Заселиться можно из Telegram: открой бота, вступи в канал и создай персонажа.</p>
+    <div class="actions"><a id="join-bot" class="btn" target="_blank" rel="noopener">Открыть в Telegram</a></div>
+  </div>
+  <div id="join-soon" hidden>
+    <h2>Скоро заселение</h2>
+    <p>Канал города ещё готовится. Загляни чуть позже — тогда можно будет создать персонажа и выбрать свой дом.</p>
+  </div>
+  <div id="join-edit" hidden>
+    <h2 id="join-title">Твой персонаж</h2>
+    <canvas id="join-prev" width="320" height="120"></canvas>
+    <input id="join-name" maxlength="16" placeholder="Имя в городе (2–16 букв)" autocomplete="off">
+    <div id="join-opts"></div>
+    <div class="actions"><button id="join-rand" style="background:#f3e3c2" aria-label="Случайно">🎲 Случайно</button><button id="join-save" hidden style="background:#f3e3c2">Сохранить</button><button id="join-next">Выбрать дом →</button></div>
+    <div class="note" id="join-msg"></div>
+    <p class="note">Твой дом, этаж и улицу увидят все игроки, номер дома — нет. Выбирать настоящий дом не обязательно. Переезд — раз в неделю.</p>
+  </div>
+</div>
 <div id="hcard" class="panel" hidden>
   <button id="hcard-close" aria-label="Закрыть">✕</button>
   <h2 id="hcard-name"></h2>
@@ -91,6 +142,12 @@
   <div class="row"><span>Дом</span><span id="hcard-type"></span></div>
   <div class="row"><span>Подъезды</span><span id="hcard-ents"></span></div>
   <div class="row"><span>Жители игры</span><span id="hcard-res"></span></div>
+  <div id="hcard-settle" hidden>
+    <div class="optrow"><span>Подъезд</span><div class="chips" id="settle-ent"></div></div>
+    <div class="optrow"><span>Этаж</span><div class="chips" id="settle-floor"></div></div>
+    <div class="msg" id="settle-msg"></div>
+    <div class="actions" style="display:flex;gap:6px"><button id="settle-go">Заселиться сюда</button></div>
+  </div>
 </div>
 <div id="card" class="panel" hidden>
   <button id="card-close" aria-label="Закрыть">✕</button>
@@ -99,11 +156,11 @@
   <div id="card-rank"></div>
   <div class="row"><span>Адрес</span><span id="card-home"></span></div>
   <div class="row"><span>Район</span><span id="card-district"></span></div>
-  <div class="row"><span>Работа</span><span id="card-job"></span></div>
-  <div class="row"><span>Монеты</span><span id="card-coins"></span></div>
+  <div class="row" id="card-job-row"><span>Работа</span><span id="card-job"></span></div>
+  <div class="row" id="card-coins-row"><span>Монеты</span><span id="card-coins"></span></div>
   <div class="row"><span>В городе</span><span id="card-days"></span></div>
   <div id="card-status"></div>
-  <div class="actions"><a id="card-ig" class="btn" target="_blank" rel="noopener">Профиль в Instagram</a></div>
+  <div class="actions"><a id="card-ig" class="btn" target="_blank" rel="noopener">Профиль в Instagram</a><button id="card-edit" hidden>Изменить героя</button><button id="card-move" hidden style="background:#f3e3c2">Переехать</button></div>
 </div>
 
 <div id="news" class="panel"></div>

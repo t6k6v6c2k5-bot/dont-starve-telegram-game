@@ -5,6 +5,7 @@ import { drawOfficer, drawBelaz, drawRailCar } from './kr/vehicles.js';
 import { drawLiftGate } from './kr/industry.js';
 import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
+import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, drawAvatar, drawAvatarPreview, roomColours } from './kr/avatar.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
@@ -151,9 +152,14 @@ async function loadState() {
 }
 let shownN = Infinity;
 async function setState(s) {
+  // players of the Telegram channel live in the homes they chose; they come first in the list
+  const pl = (s.players || []).filter(p => p.h).map(p => ({ u: 'tg:' + p.n, n: p.n, look: cleanLook(p.look), h: p.h, t: p.t, a: 1, tg: 1 }));
+  if (me.player && me.player.home && !pl.some(r => r.n.toLowerCase() === me.player.name.toLowerCase())) pl.unshift(playerRes(me.player)); // my own move shows before the next state refresh
+  s.residents = [...pl, ...(s.residents || [])]; s.pop = (s.pop || 0) + pl.length; s.nPlayers = pl.length;
   state = s;
   byName = new Map(s.residents.map(r => [r.u.toLowerCase(), r]));
-  const pages = new Set(s.residents.map(r => Math.floor(r.p / meta.homePage)));
+  for (const r of pl) if (!byName.has(r.n.toLowerCase())) byName.set(r.n.toLowerCase(), r);
+  const pages = new Set(s.residents.filter(r => !r.tg).map(r => Math.floor(r.p / meta.homePage)));
   updateHud();
   await Promise.all([...pages].map(pg => requestHomes(pg * meta.homePage)));
   rebuildHomes();
@@ -162,7 +168,7 @@ function rebuildHomes() {
   homesByBld = new Map();
   state.residents.forEach((r, i) => {
     if (i >= shownN || !r.a) return;
-    const h = homeFor(r.p); if (!h) return;
+    const h = r.tg ? r.h : homeFor(r.p); if (!h) return;
     r.home = h;
     const id = h.ti + '_' + h.tj + ':' + h.bi;
     if (!homesByBld.has(id)) homesByBld.set(id, []);
@@ -291,6 +297,7 @@ const life = new Life(), snowfall = new Snowfall();
 const flatY = h => h.y - (h.floor * 3 + 1.5) * K;
 function onTap(sx, sy) {
   const p = toWorld(sx, sy);
+  if (picking) return pickHouseAt(p, sy);
   let best = null, bd = 26 / cam.z + 2;
   for (const list of homesByBld.values()) for (const { r, h } of list) {
     const d = Math.hypot(p.x - h.x, p.y - flatY(h));
@@ -317,6 +324,23 @@ function onTap(sx, sy) {
   if (hb) { showHouse(hb); if (!$('hcard').hidden && sy > $('hcard').getBoundingClientRect().top - 30) fitHouse(hb); return; } // the card would cover the house you tapped
   closeCard(); closeHouse();
 }
+function houseAt(p) {
+  let hb = null, hy = -1e9;
+  for (const [i, j] of tilesIn(p.x - 1, p.y - 1, p.x + 1, p.y + 80)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const b of t.blds) {
+      if (b.kind === 'tree' || b.lv < 1) continue;
+      const hh = wallHeight(b) * K;
+      if ((pointInRing(b.rings[0], p.x, p.y + hh) || pointInRing(b.rings[0], p.x, p.y)) && b.bb[3] > hy) { hb = b; hy = b.bb[3]; }
+    }
+  }
+  return hb;
+}
+function pickHouseAt(p, sy) {
+  const hb = houseAt(p);
+  if (!hb) { closeHouse(); return; }
+  showHouse(hb); if (!$('hcard').hidden && sy > $('hcard').getBoundingClientRect().top - 30) fitHouse(hb);
+}
 let house = null;
 function showHouse(b, mark = 0) {
   closeCard(); closeHouse();
@@ -338,8 +362,9 @@ function drawHouseSide() {
   const sd = house.sides[house.k];
   $('hcard-sidename').textContent = 'Сторона: ' + sideName(sd) + (sd.ents ? ' · ' + sd.ents + ' ' + plural(sd.ents, 'подъезд', 'подъезда', 'подъездов') : '') + ' (' + (house.k + 1) + '/' + house.sides.length + ')';
   drawElevation($('hcard-view'), house.b, sd, wallHeight(house.b), nightAmount(), house.mark);
+  if (picking && (!settle || settle.k !== house.k || settle.b !== house.b)) renderSettle();
 }
-function closeHouse() { house = null; $('hcard').hidden = true; syncBack(); }
+function closeHouse() { house = null; $('hcard').hidden = true; $('hcard-settle').hidden = true; syncBack(); }
 function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; const open = !$('hcard').hidden || !$('card').hidden; open ? tg.BackButton.show() : tg.BackButton.hide(); }
 function buzz(kind = 'light') { try { const hf = tg && tg.initData && tg.HapticFeedback; if (!hf) return; kind === 'ok' ? hf.notificationOccurred('success') : kind === 'err' ? hf.notificationOccurred('error') : kind === 'sel' ? hf.selectionChanged() : hf.impactOccurred(kind); } catch (e) {} }
 if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(() => { closeHouse(); closeCard(); });
@@ -349,24 +374,28 @@ $('hcard-next').onclick = () => { if (house) { house.k = (house.k + 1) % house.s
 async function select(name, fly = true) {
   const r = byName.get(String(name).toLowerCase().replace(/^@/, ''));
   if (!r) return false;
-  await requestHomes(r.p);
-  const h = homeFor(r.p);
+  if (!r.tg) await requestHomes(r.p);
+  const h = r.tg ? r.h : homeFor(r.p);
   if (!h) return false;
   r.home = h; selected = r;
   if (fly) { const zz = Math.min(Math.max(cam.z, 9), 11); flyTo(h.x, flatY(h) + innerHeight * 0.16 / zz, zz, 2200); }
   showCard(r);
-  history.replaceState(null, '', '?u=' + encodeURIComponent(r.u) + (DEMO ? '&demo=' + DEMO : ''));
+  history.replaceState(null, '', '?u=' + encodeURIComponent(r.tg ? r.n : r.u) + (DEMO ? '&demo=' + DEMO : ''));
   return true;
 }
 function showCard(r) {
   closeHouse();
   const h = r.home, days = Math.max(0, Math.floor((Date.now() - r.t) / 864e5));
-  $('card-name').textContent = '@' + r.u + ' живёт здесь';
+  $('card-name').textContent = (r.tg ? r.n : '@' + r.u) + (r.tg && me.player && me.player.name === r.n ? ' — это ты' : ' живёт здесь');
   const rank = state.residents.indexOf(r) + 1;
-  $('card-rank').textContent = 'Житель №' + rank + ' из ' + (state.pop || state.residents.length);
+  $('card-rank').textContent = r.tg ? 'Житель-игрок №' + rank + ' из ' + (state.nPlayers || 1) : 'Житель №' + (rank - (state.nPlayers || 0)) + ' из ' + (state.pop || state.residents.length);
   const hb = getTile(h.ti, h.tj)?.blds?.[h.bi];
-  $('card-home').textContent = shortSt(hb?.st || h.street || 'двор') + (hb?.hn ? ', ' + hb.hn : '') + (h.levels > 1 ? ' · ' + (h.floor + 1) + ' этаж' : ' · частный дом');
-  $('card-district').textContent = h.district || '—';
+  // players: the street, the entrance and the floor, never the house number
+  $('card-home').textContent = r.tg ? shortSt(h.street || hb?.st || 'двор') + (h.ent ? ' · подъезд ' + h.ent : '') + (h.levels > 1 ? ' · ' + (h.floor + 1) + ' этаж' : '')
+    : shortSt(hb?.st || h.street || 'двор') + (hb?.hn ? ', ' + hb.hn : '') + (h.levels > 1 ? ' · ' + (h.floor + 1) + ' этаж' : ' · частный дом');
+  $('card-job-row').hidden = $('card-coins-row').hidden = !!r.tg; $('card-ig').hidden = !!r.tg;
+  const mine = !!(r.tg && me.player && me.player.name === r.n); $('card-edit').hidden = $('card-move').hidden = !mine;
+  $('card-district').textContent = h.district || districtAt(h.x, h.y) || '—';
   $('card-job').textContent = (state.jobs && state.jobs[r.j]) || JOBS[r.j] || r.j || '—';
   $('card-coins').textContent = (r.c || 0).toLocaleString('ru');
   $('card-days').textContent = days === 0 ? 'новосёл' : 'с ' + new Date(r.t).toLocaleDateString('ru', { day: 'numeric', month: 'short' });
@@ -374,6 +403,7 @@ function showCard(r) {
   $('card-ig').href = 'https://instagram.com/' + encodeURIComponent(r.u);
   $('card').hidden = false; syncBack(); buzz();
 }
+function districtAt(x, y) { let best = '', bd = 4e3; for (const [lx, ly, name] of meta.labels || []) { const d = Math.hypot(lx - x, ly - y); if (d < bd) { bd = d; best = name; } } return best; } // the nearest place name on the map
 function shortSt(s) { return String(s).replace(/^вулиця\s/i, 'вул. ').replace(/^проспект\s/i, 'пр. ').replace(/\sпроспект$/i, ' пр.').replace(/^провулок\s/i, 'пров. ').replace(/^бульвар\s/i, 'бул. ').replace(/^площа\s/i, 'пл. '); }
 function closeCard() { selected = null; $('card').hidden = true; syncBack(); }
 $('card-close').onclick = closeCard;
@@ -626,6 +656,7 @@ function frame(now) {
   for (const m of life.trains || []) for (const c of m.cars) if (inV(c.x, c.y, 25)) items.push({ y: c.y, rcar: c });
   for (const b of life.belaz || []) if (inV(b.x, b.y, 15)) items.push({ y: b.y, belaz: b });
   for (const b of life.balls) items.push({ y: Math.max(b.y0, b.y1), ball: b });
+  if (z >= 3 && night < 0.55) for (const list of homesByBld.values()) for (const { r, h } of list) if (r.tg && h.ex != null) { const a = strollAt(r, h, time); if (inV(a.x, a.y, 4)) items.push({ y: a.y, av: a }); }
   items.sort((a, b) => a.y - b.y);
   ctx.imageSmoothingEnabled = false;
   for (const it of items) {
@@ -635,7 +666,7 @@ function frame(now) {
       ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h);
       if (b.lm === 3) drawClockDial(ctx, b, false); // the hands move
       const list = homesByBld.get(b.id);
-      if (list && z >= 4) for (const { r, h } of list) { drawRoomOnWall(ctx, roomImage(hash(r.u), time, night), h); cutaways.push({ r, h }); }
+      if (list && z >= 4) for (const { r, h } of list) { drawRoomOnWall(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h); cutaways.push({ r, h }); }
       if (night > 0) winLights.push(b);
     } else if (it.p) {
       const p = it.p;
@@ -661,6 +692,7 @@ function frame(now) {
     else if (it.stand) drawStand(ctx, it.stand, time, night > 0.4);
     else if (it.stall) drawStall(ctx, it.stall, time, night > 0.4);
     else if (it.ball) drawBall(ctx, it.ball);
+    else if (it.av) drawAvatar(ctx, it.av.x, it.av.y, it.av.look, it.av.dir, it.av.step, 0.85);
   }
   if (s >= 2 && z >= VEC_MIN) for (const t of tilesV) drawCatWires(ctx, catenaryOf(t), s);
   // high-voltage wires between pylons (above everything at street level)
@@ -702,7 +734,7 @@ function frame(now) {
     }
     for (const c of life.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
     ctx.globalCompositeOperation = 'source-over';
-    for (const { r, h } of cutaways) { ctx.globalAlpha = 0.85 * night; drawRoomOnWall(ctx, roomImage(hash(r.u), time, night), h); }
+    for (const { r, h } of cutaways) { ctx.globalAlpha = 0.85 * night; drawRoomOnWall(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h); }
     ctx.globalAlpha = 1;
     if (s < 4 && z >= VEC_MIN) farLights(tilesV, v, z, night);
   }
@@ -721,7 +753,7 @@ function frame(now) {
   drawLabels(v, z, W, H);
   if (selected && !$('card').hidden) { // a big animated portrait of the flat inside the card
     const cr = $('card-room'), g = cr.getContext('2d');
-    g.imageSmoothingEnabled = false; g.drawImage(roomImage(hash(selected.u), time, night), 0, 0, cr.width, cr.height);
+    g.imageSmoothingEnabled = false; g.drawImage(roomImage(hash(selected.u), time, night, null, selected.look && roomColours(selected.look)), 0, 0, cr.width, cr.height);
   }
   lastCam = { x: cam.x, y: cam.y, z: cam.z };
   if (!frame.manual) requestAnimationFrame(frame);
@@ -880,15 +912,184 @@ function drawLabels(v, z, W, H) {
   for (const c of cand.slice(0, 60)) {
     const big = c.sel, fs = big ? 15 : 11, ph = big ? 22 : 17;
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
-    const t = '@' + c.r.u, w = ctx.measureText(t).width + 12;
+    const t = c.r.tg ? c.r.n : '@' + c.r.u, w = ctx.measureText(t).width + 12;
     if (!big && (used.length >= 40 || used.some(p => Math.abs(p[0] - c.x) < (p[2] + w) / 2 && Math.abs(p[1] - c.y) < ph))) continue;
     used.push([c.x, c.y, w]);
-    ctx.fillStyle = big ? 'rgba(214,58,58,.95)' : 'rgba(22,28,40,.72)';
+    ctx.fillStyle = big ? 'rgba(214,58,58,.95)' : c.r.tg ? (me.player && c.r.n === me.player.name ? 'rgba(42,120,70,.92)' : 'rgba(176,112,20,.9)') : 'rgba(22,28,40,.72)';
     ctx.beginPath(); ctx.roundRect(c.x - w / 2, c.y - ph + 1, w, ph, ph / 2); ctx.fill();
     ctx.beginPath(); ctx.moveTo(c.x - 4, c.y + 1); ctx.lineTo(c.x + 4, c.y + 1); ctx.lineTo(c.x, c.y + 6); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillText(t, c.x, c.y - (big ? 5 : 4));
   }
 }
+
+// ---------------------------------------------------------------- players: join through the Telegram channel, make a character, move in
+const me = { conf: null, member: false, player: null, channel: null };
+const inTg = () => !!(tg && tg.initData);
+async function api(path, body = {}) {
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: tg && tg.initData, ...body }) });
+    return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) };
+  } catch (e) { return { ok: false, status: 0, d: {} }; }
+}
+function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
+async function loadMe() {
+  try { me.conf = await fetch('/api/config').then(r => r.json()); } catch (e) { me.conf = { tg: false }; }
+  if (me.conf.tg && inTg()) { const r = await api('/api/me'); if (r.ok) { me.member = !!r.d.member; me.player = r.d.player; me.channel = r.d.channel; } }
+  me.channel = me.channel || me.conf.channel;
+  updateMeBtn(); $('mebtn').hidden = VIDEO || TIMELAPSE;
+}
+function updateMeBtn() {
+  const p = me.player;
+  $('mebtn-t').textContent = p && p.home ? p.name : p ? 'Выбрать дом' : 'Заселиться';
+  const c = $('mebtn-av'), g = c.getContext('2d'); g.clearRect(0, 0, 12, 23);
+  g.drawImage(avatarSprite(p ? cleanLook(p.look) : draft.look, 'down', 0), 0, 0);
+}
+// a character strolls in front of its own entrance by day
+function strollAt(r, h, time) {
+  const sd = hash(r.u), T = 16 + sd % 9, ph = (time + (sd % 997)) / T * Math.PI * 2;
+  const tx = -h.ny, ty = h.nx, along = 4.5 * Math.sin(ph), v = Math.cos(ph);
+  const pause = Math.abs(v) < 0.25; // turning round: stand a moment
+  const x = h.ex + h.nx * 2.4 + tx * along, y = h.ey + h.ny * 2.4 + ty * along;
+  const vx = tx * v, vy = ty * v;
+  const dir = pause ? 'down' : Math.abs(vx) > Math.abs(vy) * 0.8 ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up';
+  return { x, y, look: r.look, dir, step: pause ? 0 : Math.floor(time * 5 + sd) % 4 };
+}
+// ---- the sheet
+const draft = { look: randomLook(), name: '' };
+let previewOn = false;
+function sheet(which) {
+  for (const id of ['join-gate', 'join-out', 'join-soon', 'join-edit']) $(id).hidden = id !== which;
+  $('join').hidden = false; closeCard(); closeHouse();
+  if (which === 'join-edit' && !previewOn) { previewOn = true; const tick = () => { if ($('join').hidden || $('join-edit').hidden) { previewOn = false; return; } drawAvatarPreview($('join-prev'), draft.look, performance.now() / 1000); requestAnimationFrame(tick); }; tick(); }
+}
+function closeJoin() { $('join').hidden = true; }
+function openJoin() {
+  if (!me.conf || !me.conf.tg) return sheet('join-soon');
+  if (!inTg()) { $('join-bot').href = me.conf.bot ? 'https://t.me/' + me.conf.bot : me.channel || '#'; return sheet('join-out'); }
+  if (!me.member) { $('join-gate-msg').textContent = ''; return sheet('join-gate'); }
+  openEditor();
+}
+function openEditor() {
+  const p = me.player;
+  if (p) { draft.look = cleanLook(p.look); draft.name = p.name; }
+  else if (!draft.name) draft.name = String((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name) || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').slice(0, 16);
+  $('join-name').value = draft.name;
+  $('join-title').textContent = p ? 'Твой персонаж' : 'Создай персонажа';
+  $('join-save').hidden = !p; $('join-next').textContent = p && p.home ? 'Переехать →' : 'Выбрать дом →';
+  $('join-msg').textContent = '';
+  renderOpts(); sheet('join-edit');
+}
+function renderOpts() {
+  const box = $('join-opts'); box.textContent = '';
+  for (const [k, list] of Object.entries(LOOK_OPTS)) {
+    if (k === 'hatCol' && draft.look.hat === 'none') continue;
+    if (k === 'hairCol' && draft.look.hair === 'bald') continue;
+    const row = document.createElement('div'); row.className = 'optrow';
+    const lab = document.createElement('span'); lab.textContent = LOOK_NAMES[k]; row.appendChild(lab);
+    const chips = document.createElement('div'); chips.className = 'chips';
+    for (const v of list) {
+      const b = document.createElement('button'); b.type = 'button';
+      const col = v[0] === '#';
+      b.className = 'chip' + (col ? ' sw' : '') + (draft.look[k] === v ? ' on' : '');
+      if (col) b.style.background = v; else b.textContent = OPT_LABEL[v] || v;
+      b.setAttribute('aria-label', LOOK_NAMES[k] + ' ' + (OPT_LABEL[v] || v));
+      b.onclick = () => { draft.look[k] = v; renderOpts(); buzz('sel'); };
+      chips.appendChild(b);
+    }
+    row.appendChild(chips); box.appendChild(row);
+  }
+}
+const NAME_RE = /^[\p{L}\p{N} _.\-]{2,16}$/u;
+function checkName() {
+  draft.name = $('join-name').value.trim().replace(/\s+/g, ' ');
+  if (!NAME_RE.test(draft.name)) { $('join-msg').textContent = 'Имя: от 2 до 16 букв или цифр'; buzz('err'); return false; }
+  const other = byName.get(draft.name.toLowerCase());
+  if (other && other.tg && !(me.player && me.player.name.toLowerCase() === draft.name.toLowerCase())) { $('join-msg').textContent = 'Это имя уже занято'; buzz('err'); return false; }
+  return true;
+}
+const ERR = { 'name taken': 'Это имя уже занято', 'bad name': 'Имя: от 2 до 16 букв или цифр', 'bad home': 'Не получилось выбрать эту квартиру — попробуй соседнюю', 'bad initData': 'Открой город заново из Telegram' };
+function errText(d) {
+  if (d.error === 'moved recently') return 'Переезжать можно раз в неделю — следующий раз ' + new Date(d.next).toLocaleDateString('ru', { day: 'numeric', month: 'long' });
+  if (d.error === 'not a member') return 'Ты больше не в канале города';
+  return ERR[d.error] || 'Не получилось, попробуй ещё раз';
+}
+async function saveMe(home) {
+  const r = await api('/api/me/save', { name: draft.name, look: draft.look, ...(home ? { home } : {}) });
+  if (!r.ok) { if (r.d.error === 'not a member') { me.member = false; } return r; }
+  me.player = r.d.player; updateMeBtn();
+  await loadState();
+  return r;
+}
+$('mebtn').onclick = () => {
+  buzz();
+  if (me.player && me.player.home && byName.get(('tg:' + me.player.name).toLowerCase())) select('tg:' + me.player.name, true);
+  else openJoin();
+};
+$('join-close').onclick = closeJoin;
+$('join-ch').onclick = () => { if (me.channel) { if (tg && tg.openTelegramLink) tg.openTelegramLink(me.channel); else window.open(me.channel, '_blank'); } };
+$('join-check').onclick = async () => {
+  $('join-gate-msg').textContent = 'Проверяю…';
+  const r = await api('/api/me');
+  if (r.ok && r.d.member) { me.member = true; me.player = r.d.player; buzz('ok'); openEditor(); }
+  else { $('join-gate-msg').textContent = 'Пока не вижу тебя в канале. Вступи и нажми ещё раз.'; buzz('err'); }
+};
+$('join-rand').onclick = () => { draft.look = randomLook(); renderOpts(); buzz('sel'); };
+$('join-name').addEventListener('input', () => { $('join-msg').textContent = ''; });
+$('join-save').onclick = async () => {
+  if (!checkName()) return;
+  $('join-msg').textContent = 'Сохраняю…';
+  const r = await saveMe(null);
+  $('join-msg').textContent = r.ok ? 'Сохранено' : errText(r.d); buzz(r.ok ? 'ok' : 'err');
+};
+$('join-next').onclick = () => { if (!checkName()) return; closeJoin(); startPick(); };
+$('card-edit').onclick = () => { closeCard(); openJoin(); };
+$('card-move').onclick = () => { closeCard(); openJoin(); };
+// ---- choose the house, the entrance and the floor
+let picking = false, settle = null;
+function startPick() {
+  picking = true; document.body.classList.add('picking'); $('pickbar').hidden = false; $('mebtn').hidden = true;
+  if (cam.z < 3) flyTo(cam.x, cam.y, 4, 900);
+}
+function endPick() { picking = false; settle = null; document.body.classList.remove('picking'); $('pickbar').hidden = true; $('hcard-settle').hidden = true; $('mebtn').hidden = false; }
+$('pick-cancel').onclick = () => { endPick(); closeHouse(); };
+const LIVING = new Set(['apt', 'house']);
+function renderSettle() {
+  const box = $('hcard-settle');
+  if (!picking || !house) { box.hidden = true; return; }
+  const b = house.b, sd = house.sides[house.k];
+  box.hidden = false;
+  if (!LIVING.has(b.kind)) { $('settle-ent').textContent = ''; $('settle-floor').textContent = ''; $('settle-msg').textContent = 'Это не жилой дом — выбери другой'; $('settle-go').disabled = true; return; }
+  const en = entrances(b, { x1: sd.x1, y1: sd.y1, x2: sd.x2, y2: sd.y2, L: sd.L, nx: sd.nx, ny: sd.ny, inner: false });
+  const doors = en.idx.length ? en.idx.map(k => ({ t: en.off + (k + 0.5) * en.bay, ref: en.refs[k] || 0 })).sort((a, c) => a.ref - c.ref) : [{ t: sd.L / 2, ref: 0 }];
+  if (!settle || settle.b !== b || settle.k !== house.k) settle = { b, k: house.k, doors, bay: en.bay, di: 0, floor: Math.min(b.lv - 1, settle && settle.b === b ? settle.floor : Math.min(2, b.lv - 1)) };
+  const chips = (id, n, label, on, pick) => { const box = $(id); box.textContent = ''; for (let i = 0; i < n; i++) { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip' + (i === on ? ' on' : ''); c.textContent = label(i); c.onclick = () => { pick(i); renderSettle(); buzz('sel'); }; box.appendChild(c); } };
+  if (!en.idx.length && sd.L >= 9 && b.lv > 2) $('settle-msg').textContent = 'На этой стороне нет подъездов — листай стороны ◀ ▶';
+  else $('settle-msg').textContent = '';
+  chips('settle-ent', doors.length, i => doors[i].ref || (doors.length > 1 ? i + 1 : '1'), settle.di, i => { settle.di = i; });
+  chips('settle-floor', Math.min(30, b.lv), i => i + 1, settle.floor, i => { settle.floor = i; });
+  $('settle-go').disabled = false;
+  $('settle-go').textContent = me.player && me.player.home ? 'Переехать сюда' : 'Заселиться сюда';
+  const ref = doors[settle.di].ref; if (house.mark !== ref) { house.mark = ref; drawHouseSide(); }
+}
+function homeFromSettle() {
+  const b = house.b, sd = house.sides[house.k], d = settle.doors[settle.di], bay = Math.min(settle.bay || 3.4, sd.L);
+  const ux = (sd.x2 - sd.x1) / sd.L, uy = (sd.y2 - sd.y1) / sd.L;
+  let tw = d.t + bay; if (tw + bay / 2 > sd.L) tw = d.t - bay; if (tw - bay / 2 < 0) tw = Math.min(sd.L - bay / 2, Math.max(bay / 2, d.t)); // the flat is the bay beside the staircase
+  const [ti, rest] = b.id.split('_'), [tj, bi] = rest.split(':');
+  const P = t => [sd.x1 + ux * t, sd.y1 + uy * t];
+  const [x, y] = P(tw), [ax, ay] = P(tw - bay / 2), [bx, by] = P(tw + bay / 2), [ex, ey] = P(d.t);
+  return { ti: +ti, tj: +tj, bi: +bi, x, y, ax, ay, bx, by, ex, ey, nx: sd.nx, ny: sd.ny, floor: settle.floor, levels: Math.max(1, b.lv), ent: d.ref, street: b.st || '', district: districtAt(x, y) };
+}
+$('settle-go').onclick = async () => {
+  if (!house || !settle) return;
+  const home = homeFromSettle();
+  $('settle-msg').textContent = 'Заселяю…'; $('settle-go').disabled = true;
+  const r = await saveMe(home);
+  if (!r.ok) { $('settle-msg').textContent = errText(r.d); $('settle-go').disabled = false; buzz('err'); if (r.d.error === 'not a member') { endPick(); closeHouse(); openJoin(); } return; }
+  buzz('ok'); endPick(); closeHouse();
+  toast('Добро пожаловать домой, ' + me.player.name + '!', 3500);
+  setTimeout(() => select('tg:' + me.player.name, true), 300);
+};
 
 // ---------------------------------------------------------------- timelapse (promo videos)
 let tlK = 0;
@@ -943,6 +1144,7 @@ if (!TIMELAPSE && !BAKE) {
   if (!DEMO) setInterval(loadState, 60000);
 }
 $('loading').remove();
+if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 if (!BAKE) requestAnimationFrame(frame);
 window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system

@@ -361,14 +361,14 @@ const SKIN = ['#f1c7a5', '#e0b08a', '#c98e66', '#f5d3b8'];
 const HAIR = ['#3b2a20', '#6b4423', '#c99a5b', '#e8d28a', '#1f1f24', '#a33b2b', '#8c8c94', '#d86fa0'];
 const SWEAT = ['#d9534f', '#3e7cc9', '#4caf50', '#f0ad4e', '#8e5ec9', '#2bb3a8', '#e9e2cf', '#33415c', '#e0679b', '#7a5230'];
 const roomCanvas = new Map();
-export function roomImage(seed, time, night, name) {
+export function roomImage(seed, time, night, name, col) { // col: { skin, hair, sweat } of a player's character
   let c = roomCanvas.get(seed);
   if (!c) { c = mkCanvas(RW, RH); roomCanvas.set(seed, c); if (roomCanvas.size > 40) roomCanvas.delete(roomCanvas.keys().next().value); }
   else if (time - (c._t || 0) < 0.25 && Math.abs(night - (c._n || 0)) < 0.05) return c; // redraw a room at most 4 times a second
   c._t = time; c._n = night;
   const g = c.getContext('2d'), r = rng(seed);
   const px = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  const wp = pick(WALLPAPER, seed), sofa = pick(SOFA, seed >>> 3), skin = pick(SKIN, seed >>> 5), hair = pick(HAIR, seed >>> 7), sweat = pick(SWEAT, seed >>> 9);
+  const wp = pick(WALLPAPER, seed), sofa = pick(SOFA, seed >>> 3), skin = col ? col.skin : pick(SKIN, seed >>> 5), hair = col ? col.hair : pick(HAIR, seed >>> 7), sweat = col ? col.sweat : pick(SWEAT, seed >>> 9);
   // box room in one-point perspective
   px(0, 0, RW, RH, '#6d655c');
   const bx0 = 10, by0 = 6, bx1 = RW - 10, by1 = RH - 9;
