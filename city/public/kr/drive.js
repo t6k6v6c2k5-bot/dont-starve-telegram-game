@@ -5,7 +5,7 @@
 // traffic sees it too and waits behind it (life.solid, kr/traffic.js). "Припарковаться" leaves it where it stands, for
 // everybody: the position goes to the server with the presence reports (mode 'car').
 import { getTile, tilesIn } from './data.js';
-import { project } from './traffic.js';
+import { project, controllersOf, carLight } from './traffic.js';
 import { pointInRing } from './draw.js';
 
 const FOOT = new Set(['foot', 'path', 'ped', 'steps', 'cycle', 'track']);
@@ -259,6 +259,23 @@ export function pilot(C, R, others) {
     if (turn > 0.35) { const vb = Math.max(3.2, 12 - turn * 7); want = Math.min(want, Math.sqrt(vb * vb + 2 * 2.5 * Math.max(0, s - 3))); } // brake in time to take the bend at vb
   }
   want = Math.min(want, Math.max(2, Math.sqrt(2 * 2.5 * Math.max(0, left - 4))));
+  // traffic lights on the way: the junctions the route passes in the next 60 m (looked up twice a second)
+  const now = performance.now();
+  if (!R.ctT || now - R.ctT > 500) {
+    R.ctT = now; R.ct = [];
+    const ahead = []; let a2 = -segL(bi) * fu; for (let k = bi + 1; k < P.length && a2 < 60; k++) { a2 += Math.hypot(P[k].x - P[k - 1].x, P[k].y - P[k - 1].y); ahead.push(P[k]); }
+    for (const [i, j] of tilesIn(C.x - 60, C.y - 60, C.x + 60, C.y + 60)) { const t = getTile(i, j); if (!t) continue;
+      for (const c of controllersOf(t)) if (!R.ct.includes(c) && ahead.some(q => Math.hypot(q.x - c.x, q.y - c.y) < c.mw + 6)) R.ct.push(c); }
+  }
+  const hd = Math.atan2(C.dy, C.dx);
+  for (const c of R.ct) for (const p of c.poles) {
+    if (Math.cos(p.ang - hd) < 0.75) continue; // a pole for my direction of travel
+    const ex = p.x - C.x, ey = p.y - C.y, along = ex * C.dx + ey * C.dy, lat = Math.abs(ex * C.dy - ey * C.dx);
+    if (along < 0.5 || along > 55 || lat > 9) continue;
+    const l = carLight(c, p.ang); if (l === 'g') continue;
+    if (l === 'y' && C.v * C.v / 7 > along - 1) continue; // amber and too close to stop: go on
+    want = Math.min(want, Math.max(0, Math.sqrt(2 * 3 * Math.max(0, along - 1.5)) - 0.5));
+  }
   for (const o of others || []) {
     const ex = o.x - C.x, ey = o.y - C.y, along = ex * C.dx + ey * C.dy, lat = Math.abs(ex * C.dy - ey * C.dx);
     if (along > 0 && along < 7 + Math.abs(C.v) * 1.2 && lat < 1.9) want = Math.min(want, Math.max(0, (along - 5.5) * 1.2));
