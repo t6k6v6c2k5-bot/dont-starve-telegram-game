@@ -5,7 +5,8 @@
 // pedestrian graph), stand at a little table with cups for the meeting, and walk home again. The position is a
 // function of the clock and the map, so everybody sees the same thing. Needs (Сытость, Энергия, Общение,
 // Веселье) are computed by the worker (kr/needs.js); the client shows the bars in my card and a mood emoji
-// over every player's character.
+// over every player's character. "🧭 Добраться" in the card takes you there yourself (kr/control.js: on foot, by
+// trolleybus / marshrutka, or in your own car); come within ~40 m at the time and you sit down at the table.
 import { getTile, requestTile, tilesIn, appVisible, onAppVisibility, META } from './data.js';
 import { Graph } from './routine.js';
 import { kyivTime } from './schedule.js';
@@ -189,6 +190,12 @@ export class Hangouts {
       localStorage.setItem('hg-seen', JSON.stringify([...this.announced].slice(-50)));
     }
     if (r.d.items.some(i => i.st === 'accepted')) this.pulse();
+    for (const i of r.d.items) { // soon: time to set off
+      const left = i.at - Date.now(), key = 'go' + i.id;
+      if (i.st !== 'accepted' || left < 0 || left > 35 * 60e3 || this.announced.has(key)) continue;
+      this.announced.add(key); localStorage.setItem('hg-seen', JSON.stringify([...this.announced].slice(-50)));
+      this.o.toast(`${KINDS[i.k].e} Через ${Math.max(1, Math.round(left / 60e3))} мин встреча с ${i.n}${i.poi ? ': ' + i.poi.n : ''} — «🧭 Добраться» в твоей карточке`, 6000); this.o.buzz('ok');
+    }
     this.dot(r.d.items.some(i => !i.mine && i.st === 'pending'));
     const c = this.o.card && this.o.card(); if (c && c.tg) this.card(c);
   }
@@ -205,17 +212,22 @@ export class Hangouts {
     const name = side ? hg.b : hg.a, r = this.find(name), h = r && (r.home || r.h);
     const start = hg.at - 40 * 60e3, end = hg.at + hg.dur * 60e3;
     if (!h || ms < start || ms > end + 40 * 60e3) return null;
+    const ctl = this.o.ctl && this.o.ctl(); if (ctl && ctl.busy(r)) return null; // out on their own (walking, riding, driving): where they really are
     const key = hg.id + '|' + side;
     let P = this.plans.get(key);
     if (!P) { P = { st: 'new' }; this.plans.set(key, P); }
     if (P.st === 'new') { P.st = 'wait'; this.queue.push(() => this.plan(hg, side, h, P)); this.work(); }
+    const step = Math.floor(performance.now() / 200 + side) % 4, base = { r, look: r.look, alpha: 1, seed: side };
+    if (P.st === 'far' && ms >= hg.at && ms <= end) return this.atSpot(hg, side, ms, end, P.spot, base, step); // too far to walk: seen only at the meeting itself
     if (P.st !== 'ok') return ms >= hg.at && ms <= end ? { hide: true, r } : null;
     const T = P.T * 1000, go0 = hg.at - T, back1 = end + T;
     if (ms < go0 || ms > back1) return null;
-    const step = Math.floor(performance.now() / 200 + side) % 4, base = { r, look: r.look, alpha: 1, seed: side };
     if (ms < hg.at) { const p = posAt(P.P, (ms - go0) / 1000); return { ...base, x: p.x, y: p.y, dir: p.moving ? dirOf(p.dx, p.dy) : 'down', step: p.moving ? step : 0, phase: 'go', alpha: Math.min(1, (ms - go0) / 1500) }; }
     if (ms > end) { const k = (ms - end) / 1000, p = posAt(P.P, P.T - k); return { ...base, x: p.x, y: p.y, dir: p.moving ? dirOf(-p.dx, -p.dy) : 'down', step: p.moving ? step : 0, phase: 'back', alpha: Math.min(1, (back1 - ms) / 1500) }; }
-    const S = P.spot, sg = side ? 1 : -1;
+    return this.atSpot(hg, side, ms, end, P.spot, base, step);
+  }
+  atSpot(hg, side, ms, end, S, base, step) {
+    const sg = side ? 1 : -1;
     if (hg.k === 'walk') { // round the park side by side, then back to where they met
       const u = (ms - hg.at) / 1000, w = Math.min(1, u / 8, (end - ms) / 8000), ang = u / 100 * Math.PI * 2 + sg * 0.09, R = 9;
       const cx = S.x + Math.cos(ang) * R * w + S.tx * sg * 0.9 * (1 - w), cy = S.y + Math.sin(ang) * R * 0.75 * w + S.ty * sg * 0.9 * (1 - w);
@@ -232,7 +244,14 @@ export class Hangouts {
   async plan(hg, side, h, P) {
     const door = doorOf(h), poi = hg.poi, d = Math.hypot(poi.x - door.x, poi.y - door.y);
     const fail = () => { P.st = 'fail'; };
-    if (d > 2600 || h.ex == null) return fail();
+    if (h.ex == null) return fail();
+    if (d > 2600) { // they come by trolleybus, by car: no walk to draw, only the table
+      await loadAround(poi.x, poi.y, 140);
+      const G = new Graph(poi.x, poi.y, 110), it = G.build();
+      for (let done = false; !done;) { const s0 = performance.now(); while (performance.now() - s0 < 5) if (it.next().done) { done = true; break; } if (!done) await new Promise(r => setTimeout(r, 0)); }
+      let S = this.spots.get(hg.id); if (!S) { S = spotOf(hg, G); this.spots.set(hg.id, S); }
+      P.spot = S; P.st = 'far'; return;
+    }
     const cx = (door.x + poi.x) / 2, cy = (door.y + poi.y) / 2, R = Math.min(1400, d / 2 + 90);
     await loadAround(cx, cy, R + 40);
     const G = new Graph(cx, cy, R), it = G.build();
@@ -263,10 +282,26 @@ export class Hangouts {
     return false;
   }
   // the figures of the frame (and the tables); app.js passes its item list and visibility test
+  // came there by myself (kr/control.js): close enough at the time -> the walk ends and I sit down at the table
+  arrive(ms) {
+    const ctl = this.o.ctl && this.o.ctl(), me = this.o.me().player;
+    if (!ctl || !ctl.active || !me || !(ctl.mode === 'walk' || ctl.mode === 'wait') || !ctl.av) return;
+    const n = me.name.toLowerCase();
+    for (const hg of this.list) {
+      if (hg.a.toLowerCase() !== n && hg.b.toLowerCase() !== n) continue;
+      if (ms < hg.at || ms > hg.at + hg.dur * 60e3 - 60e3) continue; // early: you wait there (the walk goes on) till the time
+      if (Math.hypot(ctl.av.x - hg.poi.x, ctl.av.y - hg.poi.y) > 40) continue;
+      const other = hg.a.toLowerCase() === n ? hg.b : hg.a, K = KINDS[hg.k];
+      ctl.end(`${K.e} Ты на месте! ${hg.k === 'walk' ? 'Гуляете' : 'Садитесь за столик'} с ${other}`);
+      this.o.buzz('ok'); return;
+    }
+  }
   items(items, inV, time, social, z) {
     this.drawn = new Map();
-    if (!this.list.length || z < 2.5) return;
+    if (!this.list.length) return;
     const ms = Date.now();
+    if ((this.arriveT = (this.arriveT || 0) + 1) % 15 === 0) this.arrive(ms);
+    if (z < 2.5) return;
     for (const hg of this.list) {
       let table = null;
       for (const side of [0, 1]) {
@@ -381,13 +416,17 @@ export class Hangouts {
     if (i.st === 'pending' && !i.mine) {
       act('Пойду', 'hg-yes', () => this.answer(i, true));
       act('Не смогу', 'hg-no', () => this.answer(i, false));
-    } else if (i.st === 'pending' || i.st === 'accepted') act('Отменить', 'hg-no', () => this.cancel(i));
+    } else if (i.st === 'pending' || i.st === 'accepted') {
+      if (i.st === 'accepted' && i.poi && Number.isFinite(i.poi.x) && i.at - Date.now() < 4 * 3600e3 && Date.now() < i.at + (i.dur || 45) * 60e3 && this.o.travel)
+        act('🧭 Добраться', 'hg-yes', () => { this.o.buzz('sel'); if (!this.o.travel({ x: i.poi.x, y: i.poi.y, label: i.poi.n, id: i.id })) this.o.toast('Сначала выбери дом', 2500); });
+      act('Отменить', 'hg-no', () => this.cancel(i));
+    }
     return row;
   }
   async answer(i, yes) {
     const r = await this.o.api('/api/hangout/answer', { id: i.id, yes });
     if (!r.ok) { this.o.toast(ERR[r.d.error] || 'Не получилось', 3000); this.o.buzz('err'); }
-    else { this.o.buzz('ok'); this.o.toast(yes ? `${KINDS[i.k].e} Договорились! Твой герой сам дойдёт туда к ${hm(i.at)}` : 'Хорошо, передадим', 3500); }
+    else { this.o.buzz('ok'); this.o.toast(yes ? `${KINDS[i.k].e} Договорились на ${hm(i.at)}! Можешь добраться сам — кнопка «🧭 Добраться» в карточке` : 'Хорошо, передадим', 3500); }
     await this.refresh(); this.pulse();
   }
   async cancel(i) {

@@ -7,12 +7,16 @@
 // stop with its doors open, "Сесть" walks you in, the camera rides along, "Выйти на следующей" gets you off at the
 // next stop. Other viewers see you where you are: the position goes to the server every 5 s (POST /api/me/pos) and
 // everybody's client draws the players reported there (GET /api/presence) instead of their daily routine.
+// A player with their own car (kr/drive.js) walks up to it and drives it; anybody's car is drawn where it stands.
+// travelTo() takes you to a meeting place (kr/hangout.js): on foot when it is near, else by a line that goes there.
 import { Graph } from './routine.js';
 import { getTile, requestTile, tilesIn, pointAt } from './data.js';
 import { project, controllersOf, pedLight } from './traffic.js';
 import { pointInRing } from './draw.js';
 import { drawAvatar } from './avatar.js';
 import { Transit, bindTransit } from './transit.js';
+import { Car, parkSpot, streetAt } from './drive.js';
+import { drawVehicle } from './vehicles.js';
 
 export const CONTROL_ON = true; // the feature switch: false = nothing of this module shows or runs unless the URL has ?ctl=1
 const WALK = 1.45, RUN_K = 1.25; // m/s
@@ -62,6 +66,10 @@ body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,bod
 #ctl-bar button{height:34px;border-radius:999px;padding:0 12px;font-size:13px}
 #ctl-bar button.sec{background:rgba(22,26,48,.07);color:var(--ink)}
 #ctl-bar button.on{background:var(--acc);color:var(--ink)}
+#ctl-bar button.car{background:var(--ink);color:#fff}
+body.ctl-drive #ctl-bar [data-k=home]{display:none}
+#ctl-nav{position:fixed;left:50%;top:calc(var(--top, 0px) + 64px);transform:translateX(-50%);padding:7px 14px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:var(--sh)}
+#ctl-nav i{display:inline-block;font-style:normal;margin-right:6px;transition:transform .2s}
 #ctl-sheet{left:10px;right:10px;bottom:calc(var(--bot) + 54px);padding:12px 14px;max-height:46vh;overflow:auto}
 #ctl-sheet h3{margin:0 30px 2px 0;font-size:16px;line-height:1.25}
 #ctl-sheet .sub{font-size:12px;color:var(--ink2);margin-bottom:6px}
@@ -95,22 +103,26 @@ export class Control {
     this.av = null; this.path = null; this.joy = null; this.G = null; this.seq = 0; this.time = 0;
     this.pres = new Map(); this.sentT = 0; this.pollT = 0; this.idleT = 0; this.uiT = 0;
     const q = new URLSearchParams(location.search); this.dbg = q.has('ctl'); this.quick = q.has('bus'); this.fast = this.dbg ? Math.min(8, +q.get('fast') || 1) : 1; // tests: &ctl=1 start at the camera, &bus=1 the vehicles come quickly, &fast=4 walk faster
+    if (this.dbg) window.__ctl = this;
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const el = (tag, id, cls, html, parent = document.body) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent.appendChild(e); return e; };
     this.ui = {
       go: el('button', 'ctl-go', '', '🚶 Гулять'),
-      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="sec" data-k="joy" aria-label="Джойстик">🕹</button><button class="sec" data-k="home">Домой</button><button data-k="end">Закончить</button>'),
+      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="joy" aria-label="Джойстик">🕹</button><button class="sec" data-k="home">Домой</button><button data-k="end">Закончить</button>'),
+      nav: el('div', 'ctl-nav', 'panel', ''),
       sheet: el('div', 'ctl-sheet', 'panel', ''),
       joy: el('div', 'ctl-joy', '', '<i></i>'),
       me: el('button', 'ctl-me', '', '◎ К персонажу'),
     };
-    for (const k of ['go', 'bar', 'sheet', 'joy', 'me']) this.ui[k].hidden = true;
+    for (const k of ['go', 'bar', 'sheet', 'joy', 'me', 'nav']) this.ui[k].hidden = true;
+    this.cars = new Map(); this.car = null; this.nav = null; // players' cars by name; the one I drive; where I am heading
     this.ui.go.onclick = () => { o.buzz(); this.start(); };
     this.ui.me.onclick = () => { this.follow = true; this.ui.me.hidden = true; };
     this.ui.bar.onclick = e => {
       const k = e.target.dataset && e.target.dataset.k; if (!k) return; o.buzz('sel');
       if (k === 'end') this.end();
       else if (k === 'home') this.goHome();
+      else if (k === 'car') this.carBtn();
       else if (k === 'joy') { this.ui.joy.hidden = !this.ui.joy.hidden; e.target.classList.toggle('on', !this.ui.joy.hidden); }
     };
     this.ui.sheet.onclick = e => this.sheetClick(e);
@@ -138,6 +150,7 @@ export class Control {
     let x = cam.x, y = cam.y;
     if (p) { const h = p.home; x = h.ex + h.nx * 2.2; y = h.ey + h.ny * 2.2; this.home = { x: h.ex, y: h.ey, nx: h.nx, ny: h.ny }; }
     else { const s = this.freeSpot(x, y); x = s.x; y = s.y; this.home = { x, y, nx: 0, ny: 1 }; }
+    if (this.dbg && new URLSearchParams(location.search).has('car') && !this.dbgCar) { const k = parkSpot(x + 6, y, 60); if (k) { this.dbgCar = true; this.cars.set('я', { n: 'Я', model: 'octavia', col: '#2b3a55', x: k.x, y: k.y, dx: k.dx, dy: k.dy, drive: false }); } } // tests: &ctl=1&car=1 a car of mine nearby
     this.av = { x, y, dir: 'down', step: 0, alpha: 0, moving: false };
     this.active = true; this.mode = 'walk'; this.follow = true; this.idleT = 0; this.path = null; this.homePlan = null;
     document.body.classList.add('ctl');
@@ -149,11 +162,12 @@ export class Control {
   }
   end(msg) {
     if (!this.active) return;
+    if (this.mode === 'drive') this.park(true);
     if (this.veh) { this.veh.pin = false; this.veh.rider = false; }
     for (const c of this.o.life.cars) if (c.pinFor) { c.pin = false; c.pinFor = null; }
-    this.active = false; this.mode = 'off'; this.veh = null; this.stop = null; this.path = null; this.joy = null; this.homePlan = null;
-    document.body.classList.remove('ctl', 'ctl-sheet');
-    for (const k of ['bar', 'sheet', 'joy', 'me']) this.ui[k].hidden = true;
+    this.active = false; this.mode = 'off'; this.veh = null; this.stop = null; this.path = null; this.joy = null; this.homePlan = null; this.nav = null;
+    document.body.classList.remove('ctl', 'ctl-sheet', 'ctl-drive');
+    for (const k of ['bar', 'sheet', 'joy', 'me', 'nav']) this.ui[k].hidden = true;
     this.ui.bar.querySelector('[data-k=joy]').classList.remove('on');
     this.send(true, true);
     if (msg) this.o.toast(msg);
@@ -213,14 +227,23 @@ export class Control {
     }
     if (Math.hypot(P[P.length - 1].x - tx, P[P.length - 1].y - ty) > 0.5 && !onStreet(tx, ty) && !inBuilding(tx, ty)) P.push({ x: tx, y: ty });
     this.path = P; this.pi = 0;
-    this.status(then && then.stop ? 'Иду на остановку ' + then.stop.name : then && then.home ? 'Иду домой' : 'Иду');
+    this.status(this.walkText());
   }
+  walkText() { const t = this.dest && this.dest.then; return t && t.stop ? 'Иду на остановку ' + t.stop.name : t && t.home ? 'Иду домой' : t && t.place ? 'Иду: ' + t.place : t && t.car ? 'Иду к машине' : 'Иду'; }
   blockedLine(x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); for (let k = 1; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n; if (onStreet(x, y) || inBuilding(x, y)) return true; } return false; }
 
   // ------------------------------------------------------------ taps
   tap(p, z) {
-    if (!this.on || !this.active) return false;
+    if (!this.on) return false;
+    const mine = this.myCar(), onCar = c => c && !c.drive && Math.abs(p.x - c.x) < 2.8 && p.y < c.y + 1.2 && p.y > c.y - 3.2;
+    if (!this.active) {
+      if (onCar(mine) && this.canStart()) { this.o.buzz('sel'); this.start(); this.carBtn(); return true; }
+      for (const c of this.cars.values()) if (c !== mine && onCar(c)) { this.o.buzz('light'); this.o.toast('🚗 Машина: ' + c.n); return true; }
+      return false;
+    }
     if (this.mode === 'ride' || this.mode === 'board' || this.mode === 'alight') return false;
+    if (this.mode === 'drive') { this.o.buzz('light'); this.nav = { x: p.x, y: p.y, label: 'Точка на карте' }; this.mark = { x: p.x, y: p.y, t: this.time }; return true; }
+    if (onCar(mine)) { this.o.buzz('sel'); this.carBtn(); return true; }
     for (const S of this.stopsVis || []) if (Math.abs(p.x - S.px) < 1.6 + 14 / z && p.y < S.py + 0.5 + 6 / z && p.y > S.py - 5.5 - 16 / z) { this.o.buzz('sel'); this.goStop(S); return true; }
     if (this.o.hit(p)) return false; // a player: their card as usual
     this.o.buzz('light');
@@ -249,28 +272,47 @@ export class Control {
 
   // ------------------------------------------------------------ home: on foot, or by a line that passes near home
   goHome() {
-    const a = this.av, h = this.home; if (!a || !h) return;
+    const h = this.home; if (!this.av || !h) return;
     if (this.mode === 'ride') { this.o.toast('Выйди на остановке — потом домой'); return; }
-    const hx = h.x + h.nx * 2.2, hy = h.y + h.ny * 2.2, D = Math.hypot(hx - a.x, hy - a.y);
-    if (D < 700) { this.homePlan = null; this.walkTo(hx, hy, { home: true }); return; }
+    this.goTo(h.x + h.nx * 2.2, h.y + h.ny * 2.2, { home: true });
+  }
+  // a meeting place and the like: { x, y, label, id }. Starts the walk if you are at home.
+  travelTo(p) {
+    if (!this.on) return false;
+    if (!this.active) { if (!this.canStart()) return false; this.start(); }
+    this.nav = { x: p.x, y: p.y, label: p.label, id: p.id };
+    if (this.mode === 'drive') { this.o.toast('🚗 Едем: ' + p.label + ' — стрелка вверху покажет куда', 3500); return true; }
+    if (this.mode === 'ride') { this.o.toast('Выйди на остановке, дальше подскажу дорогу'); return true; }
+    this.goTo(p.x, p.y, { place: p.label });
+    return true;
+  }
+  goTo(hx, hy, then) {
+    const a = this.av; if (!a) return;
+    const D = Math.hypot(hx - a.x, hy - a.y), what = then.home ? 'Домой' : 'Туда';
+    if (D < 700) { this.homePlan = null; this.walkTo(hx, hy, then); return; }
     // a stop near me served by a line that passes a stop near home further along
     let best = null;
     for (const p of this.T.stopsIn({ x0: a.x - 450, y0: a.y - 450, x1: a.x + 450, y1: a.y + 450 })) {
       const S = this.T.stopInfo(p), dS = Math.hypot(S.x - a.x, S.y - a.y);
       for (const o of S.lines) {
         let bs = null;
-        for (const st of o.L.stops) { if (st.s <= o.s + 150) continue; const d = Math.hypot(st.x - hx, st.y - hy); if (d < 600 && (!bs || d < bs.d)) bs = { ...st, d }; }
+        for (const st of o.L.stops) { if (st.s <= o.s + 150) continue; const d = Math.hypot(st.x - hx, st.y - hy); if (d < 700 && (!bs || d < bs.d)) bs = { ...st, d }; }
         if (!bs) continue;
         const cost = dS + bs.d + (bs.s - o.s) / 6;
         if (!best || cost < best.cost) best = { S, L: o.L, st: bs, cost };
       }
     }
     if (best) {
-      this.homePlan = { ref: best.L.ref, t: best.L.t, L: best.L, exit: best.st };
-      this.o.toast('Домой: ' + (best.L.t === 'trolley' ? 'троллейбус' : best.L.t === 'mini' ? 'маршрутка' : 'автобус') + ' №' + best.L.ref + ' до ост. ' + best.st.name, 4000);
+      this.homePlan = { ref: best.L.ref, t: best.L.t, L: best.L, exit: best.st, dest: { x: hx, y: hy }, then };
+      this.o.toast(what + ': ' + (best.L.t === 'trolley' ? 'троллейбус' : best.L.t === 'mini' ? 'маршрутка' : 'автобус') + ' №' + best.L.ref + ' до ост. ' + best.st.name, 4500);
       this.goStop(best.S);
-    } else if (D < 1700) { this.homePlan = null; this.walkTo(hx, hy, { home: true }); }
-    else this.o.toast('До дома далеко, а подходящей линии рядом нет — подойди к остановке');
+    } else if (D < 1700) { this.homePlan = null; this.walkTo(hx, hy, then); }
+    else {
+      this.homePlan = null;
+      const car = this.myCar();
+      this.o.toast((then.home ? 'До дома' : 'Туда') + ' далеко, а подходящей линии рядом нет — подойди к другой остановке' + (car ? ' или возьми машину 🚗' : ''), 4500);
+      if (!then.home) { this.nav = this.nav || { x: hx, y: hy, label: then.place }; }
+    }
   }
 
   // ------------------------------------------------------------ per frame
@@ -278,9 +320,10 @@ export class Control {
     if (!this.on) return;
     if (this.zoomTo) { const c = this.o.cam; c.z += (this.zoomTo - c.z) * Math.min(1, dt * 3); if (Math.abs(c.z - this.zoomTo) < 0.05) this.zoomTo = 0; }
     if (!this.active || !this.follow) return;
-    const tgt = this.mode === 'ride' && this.veh ? { x: this.veh.x, y: this.veh.y - 3 } : this.av ? { x: this.av.x, y: this.av.y - 1.5 } : null;
+    const C = this.car;
+    const tgt = this.mode === 'ride' && this.veh ? { x: this.veh.x, y: this.veh.y - 3 } : this.mode === 'drive' && C ? { x: C.x + C.dx * C.v * 0.9, y: C.y + C.dy * C.v * 0.9 - 2 } : this.av ? { x: this.av.x, y: this.av.y - 1.5 } : null;
     if (!tgt) return;
-    const cam = this.o.cam, k = 1 - Math.exp(-dt * (this.mode === 'ride' ? 6 : 4));
+    const cam = this.o.cam, k = 1 - Math.exp(-dt * (this.mode === 'ride' || this.mode === 'drive' ? 6 : 4));
     if (!this.ui.sheet.hidden) tgt.y += Math.min(innerHeight * 0.46, this.ui.sheet.offsetHeight) / 2 / cam.z; // keep the figure above the sheet
     cam.x += (tgt.x - cam.x) * k; cam.y += (tgt.y - cam.y) * k;
   }
@@ -291,6 +334,7 @@ export class Control {
     this.T.step(this.o.life, dt);
     if (this.dbg && !this.autoT && this.T.ready && (this.waitT = (this.waitT || 0) + dt) > 1.5 && !tilesIn(this.o.cam.x - 30, this.o.cam.y - 30, this.o.cam.x + 30, this.o.cam.y + 30).some(([i, j]) => !getTile(i, j))) { this.autoT = 1; this.start(); } // ?ctl=1: start walking at the camera (tests)
     this.presence(dt);
+    this.solid();
     if (!this.active) return;
     const a = this.av;
     a.alpha = Math.min(1, a.alpha + dt * 2);
@@ -303,6 +347,8 @@ export class Control {
     } else if (this.mode === 'board') this.boarding(dt);
     else if (this.mode === 'ride') this.riding(dt);
     else if (this.mode === 'alight') this.alighting(dt);
+    else if (this.mode === 'drive') this.driving(dt);
+    if ((this.carT = (this.carT || 0) - dt) <= 0) { this.carT = 0.4; this.carUi(); this.navUi(); }
     if (a.moving) { this.idleT = 0; a.step = Math.floor(time * 6.5) % 4; } else a.step = 0;
     if (this.mode === 'wait' && (this.sheetT = (this.sheetT || 0) - dt) <= 0) { this.sheetT = 0.5; this.T.spawnFor(this.stop, this.o.life, this.quick, this.homePlan && this.homePlan.ref); this.renderSheet(); }
   }
@@ -335,8 +381,10 @@ export class Control {
       const then = this.dest && this.dest.then; this.path = null; this.dest = null;
       if (then && then.stop) this.atStop(then.stop);
       else if (then && then.home) this.end('Вы дома 🏠');
+      else if (then && then.car) this.enterCar();
+      else if (then && then.place) { this.status('На месте: ' + then.place); this.o.toast('📍 Ты на месте: ' + then.place, 3500); this.o.buzz('ok'); }
       else this.status('Нажми на карту — пойдёшь туда');
-    } else if (!P[this.pi].cross || P[this.pi].ok) this.status(this.dest && this.dest.then && this.dest.then.stop ? 'Иду на остановку ' + this.dest.then.stop.name : this.dest && this.dest.then && this.dest.then.home ? 'Иду домой' : 'Иду');
+    } else if (!P[this.pi].cross || P[this.pi].ok) this.status(this.walkText());
   }
 
   // ------------------------------------------------------------ the stop sheet
@@ -410,7 +458,7 @@ export class Control {
     const atStop = c.dwell > 0 && c.served && c.served !== this.served0;
     const nx = this.next;
     const now = atStop ? `Остановка: <b>${esc(nx ? this.T.stopName(c.x, c.y, c.tl && c.tl.L) : '')}</b> · двери открыты` : nx ? `Следующая: <b>${esc(nx.name)}</b> · ${nx.dist < 1000 ? Math.round(nx.dist / 10) * 10 + ' м' : (nx.dist / 1000).toFixed(1) + ' км'}` : 'Следующая остановка — не видно';
-    const html = `<h3><span class="ctl-num ${lab.t}">${lab.icon} ${esc(lab.ref || '—')}</span> Вы едете: ${esc(lab.kind)}${lab.ref ? ' №' + esc(lab.ref) : ''}${lab.to ? ' → ' + esc(lab.to) : ''}</h3><div class="sub">${now}${this.homePlan ? ' · выйду у дома: ' + esc(this.homePlan.exit.name) : ''}</div>
+    const html = `<h3><span class="ctl-num ${lab.t}">${lab.icon} ${esc(lab.ref || '—')}</span> Вы едете: ${esc(lab.kind)}${lab.ref ? ' №' + esc(lab.ref) : ''}${lab.to ? ' → ' + esc(lab.to) : ''}</h3><div class="sub">${now}${this.homePlan ? (this.homePlan.then && this.homePlan.then.home ? ' · выйду у дома: ' : ' · выйду: ') + esc(this.homePlan.exit.name) : ''}</div>
 <div class="ctl-acts">${atStop ? '<button data-k="out">Выйти здесь</button>' : `<button data-k="exit" class="${this.exitReq ? 'on' : ''}">${this.exitReq ? '🔔 Выхожу на следующей' : 'Выйти на следующей'}</button>`}<button data-k="fare" class="sec">${this.paid ? '🎫 Оплачено' : '🎫 Оплатить проезд'}</button></div>`;
     if (this.ui.sheet.dataset.h !== html) { this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; }
     this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet');
@@ -434,14 +482,93 @@ export class Control {
     const plan = this.homePlan; this.homePlan = null;
     this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet');
     this.veh = null; c.rider = false; c.pin = false; this.exitReq = false;
-    this.afterAlight = plan ? 'home' : null;
+    this.afterAlight = plan || null;
     this.status('Выхожу'); this.o.buzz('light');
   }
   alighting(dt) {
     const a = this.av; this.alT += dt;
     const k = Math.min(1, this.alT / 1.1);
     a.x = this.from.x + (this.to.x - this.from.x) * k; a.y = this.from.y + (this.to.y - this.from.y) * k; a.moving = true; a.dir = dirOf(this.to.x - this.from.x, this.to.y - this.from.y); a.alpha = Math.min(1, 0.2 + k);
-    if (k >= 1) { this.mode = 'walk'; this.status('Нажми на карту — пойдёшь туда'); this.G = null; this.ensureGraph(a.x, a.y, 320); if (this.afterAlight === 'home') { this.afterAlight = null; setTimeout(() => this.goHome(), 300); } }
+    if (k >= 1) { this.mode = 'walk'; this.status('Нажми на карту — пойдёшь туда'); this.G = null; this.ensureGraph(a.x, a.y, 320); if (this.afterAlight) { const P = this.afterAlight; this.afterAlight = null; setTimeout(() => { if (this.active && this.mode === 'walk') this.walkTo(P.dest.x, P.dest.y, P.then); }, 300); } }
+  }
+
+  // ------------------------------------------------------------ your own car
+  myCar() { // { n, model, col, x, y, dx, dy } of my car, or null
+    const me = this.myName(); if (!me) return null;
+    const c = this.cars.get(me); if (c) return c;
+    const m = this.o.me(), r = m && m.car; if (!r) return null;
+    const rec = { n: this.player().name, model: r.model, col: r.col, x: r.x, y: r.y, dx: r.dx, dy: r.dy, drive: false };
+    this.cars.set(me, rec); return rec;
+  }
+  carUi() { // the car button of the bar: "К машине" / "В машину" / "Припарковаться"
+    const b = this.ui.bar.querySelector('[data-k=car]'), c = this.myCar();
+    let t = '';
+    if (this.mode === 'drive') t = '🅿️ Выйти';
+    else if (c && (this.mode === 'walk' || this.mode === 'wait')) { const d = Math.hypot(c.x - this.av.x, c.y - this.av.y); t = d < 7 ? '🚗 В машину' : d < 1500 ? '🚗 К машине' : ''; }
+    b.hidden = !t; if (t && b.textContent !== t) b.textContent = t;
+  }
+  carBtn() {
+    if (this.mode === 'drive') return this.park();
+    const c = this.myCar(); if (!c) return;
+    if (this.mode === 'wait') this.leaveStop();
+    if (Math.hypot(c.x - this.av.x, c.y - this.av.y) < 7) return this.enterCar();
+    const s = this.freeSpot(c.x - c.dy * 2.2, c.y + c.dx * 2.2);
+    this.homePlan = null; this.walkTo(s.x, s.y, { car: true });
+  }
+  enterCar() {
+    const rec = this.myCar(); if (!rec || this.mode === 'drive') return;
+    this.car = new Car(rec); this.car.rec = rec; rec.drive = true;
+    this.mode = 'drive'; this.path = null; this.dest = null; this.av.alpha = 0;
+    document.body.classList.add('ctl-drive');
+    this.ui.joy.hidden = false; this.ui.bar.querySelector('[data-k=joy]').classList.add('on');
+    if (this.o.cam.z > 4.5 || this.o.cam.z < 2.6) this.zoomTo = 3.6;
+    this.o.buzz('ok'); this.o.toast('🚗 Джойстик — руль и газ. Потяни назад — тормоз и задний ход', 4000);
+    this.status('🚗 Заводим…'); this.send(false, true);
+  }
+  driving(dt) {
+    const C = this.car, a = this.av;
+    const near = []; for (const o of this.o.life.cars) { const ex = o.x - C.x, ey = o.y - C.y; if (ex * ex + ey * ey < 400) near.push(o); }
+    for (const o of this.cars.values()) if (o !== C.rec && o.obj) near.push(o.obj);
+    const was = C.bump > 0;
+    C.step(dt, this.joy, near);
+    if (C.bump > 0 && !was) this.o.buzz('err');
+    a.x = C.x; a.y = C.y; a.dir = dirOf(C.dx, C.dy); a.moving = false; a.alpha = 0;
+    if (Math.abs(C.v) > 0.3) this.idleT = 0;
+    const rec = C.rec; rec.x = C.x; rec.y = C.y; rec.dx = C.dx; rec.dy = C.dy;
+    if ((this.driveUi = (this.driveUi || 0) - dt) <= 0) { this.driveUi = 0.3; const st = streetAt(C.x, C.y); this.status(`🚗 ${C.kmh()} км/ч${st && st.name ? ' · ' + st.name : st ? '' : ' · двор'}`); }
+  }
+  park(quiet = false) {
+    const C = this.car; if (!C) return;
+    C.v = 0; const rec = C.rec; rec.drive = false; rec.x = C.x; rec.y = C.y; rec.dx = C.dx; rec.dy = C.dy; rec.obj = null;
+    const o = this.o; if (o.inTg() && o.conf() && o.conf().tg) o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: C.dx, dy: C.dy }, park: true });
+    this.sentT = performance.now();
+    const s = this.freeSpot(C.x - C.dy * 2.2, C.y + C.dx * 2.2);
+    this.car = null; this.mode = 'walk'; this.av.x = s.x; this.av.y = s.y; this.av.alpha = 0; this.joy = null;
+    document.body.classList.remove('ctl-drive'); this.G = null; this.ensureGraph(s.x, s.y, 320);
+    if (!quiet) { this.o.buzz('ok'); this.status('Машина припаркована 🅿️'); }
+  }
+  navUi() { // the arrow to where you are heading (a meeting) while you walk or drive
+    const n = this.nav, e = this.ui.nav;
+    if (!n || !this.active || !this.av) { e.hidden = true; return; }
+    const x = this.mode === 'ride' && this.veh ? this.veh.x : this.av.x, y = this.mode === 'ride' && this.veh ? this.veh.y : this.av.y;
+    const d = Math.hypot(n.x - x, n.y - y);
+    if (d < 25) { e.hidden = true; if (!n.here) { n.here = true; if (this.mode === 'drive') { this.o.toast('📍 Приехали: ' + n.label + ' — припаркуйся', 3500); this.o.buzz('ok'); } } return; }
+    n.here = false;
+    const ang = Math.atan2(n.y - y, n.x - x) * 180 / Math.PI + 90;
+    const html = `<i style="transform:rotate(${Math.round(ang / 5) * 5}deg)">⬆</i>${esc(n.label)} · ${d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1) + ' км'}`;
+    if (e.dataset.h !== html) { e.innerHTML = html; e.dataset.h = html; }
+    e.hidden = false;
+  }
+  // every player's car, parked or driven, stands in the city's way (kr/traffic.js) and is drawn (items)
+  solid() {
+    const L = [];
+    for (const rec of this.cars.values()) {
+      if (this.car && rec === this.car.rec) { L.push(this.car); continue; }
+      if (rec.drive) { rec.obj = null; continue; } // somebody drives it: drawn at their reported spot
+      if (!rec.obj || rec.obj.x !== rec.x || rec.obj.y !== rec.y) { const o = new Car(rec); o.still = true; rec.obj = o; }
+      L.push(rec.obj);
+    }
+    this.o.life.solid = L;
   }
 
   // ------------------------------------------------------------ presence: where the players under control are
@@ -450,6 +577,7 @@ export class Control {
     const t = performance.now(); if (!now && t - this.sentT < 5000) return; this.sentT = t;
     if (off) { o.api('/api/me/pos', { off: true }); return; }
     const a = this.av; if (!a) return;
+    if (this.mode === 'drive' && this.car) { const C = this.car; o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: Math.round(C.dx * 1000) / 1000, dy: Math.round(C.dy * 1000) / 1000 } }); return; }
     const lab = this.veh ? this.T.label(this.veh) : null;
     o.api('/api/me/pos', { x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', veh: lab ? { line: lab.ref, t: lab.t, dir: lab.to } : null });
   }
@@ -468,10 +596,21 @@ export class Control {
         this.pres.set(k, { n: p.n, x0: cur.x, y0: cur.y, x: p.x, y: p.y, m: p.m, veh: p.veh, ts: p.ts, tr: now, age: p.age || 0 });
       }
       for (const k of [...this.pres.keys()]) if (!seen.has(k)) this.pres.delete(k);
+      if (Array.isArray(d.cars)) {
+        const keep = new Set();
+        for (const c of d.cars) {
+          const k = String(c.n).toLowerCase(); keep.add(k);
+          const rec = this.cars.get(k);
+          if (this.car && rec === this.car.rec) continue; // mine, under way: my own position wins
+          if (rec) Object.assign(rec, { model: c.model, col: c.col, drive: c.drive, x: c.x, y: c.y, dx: c.dx, dy: c.dy });
+          else this.cars.set(k, { n: c.n, model: c.model, col: c.col, x: c.x, y: c.y, dx: c.dx, dy: c.dy, drive: c.drive });
+        }
+        for (const k of [...this.cars.keys()]) if (!keep.has(k) && !(this.car && this.cars.get(k) === this.car.rec)) this.cars.delete(k);
+      }
     }).catch(() => {});
   }
   presPos(o, now) { const k = Math.min(1, (now - o.tr) / 5000); return { x: o.x0 + (o.x - o.x0) * k, y: o.y0 + (o.y - o.y0) * k, moving: k < 1 && Math.hypot(o.x - o.x0, o.y - o.y0) > 0.5 }; }
-  myName() { const p = this.player(); return p ? p.name.toLowerCase() : ''; }
+  myName() { const p = this.player(); return p ? p.name.toLowerCase() : this.dbgCar ? 'я' : ''; }
   // a player whose figure this module draws (under control here or reported by the server): the routine leaves them
   busy(r) {
     if (!this.on || !r || !r.n) return false;
@@ -481,11 +620,14 @@ export class Control {
   }
   items(items, inV, time, z, social) {
     if (!this.on) return;
-    const now = performance.now(), me = this.myName();
-    if (this.active && this.av && this.mode !== 'ride') {
+    const now = performance.now(), me = this.myName(), night = this.o.night ? this.o.night() : 0;
+    const car = c => { if (inV(c.x, c.y, 6)) items.push({ y: c.y + 0.4, fn: ctx => drawVehicle(ctx, c, night) }); };
+    for (const o of this.o.life.solid || []) car(o); // players' cars: parked ones, and mine under way
+    if (this.active && this.av && this.mode !== 'ride' && this.mode !== 'drive') {
       const a = this.av, look = this.o.look();
       if (inV(a.x, a.y, 4)) items.push({ y: a.y, fn: ctx => { if (a.alpha < 1) ctx.globalAlpha = Math.max(0, a.alpha); drawAvatar(ctx, a.x, a.y, look, a.dir, a.step, 0.85); ctx.globalAlpha = 1; } });
       const r = me && this.o.find(me); if (r) { social.track(r, a); r.now = this.nowText(this.mode); }
+    } else if (this.active && this.mode === 'drive') { const r = me && this.o.find(me); if (r) r.now = this.nowText('drive');
     }
     this.riders = [];
     for (const [k, o] of this.pres) {
@@ -493,6 +635,15 @@ export class Control {
       const r = this.o.find(k); if (!r) continue;
       const p = this.presPos(o, now);
       r.now = this.nowText(o.m, o.veh);
+      if (o.m === 'car') { // driving their car: the car at the reported spot, pointing the way it goes
+        const rec = this.cars.get(k); if (!rec) continue;
+        const L = Math.hypot(o.x - o.x0, o.y - o.y0), v = o.veh || {};
+        const c = rec.live || (rec.live = new Car(rec)); c.x = p.x; c.y = p.y;
+        if (L > 0.5) { c.dx = (o.x - o.x0) / L; c.dy = (o.y - o.y0) / L; } else if (v.dx != null) { c.dx = v.dx; c.dy = v.dy; }
+        c.v = p.moving ? L / 5 : 0; c.sp = c.v;
+        this.riders.push({ r, x: c.x, y: c.y + 1.5, veh: { t: 'car' } });
+        car(c); continue;
+      }
       if (o.m === 'ride') { // on board: a marker over the vehicle of that line nearest the reported spot
         let best = null, bd = 60;
         for (const c of this.o.life.cars) { if (!c.tl || !o.veh || c.tl.ref !== String(o.veh.line)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
@@ -508,6 +659,7 @@ export class Control {
   nowText(m, veh) {
     if (m === 'ride') { const v = veh || (this.veh && this.T.label(this.veh)) || {}; const t = v.t || v.type; return 'едет: ' + (t === 'trolley' ? 'троллейбус' : t === 'mini' ? 'маршрутка' : 'автобус') + (v.line || v.ref ? ' №' + (v.line || v.ref) : ''); }
     if (m === 'wait') return 'ждёт на остановке';
+    if (m === 'car' || m === 'drive') return 'за рулём своей машины 🚗';
     return 'гуляет по городу';
   }
   // overlay in world coordinates: stop signs, route numbers, the way, riders' markers
@@ -516,7 +668,9 @@ export class Control {
     ctx.setTransform(...M);
     const ui = (x, y, fn) => { ctx.save(); ctx.translate(x, y); ctx.scale(1 / z, 1 / z); fn(); ctx.restore(); };
     ctx.font = '700 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const o of this.riders || []) ui(o.x, o.y - 4, () => { const t = (o.veh && o.veh.t === 'trolley' ? '🚎 ' : '🚌 ') + o.r.n; const w = ctx.measureText(t).width + 14; ctx.fillStyle = 'rgba(22,26,48,.88)'; rr(ctx, -w / 2, -24, w, 18, 9); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(t, 0, -15); });
+    for (const o of this.riders || []) ui(o.x, o.y - 4, () => { const t = (o.veh && o.veh.t === 'trolley' ? '🚎 ' : o.veh && o.veh.t === 'car' ? '🚗 ' : '🚌 ') + o.r.n; const w = ctx.measureText(t).width + 14; ctx.fillStyle = 'rgba(22,26,48,.88)'; rr(ctx, -w / 2, -24, w, 18, 9); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(t, 0, -15); });
+    { const c = this.myCar(); // my car, where it stands: a small yellow tag
+      if (c && !c.drive && z >= 2 && c.x > v.x0 - 5 && c.x < v.x1 + 5 && c.y > v.y0 - 5 && c.y < v.y1 + 10) ui(c.x, c.y - 2.4, () => { const t = '🚗 Моя'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -22, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -13); }); }
     if (!this.active) return;
     // the way ahead
     if (this.path && this.pi < this.path.length && this.mode === 'walk') {

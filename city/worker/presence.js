@@ -4,13 +4,19 @@
 // GET  /api/presence -> { players: [{ n, x, y, m, veh, ts, age }] }                       — reported in the last 2 minutes
 // Everybody's client draws these players at the reported spot instead of their daily routine; once a player stops
 // reporting (closed the app, ended the walk) the row ages out and the routine takes over again.
+// Own cars: a player may have a car (a row in `cars`, given by an admin: POST /api/admin/car). It stands where it was
+// parked (in the owner's yard at first); mode 'car' moves it with the driver, { park: true } leaves it there.
+// GET /api/presence also lists every car: { cars: [{ n, x, y, dx, dy, model, col, drive }] }.
 const W = 28400, H = 42100;            // the map box in metres (build/map/meta.json w, h)
 const FRESH = 120e3, KEEP = 600e3;     // shown for 2 min after the last report; rows older than 10 min are deleted
 const MIN_GAP = 2000;                  // at most one report per 2 s per player
-const MODES = new Set(['walk', 'wait', 'ride']);
+const MODES = new Set(['walk', 'wait', 'ride', 'car']);
+export const CAR_MODELS = ['lanos', 'aveo', 'vaz', 'prius', 'octavia', 'passat', 'logan', 'tucson', 'niva', 'tavria'];
 let ready = null;
 export const ensurePresence = db => ready || (ready = db.prepare('CREATE TABLE IF NOT EXISTS presence (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, mode TEXT NOT NULL, veh TEXT, ts INTEGER NOT NULL)').run()
-  .then(() => db.prepare('CREATE INDEX IF NOT EXISTS presence_ts ON presence (ts)').run()).catch(e => { ready = null; throw e; }));
+  .then(() => db.prepare('CREATE INDEX IF NOT EXISTS presence_ts ON presence (ts)').run())
+  .then(() => db.prepare('CREATE TABLE IF NOT EXISTS cars (tg_id INTEGER PRIMARY KEY, model TEXT NOT NULL, col TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, dx REAL NOT NULL, dy REAL NOT NULL, ts INTEGER NOT NULL)').run())
+  .catch(e => { ready = null; throw e; }));
 
 const clean = s => String(s == null ? '' : s).replace(/[^\p{L}\p{N} .,'’«»"\-№]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 34);
 export function cleanPos(b) {
@@ -23,7 +29,9 @@ export function cleanPos(b) {
     const t = ['trolley', 'bus', 'mini'].includes(b.veh.t) ? b.veh.t : 'bus';
     veh = { line: clean(b.veh.line).slice(0, 6), t, dir: clean(b.veh.dir) };
   }
-  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, mode, veh };
+  let car = null;
+  if (mode === 'car') { const dx = +(b.car && b.car.dx), dy = +(b.car && b.car.dy), L = Math.hypot(dx, dy); car = L > 0.1 && L < 2 ? { dx: Math.round(dx / L * 1000) / 1000, dy: Math.round(dy / L * 1000) / 1000 } : { dx: 1, dy: 0 }; }
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, mode, veh: veh || car, park: mode === 'car' && !!b.park };
 }
 
 export async function postPos(request, env, ctx, tgUser, json) {
@@ -38,12 +46,20 @@ export async function postPos(request, env, ctx, tgUser, json) {
   const pl = await env.DB.prepare('SELECT name FROM players WHERE tg_id = ? AND active = 1 AND home IS NOT NULL').bind(u.id).first();
   if (!pl) return json({ error: 'no player' }, 403);
   const prev = await env.DB.prepare('SELECT x, y, ts FROM presence WHERE tg_id = ?').bind(u.id).first();
-  if (prev && now - prev.ts < MIN_GAP) return json({ error: 'too often' }, 429);
-  // nobody walks or rides faster than ~25 m/s through town: a jump further than that is cut short to the plausible distance
-  if (prev && now - prev.ts < FRESH) {
-    const d = Math.hypot(pos.x - prev.x, pos.y - prev.y), lim = 25 * (now - prev.ts) / 1000 + 30;
-    if (d > lim) { pos.x = Math.round((prev.x + (pos.x - prev.x) * lim / d) * 10) / 10; pos.y = Math.round((prev.y + (pos.y - prev.y) * lim / d) * 10) / 10; }
+  if (prev && now - prev.ts < MIN_GAP && !pos.park) return json({ error: 'too often' }, 429);
+  let car = null;
+  if (pos.mode === 'car') {
+    car = await env.DB.prepare('SELECT x, y, ts FROM cars WHERE tg_id = ?').bind(u.id).first();
+    if (!car) return json({ error: 'no car' }, 403);
   }
+  // nobody walks or rides faster than ~25 m/s through town: a jump further than that is cut short to the plausible distance
+  const from = car && (!prev || car.ts > prev.ts) ? car : prev; // getting into the car: it starts from where it stood
+  if (from && (now - from.ts < FRESH || car)) { // a car parked long ago: you get in where it stands
+    const dt = now - from.ts < FRESH ? now - from.ts : 0, d = Math.hypot(pos.x - from.x, pos.y - from.y), lim = 25 * dt / 1000 + (car ? 12 : 30);
+    if (d > lim) { pos.x = Math.round((from.x + (pos.x - from.x) * lim / d) * 10) / 10; pos.y = Math.round((from.y + (pos.y - from.y) * lim / d) * 10) / 10; }
+  }
+  if (car) await env.DB.prepare('UPDATE cars SET x = ?, y = ?, dx = ?, dy = ?, ts = ? WHERE tg_id = ?').bind(pos.x, pos.y, pos.veh.dx, pos.veh.dy, now, u.id).run();
+  if (pos.park) { await env.DB.prepare('DELETE FROM presence WHERE tg_id = ?').bind(u.id).run(); return json({ ok: true, x: pos.x, y: pos.y }); }
   await env.DB.prepare('INSERT INTO presence (tg_id, name, x, y, mode, veh, ts) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET name = excluded.name, x = excluded.x, y = excluded.y, mode = excluded.mode, veh = excluded.veh, ts = excluded.ts')
     .bind(u.id, pl.name, pos.x, pos.y, pos.mode, pos.veh ? JSON.stringify(pos.veh) : null, now).run();
   if (Math.random() < 0.05) ctx.waitUntil(env.DB.prepare('DELETE FROM presence WHERE ts < ?').bind(now - KEEP).run());
@@ -58,7 +74,30 @@ export async function getPresence(request, env, ctx, json) {
   const now = Date.now();
   const { results } = await env.DB.prepare('SELECT name, x, y, mode, veh, ts FROM presence WHERE ts > ? ORDER BY ts DESC LIMIT 300').bind(now - FRESH).all();
   const players = (results || []).map(r => ({ n: r.name, x: r.x, y: r.y, m: r.mode, veh: r.veh ? JSON.parse(r.veh) : null, ts: r.ts, age: now - r.ts }));
-  res = json({ players, now }, 200, { 'cache-control': 'public, max-age=3' });
+  const cr = await env.DB.prepare('SELECT p.name, c.model, c.col, c.x, c.y, c.dx, c.dy, c.ts FROM cars c JOIN players p ON p.tg_id = c.tg_id WHERE p.active = 1').all();
+  const driving = new Set(players.filter(p => p.m === 'car').map(p => p.n));
+  const cars = (cr.results || []).map(r => ({ n: r.name, model: r.model, col: r.col, x: r.x, y: r.y, dx: r.dx, dy: r.dy, drive: driving.has(r.name), ts: r.ts }));
+  res = json({ players, cars, now }, 200, { 'cache-control': 'public, max-age=3' });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
+}
+
+// the player's own car (for /api/me), or null
+export async function carOf(env, tgId) {
+  await ensurePresence(env.DB);
+  return env.DB.prepare('SELECT model, col, x, y, dx, dy FROM cars WHERE tg_id = ?').bind(tgId).first();
+}
+// admin: give a player a car, parked in their yard ({ name, x, y, dx, dy, model?, col? }), or take it ({ name, remove: true })
+export async function adminCar(request, env, json) {
+  const b = await request.json().catch(() => ({}));
+  await ensurePresence(env.DB);
+  const pl = await env.DB.prepare('SELECT tg_id FROM players WHERE name = ?').bind(String(b.name || '')).first();
+  if (!pl) return json({ error: 'no such player' }, 404);
+  if (b.remove) { await env.DB.prepare('DELETE FROM cars WHERE tg_id = ?').bind(pl.tg_id).run(); return json({ ok: true }); }
+  const x = +b.x, y = +b.y, L = Math.hypot(+b.dx || 0, +b.dy || 0) || 1;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > W || y > H) return json({ error: 'bad pos' }, 400);
+  const model = CAR_MODELS.includes(b.model) ? b.model : 'octavia', col = /^#[0-9a-f]{6}$/i.test(b.col || '') ? b.col : '#2b3a55';
+  await env.DB.prepare('INSERT INTO cars (tg_id, model, col, x, y, dx, dy, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET model = excluded.model, col = excluded.col, x = excluded.x, y = excluded.y, dx = excluded.dx, dy = excluded.dy, ts = excluded.ts')
+    .bind(pl.tg_id, model, col, x, y, (+b.dx || 1) / L, (+b.dy || 0) / L, Date.now()).run();
+  return json({ ok: true });
 }

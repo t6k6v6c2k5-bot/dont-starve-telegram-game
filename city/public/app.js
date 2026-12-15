@@ -79,7 +79,11 @@ function nightAmount() {
 const cam = { x: CX, y: CY, z: 3 };
 const MAXZ = 12; // 24 device px per metre: the Sculta sprites' own resolution; every pixel closer would only be a blown-up one
 let dpr = 1;
-let dprCap = 2, slowT = 0, fastT = 0;
+// Telegram for Android puts the phone's performance class in the User-Agent (LOW / AVERAGE / HIGH, Bot API 8): a LOW
+// phone draws at most 1.5 device px per css px from the start instead of finding out by dropping frames
+const LOW_END = !params.has('hq') && /Telegram-Android\/\S+ \([^)]*;\s*LOW\)/.test(navigator.userAgent);
+const DPR_MAX = LOW_END ? 1.5 : 2;
+let dprCap = DPR_MAX, slowT = 0, fastT = 0;
 function adaptDpr(dt) { // a phone that cannot hold the frame rate drops to fewer pixels; it climbs back when it can
   if (frame.manual || BAKE || VIDEO || params.has('hq')) return;
   // judged on the median frame of a 2 s window, never while loading, flying or in the first seconds (those hitches are not the phone)
@@ -88,7 +92,7 @@ function adaptDpr(dt) { // a phone that cannot hold the frame rate drops to fewe
   const win = adaptDpr.win || (adaptDpr.win = []); win.push(dt);
   if (now - (adaptDpr.t0 || now) < 1000 || win.length < 6) return;
   const med = win.slice().sort((a, c) => a - c)[win.length >> 1]; adaptDpr.win = []; adaptDpr.t0 = now;
-  const native = Math.min(2, window.devicePixelRatio || 1), failed = adaptDpr.failed || (adaptDpr.failed = {});
+  const native = Math.min(DPR_MAX, window.devicePixelRatio || 1), failed = adaptDpr.failed || (adaptDpr.failed = {});
   if (med > 0.028) { slowT++; fastT = 0; } else if (med < 0.018) { fastT++; slowT = 0; } else { slowT = 0; fastT = 0; }
   if (slowT >= 2 && dprCap > 1) { failed[dprCap] = now; dprCap = dprCap > 1.5 ? 1.5 : 1; slowT = 0; resize(); }
   else if (fastT >= 5 && dprCap < native && !pointers.size && !frame.missing) {
@@ -1083,12 +1087,12 @@ const routine = new Routine();
 const social = new Social({ api, me: () => me, inTg, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 const DEMO_LIFE = params.has('demo_life'); // canned chat + two hangouts near the camera, for screenshots outside Telegram
 const chat = new Chat({ api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
-const control = new Control({ life, cam, canvas, toast, buzz, api, me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
-const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, live: () => !!(me.conf && 'channel' in me.conf) });
+const control = new Control({ life, cam, canvas, toast, buzz, api, me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
+const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
   try { me.conf = await fetch('/api/config').then(r => r.json()); } catch (e) { me.conf = { tg: false }; }
-  if (me.conf.tg && inTg()) { const r = await api('/api/me'); if (r.ok) { me.member = !!r.d.member; me.player = r.d.player; me.channel = r.d.channel; } }
+  if (me.conf.tg && inTg()) { const r = await api('/api/me'); if (r.ok) { me.member = !!r.d.member; me.player = r.d.player; me.channel = r.d.channel; me.car = r.d.car || null; } }
   me.channel = me.channel || me.conf.channel;
   updateMeBtn(); $('mebtn').hidden = VIDEO || TIMELAPSE;
   social.start(); syncPois(); if (!VIDEO && !TIMELAPSE) { chat.start(); hangouts.start(); }

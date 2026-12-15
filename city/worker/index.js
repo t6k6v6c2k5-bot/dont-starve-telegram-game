@@ -3,7 +3,7 @@
 // and the hourly economy cron. Map data © OpenStreetMap contributors (ODbL).
 import STATIC from './static.gen.js';
 import { savePois, encounters, MEET_TEXT } from './meet.js';
-import { postPos, getPresence } from './presence.js'; // players walking their own character (public/kr/control.js)
+import { postPos, getPresence, carOf, adminCar } from './presence.js'; // players walking their own character (public/kr/control.js)
 import { lifeRoute, lifeCallback, lifeCron } from './chat.js'; // chat, hangouts, needs
 import { lookJson } from './avatar.js';
 
@@ -201,7 +201,8 @@ async function me(request, env) {
   const row = await env.DB.prepare('SELECT * FROM players WHERE tg_id = ?').bind(u.id).first();
   const m0 = await isMember(env, u.id), member = m0 === null ? !!(row && row.active) : m0;
   if (m0 !== null && row && row.active !== (member ? 1 : 0)) await env.DB.prepare('UPDATE players SET active = ?, checked_at = ? WHERE tg_id = ?').bind(member ? 1 : 0, Date.now(), u.id).run();
-  return json({ configured: true, member, channel: channelUrl(env), user: { id: u.id, first: u.first_name || '' }, player: row ? playerOut(row) : null });
+  const car = row && row.home ? await carOf(env, u.id).catch(() => null) : null;
+  return json({ configured: true, member, channel: channelUrl(env), user: { id: u.id, first: u.first_name || '' }, player: row ? playerOut(row) : null, car });
 }
 async function savePlayer(request, env, ctx, url) {
   const body = await request.json().catch(() => ({}));
@@ -450,15 +451,20 @@ async function serveMap(request, url, env, ctx) {
   if (!MAP_PATH.test(path) || path.includes('..')) return new Response('Not found', { status: 404 });
   const cache = caches.default, key = new Request(url.toString());
   let res = await cache.match(key);
-  if (res) return res;
-  const row = await env.DB.prepare('SELECT type, body FROM map_files WHERE path = ?').bind(path).first();
-  if (!row) return new Response('Not found', { status: 404 });
-  const versioned = url.searchParams.has('v') || path.startsWith('r/');
-  res = new Response(new Uint8Array(row.body), { headers: {
-    'content-type': row.type, 'access-control-allow-origin': '*',
-    'cache-control': path === 'meta.json' ? 'public, max-age=120' : versioned ? 'public, max-age=604800' : 'public, max-age=3600',
-  } });
-  ctx.waitUntil(cache.put(key, res.clone()));
+  if (!res) {
+    const row = await env.DB.prepare('SELECT type, body FROM map_files WHERE path = ?').bind(path).first();
+    if (!row) return new Response('Not found', { status: 404 });
+    const versioned = url.searchParams.has('v') || path.startsWith('r/');
+    const body = new Uint8Array(row.body), etag = '"' + [...new Uint8Array(await crypto.subtle.digest('SHA-1', body))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('') + '"';
+    res = new Response(body, { headers: {
+      'content-type': row.type, 'access-control-allow-origin': '*', etag,
+      // a ?v= URL changes whenever its file does (ASSET_V, meta.v): the browser may keep it for good
+      'cache-control': path === 'meta.json' ? 'public, max-age=120' : versioned ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+    } });
+    ctx.waitUntil(cache.put(key, res.clone()));
+  }
+  const tag = res.headers.get('etag'); // meta.json is fetched with no-cache on every start: an unchanged file costs a 304, not 70 KB
+  if (tag && sameTag(request, tag)) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': res.headers.get('cache-control'), 'access-control-allow-origin': '*' } });
   return res;
 }
 async function putMap(request, url, env) {
@@ -471,13 +477,17 @@ async function putMap(request, url, env) {
   return json({ ok: true, path, bytes: body.length });
 }
 
+// If-None-Match against our ETag. The edge weakens an ETag when it compresses a response (W/"..."), and the browser
+// sends it back in that form: compare without the W/ prefix, or a revalidation never gets its 304
+const sameTag = (request, tag) => (request.headers.get('if-none-match') || '').split(',').some(t => t.trim().replace(/^W\//, '') === tag);
 const decoded = new Map();
 function serveStatic(request, url) {
   let path = url.pathname === '/' ? '/index.html' : url.pathname;
   const f = STATIC[path] || (!path.includes('.') ? STATIC['/index.html'] : null);
   if (!f) return new Response('Not found', { status: 404 });
-  const headers = { 'content-type': f.type, etag: f.etag, 'cache-control': path.startsWith('/assets/') ? 'public, max-age=86400' : 'public, max-age=60' };
-  if (request.headers.get('if-none-match') === f.etag) return new Response(null, { status: 304, headers });
+  const hashed = /^\/app\.[0-9a-f]{12}\.js$/.test(path); // the bundle from tools/build-static.mjs: its name changes with its content
+  const headers = { 'content-type': f.type, etag: f.etag, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : path.startsWith('/assets/') ? 'public, max-age=86400' : 'public, max-age=60' };
+  if (sameTag(request, f.etag)) return new Response(null, { status: 304, headers });
   let body = f.text;
   if (body == null) {
     body = decoded.get(path);
@@ -574,6 +584,10 @@ export default {
       if (url.pathname === '/api/admin/remove' && request.method === 'POST') {
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
         return removeResident(request, env);
+      }
+      if (url.pathname === '/api/admin/car' && request.method === 'POST') { // give a player their own car (kr/control.js drives it)
+        if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);
+        return adminCar(request, env, json);
       }
       if (url.pathname === '/api/admin/economy' && request.method === 'POST') {
         if (!authorized(request, env)) return json({ error: 'unauthorized' }, 401);

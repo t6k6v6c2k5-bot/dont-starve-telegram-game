@@ -416,9 +416,13 @@ export function drawCarLights(ctx, c) {
 }
 export function drawTram(ctx, t) { if (t.z) { ctx.save(); ctx.translate(0, -t.z * 0.8); } drawTramModel(ctx, t); if (t.z) ctx.restore(); }
 export function drawParkedCar(ctx, p) {
-  const a = (p.n / 256) * Math.PI, dx = p.dx !== undefined ? p.dx : Math.cos(a), dy = p.dy !== undefined ? p.dy : Math.sin(a), L = Math.hypot(dx, dy);
-  const c = { x: p.x, y: p.y, dx: dx / L, dy: dy / L, type: 'car', col: pick(CAR_COLS, p.n), snowy: true };
-  c.seed = p.n; drawVehicle(ctx, c, 0); carSnow(ctx, c, p.n); // the night's snow on the roof (kr/yard.js)
+  let c = p._car; // it never moves: built once, with its shadow and snow (still)
+  if (!c || c.x !== p.x || c.y !== p.y || c.pdx !== p.dx || c.pdy !== p.dy || c.seed !== p.n) {
+    const a = (p.n / 256) * Math.PI, dx = p.dx !== undefined ? p.dx : Math.cos(a), dy = p.dy !== undefined ? p.dy : Math.sin(a), L = Math.hypot(dx, dy);
+    c = p._car = { x: p.x, y: p.y, dx: dx / L, dy: dy / L, type: 'car', col: pick(CAR_COLS, p.n), snowy: true, still: true };
+    c.seed = p.n; c.pdx = p.dx; c.pdy = p.dy;
+  }
+  drawVehicle(ctx, c, 0); carSnow(ctx, c, p.n); // the night's snow on the roof (kr/yard.js)
 }
 export function drawSnowman(ctx, x, y, n) {
   ctx.fillStyle = 'rgba(40,55,80,.2)'; ctx.beginPath(); ctx.ellipse(x + 0.5, y, 0.9, 0.35, 0, 0, 7); ctx.fill();

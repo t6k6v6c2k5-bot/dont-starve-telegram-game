@@ -719,14 +719,19 @@ function dryer(ctx, p, s) {
 }
 // a parked car keeps the night's snow on its roof, bonnet and boot
 export function carSnow(ctx, c, seed) {
-  const model = CAR_MODELS[(seed >>> 3) % CAR_MODELS.length], dims = MODEL_DIMS[model]; if (!dims) return;
-  const [L, W] = dims, hb = (seed >>> 5) & 3; if (hb === 0 && (seed & 64)) return; // one in eight was swept this morning
+  if (c.still) { for (const [path, col] of c._snow || (c._snow = snowPaths(c, seed))) { ctx.fillStyle = col; ctx.fill(path); } return; } // a parked car: worked out once
+  for (const [path, col] of snowPaths(c, seed)) { ctx.fillStyle = col; ctx.fill(path); }
+}
+function snowPaths(c, seed) {
+  const out = [], model = CAR_MODELS[(seed >>> 3) % CAR_MODELS.length], dims = MODEL_DIMS[model]; if (!dims) return;
+  const [L, W] = dims, hb = (seed >>> 5) & 3; if (hb === 0 && (seed & 64)) return out; // one in eight was swept this morning
   const S = (a, b, z) => { const p = G(c, a, b); return [p[0], p[1] - z * K]; };
-  const poly = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); };
+  const poly = (pts, col) => { const path = new Path2D(); pts.forEach((p, i) => i ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1])); path.closePath(); out.push([path, col]); };
   const roofZ = model === 'niva' || model === 'tucson' ? 1.6 : 1.42, rf = L * 0.13, rr = -L * 0.17, rw = W * 0.62;
   poly([S(rf, -rw, roofZ), S(rf, rw, roofZ), S(rr, rw, roofZ), S(rr, -rw, roofZ)], '#c9d4df');
   poly([S(rf - 0.05, -rw + 0.06, roofZ + 0.06), S(rf - 0.05, rw - 0.06, roofZ + 0.06), S(rr + 0.05, rw - 0.06, roofZ + 0.06), S(rr + 0.05, -rw + 0.06, roofZ + 0.06)], '#f4f7fa');
   if (hb === 3) { const kf = -L * 0.36, kb = -L / 2 + 0.25, kz = 0.98; poly([S(kf, -W * 0.55, kz), S(kf, W * 0.55, kz), S(kb, W * 0.5, kz - 0.04), S(kb, -W * 0.5, kz - 0.04)], 'rgba(244,248,251,.75)'); } // and on the boot
+  return out;
 }
 // close up, a flat roof is not a blank sheet: grained snow and the drifts banked against the parapet
 export function roofSnow(ctx, b, hk, s) {

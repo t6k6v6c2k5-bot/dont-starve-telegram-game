@@ -156,6 +156,10 @@ function carSprite(model, col, police, snowy, hb, sc) {
   return sp;
 }
 function carShadow(ctx, c, L, W, h) { // the footprint and its copy pushed along the sun, joined: a long low-sun shadow
+  if (c.still) { ctx.fillStyle = 'rgba(40,55,80,.26)'; ctx.fill(c._sh || (c._sh = shadowPath(c, L, W, h))); return; } // a parked car: its shadow is worked out once
+  ctx.fillStyle = 'rgba(40,55,80,.26)'; ctx.fill(shadowPath(c, L, W, h));
+}
+function shadowPath(c, L, W, h) {
   const sx = 1.6 * h, sy = -1.32 * h, pts = [];
   for (const [a, b] of [[L / 2, -W], [L / 2, W], [-L / 2, W], [-L / 2, -W]]) { const p = G(c, a, b); pts.push(p, [p[0] + sx, p[1] + sy]); }
   pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
@@ -163,8 +167,9 @@ function carShadow(ctx, c, L, W, h) { // the footprint and its copy pushed along
   const lo = [], up = [];
   for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
   for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
-  const hull = lo.slice(0, -1).concat(up.slice(0, -1));
-  ctx.fillStyle = 'rgba(40,55,80,.26)'; ctx.beginPath(); hull.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill();
+  const hull = lo.slice(0, -1).concat(up.slice(0, -1)), path = new Path2D();
+  hull.forEach((p, k) => k ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1])); path.closePath();
+  return path;
 }
 export function drawVehicle(ctx, c, night, now = performance.now() / 1000) {
   const t = c.type;

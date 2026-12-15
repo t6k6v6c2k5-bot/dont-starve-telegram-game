@@ -234,7 +234,8 @@ export function stepCars(life, dt, inV) {
   const occ = new Map(); // junction cell -> cars on their curve through it
   for (const c of cars) if (c.bz && c.bz.jk) addTo(occ, c.bz.jk, c);
   const waitPrev = life._jwait || new Map(), waitNext = new Map(); life._jwait = waitNext; // cars waiting at a junction mouth
-  for (const c of cars) c.jw0 = c.jwait || 0; // waiting times as of the frame start: the priority order between two waiting cars must not flip mid-frame
+  for (const c of cars) c.jw0 = c.jwait || 0;
+  const solid = life.solid && life.solid.length ? cars.concat(life.solid) : cars; // waiting times as of the frame start: the priority order between two waiting cars must not flip mid-frame
   for (const c of cars) {
     if (c.v === undefined) c.v = c.sp;
     const hx = c.dx || 1, hy = c.dy || 0, ang = Math.atan2(hy, hx);
@@ -280,7 +281,7 @@ export function stepCars(life, dt, inV) {
         else standAt(Math.max(0, ahead));
       }
     }
-    for (const o of cars) {
+    for (const o of solid) { // players' own cars (kr/drive.js) are in the way like any other
       if (o === c) continue;
       const ex = o.x - c.x, ey = o.y - c.y;
       if (ex * ex + ey * ey > 1600) continue;
