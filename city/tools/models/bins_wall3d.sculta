@@ -1,0 +1,9 @@
+# yard rubbish site: a low concrete-block enclosure, two grey Soviet tip containers and a green euro bin
+wall = box(4.4, 0.2, 1.5, z0=0, at=(0, 1.9, 0)) | mat("conc", color=(0.66, 0.65, 0.62))
+sides = [box(0.2, 1.6, 1.5, z0=0, at=(x, 1.2, 0)) for x in [-2.1, 2.1]] | mat("conc", color=(0.66, 0.65, 0.62))
+pad = box(4.4, 2.0, 0.08, z0=0, at=(0, 1.0, 0)) | mat("pad", color=(0.55, 0.55, 0.53))
+def tip(x, n) = extrude2d([(-0.65, 0), (0.65, 0), (0.8, 1.1), (-0.8, 1.1)], -0.6, 0.6) | rot(90, 0, 0) | move(x, 1.15, 0.08) | mat("tip" + n, color=(0.42, 0.44, 0.45), metallic=0.4)
+tips = union([tip(-1.15, "a"), tip(0.6, "b")])
+ears = [box(0.08, 0.3, 0.12, z0=0.8, at=(x, 1.15, 0)) for x in [-1.98, -0.32, -0.23, 1.43]] | mat("ear", color=(0.3, 0.31, 0.32))
+euro = box(0.7, 0.65, 0.95, z0=0.08, at=(1.65, 0.5, 0)) | mat("euro", color=(0.2, 0.47, 0.28), metallic=0.3)
+elid = box(0.74, 0.69, 0.08, z0=1.03, at=(1.65, 0.5, 0)) | mat("elid", color=(0.18, 0.3, 0.2))

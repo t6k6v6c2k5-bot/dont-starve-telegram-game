@@ -1,0 +1,6 @@
+# yard table for dominoes and cards: plank top on welded pipe legs, two long benches
+top = box(1.7, 0.8, 0.05, z0=0.74, at=(0, 1.15, 0)) | mat("top", color=(0.3, 0.5, 0.34))
+legs = [box(0.06, 0.06, 0.74, z0=0, at=(x, 1.15, 0)) for x in [-0.7, 0.7]] | mat("iron", color=(0.2, 0.21, 0.23))
+feet = [box(0.06, 0.7, 0.05, z0=0, at=(x, 1.15, 0)) for x in [-0.7, 0.7]] | mat("iron", color=(0.2, 0.21, 0.23))
+seats = [box(1.8, 0.3, 0.05, z0=0.43, at=(0, y, 0)) for y in [0.15, 2.15]] | mat("seat", color=(0.6, 0.4, 0.24))
+slegs = [box(0.06, 0.06, 0.43, z0=0, at=(x, y, 0)) for (x, y) in [(-0.75, 0.15), (0.75, 0.15), (-0.75, 2.15), (0.75, 2.15)]] | mat("iron", color=(0.2, 0.21, 0.23))

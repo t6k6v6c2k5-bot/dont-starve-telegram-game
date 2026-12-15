@@ -1,0 +1,7 @@
+# carpet-beating rack (vybivalka): two painted steel posts, a top bar and a lower bar, a rug thrown over it
+posts = [cyl(0.045, 2.05, z0=0, at=(x, 0.4, 0)) for x in [-1.45, 1.45]] | mat("post", color=(0.24, 0.45, 0.56), metallic=0.3)
+bars = [cyl(0.035, 3.0, axis="x", at=(0, 0.4, z)) for z in [2.0, 1.15]] | mat("bar", color=(0.24, 0.45, 0.56), metallic=0.3)
+rugf = box(1.9, 0.03, 1.15, z0=0.85, at=(0.15, 0.34, 0)) | mat("rug", color=(0.6, 0.13, 0.14))
+rugb = box(1.9, 0.03, 0.9, z0=1.1, at=(0.15, 0.46, 0)) | mat("rug", color=(0.6, 0.13, 0.14))
+rugtop = box(1.9, 0.14, 0.04, z0=2.02, at=(0.15, 0.4, 0)) | mat("rug", color=(0.6, 0.13, 0.14))
+orn = [box(1.6, 0.01, 0.07, z0=z, at=(0.15, 0.32, 0)) for z in [0.95, 1.85]] + [box(0.5, 0.01, 0.4, z0=1.2, at=(0.15, 0.32, 0))] | mat("orn", color=(0.86, 0.68, 0.3))

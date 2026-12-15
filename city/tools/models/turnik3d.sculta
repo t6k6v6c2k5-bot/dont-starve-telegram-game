@@ -1,0 +1,6 @@
+# yard sports frame: three pull-up bars of stepped height and a wall-bars ladder, painted pipes
+_c = (0.86, 0.7, 0.18)
+posts = [cyl(0.05, h, z0=0, at=(x, 0.5, 0)) for (x, h) in [(-1.8, 1.7), (-0.9, 2.15), (0.0, 2.5), (0.0, 2.5)]] | mat("post", color=(0.22, 0.42, 0.7), metallic=0.3)
+bars = [cyl(0.025, 0.9, axis="x", at=(x, 0.5, z)) for (x, z) in [(-1.35, 1.65), (-0.45, 2.1)]] | mat("bar", color=(0.75, 0.76, 0.78), metallic=0.7)
+side = [box(0.06, 0.06, 2.6, z0=0, at=(x, 0.5, 0)) for x in [0.5, 1.5]] | mat("lad", color=_c, metallic=0.3)
+rungs = [cyl(0.02, 1.0, axis="x", at=(1.0, 0.5, 0.3 + k * 0.3)) for k in range(8)] | mat("rung", color=(0.82, 0.3, 0.22), metallic=0.4)

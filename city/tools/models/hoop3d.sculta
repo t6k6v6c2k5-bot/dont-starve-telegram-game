@@ -1,0 +1,6 @@
+# basketball hoop on a bent pipe: painted pole, a plywood backboard, an orange ring
+pole = cyl(0.06, 3.1, z0=0, at=(0, 1.0, 0)) | mat("pole", color=(0.25, 0.45, 0.32), metallic=0.3)
+arm = box(0.08, 0.6, 0.08, z0=2.95, at=(0, 0.72, 0)) | mat("pole", color=(0.25, 0.45, 0.32), metallic=0.3)
+board = box(1.2, 0.05, 0.85, z0=2.75, at=(0, 0.42, 0)) | mat("board", color=(0.92, 0.92, 0.9))
+mark = box(0.5, 0.01, 0.38, z0=2.85, at=(0, 0.39, 0)) | cut(box(0.4, 0.05, 0.3, z0=2.9, at=(0, 0.39, 0))) | mat("mark", color=(0.8, 0.25, 0.15))
+ring = torus(0.22, 0.02, segs=16, rings=6, at=(0, 0.17, 2.85)) | mat("ring", color=(0.95, 0.45, 0.12), metallic=0.4)

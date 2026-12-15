@@ -1,0 +1,6 @@
+# a painted tyre fence: old tyres dug in halfway, colours alternating, a stacked tyre flowerbed behind
+def tyre(x, c, n) = torus(0.3, 0.1, segs=16, rings=6) | rot(90, 0, 0) | move(x, 0.12, 0.12) | cut(box(1, 1, 1, z0=-1, at=(x, 0.12, 0))) | mat("ty" + n, color=c)
+fence = union([tyre(-1.5, (0.92, 0.92, 0.9), "w"), tyre(-0.9, (0.25, 0.45, 0.75), "b"), tyre(-0.3, (0.92, 0.92, 0.9), "w"), tyre(0.3, (0.9, 0.72, 0.18), "y"), tyre(0.9, (0.92, 0.92, 0.9), "w"), tyre(1.5, (0.8, 0.25, 0.2), "r")])
+bedw = torus(0.4, 0.13, segs=16, rings=6, at=(0, 0.95, 0.13)) | mat("bed", color=(0.92, 0.92, 0.9))
+bedb = torus(0.36, 0.11, segs=16, rings=6, at=(0, 0.95, 0.37)) | mat("bedb", color=(0.25, 0.45, 0.75))
+earth = cyl(0.3, 0.4, z0=0, at=(0, 0.95, 0)) | mat("earth", color=(0.4, 0.3, 0.24))

@@ -1,0 +1,6 @@
+# football goal welded from pipes, white paint, a sagging net frame
+posts = [cyl(0.05, 2.0, z0=0, at=(x, 0.1, 0)) for x in [-1.5, 1.5]] | mat("wpipe", color=(0.9, 0.9, 0.88), metallic=0.2)
+bar = cyl(0.05, 3.1, axis="x", at=(0, 0.1, 2.0)) | mat("wpipe", color=(0.9, 0.9, 0.88), metallic=0.2)
+back = [tube([(x, 0.1, 2.0), (x, 0.9, 1.4), (x, 1.1, 0.03)], r=0.03) for x in [-1.5, 1.5]] | mat("gpipe", color=(0.35, 0.37, 0.4), metallic=0.4)
+base = cyl(0.03, 3.0, axis="x", at=(0, 1.1, 0.03)) | mat("gpipe", color=(0.35, 0.37, 0.4), metallic=0.4)
+netv = [box(0.012, 0.012, 1.95, z0=0.03, at=(x, 0.6, 0)) | rot(0, 0, 0) for x in [-1.0, -0.5, 0.0, 0.5, 1.0]] | mat("net", color=(0.55, 0.57, 0.6))

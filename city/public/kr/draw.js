@@ -1307,9 +1307,11 @@ function bakeTrees(ctx, areas, x0, y0, cm, s) {
 
 // ---------------------------------------------------------------- small props baked into the ground
 const PROP_SPR = {
-  bench: ['bench3d'], grannies: ['bench3d'], swing: ['swing3d'], slide: ['slide3d'], bins: ['bins3d'],
-  play: ['carousel3d', 'sandbox3d', 'rocket', 'swing3d', 'slide3d', 'dome', 'carousel3d', 'sandbox3d', 'playhouse', 'flowerbed'], doghouse: ['doghouse'],
-  woodpile: ['woodbox', 'shed_b', 'shed_w', 'shed_s', 'car_tarp', 'well', 'dovecote', 'shed_c', 'car_old'],
+  bench: ['bench3d'], grannies: ['bench3d'], swing: ['swing3d'], slide: ['slide3d'], bins: ['bins3d', 'bins_wall3d', 'bins3d'],
+  play: ['carousel3d', 'sandbox3d', 'rocket', 'swing3d', 'slide3d', 'dome', 'carousel3d', 'sandbox3d', 'playhouse', 'flowerbed',
+    'turnik3d', 'goal3d', 'hoop3d', 'domino3d', 'tyres3d', 'sandlid3d', 'vybivalka3d', 'turnik3d'], doghouse: ['doghouse'],
+  woodpile: ['woodbox', 'shed_b', 'shed_w', 'shed_s', 'car_tarp', 'well', 'dovecote', 'shed_c', 'car_old', 'rakushka3d', 'zhig_snow3d'],
+  rack: ['vybivalka3d'], garage_row: ['rakushka3d', 'rakushka3d', 'rakushka3d'],
   ore_pile: ['ore_pile'], pipes: ['pipes'], crane: ['crane'], scrap: ['belaz', 'flatcar', 'hopper', 'conveyor'],
   bus_stop: ['bus_stop3d'], tram_stop: ['bus_stop3d'], kiosk: ['kiosk3d'], shed: ['shed_a', 'shed_c', 'shed_bins'], laundry: ['laundry'], well: ['well'],
   dovecote: ['dovecote'], billboard: ['billboard', 'billboard_l'], signal: ['signal'], pylon: ['pylon'], pole: ['pole_c', 'pole_w', 'pole_c'],
@@ -1334,6 +1336,15 @@ export function drawAnimProp(ctx, p, time, night = 0) {
 }
 export const TALL = new Set(['pylon', 'pole', 'memorial', 'billboard', 'lamp', 'headframe', 'tvtower']);
 const BUSH_SPR = ['juniper', 'thuja', 'lilac', 'shrub', 'rosehip', 'hedge', 'spruce_s', 'shrub'];
+// the yard's rubbish site with what usually stands beside it: a carpet rack, a pull-up frame, the domino table,
+// a shell garage or a painted tyre fence (yard bins come with n = 0, so the choice hashes the position)
+const BIN_MATES = ['vybivalka3d', 'rakushka3d', 'domino3d', 'turnik3d', 'tyres3d', 'vybivalka3d', null];
+function yardBins(ctx, p) {
+  const h = (Math.imul(Math.round(p.x * 4), 73856093) ^ Math.imul(Math.round(p.y * 4), 19349663) ^ p.n) >>> 0;
+  const mate = BIN_MATES[(h >>> 5) % BIN_MATES.length], side = (h & 1) ? 1 : -1;
+  if (mate && SPR.info[mate]) drawSpr(ctx, mate, p.x + side * (mate === 'rakushka3d' ? 5.6 : 4.6), p.y - 1.2, { flip: ((h >>> 9) & 1) === 1 });
+  return drawSpr(ctx, sprPick(PROP_SPR.bins, h >>> 12), p.x, p.y, { flip: ((h >>> 3) & 1) === 1 });
+}
 export function groundProp(ctx, p, s, asItem = false) {
   const x = p.x, y = p.y, n = p.n;
   if (TALL.has(p.kind) && !asItem) return;
@@ -1356,6 +1367,11 @@ export function groundProp(ctx, p, s, asItem = false) {
     ctx.fillStyle = '#c9d6e0'; ctx.beginPath(); ctx.ellipse(x, y - 0.4, 3.4, 2.1, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#f4f7fa'; ctx.beginPath(); ctx.ellipse(x - 0.6, y - 0.6, 1.6, 0.8, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#8e969f'; ctx.fillRect(x - 0.3, y - 2.2, 0.6, 1.8); ctx.fillStyle = '#f4f7fa'; ctx.fillRect(x - 0.5, y - 2.35, 1, 0.25);
+    return;
+  }
+  if (p.kind === 'bins' && s >= 2 && SPR.ready && yardBins(ctx, p)) return;
+  if (p.kind === 'garage_row' && s >= 2 && SPR.ready && SPR.info.rakushka3d) { // a short row of shell garages
+    for (let i = -1; i <= 1; i++) drawSpr(ctx, 'rakushka3d', x + i * 5.1, y, { flip: ((n >>> (i + 2)) & 1) === 1 });
     return;
   }
   const ps = s >= 2 && SPR.ready && (p.kind === 'rack' && (n & 1) ? ['laundry'] : PROP_SPR[p.kind]);

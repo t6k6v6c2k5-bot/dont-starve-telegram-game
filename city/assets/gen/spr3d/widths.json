@@ -1,6 +1,7 @@
 {
 "bench3d": 1.917,
 "bins3d": 4.333,
+"bins_wall3d": 4.5,
 "bollards3d": 4.083,
 "bus_stop3d": 4.333,
 "carousel3d": 2.083,
@@ -23,11 +24,16 @@
 "dog_run_4": 1.5,
 "dog_run_5": 1.5,
 "dog_sit": 1.25,
+"domino3d": 1.917,
 "gazebo3d": 3.583,
+"goal3d": 3.167,
 "headframe3d": 14.5,
+"hoop3d": 1.333,
 "kiosk3d": 3.333,
 "obelisk3d": 6.083,
+"rakushka3d": 4.917,
 "sandbox3d": 2.333,
+"sandlid3d": 2.167,
 "slide3d": 3.5,
 "stele3d": 7.083,
 "swing3d": 2.417,
@@ -44,5 +50,9 @@
 "swing_anim_8": 2.417,
 "swing_anim_9": 2.417,
 "tank3d": 7.583,
-"wbin3d": 1.417
+"turnik3d": 3.833,
+"tyres3d": 3.917,
+"vybivalka3d": 3.083,
+"wbin3d": 1.417,
+"zhig_snow3d": 4.333
 }

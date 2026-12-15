@@ -1,6 +1,6 @@
 // Life on the streets: walkers who slip on ice, kids' snowball fights, cars, trams, smoke,
 // fireworks, falling snow, and the cut-away flats where residents watch TV on the sofa.
-import { stepCars, stepCrossers, stepPolice, onCarriageway, lanesOf, laneOffset } from './traffic.js';
+import { stepCars, stepCrossers, stepPolice, onCarriageway, lanesOf, laneOffset, project } from './traffic.js';
 import { drawVehicle, drawTramModel, truckKind, G } from './vehicles.js';
 import { stepIndustry, railNext } from './industry.js';
 import { hash, pointAt, getTile, tilesIn, liftAt } from './data.js';
@@ -73,7 +73,7 @@ export class Life {
     const pad = 40, inV = (x, y, m = pad) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
     // walkers
     const wantW = z >= 2.5 ? Math.min(45, Math.round(area / 2600) + 2) : 0; // a few people about, not a crowd
-    this.walkers = this.walkers.filter(w => inV(w.x, w.y, 80));
+    this.walkers = this.walkers.filter(w => !w.gone && inV(w.x, w.y, 80));
     if (this.walkers.length < (this.started && z >= 3 ? wantW * 0.5 : wantW)) { // once the scene is set, most people come out of the entrances
       const routes = this.routesNear(v, ['res', 'ter', 'sec', 'pri', 'foot', 'ped', 'path']);
       for (let k = 0; k < 6 && routes.length && this.walkers.length < wantW; k++) {
@@ -89,7 +89,7 @@ export class Life {
         while (d1 < r.len - 3 && ok(d1 + 3, 0.6)) d1 += 3;
         if (d1 - d0 < 6) continue;
         const kind = R() < 0.1 ? 'sled' : R() < 0.08 ? 'dog' : R() < 0.07 && r.cls !== 'pri' && r.cls !== 'sec' ? 'janitor' : 'walk';
-        this.walkers.push({ r, side, d, d0, d1, dirn: R() < 0.5 ? 1 : -1, sp: kind === 'janitor' ? 0.3 : 0.9 + R() * 0.6, seed: (R() * 4e9) >>> 0, x, y, kind, slip: 0, slipT: 8 + R() * 40, fall: R() < 0.5 ? 1 : -1 });
+        this.walkers.push(vary({ r, side, d, d0, d1, dirn: R() < 0.5 ? 1 : -1, sp: kind === 'janitor' ? 0.3 : 0.9 + R() * 0.6, seed: (R() * 4e9) >>> 0, x, y, kind, slip: 0, slipT: 8 + R() * 40, fall: R() < 0.5 ? 1 : -1 }));
       }
     }
     // residents come out of their entrances and set off to the street
@@ -99,10 +99,10 @@ export class Life {
       for (const [i, j] of tilesIn(v.x0, v.y0, v.x1, v.y1)) { const t = getTile(i, j); if (t) for (const b of t.blds) if (b._doors) for (const d of b._doors) if (inV(d.x, d.y, -10)) doors.push(d); }
       for (let tries = 0; tries < 4 && doors.length; tries++) {
         const d = doors[R() * doors.length | 0];
-        const w = { x: d.x, y: d.y, dx: d.nx, dy: d.ny, sp: 0.9 + R() * 0.5, seed: (R() * 4e9) >>> 0, kind: R() < 0.06 ? 'dog' : 'walk', slip: 0, slipT: 20 + R() * 40, fall: R() < 0.5 ? 1 : -1, a: 0, side: 1e9 };
+        const w = vary({ x: d.x, y: d.y, dx: d.nx, dy: d.ny, sp: 0.9 + R() * 0.5, seed: (R() * 4e9) >>> 0, kind: R() < 0.06 ? 'dog' : 'walk', slip: 0, slipT: 20 + R() * 40, fall: R() < 0.5 ? 1 : -1, a: 0, side: 1e9 });
         const ox = d.x + d.nx * 2.5, oy = d.y + d.ny * 2.5; // first a few steps away from the door
         w.x = ox; w.y = oy;
-        if (nextPavement(w)) { w.link = { x0: d.x, y0: d.y, x1: w.link ? w.link.x1 : ox, y1: w.link ? w.link.y1 : oy, len: 0, t: 0 }; w.link.len = Math.hypot(w.link.x1 - d.x, w.link.y1 - d.y) || 1; w.x = d.x; w.y = d.y; this.walkers.push(w); break; }
+        if (nextPavement(w)) { w.link = mkLink(d.x, d.y, w.link ? w.link.x1 : ox, w.link ? w.link.y1 : oy); w.x = d.x; w.y = d.y; this.walkers.push(w); break; }
       }
     }
     for (const w of this.walkers) {
@@ -111,11 +111,47 @@ export class Life {
       w.slipT -= dt;
       if (w.slipT <= 0 && w.kind === 'walk') { w.slip = 0.001; this.fx.push({ t: 0, x: w.x, y: w.y, kind: 'ice' }); continue; }
       w.a = Math.min(1, (w.a ?? 0) + dt); // fade in where they appear
+      w.idle = false;
       if (w.link) { // walking over to the next pavement: round the corner, or across the street
-        const L = w.link; L.t += w.sp * dt / L.len;
-        const k = Math.min(1, L.t); w.x = L.x0 + (L.x1 - L.x0) * k; w.y = L.y0 + (L.y1 - L.y0) * k; w.dx = (L.x1 - L.x0) / L.len; w.dy = (L.y1 - L.y0) / L.len;
-        if (L.t >= 1) w.link = null;
+        const L = w.link, ux = (L.x1 - L.x0) / L.len, uy = (L.y1 - L.y0) / L.len;
+        if (L.cr && !L.go && L.t >= L.cr.t0) { // at the kerb: stand, look both ways, go only when no car is coming
+          L.wt = (L.wt || 0) + dt; w.idle = true;
+          if (L.wt > 0.8 && !carComing(this.cars, L)) { L.go = true; }
+          else { const lk = Math.floor(L.wt / 1.1) & 1 ? 1 : -1; w.dx = -uy * lk; w.dy = ux * lk; continue; }
+        }
+        const brisk = L.cr && L.go && L.t < L.cr.t1 ? 1.7 : 1; // across the carriageway briskly
+        L.t += w.sp * brisk * dt / L.len;
+        const k = Math.min(1, L.t); w.x = L.x0 + (L.x1 - L.x0) * k; w.y = L.y0 + (L.y1 - L.y0) * k; w.dx = ux; w.dy = uy;
+        if (L.t >= 1) {
+          w.link = null;
+          if (L.board) { w.gone = true; continue; } // climbed aboard the bus
+          if (L.stop) { w.waitBus = { t: 0, scan: 0, fx: L.stop.fx, fy: L.stop.fy, stop: L.stop }; }
+        }
         continue;
+      }
+      if (w.waitBus) { // standing at the bus stop, facing the road
+        const B = w.waitBus; B.t += dt; w.idle = true; w.dx = B.fx; w.dy = B.fy;
+        if ((B.scan -= dt) <= 0) {
+          B.scan = 0.5;
+          const bus = this.cars.find(c => (c.type === 'bus' || c.type === 'trolley') && c.dwell > 0 && Math.hypot(c.x - w.x, c.y - w.y) < 15);
+          if (bus) { // walk up to the door on the kerb side
+            const sd = ((w.x - bus.x) * -bus.dy + (w.y - bus.y) * bus.dx) > 0 ? 1 : -1, [gx, gy] = G(bus, (R() - 0.3) * 3, sd * 1.7);
+            const L = Math.hypot(gx - w.x, gy - w.y) || 1;
+            w.waitBus = null; w.link = { x0: w.x, y0: w.y, x1: gx, y1: gy, len: L, t: 0, board: true }; w.sp = Math.max(w.sp, 1.2);
+            continue;
+          }
+        }
+        if (B.t > 60) { // gave up: back to the pavement they came from
+          w.waitBus = null; w.bus = false;
+          const ret = B.stop.ret, L = Math.hypot(ret.x - w.x, ret.y - w.y) || 1;
+          w.link = { x0: w.x, y0: w.y, x1: ret.x, y1: ret.y, len: L, t: 0 };
+        }
+        continue;
+      }
+      if (w.bus && w.r && (w.busScan = (w.busScan || 0) - dt) <= 0) { // heading for the bus: look for a stop close by
+        w.busScan = 1.5;
+        const st = findBusStop(w);
+        if (st) { const L = Math.hypot(st.x - w.x, st.y - w.y) || 1; w.link = { x0: w.x, y0: w.y, x1: st.x, y1: st.y, len: L, t: 0, stop: st }; continue; }
       }
       w.d += w.dirn * w.sp * dt;
       const lo = w.d0 ?? 0, hi = w.d1 ?? w.r.len;
@@ -300,7 +336,7 @@ function drawWalker0(ctx, w, time) {
     return;
   }
   if (w.seed % 11 === 0 && drawSpr(ctx, 'pram', w.x, w.y + 0.1, { flip: (w.dx || 1) > 0 })) return; // a young mum with the pram
-  const dir = dirOf(w.dx || 1, w.dy || 0), fr = Math.floor(time * 6 + (w.seed & 7)) % 4;
+  const dir = dirOf(w.dx || 1, w.dy || 0), fr = w.idle ? 0 : Math.floor(time * (w.old ? 3.5 : 6) + (w.seed & 7)) % 4;
   if (w.kind === 'sled') { // a parent pulling a kid on a sled
     const bx = w.x - (w.dx || 1) * 1.6, by = w.y - (w.dy || 0) * 1.6;
     ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(w.x, w.y - 0.7); ctx.lineTo(bx, by - 0.2); ctx.stroke();
@@ -326,7 +362,20 @@ function drawWalker0(ctx, w, time) {
     ctx.fillRect(bx - 0.35, by - 0.45, 0.7, 0.3); ctx.fillRect(bx + ((w.dx || 1) > 0 ? 0.25 : -0.45), by - 0.6, 0.22, 0.22);
     ctx.fillRect(bx - 0.3, by - 0.18, 0.08, 0.18 + (fr % 2) * 0.05); ctx.fillRect(bx + 0.2, by - 0.18, 0.08, 0.23 - (fr % 2) * 0.05);
   }
-  drawPerson(ctx, w.x, w.y, w.seed, dir, fr);
+  if (w.pair) { // a couple walking side by side, 0.7 m apart
+    const px = -(w.dy || 0) * 0.7, py = (w.dx || 1) * 0.7 * 0.6, fr2 = w.idle ? 0 : (fr + 2) % 4;
+    if (py < 0) { drawPerson(ctx, w.x + px, w.y + py, w.pair, dir, fr2); drawPerson(ctx, w.x, w.y, w.seed, dir, fr); }
+    else { drawPerson(ctx, w.x, w.y, w.seed, dir, fr); drawPerson(ctx, w.x + px, w.y + py, w.pair, dir, fr2); }
+  } else drawPerson(ctx, w.x, w.y, w.seed, dir, fr);
+  if (w.old) { // a walking stick on the leading side
+    const sx = w.x + (dir === 'left' ? -0.42 : 0.42), bob = w.idle ? 0 : (fr & 1) * 0.08;
+    ctx.strokeStyle = '#4a3526'; ctx.lineWidth = 0.07; ctx.beginPath(); ctx.moveTo(sx, w.y - 1.05); ctx.lineTo(sx + (dir === 'left' ? -0.12 : 0.12), w.y - bob); ctx.stroke();
+  }
+  if (w.bag && dir !== 'up') { // an ATB carrier bag at the hand: blue with the yellow band
+    const hx = w.x + (dir === 'left' ? 0.38 : dir === 'right' ? -0.5 : (w.seed & 1 ? 0.42 : -0.62)), hy = w.y - 0.95 + (w.idle ? 0 : (fr & 1) * 0.05);
+    ctx.fillStyle = '#1f4fa8'; ctx.fillRect(hx, hy, 0.2, 0.42);
+    ctx.fillStyle = '#f2c230'; ctx.fillRect(hx, hy + 0.14, 0.2, 0.1);
+  }
 }
 export function drawKid(ctx, k, time) {
   const lift = k.hitT > 0 ? Math.sin(k.hitT * 8) * 0.15 : 0;
@@ -711,7 +760,9 @@ function nextPavement(w) {
           if (fwd < -0.5) continue;
           if (onCarriageway(px, py, 0.6)) continue;
           const sp = pavementSpan(r, side, dd + dirn * 1); if (!sp) continue;
-          cands.push({ r, side, d: dd, dirn, sp, px, py, D, w8: (fwd + 1.2) / (1 + D * 0.15) });
+          const ci = crossInfo(x, y, px, py, 2); // no jaywalking: over a big road only at a zebra
+          if (ci && !ci.minor && !ci.zebra) continue;
+          cands.push({ r, side, d: dd, dirn, sp, px, py, D, w8: (fwd + 1.2) / (1 + D * 0.15) * (ci ? 0.25 : 1) });
         }
       }
     }
@@ -722,6 +773,81 @@ function nextPavement(w) {
   w.r = c.r; w.side = c.side; w.d = c.d; w.dirn = c.dirn; w.d0 = c.sp[0]; w.d1 = c.sp[1];
   w.d = Math.max(w.d0, Math.min(w.d1, w.d));
   const q = pointAt(c.r.pts, w.d), tx = q.x - q.dy * c.side, ty = q.y + q.dx * c.side, L = Math.hypot(tx - x, ty - y);
-  if (L > 0.4) w.link = { x0: x, y0: y, x1: tx, y1: ty, len: L, t: 0 };
+  if (L > 0.4) w.link = mkLink(x, y, tx, ty);
   return true;
+}
+// ---------------------------------------------------------------- crossing the street, waiting for the bus, who is out walking
+const BIG_CLS = new Set(['pri', 'sec', 'ter', 'res']); // what onCarriageway counts as a carriageway
+// does the straight walk (x0,y0)->(x1,y1) run over a carriageway? -> { t0, t1 (link fractions of the kerbs), minor, zebra } or null
+function crossInfo(x0, y0, x1, y1, step) {
+  const L = Math.hypot(x1 - x0, y1 - y0); if (L < 1) return null;
+  const n = Math.max(2, Math.ceil(L / step));
+  let t0 = -1, t1 = -1, minor = true;
+  for (let i = 1; i < n; i++) {
+    const t = i / n, px = x0 + (x1 - x0) * t, py = y0 + (y1 - y0) * t;
+    if (!onCarriageway(px, py, 0.2)) continue;
+    if (t0 < 0) t0 = t; t1 = t;
+    if (minor) for (const [ti, tj] of tilesIn(px - 1, py - 1, px + 1, py + 1)) {
+      const tl = getTile(ti, tj); if (!tl) continue;
+      for (const r of tl.roads) if (BIG_CLS.has(r.cls) && !(r.flags & 2) && r.cls !== 'res' && project(r.pts, px, py).dist < r.w / 2 + 0.2) minor = false;
+    }
+  }
+  if (t0 < 0) return null;
+  t0 = Math.max(0, t0 - (step * 0.6 + 0.3) / L); t1 = Math.min(1, t1 + (step * 0.6 + 0.3) / L);
+  const mx = x0 + (x1 - x0) * (t0 + t1) / 2, my = y0 + (y1 - y0) * (t0 + t1) / 2;
+  let zebra = false;
+  for (const [ti, tj] of tilesIn(mx - 12, my - 12, mx + 12, my + 12)) {
+    const tl = getTile(ti, tj); if (!tl) continue;
+    for (const p of tl.pts) if ((p.kind === 'crossing' || p.kind === 'crossing_sig') && Math.hypot(p.x - mx, p.y - my) < 12) { zebra = true; break; }
+    if (zebra) break;
+  }
+  return { t0, t1, minor, zebra };
+}
+function mkLink(x0, y0, x1, y1) {
+  const len = Math.hypot(x1 - x0, y1 - y0) || 1, L = { x0, y0, x1, y1, len, t: 0 };
+  const ci = crossInfo(x0, y0, x1, y1, 0.5); if (ci) L.cr = ci;
+  return L;
+}
+// a car within ~15 m of the crossing line and driving towards it (cars stopped at a light or the bus stop do not count)
+function carComing(cars, L) {
+  const ax = L.x0 + (L.x1 - L.x0) * L.cr.t0, ay = L.y0 + (L.y1 - L.y0) * L.cr.t0, bx = L.x0 + (L.x1 - L.x0) * L.cr.t1, by = L.y0 + (L.y1 - L.y0) * L.cr.t1;
+  const ex = bx - ax, ey = by - ay, e2 = ex * ex + ey * ey || 1;
+  for (const c of cars) {
+    if (Math.abs(c.x - ax) > 25 || Math.abs(c.y - ay) > 25) continue;
+    const k = Math.max(0, Math.min(1, ((c.x - ax) * ex + (c.y - ay) * ey) / e2)), qx = ax + ex * k - c.x, qy = ay + ey * k - c.y, D = Math.hypot(qx, qy);
+    if (D < 3.5) return true; // on the line itself
+    if (D < 15 && (c.v ?? c.sp ?? 0) > 0.5 && c.dx * qx + c.dy * qy > 0) return true;
+  }
+  return false;
+}
+// a bus stop within 30 m that can be reached without stepping onto a carriageway: where to stand and which way to face
+function findBusStop(w) {
+  let best = null, bd = 30;
+  for (const [i, j] of tilesIn(w.x - 30, w.y - 30, w.x + 30, w.y + 30)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const p of t.pts) if (p.kind === 'bus_stop') { const D = Math.hypot(p.x - w.x, p.y - w.y); if (D < bd) { bd = D; best = p; } }
+  }
+  if (!best) return null;
+  let nr = null, nq = null; // the road the stop serves
+  for (const [i, j] of tilesIn(best.x - 15, best.y - 15, best.x + 15, best.y + 15)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const r of t.roads) { if (!BIG_CLS.has(r.cls) || (r.flags & 2)) continue; const q = project(r.pts, best.x, best.y); if (!nq || q.dist - r.w / 2 < nq.dist - nr.w / 2) { nr = r; nq = q; } }
+  }
+  if (!nr || nq.dist - nr.w / 2 > 12) return null;
+  const a = pointAt(nr.pts, nq.d), sg = ((best.x - a.x) * -a.dy + (best.y - a.y) * a.dx) >= 0 ? 1 : -1;
+  const off = sg * Math.max(nq.dist, nr.w / 2 + 1.4) + (R() - 0.5) * 0.6, along = (R() - 0.5) * 3, b = pointAt(nr.pts, Math.max(0, Math.min(nr.len, nq.d + along)));
+  const x = b.x - b.dy * off, y = b.y + b.dx * off;
+  if (onCarriageway(x, y, 0.3) || crossInfo(w.x, w.y, x, y, 1.5)) return null;
+  w.bus = false; // one try per walker
+  return { x, y, fx: b.dy * sg, fy: -b.dx * sg, ret: { x: w.x, y: w.y } };
+}
+// who is out: most just walk; some carry an ATB bag, a few walk in pairs, the elderly take it slow; some are off to the bus
+function vary(w) {
+  if (w.kind !== 'walk' || w.seed % 11 === 0) return w;
+  const u = R();
+  if (u < 0.12) { w.old = true; w.sp *= 0.55; }
+  else if (u < 0.24) w.pair = (w.seed * 2654435761) >>> 0;
+  if (R() < 0.22) w.bag = true;
+  if (R() < 0.1) w.bus = true;
+  return w;
 }

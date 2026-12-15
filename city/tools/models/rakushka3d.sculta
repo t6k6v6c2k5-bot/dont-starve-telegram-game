@@ -1,0 +1,6 @@
+# 'rakushka': a galvanised shell garage, an arched tin hood that slides back, a padlock hasp in front
+_p = [(-1.3, 0), (1.3, 0), (1.3, 0.55)] + [(1.3 * cos(a * pi / 12), 0.55 + 1.15 * sin(a * pi / 12)) for a in range(1, 12)] + [(-1.3, 0.55)]
+shell = extrude2d(_p, -2.3, 2.3) | rot(90, 0, 0) | rot(0, 0, 90) | move(0, 1.35, 0) | mat("tin", color=(0.5, 0.56, 0.55), metallic=0.6, roughness=0.5)
+ribs = [extrude2d(_p, -0.03, 0.03) | scale(1.02, 1.02, 1) | rot(90, 0, 0) | rot(0, 0, 90) | move(x, 1.35, 0) for x in [-2.25, -1.1, 0.0, 1.1, 2.25]] | mat("rib", color=(0.38, 0.42, 0.42), metallic=0.6)
+lock = box(0.12, 0.05, 0.14, z0=0.35, at=(2.33, 1.35, 0)) | mat("lock", color=(0.2, 0.2, 0.2))
+rust = box(4.6, 0.02, 0.12, z0=0, at=(0, 0.04, 0)) | mat("rust", color=(0.5, 0.3, 0.2))

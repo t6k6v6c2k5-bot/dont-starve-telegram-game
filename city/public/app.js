@@ -40,7 +40,13 @@ const peopleImg = await new Promise(res => { const i = new Image(); i.onload = (
 if (peopleImg) setPeopleSheet(peopleImg, manifest.resident);
 
 // ---------------------------------------------------------------- time of day (Kyiv)
-function kyivHour() {
+function kyivHour() { // toLocaleString with a time zone is slow and is asked every frame: the hour is cached for a second
+  const t = Date.now();
+  if (t - kyivHour.t < 1000) return kyivHour.v;
+  kyivHour.t = t; return (kyivHour.v = kyivHour0());
+}
+kyivHour.t = -1e9;
+function kyivHour0() {
   const s = new Date().toLocaleString('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit', hour12: false });
   const [h, m] = s.split(':').map(Number);
   return h + m / 60;
@@ -654,9 +660,9 @@ function frame(now) {
     }
   }
   for (const t of tilesV) for (const p of t.pts) if (p.kind === 'chimney' && inV(p.x, p.y, 60)) items.push({ y: p.y, p });
-  for (const w of life.walkers) items.push({ y: w.y, w });
-  for (const w of life.crossers) items.push({ y: w.y, w });
-  for (const o of life.officers || []) items.push({ y: o.y, cop: o });
+  for (const w of life.walkers) if (inV(w.x, w.y, 10)) items.push({ y: w.y, w }); // off-screen people cost draw calls for nothing
+  for (const w of life.crossers) if (inV(w.x, w.y, 10)) items.push({ y: w.y, w });
+  for (const o of life.officers || []) if (inV(o.x, o.y, 10)) items.push({ y: o.y, cop: o });
   for (const c of life.cars) if (inV(c.x, c.y, 10)) { items.push({ y: c.y, car: c }); if (z >= 3 && c.dwell > 0) for (const o of c.type === 'truck' ? crewItems(c, time) : riderItems(c, time)) items.push(o); }
   if (z >= 3) for (const o of dogItems(life, time)) items.push(o);
   for (const t of life.trams) if (inV(t.x, t.y, 20)) items.push({ y: t.y, tram: t });
@@ -767,14 +773,14 @@ function frame(now) {
   // ---- screen-space finish: snowfall, grade, vignette, labels
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (SNOW > 0) snowfall.draw(ctx, W, H, dt, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z, SNOW, night);
-  atmosphere(W, H, z, night, tilesV, now);
+  const graded = atmosphere(W, H, z, night, tilesV, now);
 
   if (night > 0.3) { // low cloud lit orange from below by the town and the steelworks
     ctx.globalCompositeOperation = 'lighter'; const sg = ctx.createLinearGradient(0, 0, 0, H * 0.6);
     sg.addColorStop(0, `rgba(255,140,70,${0.10 * night * (0.4 + 0.6 * mood.ind)})`); sg.addColorStop(1, 'rgba(255,140,70,0)'); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H * 0.6); ctx.globalCompositeOperation = 'source-over';
   }
   ctx.globalCompositeOperation = 'source-over';
-  ctx.drawImage(gradeLayer(W, H, night), 0, 0, W, H); // the cool winter grade and the vignette: one cached quarter-size layer
+  if (!graded) ctx.drawImage(gradeLayer(W, H, night), 0, 0, W, H); // the cool winter grade and the vignette: one cached quarter-size layer
   drawLabels(v, z, W, H);
   if (selected && !$('card').hidden) { // a big animated portrait of the flat inside the card
     const cr = $('card-room'), g = cr.getContext('2d');
@@ -803,7 +809,7 @@ function updateMood(tilesV, now) {
 }
 // all the screen-wide grading is baked into one small overlay canvas (quarter resolution, smooth gradients),
 // rebuilt only when the light, the zoom band or the district mood changes, and laid over the frame in one draw
-const atmoC = mkCanvas(64, 64); let atmoKey = '';
+const atmoC = mkCanvas(64, 64), comboC = mkCanvas(64, 64); let atmoKey = '', comboKey = '';
 function atmosphere(W, H, z, night, tilesV, now) {
   updateMood(tilesV, now);
   mood.ind += (mood.ti - mood.ind) * 0.05; mood.priv += (mood.tp - mood.priv) * 0.05; // ease between districts
@@ -848,9 +854,18 @@ function atmosphere(W, H, z, night, tilesV, now) {
     }
   }
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'low';
+  const glow = mood.ind > 0.02 && night > 0.1;
+  if (!glow && night <= 0.3) { // nothing is laid between the haze and the grade: both go over the frame as one pre-composited layer (one full-screen pass, not two)
+    const gl = gradeLayer(W, H, night), ck = atmoKey + '|' + gradeLayer.key;
+    if (comboKey !== ck && atmoC.width === gl.width && atmoC.height === gl.height) {
+      if (comboC.width !== gl.width || comboC.height !== gl.height) { comboC.width = gl.width; comboC.height = gl.height; }
+      const g = comboC.getContext('2d'); g.clearRect(0, 0, comboC.width, comboC.height); g.drawImage(atmoC, 0, 0); g.drawImage(gl, 0, 0); comboKey = ck;
+    }
+    if (comboKey === ck) { ctx.drawImage(comboC, 0, 0, W, H); return true; }
+  }
   ctx.drawImage(atmoC, 0, 0, W, H);
   // the steelworks glow at night: a pour at the furnace flickers through the smog
-  if (mood.ind > 0.02 && night > 0.1) {
+  if (glow) {
     ctx.globalCompositeOperation = 'lighter';
     const ph = 0.85 + 0.15 * Math.sin(now / 1700) * Math.sin(now / 610);
     ctx.globalAlpha = Math.min(1, 0.22 * mood.ind * night * ph / 0.22);
