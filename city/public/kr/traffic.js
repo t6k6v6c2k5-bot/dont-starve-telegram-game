@@ -267,6 +267,7 @@ export function stepCars(life, dt, inV) {
       }
     }
     // slow for the corner when it comes, follow the curve through the junction
+    for (const bd of bumpsOf(c.r)) { const ahead = (bd - c.d) * c.dirn; if (ahead > -2 && ahead < 14) target = Math.min(target, 2.2 + Math.max(0, ahead - 3) * 0.5); } // over the speed bump at a crawl
     if (c.bz) target = Math.min(target, c.bz.vmax);
     else if (J && !isRing(c.r)) target = Math.min(target, 6.5 + toEnd * 0.3);
     c.stuck = c.v < 0.3 && !c.hold && !(c.dwell > 0) && !(c.stopBehind && c.stopBehind.hold) ? (c.stuck || 0) + dt : 0;
@@ -560,4 +561,20 @@ function spawnBehind(life, x, back, mode, inV) {
     x: p.x - p.dy * off, y: p.y + p.dx * off, dx: p.dx * x.dirn, dy: p.dy * x.dirn };
   life.cars.push(cop);
   return cop;
+}
+
+// speed bumps (лежачие полицейские): OSM has almost none here, so by rule — the yard and housing-estate streets
+// get them every 70–110 m away from the junctions, the drives in the yards one in the middle; deterministic per road
+export function bumpsOf(r) {
+  if (r._bumps) return r._bumps;
+  const out = [];
+  if ((r.cls === 'res' || r.cls === 'svc') && !(r.flags & 3)) {
+    let h = 0; for (let i = 0; i < Math.min(r.pts.length, 6); i++) h = (Math.imul(h ^ Math.round(r.pts[i] * 10), 2654435761) >>> 0);
+    const rr = () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
+    if (r.cls === 'svc' ? r.len > 45 && rr() < 0.45 : r.len > 70 && rr() < 0.7) {
+      if (r.cls === 'svc') out.push(r.len / 2);
+      else for (let d = 16 + rr() * 30; d < r.len - 16; d += 70 + rr() * 40) out.push(d);
+    }
+  }
+  return (r._bumps = out);
 }

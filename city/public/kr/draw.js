@@ -5,6 +5,7 @@ import { drawLandmark, drawLandmarkOverlay, LM_HEIGHT } from './landmarks.js';
 import { bakeCemeteries } from './scenery.js';
 import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf } from './facade.js';
 import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
+import { bumpsOf } from './traffic.js';
 
 export const K = 0.8;
 export function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
@@ -850,6 +851,20 @@ export function buildingShadow(ctx, b) {
   ctx.fill('nonzero');
 }
 
+// lane markings, worn by the slush: a one-lane road has none or a dashed axis, a three-lane avenue
+// its double solid axis and dashed lane lines, a one-way its lane lines only
+function roadMarkings(ctx, r, s) {
+  const one = !!(r.flags & 8), n = Math.max(1, Math.floor((one ? r.w : r.w / 2) / 3.2)); // lanes (per direction)
+  const line = (o, dash, w = 0.15) => { const pts = o ? offsetPts(r.pts, o) : r.pts; ctx.setLineDash(dash || []); ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.stroke(); };
+  ctx.lineCap = 'butt'; ctx.strokeStyle = 'rgba(236,240,243,.78)';
+  if (one) { const lw = r.w / n; for (let k = 1; k < n; k++) line(-r.w / 2 + k * lw, [3, 6]); }
+  else if (n >= 2) {
+    line(-0.16, null); line(0.16, null); // the double solid axis
+    const lw = r.w / 2 / n; for (let k = 1; k < n; k++) for (const sg of [-1, 1]) line(sg * k * lw, [3, 6]);
+  } else if (r.w >= 5.5) line(0, [3, 4]);
+  if (s >= 4 && (r.cls === 'pri' || r.cls === 'sec')) { ctx.strokeStyle = 'rgba(236,240,243,.45)'; for (const sg of [-1, 1]) line(sg * (r.w / 2 - 0.35), null, 0.12); } // edge lines under the snow berm
+  ctx.setLineDash([]); ctx.lineCap = 'round';
+}
 function offsetPts(p, o) { // a polyline shifted sideways by o metres (positive = to the right of the way direction)
   const out = [], n = p.length / 2;
   for (let i = 0; i < n; i++) {
@@ -943,11 +958,19 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
     }
     ctx.lineCap = 'round';
   }
+  if (s >= 2) for (const r of roads) for (const d of bumpsOf(r)) { // the speed bump: a hump of asphalt with yellow and black chevrons
+    const p = pointAt(r.pts, d), nx = -p.dy, ny = p.dx, hw = r.w / 2 - 0.2;
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = 'rgba(40,46,54,.35)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(p.x - nx * hw + p.dx * 0.15, p.y - ny * hw + p.dy * 0.15); ctx.lineTo(p.x + nx * hw + p.dx * 0.15, p.y + ny * hw + p.dy * 0.15); ctx.stroke();
+    ctx.strokeStyle = '#2b2f35'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(p.x - nx * hw, p.y - ny * hw); ctx.lineTo(p.x + nx * hw, p.y + ny * hw); ctx.stroke();
+    ctx.strokeStyle = '#f2c230'; ctx.setLineDash([0.5, 0.5]); ctx.lineWidth = 0.5; ctx.stroke(); ctx.setLineDash([]);
+    ctx.lineCap = 'round';
+  }
   if (s >= 2) for (const r of roads) if (r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter') {
     // wheel tracks: dark wet asphalt between lighter slush
     ctx.strokeStyle = '#686e76'; ctx.lineWidth = r.w * 0.62; ctx.stroke(r.path);
     ctx.strokeStyle = '#8d939a'; ctx.lineWidth = r.w * 0.14; ctx.stroke(r.path);
-    if (r.cls !== 'ter') { ctx.setLineDash([3, 4]); ctx.strokeStyle = '#d3d7db'; ctx.lineWidth = 0.16; ctx.stroke(r.path); ctx.setLineDash([]); }
+    roadMarkings(ctx, r, s);
     if (s >= 4) { // the darkest strips are where the wheels run in each lane; slush ridges stay between them
       ctx.lineCap = 'butt'; ctx.lineWidth = 0.45; ctx.strokeStyle = 'rgba(78,84,92,.45)';
       const nl = Math.max(1, Math.round(r.w / 7)); // lanes per direction

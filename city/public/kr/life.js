@@ -72,7 +72,7 @@ export class Life {
     const area = (v.x1 - v.x0) * (v.y1 - v.y0);
     const pad = 40, inV = (x, y, m = pad) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
     // walkers
-    const wantW = z >= 2.5 ? Math.min(160, Math.round(area / 900)) : 0;
+    const wantW = z >= 2.5 ? Math.min(45, Math.round(area / 2600) + 2) : 0; // a few people about, not a crowd
     this.walkers = this.walkers.filter(w => inV(w.x, w.y, 80));
     if (this.walkers.length < wantW) {
       const routes = this.routesNear(v, ['res', 'ter', 'sec', 'pri', 'foot', 'ped', 'path']);
@@ -103,7 +103,7 @@ export class Life {
       w.x = p.x - p.dy * w.side; w.y = p.y + p.dx * w.side; w.dx = p.dx * w.dirn; w.dy = p.dy * w.dirn;
     }
     // cars and marshrutkas
-    const wantC = z >= 1.2 ? Math.round(Math.min(120, (Math.round(area / 650) + 10) * (this.density || 1))) : 0;
+    const wantC = z >= 1.2 ? Math.round(Math.min(26, (area / 9000 + 2) * (this.density || 1))) : 0; // a car now and then: moments, not a jam
     if (this.cars.length < wantC) {
       const routes = this.routesNear(v, ['pri', 'sec', 'ter', 'res']);
       const major = routes.filter(r => r.cls !== 'res');
@@ -123,7 +123,7 @@ export class Life {
     stepCrossers(this, dt, v, z);
     stepIndustry(this, dt, v, z);
     // trams
-    const wantT = z >= 0.8 ? Math.min(8, Math.round(area / 60000) + 1) : 0;
+    const wantT = z >= 0.8 ? Math.min(3, Math.round(area / 200000) + 1) : 0;
     this.trams = this.trams.filter(t => inV(t.x, t.y, 200));
     if (this.trams.length < wantT) {
       const routes = this.routesNear(v, 'rail');

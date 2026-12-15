@@ -80,7 +80,7 @@ function resize() {
   dpr = Math.min(dprCap, window.devicePixelRatio || 1);
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px';
-  canvas.style.imageRendering = dpr < (window.devicePixelRatio || 1) - 0.01 ? 'pixelated' : 'auto'; // fewer pixels than the screen: keep them square, not blurred
+  canvas.style.imageRendering = 'auto'; // soft pixels: the city is meant to look cosy, not razor-sharp
 }
 addEventListener('resize', resize); resize();
 const minZoom = () => Math.min(innerWidth / MW, innerHeight / MH) * 0.95;
@@ -584,13 +584,12 @@ function frame(now) {
   if (RASTER.length && (z < VEC_MIN || frame.missing !== false)) drawRaster(v, z);
   if (z >= VEC_MIN) {
     const cm = 512 / s;
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "medium"; // soft pixels
     const order = []; // bake from the middle of the screen outwards: what you look at appears first
     for (let cy = Math.floor(v.y0 / cm); cy <= Math.floor(v.y1 / cm); cy++)
       for (let cx = Math.floor(v.x0 / cm); cx <= Math.floor(v.x1 / cm); cx++) if (!(cx < 0 || cy < 0 || cx * cm > MW || cy * cm > MH)) order.push([cx, cy, Math.hypot((cx + 0.5) * cm - cam.x, (cy + 0.5) * cm - cam.y)]);
     order.sort((a, b) => a[2] - b[2]);
     for (const [cx, cy] of order) {
-      {
         const c = getChunk(s, cx, cy, !BAKE && !frame.force && !VIDEO);
         if (c) { ctx.drawImage(c, cx * cm, cy * cm, cm + 0.5 / z, cm + 0.5 / z); continue; }
         missing = true;
@@ -667,7 +666,7 @@ function frame(now) {
     for (const [b] of bl) if (!buildingSprite(b, s, 'day', true)) break;
   }
   items.sort((a, b) => a.y - b.y);
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium';
   for (const it of items) {
     if (it.b) {
       const b = it.b, sp = buildingSprite(b, s, 'day', !BAKE && !frame.force && !VIDEO);
