@@ -191,7 +191,8 @@ function mapSheet(av) {
 }
 const ROW = { down: 0, left: 1, right: 2, up: 3 };
 const now = () => performance.now() / 1000;
-// a player on the map, feet at (x, y) in world units; false while the parts are still loading (draw the old figure)
+// a player on the map, feet at (x, y) in world units, exactly the street people's size and pixel density (life.js
+// drawPerson: disp / ppm per pixel; the callers pass scale 0.85 for players); false while the parts are still loading (draw the old figure)
 export function drawAvatar3d(ctx, x, y, look, dir, step, scale = 1) {
   if (!avReady('m')) { if (!S.failed || S.failed < 3) loadAvatarCam('m').catch(() => {}); return false; }
   const av = avOfLook(look); if (!av) return false;
@@ -204,7 +205,7 @@ export function drawAvatar3d(ctx, x, y, look, dir, step, scale = 1) {
   tr.x = x; tr.y = y; tr.t = t;
   const walking = step && t - tr.mv < 0.35;
   const fi = walking ? 1 + (Math.floor(tr.ph * 6) % 6 + 6) % 6 : 0;
-  const sh = mapSheet(av), k = M.disp / M.ppm * scale / 0.85 * 1.06, w = M.cw * k, h = M.ch * k;
+  const sh = mapSheet(av), k = M.disp / M.ppm * scale / 0.85, w = M.cw * k, h = M.ch * k;
   ctx.fillStyle = 'rgba(40,55,80,.25)'; ctx.beginPath(); ctx.ellipse(x + 0.15, y, w * 0.24, w * 0.09, 0, 0, 7); ctx.fill();
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sh, fi * M.cw, (ROW[dir] || 0) * M.ch, M.cw, M.ch, x - w / 2, y - M.ay * k, w, h);
