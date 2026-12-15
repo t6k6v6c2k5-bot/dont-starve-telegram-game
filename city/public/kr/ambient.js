@@ -15,6 +15,9 @@ import { getTile, tilesIn, pointAt } from './data.js';
 import { G } from './vehicles.js';
 import { onCarriageway } from './traffic.js';
 import { WEATHER } from './weather.js';
+import { nowMs } from './routine.js';
+import { kyivTime } from './schedule.js';
+import { phrasesFor } from './phrases.js';
 import { triggerSound } from './sound.js';
 import { ASSET_V } from './assetv.js';
 import { queueBubble } from './bubbles.js';
@@ -102,13 +105,25 @@ const PARTS = [];              // steam, breath, smoke from the smokers, snow of
 const SHAKE = new Map();       // tree -> tap time
 export const WIN_TAPS = new Map(); // room -> tap time (draw.js drawWinLife)
 let dbgLife = null, people = [], winBlds = [], cat = null, catT = 8, rain = [], lastTime = 0;
-const PHRASES = ['Холодно сегодня…', 'Опаздываю на маршрутку', 'Добрый день!', 'Ну и гололёд…', 'Опять снег', 'Скользко, осторожно', 'Хлеб в АТБ свежий', 'На работу…',
-  'Скоро Новый год!', 'Мороз крепчает', 'Где тут остановка?', 'Маршрутка опять битком', 'Привет!', 'Хорошего дня!', 'Ой, задумался…', 'Не подскажете, который час?'];
-const KID_SAY = ['Догони!', 'Не поймаешь!', 'Ура, снег!', 'Мам, ещё пять минут!', 'Чур не я!'];
-const OLD_SAY = ['Ох, ноги мои…', 'Здравствуй, сынок', 'Цены-то какие…', 'Шапку надень!', 'Голубей кормлю'];
-const SMOKE_SAY = ['Последняя, честно', 'Морозно…', 'Здорово!'];
-const pickSay = (l, s) => l[(s >>> 3) % l.length];
-const REPLY = ['Ага…', 'И не говори!', 'Точно', 'Ну да', 'Здрасьте!', 'Да уж…', 'Ой, не начинай', 'Согласна', 'Ага, и я'];
+// Only taps need dialogue. Keep scene roles stable across cache refreshes.
+let sayUntil = 0, sayLines;
+function pickSay(role, seed) {
+  const now = performance.now();
+  if (now >= sayUntil) {
+    sayUntil = now + 60000;
+    let ctx = {};
+    try {
+      const { day, min } = kyivTime(nowMs()), date = new Date(day * 864e5);
+      ctx = { hour: min / 60, month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+    } catch { /* Kyiv time unavailable */ }
+    if (WEATHER.loaded) ctx.weather = WEATHER.kind;
+    sayLines = {};
+    for (const voice of ['adult', 'reply', 'kid', 'old', 'smoke']) sayLines[voice] = phrasesFor(voice, ctx);
+  }
+  const lines = sayLines[role];
+  return lines[(seed >>> 3) % lines.length];
+}
+
 const PENDING = [];            // an answer from the one standing next to them, a moment later
 let sayN = 0;
 // where a speaker is now: a walker, or a scene person (ref is its persistent state; .p is this frame's figure)
@@ -242,7 +257,7 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
       const f = S.wave > time ? -1 : e < 3 ? 0 : e < 3.4 ? 1 : e < 5 ? 2 : e < 5.4 ? 3 : 0;
       if (e > 5.6 && e < 5.7 && !S.ex) { S.ex = 1; const [hx, hy] = handAt('smoke', 2, dir, s.x, s.y); for (let i = 0; i < 3; i++) PARTS.push({ k: 'p', x: hx + (dir === 'left' ? -0.2 : 0.2), y: s.y, hgt: s.y - hy + 0.05, vx: (dir === 'left' ? -0.4 : 0.4) + R() * 0.2, vh: 0.25, r: 0.08, gr: 0.35, t: i * 0.1, T: 2.2 }); }
       if (e < 1) S.ex = 0;
-      const p = { x: s.x, y: s.y, scene: s, S, say: SMOKE_SAY, f, dir, act: f < 0 ? 'wave' : 'smoke', s: 1 };
+      const p = { x: s.x, y: s.y, scene: s, S, say: 'smoke', f, dir, act: f < 0 ? 'wave' : 'smoke', s: 1 };
       p.draw = ctx => { const fr = p.f < 0 ? Math.floor(time * 5) % 4 : p.f; drawAct(ctx, p.x, p.y, s.seed, p.act, fr, dir, {}); if (p.f >= 0) { const [hx, hy] = handAt('smoke', fr, dir, p.x, p.y); ctx.fillStyle = '#ff7a2a'; ctx.fillRect(hx - 0.05, hy - 0.05, 0.1, 0.1); } };
       p.night = ctx => { if (p.f < 0) return; const [hx, hy] = handAt('smoke', p.f, dir, p.x, p.y); ctx.globalAlpha = 0.6 + 0.4 * Math.sin(time * 6 + s.seed); ctx.drawImage(glow('#ff7a2a'), hx - 0.4, hy - 0.4, 0.8, 0.8); ctx.globalAlpha = 1; };
       people.push(p);
@@ -250,7 +265,7 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
       for (let i = 0; i < 2; i++) {
         const sd = i ? 1 : -1, x = s.x + s.ux * 0.55 * sd, y = s.y + s.uy * 0.55 * sd, dir = (s.ux * -sd) > 0 ? 'right' : 'left', seed = (s.seed * (i + 3)) >>> 0;
         const turn = Math.floor((time + (s.seed % 13)) / 3.2) % 2 === i; // they take turns talking
-        const p = { x, y, scene: s, S: st(s.key + i, () => ({})), say: PHRASES, s: 1 };
+        const p = { x, y, scene: s, S: st(s.key + i, () => ({})), say: 'adult', s: 1 };
         p.draw = ctx => p.S.wave > time ? drawAct(ctx, p.x, p.y, seed, 'wave', Math.floor(time * 5), dir, {})
           : drawAct(ctx, p.x, p.y, seed, 'talk', turn ? Math.floor(time * 2.6 + i) : 3, dir, {}); // the other one listens, hands still
         people.push(p);
@@ -265,7 +280,7 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
         for (let i = 0; i < 7; i++) PARTS.push({ k: 'k', x: x + side * 0.6, y, hgt: 1.2, vx: side * (1.2 + R() * 1.4), vh: 2 + R() * 1.5, t: 0, T: 0.6, w: 1 });
       }
       const dir = S.dir * s.ux > 0 ? 'right' : 'left';
-      const p = { x: s.x + s.ux * S.u, y: s.y + s.uy * S.u, scene: s, S, say: PHRASES, s: 1 };
+      const p = { x: s.x + s.ux * S.u, y: s.y + s.uy * S.u, scene: s, S, say: 'adult', s: 1 };
       p.draw = ctx => {
         ctx.fillStyle = 'rgba(120,135,155,.28)'; ctx.beginPath(); ctx.ellipse(s.x, s.y + 0.2, 2.8, 0.55, Math.atan2(s.uy, s.ux), 0, 7); ctx.fill(); // the cleared strip
         drawAct(ctx, p.x, p.y, s.seed, S.wave > time ? 'wave' : 'shovel', S.wave > time ? Math.floor(time * 5) : still ? 0 : f, dir, { worker: (s.seed & 1) ? 'janitor' : undefined, coat: (s.seed & 1) ? '#e8772e' : undefined });
@@ -273,14 +288,14 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
       people.push(p);
     } else if (s.kind === 'phone') {
       const dir = (s.seed & 2) ? 'down' : (s.seed & 1) ? 'left' : 'right';
-      const p = { x: s.x, y: s.y, scene: s, S, say: PHRASES, s: 1 };
+      const p = { x: s.x, y: s.y, scene: s, S, say: 'adult', s: 1 };
       p.draw = ctx => drawAct(ctx, p.x, p.y, s.seed, S.wave > time ? 'wave' : 'phone', S.wave > time ? Math.floor(time * 5) : Math.floor(time * 0.7) % 2, dir, {});
       p.night = ctx => { if (S.wave > time) return; const [hx, hy] = handAt('phone', 0, dir, p.x, p.y); ctx.globalAlpha = 0.9; ctx.drawImage(glow('#9fd0ff'), hx - 0.55, hy - 0.75, 1.1, 1.1); ctx.globalAlpha = 1; };
       people.push(p);
     } else if (s.kind === 'bench') {
       for (let i = 0; i < s.n; i++) {
         const x = s.x + (s.n === 1 ? ((s.seed & 4) ? 0.35 : -0.35) : i ? 0.5 : -0.5), seed = (s.seed * (i + 7)) >>> 0, talk = s.n === 2 && Math.floor((time + s.seed % 9) / 2.7) % 2 === i;
-        const p = { x, y: s.y + 0.02, scene: s, S: st(s.key + i, () => ({})), say: (seed & 1) ? OLD_SAY : PHRASES, s: 1, old: (seed % 3) === 0 };
+        const p = { x, y: s.y + 0.02, scene: s, S: st(s.key + i, () => ({})), say: (seed & 1) ? 'old' : 'adult', s: 1, old: (seed % 3) === 0 };
         p.draw = ctx => p.S.wave > time ? drawAct(ctx, p.x, p.y + 0.15, seed, 'wave', Math.floor(time * 5), 'down', { old: p.old })
           : drawAct(ctx, p.x, p.y, seed, 'sit', talk && Math.floor(time * 2) % 2 ? 1 : 0, 'down', { old: p.old, lift: -0.62, noShadow: true });
         p.hitLift = -0.62;
@@ -288,7 +303,7 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
       }
     } else if (s.kind === 'feeder') {
       if (!S.birds) { S.birds = []; for (let i = 0; i < 7; i++) S.birds.push({ ox: -1.2 - R() * 2.2, oy: (R() - 0.5) * 1.4, x: 0, y: 0, z: 0, face: R() < 0.5, ph: R() * 6, peck: R() }); S.st = 'ground'; S.t = 0; for (const b of S.birds) { b.x = s.x + b.ox; b.y = s.y + b.oy; } }
-      const p = { x: s.x, y: s.y, scene: s, S, say: OLD_SAY, s: 1, old: true, flock: S };
+      const p = { x: s.x, y: s.y, scene: s, S, say: 'old', s: 1, old: true, flock: S };
       p.step = (dt, time, life) => feederStep(s, S, dt, time, life);
       p.draw = ctx => {
         const f = Math.floor((time * 2.2 + s.seed % 5)) % 4;
@@ -303,7 +318,7 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
         const sp = (s.seed & 1 ? 1 : -1) * (0.75 + 0.1 * i), a = time * sp + i * 2.2 + (i === 0 ? -0.6 : 0) + Math.sin(time * 0.7 + i) * 0.3;
         const rx = 3 + (i % 2) * 0.6, ry = 1.7 + (i % 2) * 0.4, x = s.x + Math.cos(a) * rx, y = s.y + Math.sin(a) * ry, dx = -Math.sin(a) * rx * sp, dy = Math.cos(a) * ry * sp;
         const seed = (s.seed * (i + 11)) >>> 0, stop = ((time + i * 3.3) % T) > T - 1.2;
-        const p = { x: stop ? s.x + Math.cos(a - sp * ((time + i * 3.3) % T - T + 1.2)) * rx : x, y: stop ? s.y + Math.sin(a - sp * ((time + i * 3.3) % T - T + 1.2)) * ry : y, scene: s, S: st(s.key + i, () => ({})), say: KID_SAY, s: 0.66, kid: true };
+        const p = { x: stop ? s.x + Math.cos(a - sp * ((time + i * 3.3) % T - T + 1.2)) * rx : x, y: stop ? s.y + Math.sin(a - sp * ((time + i * 3.3) % T - T + 1.2)) * ry : y, scene: s, S: st(s.key + i, () => ({})), say: 'kid', s: 0.66, kid: true };
         const d = PEOPLE_KIT.dirOf(dx || 0.01, dy);
         p.draw = ctx => p.S.wave > time || stop ? drawAct(ctx, p.x, p.y, seed, 'wave', Math.floor(time * 6), d === 'up' ? 'down' : d, { kid: true, scale: 0.66 })
           : drawPerson(ctx, p.x, p.y, seed, d, 0, { kid: true, scale: 0.66, f6: Math.floor(time * 13 + i) % 6, lift: Math.abs(Math.sin(time * 6.5 + i)) * 0.12 });
@@ -537,8 +552,8 @@ export function noteLitBuildings(list) { winBlds = list; }
 // the nearest one standing with the tapped person answers after a moment (one answer, never a chorus)
 function answer(ref, x, y, time) {
   let best = null, bd = 3.4;
-  for (const q of people) { if (q.S === ref) continue; const d = Math.hypot(q.x - x, q.y - y); if (d > 0.3 && d < bd) { bd = d; best = { ref: q.S, hgt: q.hitLift ? 2.3 : 2.9, say: q.kid ? KID_SAY : REPLY, seed: q.scene.seed } } }
-  if (!best && dbgLife) for (const w of dbgLife.walkers) { if (w === ref) continue; const d = Math.hypot(w.x - x, w.y - y); if (d > 0.3 && d < Math.min(bd, 2.4)) { bd = d; best = { ref: w, hgt: 2.9, say: REPLY, seed: w.seed } } }
+  for (const q of people) { if (q.S === ref) continue; const d = Math.hypot(q.x - x, q.y - y); if (d > 0.3 && d < bd) { bd = d; best = { ref: q.S, hgt: q.hitLift ? 2.3 : 2.9, say: q.kid ? 'kid' : 'reply', seed: q.scene.seed } } }
+  if (!best && dbgLife) for (const w of dbgLife.walkers) { if (w === ref) continue; const d = Math.hypot(w.x - x, w.y - y); if (d > 0.3 && d < Math.min(bd, 2.4)) { bd = d; best = { ref: w, hgt: 2.9, say: 'reply', seed: w.seed } } }
   if (best) PENDING.push({ ref: best.ref, text: pickSay(best.say, ((best.seed >>> 0) + Math.floor(time * 7)) >>> 0), hgt: best.hgt, at: time + 1.5 });
 }
 function stepSay(time) {
@@ -555,7 +570,7 @@ export function ambientTap(p, z, life, time, night = 0) {
   for (const w of life.walkers) if (!(w.slip > 0) && w.kind !== 'sled') test(w.x, w.y, w.old ? 0.95 : 1, 0, { w });
   if (best) {
     if (best.w) {
-      const w = best.w; w._act = { a: 'wave', t: 0, T: 2.4, x: w.x, y: w.y, d: w.d }; say(w, pickSay(w.old ? OLD_SAY : PHRASES, (w.seed + Math.floor(time)) >>> 0), time);
+      const w = best.w; w._act = { a: 'wave', t: 0, T: 2.4, x: w.x, y: w.y, d: w.d }; say(w, pickSay(w.old ? 'old' : 'adult', (w.seed + Math.floor(time)) >>> 0), time);
       answer(w, w.x, w.y, time);
     } else {
       const pp = best.scene; pp.S.wave = time + 2.2; say(pp.S, pickSay(pp.say, (pp.scene.seed + Math.floor(time * 3)) >>> 0), time, pp.hitLift ? 2.3 : 2.9);
