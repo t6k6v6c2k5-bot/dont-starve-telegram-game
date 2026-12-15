@@ -40,7 +40,7 @@ SKIN0 = (0.93, 0.74, 0.6)
 
 P_PPM, P_EL, P_BOX, P_TURNS = 96, 10, (0.64, 2.1, 0.12), 8
 M_PPM, M_YK, M_K, M_BOX, M_DISP, WALK = 36, 0.4, 0.8, (0.62, 2.0, 0.45), 1.5, 6
-WAVE = [(0.55, 12), (1.0, 38), (1.0, -4)]  # (arm raise, forearm sway) of the 3 waving frames
+WAVE = [(0.45, -25), (0.8, -42), (0.8, -72)]  # (arm raise, forearm sway) of the 3 waving frames
 M_DIRS = [('down', 0.0), ('left', -np.pi / 2), ('right', np.pi / 2), ('up', np.pi)]
 
 # ---------------------------------------------------------------- the catalogue

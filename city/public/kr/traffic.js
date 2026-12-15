@@ -355,8 +355,9 @@ export function stepCars(life, dt, inV) {
     if (c.bz) v0 = Math.min(v0, c.bz.vmax);
     else if (J && !isRing(c.r)) v0 = Math.min(v0, 6.5 + toEnd * 0.3);
     c.stuck = c.v < 0.3 && !c.hold && !(c.dwell > 0) && !(c.stopBehind && c.stopBehind.hold) ? (c.stuck || 0) + dt : 0;
-    if (c.stuck > 45 && !inV(c.x, c.y, 5)) { c.gone = true; continue; } // a jam nobody sees clears itself
-    if (c.stuck > 30) { c.fade = (c.fade ?? 1) - dt / 1.5; if (c.fade <= 0) { c.gone = true; continue; } } // a deadlock on screen: the car turns off into a yard
+    if (c.stuck > 45 && !inV(c.x, c.y, 5) && !c.pin) { c.gone = true; continue; } // a jam nobody sees clears itself
+    if (c.stuck > 30 && c.pin) c.jwait = Math.max(c.jwait || 0, 30); // a vehicle a player rides (kr/transit.js) never vanishes: it pushes through
+    else if (c.stuck > 30) { c.fade = (c.fade ?? 1) - dt / 1.5; if (c.fade <= 0) { c.gone = true; continue; } } // a deadlock on screen: the car turns off into a yard
     // IDM toward the nearest of: the car ahead, a stop line, a bus stop, the junction mouth (winter: gentle starts, no hard stops on snow)
     let acc;
     if (halt) acc = -Math.min(B_MAX, c.v / Math.max(dt, 1e-3));
@@ -397,7 +398,7 @@ export function stepCars(life, dt, inV) {
     c.z = liftAt(c.r, c.d);
   }
   for (const c of cars) if (!c.gone) carPhysics(c, dt);
-  life.cars = cars.filter(c => !c.gone && inV(c.x, c.y, 150));
+  life.cars = cars.filter(c => !c.gone && (c.pin || inV(c.x, c.y, 150))); // pinned: ridden or called to a stop by kr/transit.js
 }
 // ---- body physics, for the picture only (the lane logic never sees it):
 // the body turns with a steering limit (no snapping at the bends of a street polyline), and sits on springs:
@@ -515,7 +516,7 @@ function roadSpeed(c) {
   c.sp = (isRing(c.r) ? 7 : CLS_V[c.r.cls] || 8) * c.vk * (c.type === 'bus' || c.type === 'trolley' || c.type === 'truck' ? 0.85 : 1);
 }
 // bus and tram stops along a road piece, with the side of the road they stand on
-function busStopsOf(r) {
+export function busStopsOf(r) {
   if (r._bs) return r._bs;
   const out = [], n = r.pts.length;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -533,7 +534,7 @@ function busStopsOf(r) {
   return (r._bs = out);
 }
 // at the end of a road piece carry on along the next one (straight on, or turning)
-function continueOnto(c) {
+export function continueOnto(c) {
   const rp = c.r.pts, n = rp.length, closed = n > 6 && Math.hypot(rp[0] - rp[n - 2], rp[1] - rp[n - 1]) < 0.5;
   if (closed) { c.d = ((c.d % c.r.len) + c.r.len) % c.r.len; return true; } // a ring (roundabout): keep going round
   const e = pointAt(rp, c.dirn > 0 ? c.r.len : 0), ex = e.x + c.dx * 2, ey = e.y + c.dy * 2, opts = []; // from the centreline: wide roads have lanes far from it
@@ -541,7 +542,7 @@ function continueOnto(c) {
     const t = getTile(i, j); if (!t) continue;
     for (const r of t.roads) {
       if (r === c.r || !drivable(r)) continue;
-      if (c.type === 'trolley' && !(r.flags & 4)) continue; // a trolleybus stays under its wires
+      if (c.type === 'trolley' && !(r.flags & 4) && !(c.tl && c.tl.L && !c.tl.lost)) continue; // a trolleybus stays under its wires (one on a mapped line follows the line)
       const q = project(r.pts, ex, ey); if (q.dist > 4) continue;
       const dot = q.dx * c.dx + q.dy * c.dy, dirn = dot >= 0 ? 1 : -1;
       if (Math.abs(dot) < 0.25) { // a turn: only from the very end of the street
@@ -556,6 +557,7 @@ function continueOnto(c) {
   if (!opts.length) return false;
   let sum = opts.reduce((a, o) => a + o.w, 0), k = Math.random() * sum, o = opts[0];
   for (const q of opts) { k -= q.w; if (k <= 0) { o = q; break; } }
+  if (c.pick) o = c.pick(c, opts) || o; // a bus on its line turns where the line goes (kr/transit.js)
   c.r = o.r; c.d = o.d; c.dirn = o.dirn; c.laneK = kerbLaneOnly(c) ? 0 : Math.min(c.laneK || 0, lanesOf(o.r) - 1); c.lane = laneOffset(o.r, c.laneK); if (c.laneT !== undefined && !c.pull) c.laneT = c.lane;
   roadSpeed(c); c.served = null;
   return true;

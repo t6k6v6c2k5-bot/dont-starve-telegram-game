@@ -21,6 +21,7 @@ const R = Math.random;
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const params = new URLSearchParams(location.search);
 const FORCE_RAIN = params.has('rain') ? parseFloat(params.get('rain') || '0.7') : null;
+const OFF = params.has('noamb'); // A/B: the city without these extras
 const FORCE_FOG = params.has('fog') ? parseFloat(params.get('fog') || '0.6') : null;
 function h32(x, y, k = 0) {
   let h = (Math.imul(Math.round(x * 4), 73856093) ^ Math.imul(Math.round(y * 4), 19349663) ^ Math.imul(k + 1, 83492791)) >>> 0;
@@ -100,7 +101,7 @@ const MARKS = [];              // footprints and tyre tracks
 const PARTS = [];              // steam, breath, smoke from the smokers, snow off a shaken tree, seeds, sparks
 const SHAKE = new Map();       // tree -> tap time
 export const WIN_TAPS = new Map(); // room -> tap time (draw.js drawWinLife)
-let people = [], winBlds = [], cat = null, catT = 8, rain = [], lastTime = 0;
+let dbgLife = null, people = [], winBlds = [], cat = null, catT = 8, rain = [], lastTime = 0;
 const PHRASES = ['Холодно сегодня…', 'Опаздываю на маршрутку', 'Добрый день!', 'Ну и гололёд…', 'Опять снег', 'Скользко, осторожно', 'Хлеб в АТБ свежий', 'На работу…',
   'Скоро Новый год!', 'Мороз крепчает', 'Где тут остановка?', 'Маршрутка опять битком', 'Привет!', 'Хорошего дня!', 'Ой, задумался…', 'Не подскажете, который час?'];
 const KID_SAY = ['Догони!', 'Не поймаешь!', 'Ура, снег!', 'Мам, ещё пять минут!', 'Чур не я!'];
@@ -144,7 +145,7 @@ function scenes(tilesV, v, z, night, time, life) {
 
 // ---------------------------------------------------------------- step (after life.update)
 export function ambientStep(life, dt, v, z, night, time, tilesV) {
-  lastTime = time;
+  lastTime = time; dbgLife = life; if (OFF) return;
   const inV = (x, y, m = 10) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
   HOOKS.walker = drawWalkerAct; HOOKS.car = carExtras;
   // walkers who stop for a while: the phone, or a wave when tapped
@@ -219,7 +220,7 @@ function manholes(r) {
 
 // ---------------------------------------------------------------- drawables for the sorted item list
 export function ambientItems(items, life, v, z, night, time, tilesV) {
-  if (z < 3) { people = []; return; }
+  if (z < 3 || OFF) { people = []; return; }
   const sc = scenes(tilesV, v, z, night, time, life);
   people = [];
   for (const s of sc) {
@@ -384,7 +385,7 @@ function puff() {
 }
 // on the ground, under everything: tracks in the snow, manhole covers, puddles and rain splashes
 export function drawAmbientGround(ctx, v, z, time, tilesV) {
-  if (z < 2.5) return;
+  if (z < 2.5 || OFF) return;
   const inV = (x, y, m = 3) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
   ctx.fillStyle = 'rgb(95,115,145)';
   for (const m of MARKS) {
@@ -430,7 +431,7 @@ export function drawAmbientAir(ctx, v, z, time) {
   for (const p of PARTS) {
     if (p.x < v.x0 - 5 || p.x > v.x1 + 5 || p.y < v.y0 - 5 || p.y > v.y1 + 20) continue;
     const y = p.y - p.hgt;
-    if (p.k === 'n' || p.k === 'k') { ctx.globalAlpha = 1 - p.t / p.T * 0.5; ctx.fillStyle = '#f6f9fc'; ctx.fillRect(p.x - 0.07, y - 0.07, 0.14, 0.14); continue; }
+    if (p.k === 'n' || p.k === 'k') { ctx.globalAlpha = 1 - p.t / p.T * 0.5; ctx.fillStyle = p.leaf ? '#8a6238' : '#f6f9fc'; ctx.fillRect(p.x - 0.07, y - 0.07, 0.14, 0.14); continue; }
     ctx.globalAlpha = (p.k === 's' ? 0.32 : p.k === 'b' ? 0.42 : 0.4) * Math.min(1, p.t * 4) * (1 - p.t / p.T);
     ctx.drawImage(pf, p.x - p.r, y - p.r, p.r * 2, p.r * 2);
   }
@@ -560,8 +561,8 @@ export function ambientTap(p, z, life, time, night = 0) {
     const t = getTile(i, j); if (!t) continue;
     for (const q of t.pts) {
       if (q.kind !== 'tree' && q.kind !== 'yard_tree') continue;
-      const rw = Math.max(1.6, Math.min(5, (q.r || 2.5) * 0.8)), dy = q.y - p.y;
-      if (Math.abs(p.x - q.x) < rw && dy > -0.5 && dy < rw * 2.2 + 3) { const d = Math.abs(p.x - q.x) + Math.abs(dy - rw); if (d < td) { td = d; tb = q; } }
+      const rw = Math.max(1.4, Math.min(3.5, (q.r || 2.5) * 0.7)), dy = q.y - p.y;
+      if (Math.abs(p.x - q.x) < rw && dy > -0.5 && dy < rw * 2 + 2.5) { const d = Math.abs(p.x - q.x) + Math.abs(dy - rw); if (d < td) { td = d; tb = q; } }
     }
   }
   if (tb) {
@@ -574,4 +575,4 @@ export function ambientTap(p, z, life, time, night = 0) {
 }
 export function litBuildingsHint() { return winBlds.length; }
 // for tests: what is in the scene now
-export const ambientDebug = () => ({ people: people.map(p => [p.scene.kind, Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), parts: PARTS.length, marks: MARKS.length, say: SAY.length, cat: !!cat });
+export const ambientDebug = () => ({ cars: dbgLife ? dbgLife.cars.map(c => [c.x, c.y, c.type, !!c._flash]) : [], walkers: dbgLife ? dbgLife.walkers.map(w => [w.x, w.y, w._act && w._act.a]) : [], flocks: dbgLife ? (dbgLife.flocks || []).map(f => [f.cx, f.cy, f.st]) : [], shake: SHAKE.size, people: people.map(p => [p.scene.kind, Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), parts: PARTS.length, marks: MARKS.length, say: SAY.length, cat: !!cat });

@@ -150,7 +150,7 @@ function draw(t) {
   // waving after a change, breathing the rest of the time
   let fi = 0;
   if (st.wave != null) {
-    const seq = [1, 2, 3, 2, 3, 2, 1], i = Math.floor((t - st.wave) / 0.12);
+    const seq = [1, 2, 3, 2, 3, 2, 3, 2, 1], i = Math.floor((t - st.wave) / 0.13);
     if (i < seq.length) fi = seq[i]; else st.wave = null;
   }
   const breath = !fi && (t % 3.2) > 1.9;
@@ -199,7 +199,7 @@ function renderBody() {
         const cv = document.createElement('canvas'), sp = document.createElement('span'); sp.textContent = name;
         b.append(cv, sp);
         const av = Object.assign({}, st.av, { [cd.key]: i });
-        if (cat === 'glasses' || cat === 'face') av[M.cat.hat.key] = 0;
+        if (cat === 'glasses' || cat === 'face' || cat === 'hair') av[M.cat.hat.key] = 0;
         requestAnimationFrame(() => thumb(cv, av, cat));
         b.onclick = () => { if (st.av[cd.key] === i) return; st.av = Object.assign({}, st.av, { [cd.key]: i }); changed(); renderBody(); };
         row.appendChild(b);
