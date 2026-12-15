@@ -313,6 +313,11 @@ export class Control {
     const html = `<button class="x" data-k="cclose" aria-label="Закрыть">✕</button><h3>📮 Открытки · ${L.length}</h3><div class="sub">Места, до которых ты дошёл сам: кафе, аптеки, почта, памятники</div>${rows}`;
     this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet');
   }
+  closeSheet() { // Telegram Back: the stop / ways / cards sheet, as its ✕ would (never the ride's sheet: that is the ride itself)
+    if (this.ui.sheet.hidden || this.mode === 'ride' || this.mode === 'board') return false;
+    const x = this.ui.sheet.querySelector('button.x'); if (x) { x.click(); return true; }
+    return false;
+  }
   closeWays() { if (!this.ways) return; this.ways = null; this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet'); }
   leaveStop() {
     if (this.mode !== 'wait') return;
@@ -441,7 +446,7 @@ export class Control {
   update(dt, time, v, z) {
     if (!this.on) return;
     this.time = time;
-    if ((this.uiT -= dt) <= 0) { this.uiT = 1; this.ui.go.hidden = this.active || !this.canStart() || !!this.o.hidden(); }
+    if ((this.uiT -= dt) <= 0) { this.uiT = 1; this.ui.go.hidden = this.active || !this.canStart() || !!this.o.hidden(); if (this.o.syncBack) this.o.syncBack(); } // Telegram's Back follows the walk's sheet too
     this.T.step(this.o.life, dt);
     if (this.dbg && !this.autoT && this.T.ready && (this.waitT = (this.waitT || 0) + dt) > 1.5 && !tilesIn(this.o.cam.x - 30, this.o.cam.y - 30, this.o.cam.x + 30, this.o.cam.y + 30).some(([i, j]) => !getTile(i, j))) { this.autoT = 1; this.start(); } // ?ctl=1: start walking at the camera (tests)
     this.presence(dt);

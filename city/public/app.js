@@ -6,7 +6,7 @@ import { drawLiftGate, drawIndustryLights } from './kr/industry.js';
 import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, drawAvatar, drawAvatarPreview, roomColours } from './kr/avatar.js';
-import { openAvatarEditor, drawLookPreview } from './kr/avatar_editor.js';
+import { openAvatarEditor, drawLookPreview, avatarEditorOpen } from './kr/avatar_editor.js';
 import { drawAvatarIcon } from './kr/avatar3d.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt, appVisible, onAppVisibility } from './kr/data.js';
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, treeSortY, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
@@ -460,10 +460,14 @@ function drawHouseSide() {
 }
 addEventListener('resize', () => { if (house) drawHouseSide(); });
 function closeHouse() { cardRequest++; house = null; $('hcard').hidden = true; $('hcard-settle').hidden = true; syncBack(); }
-function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; const open = !$('hcard').hidden || !$('card').hidden; open ? tg.BackButton.show() : tg.BackButton.hide(); }
+function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; let open = !$('hcard').hidden || !$('card').hidden; try { const cs = document.getElementById('ctl-sheet'); open = open || (cs && !cs.hidden && control.mode !== 'ride' && control.mode !== 'board') || chat.isOpen() || avatarEditorOpen(); } catch (e) { /* before the chat and the walk exist */ } if (open !== tg.BackButton.isVisible) open ? tg.BackButton.show() : tg.BackButton.hide(); }
 function buzz(kind = 'light') { try { const hf = tg && tg.initData && tg.HapticFeedback; if (!hf) return; kind === 'ok' ? hf.notificationOccurred('success') : kind === 'err' ? hf.notificationOccurred('error') : kind === 'sel' ? hf.selectionChanged() : hf.impactOccurred(kind); } catch (e) {} }
 function closeCards() { closeHouse(); closeCard(); }
-if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(closeCards);
+if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(() => { // one layer per press: the editor and the chat handle their own; then the cards; then the walk's sheet
+  if (avatarEditorOpen() || chat.isOpen()) return;
+  if (!$('hcard').hidden || !$('card').hidden) closeCards(); else control.closeSheet();
+  setTimeout(syncBack, 0);
+});
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && !e.defaultPrevented && (!$('hcard').hidden || !$('card').hidden)) closeCards();
 });
@@ -1190,7 +1194,7 @@ function visitPlayer(name) {
   if (!p) return false;
   const ok = control.travelTo(p); if (ok) closeCard(); return ok;
 }
-const control = new Control({ life, cam, canvas, toast, buzz, api, unwatch: () => stopWatch(), me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
+const control = new Control({ life, cam, canvas, toast, buzz, api, unwatch: () => stopWatch(), syncBack: () => syncBack(), me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
