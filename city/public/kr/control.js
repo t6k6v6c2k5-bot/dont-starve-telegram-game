@@ -196,7 +196,7 @@ export class Control {
     const G = new Graph(cx, cy, R); G.key = key; G.ready = false;
     this.G = G;
     G.done = (async () => {
-      const w = tilesReady(cx, cy, R + 40); if (w) await w;
+      const w = tilesReady(cx, cy, R + 40); if (w) await w.catch(() => {}); // a tile that failed: build with what there is
       const it = G.build(); const t0 = performance.now();
       for (let done = false; !done;) {
         const s0 = performance.now();
@@ -290,9 +290,9 @@ export class Control {
   travelTo(p) {
     if (!this.on) return false;
     if (!this.active) { if (!this.canStart()) return false; this.start(); }
-    this.nav = { x: p.x, y: p.y, label: p.label, id: p.id };
+    this.nav = { x: p.x, y: p.y, label: p.label || 'Точка на карте', id: p.id }; p = this.nav;
     if (this.mode === 'drive') { this.startAuto(this.nav, true); return true; }
-    if (this.mode === 'ride') { this.o.toast('Выйди на остановке, дальше подскажу дорогу'); return true; }
+    if (this.mode === 'ride' || this.mode === 'board' || this.mode === 'alight') { this.o.toast('Выйди на остановке, дальше подскажу дорогу'); return true; }
     const car = this.myCar(), D = Math.hypot(p.x - this.av.x, p.y - this.av.y);
     if (car && D > 600 && Math.hypot(car.x - this.av.x, car.y - this.av.y) < 700 && D < 9000) { // my car is near: by car, on the autopilot
       this.pendingAuto = this.nav; this.o.toast('🚗 Едем на машине: ' + p.label, 3000); this.carBtn(); return true;
@@ -338,7 +338,7 @@ export class Control {
     const tgt = this.mode === 'ride' && this.veh ? { x: this.veh.x, y: this.veh.y - 3 } : this.mode === 'drive' && C ? { x: C.x + C.dx * C.v * 0.9, y: C.y + C.dy * C.v * 0.9 - 2 } : this.av ? { x: this.av.x, y: this.av.y - 1.5 } : null;
     if (!tgt) return;
     const cam = this.o.cam, k = 1 - Math.exp(-dt * (this.mode === 'ride' || this.mode === 'drive' ? 6 : 4));
-    if (!this.ui.sheet.hidden) tgt.y += Math.min(innerHeight * 0.46, this.ui.sheet.offsetHeight) / 2 / cam.z; // keep the figure above the sheet
+    if (!this.ui.sheet.hidden) { if (this.sheetH == null || this.sheetHtml !== this.ui.sheet.dataset.h) { this.sheetHtml = this.ui.sheet.dataset.h; this.sheetH = this.ui.sheet.offsetHeight; } tgt.y += Math.min(innerHeight * 0.46, this.sheetH) / 2 / cam.z; } // keep the figure above the sheet
     cam.x += (tgt.x - cam.x) * k; cam.y += (tgt.y - cam.y) * k;
   }
   update(dt, time, v, z) {
@@ -353,7 +353,8 @@ export class Control {
     const a = this.av;
     a.alpha = Math.min(1, a.alpha + dt * 2);
     this.idleT += dt; if (this.idleT > 600) return this.end('Персонаж ушёл домой — долго стоял без дела');
-    this.stopsVis = z >= 2 ? this.T.stopsIn({ x0: v.x0 - 10, y0: v.y0 - 10, x1: v.x1 + 10, y1: v.y1 + 30 }).map(p => this.T.stopInfo(p)) : [];
+    { const k = z >= 2 ? Math.round(v.x0 / 4) + ',' + Math.round(v.y0 / 4) + ',' + Math.round(v.x1 / 4) + ',' + Math.round(v.y1 / 4) : '';
+      if (k !== this.stopsKey || (this.stopsT = (this.stopsT || 0) - dt) <= 0) { this.stopsKey = k; this.stopsT = 0.5; this.stopsVis = k ? this.T.stopsIn({ x0: v.x0 - 10, y0: v.y0 - 10, x1: v.x1 + 10, y1: v.y1 + 30 }).map(p => this.T.stopInfo(p)) : []; } }
     a.moving = false;
     if (this.mode === 'walk' || this.mode === 'wait') {
       if (this.joy && Math.hypot(this.joy.x, this.joy.y) > 0.15) this.stick(dt);
@@ -527,7 +528,7 @@ export class Control {
   }
   carBtn() {
     if (this.mode === 'drive') return this.park();
-    const c = this.myCar(); if (!c) return;
+    const c = this.myCar(); if (!c || (this.mode !== 'walk' && this.mode !== 'wait')) return;
     if (this.mode === 'wait') this.leaveStop();
     if (Math.hypot(c.x - this.av.x, c.y - this.av.y) < 7) return this.enterCar();
     const s = this.freeSpot(c.x - c.dy * 2.2, c.y + c.dx * 2.2);
@@ -572,8 +573,11 @@ export class Control {
     if (D > 9000) { this.o.toast('Слишком далеко для автопилота — веди сам по стрелке'); return; }
     const A = this.auto = { label: n.label, pts: null, i: 0, walk }, seq = ++this.autoSeq || (this.autoSeq = 1);
     const m = 300 + D * 0.15, x0 = Math.min(C.x, n.x) - m, y0 = Math.min(C.y, n.y) - m, x1 = Math.max(C.x, n.x) + m, y1 = Math.max(C.y, n.y) + m;
-    const G = await RoadGraph.build(x0, y0, x1, y1, async tiles => { const w = []; for (const [i, j] of tiles) if (!getTile(i, j)) { const p = requestTile(i, j); if (p && p.then) w.push(p); } if (w.length) await Promise.all(w); });
+    let G = null;
+    try { G = await RoadGraph.build(x0, y0, x1, y1, async tiles => { const w = []; for (const [i, j] of tiles) if (!getTile(i, j)) { const p = requestTile(i, j); if (p && p.then) w.push(p.catch(() => {})); } if (w.length) await Promise.all(w); }); }
+    catch (e) { console.warn('autopilot', e); }
     if (this.auto !== A || !this.car) return;
+    if (!G) { this.auto = null; this.o.toast('Не получилось проложить путь — нет связи. Веди сам по стрелке'); return; }
     const s = G.nearest(C.x, C.y, 40), e = G.nearest(n.x, n.y, 120), ids = s >= 0 && e >= 0 ? G.path(s, e) : null;
     if (!ids || ids.length < 2) { this.auto = null; this.o.toast('Не нашёл дорогу туда — веди сам по стрелке'); return; }
     A.pts = G.route(ids); A.i = 0;
