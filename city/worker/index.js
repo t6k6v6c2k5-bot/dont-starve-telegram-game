@@ -313,6 +313,62 @@ function serveStatic(request, url) {
   return new Response(body, { headers });
 }
 
+// ---------------------------------------------------------------- real weather in Kryvyi Rih (Open-Meteo, no key)
+const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=47.91&longitude=33.39&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,snowfall,rain,cloud_cover,is_day&timezone=Europe%2FKyiv';
+const WEATHER_TTL = 600; // s
+const WEATHER_DEFAULT = { t: -2, code: 71, wind: 3, windDir: 270, snow: 0.1, rain: 0, cloud: 80, isDay: 1, kind: 'snow', fallback: true };
+// WMO weather code -> one of the kinds the city can draw
+export function weatherKind(code) {
+  code = Number(code);
+  if (code >= 95) return 'storm'; // thunderstorm (95, 96, 99)
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain'; // drizzle, (freezing) rain, showers
+  if (code === 45 || code === 48) return 'fog';
+  if (code === 2 || code === 3) return 'cloudy';
+  if (code === 0 || code === 1) return 'clear';
+  return 'cloudy';
+}
+// the Open-Meteo answer -> the compact object the client gets; null if it is not a usable answer
+export function parseWeather(om) {
+  const c = om && om.current;
+  if (!c || typeof c.temperature_2m !== 'number' || c.weather_code == null) return null;
+  const n = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
+  const r1 = v => Math.round(v * 10) / 10;
+  let kind = weatherKind(c.weather_code);
+  if (kind !== 'storm' && n(c.snowfall) > 0) kind = 'snow'; // the code lags behind the precipitation sometimes
+  else if (kind !== 'storm' && kind !== 'snow' && n(c.rain) > 0) kind = 'rain';
+  return {
+    t: r1(c.temperature_2m), code: Number(c.weather_code),
+    wind: r1(n(c.wind_speed_10m) / 3.6), // km/h -> m/s
+    windDir: Math.round(n(c.wind_direction_10m)),
+    snow: r1(n(c.snowfall)), rain: r1(n(c.rain)), // cm/h, mm/h
+    cloud: Math.round(n(c.cloud_cover)), isDay: c.is_day ? 1 : 0, kind,
+    time: c.time || null,
+  };
+}
+async function weather(url, ctx) {
+  const cache = caches.default;
+  const key = new Request(url.origin + '/api/weather'), staleKey = new Request(url.origin + '/api/weather-stale');
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  let data = null;
+  try {
+    const r = await fetch(WEATHER_URL, { cf: { cacheTtl: WEATHER_TTL }, signal: AbortSignal.timeout(5000) });
+    if (r.ok) data = parseWeather(await r.json());
+  } catch (e) { console.error('weather', e); }
+  if (!data) { // Open-Meteo is down or rate-limited: the last good answer (kept a day), else snow
+    const stale = await cache.match(staleKey);
+    data = stale ? { ...(await stale.json()), stale: true } : WEATHER_DEFAULT;
+    return json(data, 200, { 'cache-control': 'public, max-age=60' });
+  }
+  const res = json(data, 200, { 'cache-control': `public, max-age=${WEATHER_TTL}` });
+  ctx.waitUntil(Promise.all([
+    cache.put(key, res.clone()),
+    cache.put(staleKey, json(data, 200, { 'cache-control': 'public, max-age=86400' })),
+  ]));
+  return res;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -328,6 +384,7 @@ export default {
         }
         return res;
       }
+      if (url.pathname === '/api/weather' && request.method === 'GET') return weather(url, ctx);
       if (url.pathname.startsWith('/api/resident/') && request.method === 'GET') {
         const u = decodeURIComponent(url.pathname.slice(14)).toLowerCase().replace(/^@/, '');
         const r = await env.DB.prepare('SELECT username, plot, level, job, coins, joined_at, active FROM residents WHERE username = ?').bind(u).first();
