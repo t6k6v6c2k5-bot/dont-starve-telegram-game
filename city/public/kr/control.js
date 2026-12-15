@@ -14,6 +14,7 @@ import { pointInRing } from './draw.js';
 import { drawAvatar } from './avatar.js';
 import { Transit, bindTransit } from './transit.js';
 
+export const CONTROL_ON = false; // the feature switch: false = nothing of this module shows or runs unless the URL has ?ctl=1
 const WALK = 1.45, RUN_K = 1.25; // m/s
 const MAIN = new Set(['pri', 'sec', 'ter']);
 const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
@@ -86,7 +87,10 @@ body.ctl-sheet #ctl-me{bottom:calc(var(--bot) + 54px + 46vh)}
 export class Control {
   // o: { life, cam, canvas, toast, buzz, api, me, inTg, find (name -> resident), hit (world point -> resident), look (), conf () }
   constructor(o) {
-    this.o = o; this.active = false; this.mode = 'off'; this.follow = true; this.T = new Transit(); bindTransit(this.T);
+    this.o = o; this.active = false; this.mode = 'off'; this.follow = true;
+    this.on = CONTROL_ON || new URLSearchParams(location.search).has('ctl');
+    if (!this.on) return; // switched off: no UI, no traffic hooks, no network
+    this.T = new Transit(); bindTransit(this.T);
     this.av = null; this.path = null; this.joy = null; this.G = null; this.seq = 0; this.time = 0;
     this.pres = new Map(); this.sentT = 0; this.pollT = 0; this.idleT = 0; this.uiT = 0;
     const q = new URLSearchParams(location.search); this.dbg = q.has('ctl'); this.quick = q.has('bus'); this.fast = this.dbg ? Math.min(8, +q.get('fast') || 1) : 1; // tests: &ctl=1 start at the camera, &bus=1 the vehicles come quickly, &fast=4 walk faster
@@ -214,7 +218,7 @@ export class Control {
 
   // ------------------------------------------------------------ taps
   tap(p, z) {
-    if (!this.active) return false;
+    if (!this.on || !this.active) return false;
     if (this.mode === 'ride' || this.mode === 'board' || this.mode === 'alight') return false;
     for (const S of this.stopsVis || []) if (Math.abs(p.x - S.px) < 1.6 + 14 / z && p.y < S.py + 0.5 + 6 / z && p.y > S.py - 5.5 - 16 / z) { this.o.buzz('sel'); this.goStop(S); return true; }
     if (this.o.hit(p)) return false; // a player: their card as usual
@@ -270,6 +274,7 @@ export class Control {
 
   // ------------------------------------------------------------ per frame
   camera(dt) {
+    if (!this.on) return;
     if (this.zoomTo) { const c = this.o.cam; c.z += (this.zoomTo - c.z) * Math.min(1, dt * 3); if (Math.abs(c.z - this.zoomTo) < 0.05) this.zoomTo = 0; }
     if (!this.active || !this.follow) return;
     const tgt = this.mode === 'ride' && this.veh ? { x: this.veh.x, y: this.veh.y - 3 } : this.av ? { x: this.av.x, y: this.av.y - 1.5 } : null;
@@ -279,6 +284,7 @@ export class Control {
     cam.x += (tgt.x - cam.x) * k; cam.y += (tgt.y - cam.y) * k;
   }
   update(dt, time, v, z) {
+    if (!this.on) return;
     this.time = time;
     if ((this.uiT -= dt) <= 0) { this.uiT = 1; this.ui.go.hidden = this.active || !this.canStart() || !!this.o.hidden(); }
     this.T.step(this.o.life, dt);
@@ -467,12 +473,13 @@ export class Control {
   myName() { const p = this.player(); return p ? p.name.toLowerCase() : ''; }
   // a player whose figure this module draws (under control here or reported by the server): the routine leaves them
   busy(r) {
-    if (!r || !r.n) return false;
+    if (!this.on || !r || !r.n) return false;
     const k = r.n.toLowerCase();
     if (this.active && k === this.myName()) return true;
     return this.pres.has(k);
   }
   items(items, inV, time, z, social) {
+    if (!this.on) return;
     const now = performance.now(), me = this.myName();
     if (this.active && this.av && this.mode !== 'ride') {
       const a = this.av, look = this.o.look();
@@ -504,6 +511,7 @@ export class Control {
   }
   // overlay in world coordinates: stop signs, route numbers, the way, riders' markers
   draw(ctx, M, time, z, v) {
+    if (!this.on) return;
     ctx.setTransform(...M);
     const ui = (x, y, fn) => { ctx.save(); ctx.translate(x, y); ctx.scale(1 / z, 1 / z); fn(); ctx.restore(); };
     ctx.font = '700 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
