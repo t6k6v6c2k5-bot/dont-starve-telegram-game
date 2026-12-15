@@ -32,8 +32,8 @@ OUT = os.path.join(ROOT, 'public', 'assets', 'avatar')
 SCULTA = os.environ.get('SCULTA', 'sculta')
 TEXSRC = os.path.join(ROOT, 'assets', 'gen', 'people_tex', 'src')
 # cloth detail textures (the street people's, generated with Workers AI): metres one picture covers, contrast
-TEX = {'puffer': (0.5, 0.55), 'knit': (0.16, 0.9), 'fur': (0.3, 1.0), 'leather': (0.5, 1.0), 'denim': (0.2, 0.9),
-       'jersey': (0.25, 0.8), 'tweed': (0.22, 0.9), 'ripstop': (0.22, 1.0), 'corduroy': (0.2, 0.8)}
+TEX = {'puffer': (0.5, 0.55), 'knit': (0.16, 0.8), 'fur': (0.3, 0.9), 'leather': (0.5, 0.8), 'denim': (0.2, 0.55),
+       'jersey': (0.25, 0.6), 'tweed': (0.22, 0.5), 'ripstop': (0.22, 0.8), 'corduroy': (0.2, 0.7), 'strand': (0.12, 0.9)}
 G0 = 0.62  # base grey of recolourable cloth: the game multiplies the chosen colour by pixel / G0
 CODES = {'fix': 255, 'c': 254, 'skin': 253, 'hair': 252, 'c2': 251, 'stub': 250}
 SKIN0 = (0.93, 0.74, 0.6)
@@ -108,7 +108,7 @@ _TEX = None
 def texinfo():
     global _TEX
     if _TEX is None:
-        arr, ks, idx = AR.make_tex({n: (os.path.join(TEXSRC, n + '.jpg'), m, a) for n, (m, a) in TEX.items()})
+        arr, ks, idx = AR.make_tex({n: (os.path.join(TEXSRC, n + '.jpg') if n != 'strand' else None, m, a) for n, (m, a) in TEX.items()})
         _TEX = (arr, ks, idx)
     return _TEX
 
@@ -147,7 +147,7 @@ def cell(parts, heading, cam):
     h, w = al.shape
     img = np.zeros((h, w, 4), np.uint8)
     lum = rgb @ np.array([0.3, 0.59, 0.11])
-    tinted = (reg == CODES['c']) | (reg == CODES['c2']) | (reg == CODES['hair'])
+    tinted = (reg == CODES['c']) | (reg == CODES['c2']) | (reg == CODES['hair']) | (reg == CODES['stub'])
     col = np.where(tinted[..., None], lum[..., None], rgb)
     img[..., :3] = np.clip(col * 255, 0, 255).astype(np.uint8)
     img[..., 3] = np.where(al, reg, 0).astype(np.uint8)
@@ -281,12 +281,13 @@ def compose(look, cam, turn, fi, meta=None, imgs={}):
         code = c[..., 3]
         rgb = c[..., :3].copy()
         L = (c[..., :3] @ np.array([0.3, 0.59, 0.11])) / (meta['g0'] * 255)
-        for cd, target in ((254, colk), (251, colk), (252, look.get('hc_hex')), (253, look.get('sk_hex'))):
+        stub = (hex_(look['hc_hex']) * 0.55 + hex_(look['sk_hex']) * 0.45) if look.get('hc_hex') else None
+        for cd, target in ((254, colk), (251, colk), (252, look.get('hc_hex')), (253, look.get('sk_hex')), (250, stub)):
             if target is None: continue
             sel = code == cd
-            t = hex_(target) * (0.62 if cd == 251 else 1)
+            t = (hex_(target) if isinstance(target, str) else target) * (0.62 if cd == 251 else 1)
             if cd == 253: rgb[sel] = c[sel, :3] * (t / (np.array([0.93, 0.74, 0.6]) * 255))
-            else: rgb[sel] = t[None] * L[sel, None]
+            else: rgb[sel] = shade(t, L[sel])
         out[oy:oy + h, ox:ox + w][m] = rgb[m]; sub[m] = d[m]; have[oy:oy + h, ox:ox + w] |= m
     out = finish(out, zb, have, cam)
     img = np.zeros((ch, cw, 4), np.uint8); img[..., :3] = np.clip(out, 0, 255); img[..., 3] = (have | (out.sum(-1) < -1)) * 255
@@ -323,6 +324,15 @@ def finish(out, zb, have, cam):
         jump |= have & (sh(z, dy, dx, -999) > zb + (12 if cam == 'p' else 10))
     out[jump] *= 0.62
     return out
+
+
+def shade(t, L):
+    """a colour lit by L (1 = as picked): cool, bluish shadows and warm highlights, like a pixel artist would"""
+    t = np.maximum(t, 24.0); L = L[:, None]
+    c = t[None] * np.minimum(L, 1)
+    c = c + (np.array([38, 46, 84.0]) * 0.9 - c) * np.clip(1 - L, 0, 1) * 0.32
+    c = c + (np.array([255, 246, 226.0]) - c) * np.clip(L - 1, 0, 1) * 0.55
+    return c
 
 
 def layers(look, meta):

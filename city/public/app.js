@@ -7,7 +7,7 @@ import { catenaryOf, drawCatPole, drawCatWires } from './kr/catenary.js';
 import { controllersOf, signsOf, drawSignalPole, drawSign, onCarriageway } from './kr/traffic.js';
 import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, drawAvatar, drawAvatarPreview, roomColours } from './kr/avatar.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt } from './kr/data.js';
-import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawCat, drawFlag, setWind } from './kr/draw.js';
+import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
@@ -20,6 +20,7 @@ import { Hangouts } from './kr/hangout.js';
 import { Routine, drawBag, drawDog, poisFor, kyivHourNow } from './kr/routine.js';
 import { loadWeather, WEATHER, weatherLabel, onWeather } from './kr/weather.js';
 import { initSound, updateSound, setMuted, isMuted } from './kr/sound.js';
+import { ambientStep, ambientItems, drawAmbientGround, drawAmbientAir, drawAmbientNight, drawAmbientScreen, drawAmbientTop, ambientTap, lampK, treeShake, noteLitBuildings, WIN_TAPS } from './kr/ambient.js';
 
 const params = new URLSearchParams(location.search);
 const VIDEO = params.has('video');
@@ -313,6 +314,7 @@ function onTap(sx, sy) {
   const p = toWorld(sx, sy);
   if (picking) return pickHouseAt(p, sy);
   const sr = social.hit(p, cam.z); if (sr) { select(sr.u, false); return; } // a tap on a player's character
+  if (ambientTap(p, cam.z, life, performance.now() / 1000, nightAmount())) return; // a passer-by, a car, pigeons, a window, a tree
   let best = null, bd = 26 / cam.z + 2;
   for (const list of homesByBld.values()) for (const { r, h } of list) {
     const d = Math.hypot(p.x - h.x, p.y - flatY(h));
@@ -676,6 +678,7 @@ function frame(now) {
   for (const o of life.officers || []) if (inV(o.x, o.y, 10)) items.push({ y: o.y, cop: o });
   for (const c of life.cars) if (inV(c.x, c.y, 10)) { items.push({ y: c.y, car: c }); if (z >= 3 && c.dwell > 0) for (const o of c.type === 'truck' ? crewItems(c, time) : riderItems(c, time)) items.push(o); }
   if (z >= 3) for (const o of dogItems(life, time)) items.push(o);
+  ambientStep(life, dt, v, z, night, time, tilesV); ambientItems(items, life, v, z, night, time, tilesV); // yard scenes, tracks, steam (kr/ambient.js)
   for (const t of life.trams) if (inV(t.x, t.y, 20)) items.push({ y: t.y, tram: t });
   for (const m of life.trains || []) for (const c of m.cars) if (inV(c.x, c.y, 25)) items.push({ y: c.y, rcar: c });
   for (const b of life.belaz || []) if (inV(b.x, b.y, 15)) items.push({ y: b.y, belaz: b });
@@ -696,6 +699,7 @@ function frame(now) {
     for (const [b] of bl) if (!buildingSprite(b, s, 'day', true)) break;
   }
   items.sort((a, b) => a.y - b.y);
+  drawAmbientGround(ctx, v, z, time, tilesV);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium';
   for (const it of items) {
     if (it.b) {
@@ -710,7 +714,7 @@ function frame(now) {
       if (night > 0) winLights.push(b);
     } else if (it.p) {
       const p = it.p;
-      if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n, p.r, z >= 2.5 ? { time } : undefined);
+      if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n, p.r, z >= 2.5 ? { time, shake: treeShake(p, time) } : undefined);
       else if (p.kind === 'snowman') drawSnowman(ctx, p.x, p.y, p.n);
       else if (p.kind === 'car') drawParkedCar(ctx, p);
       else if (animOf(p)) drawAnimProp(ctx, p, time, night);
@@ -758,6 +762,7 @@ function frame(now) {
   for (const p of life.fx) drawFx(ctx, p);
   for (const [x, y, zz, big] of smokeSrc) life.emitSmoke(x, y, zz, big, dt);
   for (const sm of life.smoke) if (inV(sm.x, sm.y - sm.z * K, 60)) drawSmoke(ctx, sm);
+  drawAmbientAir(ctx, v, z, time);
 
   // ---- night: darken the world, then add the lights
   if (night > 0) {
@@ -768,15 +773,18 @@ function frame(now) {
     ctx.setTransform(...M);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = night;
-    for (const b of winLights) { const sp = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO); if (!sp) continue; ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h); if (z >= 2.5) drawTVs(ctx, b, time, night); }
+    for (const b of winLights) { const sp = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO); if (!sp) continue; ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h); if (z >= 2.5) { drawTVs(ctx, b, time, night); drawWinLife(ctx, b, time, night, WIN_TAPS); } }
+    noteLitBuildings(winLights);
     ctx.globalAlpha = 1;
     for (const l of lampsVis) {
       const lx = l.x - 0.8, ly = l.y - 3.8; // the head of the lamp sprite (its arm reaches left), not the air beside it
-      ctx.globalAlpha = 0.42 * night; ctx.drawImage(lampGlow(), lx - 10, l.y + 0.2 - 5, 20, 10); ctx.globalAlpha = 1; // a soft sodium pool on the snow under the head
-      ctx.fillStyle = `rgba(255,236,190,${night})`; ctx.fillRect(lx - 0.35, ly, 0.7, 0.25);
+      const lk = lampK(l, time, night); if (lk <= 0) continue; // the lamps come on one by one; a few flicker
+      ctx.globalAlpha = 0.42 * night * lk; ctx.drawImage(lampGlow(), lx - 10, l.y + 0.2 - 5, 20, 10); ctx.globalAlpha = 1; // a soft sodium pool on the snow under the head
+      ctx.fillStyle = `rgba(255,236,190,${night * lk})`; ctx.fillRect(lx - 0.35, ly, 0.7, 0.25);
     }
     for (const c of life.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
     drawIndustryLights(ctx, life, night, time, inV);
+    drawAmbientNight(ctx, life, night, time, inV); ctx.globalCompositeOperation = 'lighter';
     // the steelworks at night: floodlit stacks, the plume lit orange from below, red aviation lights blinking on the tall ones
     for (const [x, y, hgt, big] of smokeSrc) { if (!big) continue;
       const top = y - hgt * K, blink = Math.floor(time * 0.9 + x * 0.01) % 2 === 0;
@@ -792,12 +800,14 @@ function frame(now) {
   }
 
   hangouts.draw(ctx, time, z, v, social); chat.draw(ctx, time, z, v, social.cur); // mood emojis, hangout chatter, chat speech bubbles (before social.draw swaps its frame)
+  drawAmbientTop(ctx, time); // speech bubbles of the passers-by
   social.draw(ctx, time, z, v); // greetings between players: bubbles, snowballs, friends' windows
 
   // ---- screen-space finish: snowfall, grade, vignette, labels
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const snowK = params.has('snow') || VIDEO || TIMELAPSE ? SNOW : WEATHER.snowRate;
   if (snowK > 0) snowfall.draw(ctx, W, H, dt, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z, snowK, night);
+  drawAmbientScreen(ctx, W, H, dt, night, time, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z); // rain, fog
   { // the city's sound around the camera (muted until the player turns it on)
     const R2 = 60 * 60, nr = (x, y) => (x - cam.x) ** 2 + (y - cam.y) ** 2 < R2; let nc = 0, np = 0, tr = false, dg = false, bd = false;
     for (const c of life.cars) if (nr(c.x, c.y)) { nc++; if (c.type === 'trolley') tr = true; }
@@ -1023,7 +1033,7 @@ const routine = new Routine();
 const social = new Social({ api, me: () => me, inTg, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 const DEMO_LIFE = params.has('demo_life'); // canned chat + two hangouts near the camera, for screenshots outside Telegram
 const chat = new Chat({ api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
-const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected });
+const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, live: () => !!(me.conf && 'channel' in me.conf) });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
   try { me.conf = await fetch('/api/config').then(r => r.json()); } catch (e) { me.conf = { tg: false }; }

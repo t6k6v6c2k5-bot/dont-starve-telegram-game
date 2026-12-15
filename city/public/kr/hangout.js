@@ -106,10 +106,14 @@ function spotOf(hg, G) {
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, x1 = r[2 * i], y1 = r[2 * i + 1], x2 = r[2 * j], y2 = r[2 * j + 1], L = Math.hypot(x2 - x1, y2 - y1); if (L < 3) continue;
         const u = Math.max(0.2, Math.min(0.8, ((p.x - x1) * (x2 - x1) + (p.y - y1) * (y2 - y1)) / (L * L))), wx = x1 + (x2 - x1) * u, wy = y1 + (y2 - y1) * u;
-        const nx = (y2 - y1) / L, ny = -(x2 - x1) / L, d = Math.hypot(wx - p.x, wy - p.y) - ny * 2; // a wall facing us (south) a little preferred
+        const nx = (y2 - y1) / L, ny = -(x2 - x1) / L, d = Math.hypot(wx - p.x, wy - p.y) + (ny > 0.35 ? 0 : 60); // a wall facing us (south): the building would hide the table behind any other
         if (d < bd) { bd = d; best = { wx, wy, nx, ny, tx: (x2 - x1) / L, ty: (y2 - y1) / L }; }
       }
-      if (best) for (const o of [2.6, 3.6, 5]) { const x = best.wx + best.nx * o, y = best.wy + best.ny * o; if (free(x, y) && free(x + best.tx, y + best.ty) && free(x - best.tx, y - best.ty)) return { x, y, tx: best.tx, ty: best.ty }; }
+      if (best) for (const o of [2.6, 3.6, 5]) {
+        const x = best.wx + best.nx * o, y = best.wy + best.ny * o; if (!free(x, y)) continue;
+        if (free(x + 1, y) && free(x - 1, y)) return { x, y, tx: 1, ty: 0 }; // side by side across the screen
+        if (free(x + best.tx, y + best.ty) && free(x - best.tx, y - best.ty)) return { x, y, tx: best.tx, ty: best.ty };
+      }
     }
   }
   for (const r of [0, 3, 6, 10, 15]) for (let k = 0; k < (r ? 8 : 1); k++) { const a = k * Math.PI / 4, x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r; if (free(x, y)) return { x, y, tx: 1, ty: 0 }; }
@@ -149,7 +153,7 @@ export class Hangouts {
     if (this.o.demo) this.demo();
   }
   async pulse() {
-    if (this.o.demo) return;
+    if (this.o.demo || (this.o.live && !this.o.live())) return;
     try {
       const r = await fetch('/api/life/pulse'); if (!r.ok) return;
       const d = await r.json();

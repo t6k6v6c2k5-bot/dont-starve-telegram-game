@@ -140,7 +140,12 @@ def make_tex(src_paths):
     arr = np.ones((max(1, len(names)), 256, 256)); ks = np.ones(max(1, len(names))); idx = {}
     for i, n in enumerate(names):
         path, metres, amp = src_paths[n]
-        im = np.asarray(Image.open(path).convert('L').resize((256, 256), Image.LANCZOS)).astype(np.float64) / 255
+        if path: im = np.asarray(Image.open(path).convert('L').resize((256, 256), Image.LANCZOS)).astype(np.float64) / 255
+        else:  # hair strands: noise smeared along v
+            from scipy import ndimage
+            rs = np.random.default_rng(5)
+            im = ndimage.gaussian_filter(rs.random((256, 256)), (14, 0.9), mode='wrap')
+            im = (im - im.min()) / (im.max() - im.min()) * 0.8 + 0.2
         m = 256; t = np.minimum(np.arange(m), m - 1 - np.arange(m)) / (m / 2)
         w = np.clip(np.minimum.outer(t, t) * 1.6, 0, 1)
         im = im * w + np.roll(np.roll(im, m // 2, 0), m // 2, 1) * (1 - w)
