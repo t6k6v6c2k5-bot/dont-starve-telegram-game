@@ -328,10 +328,9 @@ export class Control {
     if (info.mine) acts.push(['🚪 Зайти домой', () => { if (Math.hypot(tx - a.x, ty - a.y) < 30 || !this.active) this.o.enterHome && this.o.enterHome(); else this.o.toast('🚶 Иду домой — зайду, как только дойду', 3000); }, true]);
     else if (info.players) acts.push(['🔔 Домофон', () => { if (Math.hypot(tx - a.x, ty - a.y) < 40 || !this.active) this.o.intercom(B); else { const th = { place: title, icom: B }; if (far) this.offerWays(tx, ty, th, title); else this.walkTo(tx, ty, th); this.o.toast('🚶 Иду к подъезду — там позвоню в домофон', 3000); } }, true]);
     if (D) acts.push(['🚗 Выбрать машину', () => this.o.openCars && this.o.openCars(), true]);
-    else if (B.atb) acts.push(['🛒 Зайти', () => this.o.enterShop(B), !info.players]);
-    else if (s) acts.push(['🚪 Зайти', () => this.o.toast(`${ico} Скоро: внутри ${title} можно будет что-то купить`, 3000), !info.players]);
+    else if (B.atb) acts.push(['🛒 Зайти', () => { if (Math.hypot(tx - a.x, ty - a.y) < 40 || !this.active) this.o.enterShop(B); else { const th = { place: title, shop: B }; if (far) this.offerWays(tx, ty, th, title); else this.walkTo(tx, ty, th); this.o.toast('🚶 Иду в АТБ — зайду, как только дойду', 3000); } }, !info.players]);
     acts.push(['🚶 Подойти', () => go(), false]);
-    if (!far && acts.length < 2) return true; // nothing special: just walk there
+    if (!far && acts.length < 2) { if (s) this.o.toast(`${ico} ${title} · ${kind}`, 2500); return true; } // nothing to do inside: walk there, say what it is
     this.showCtx(ico, title, sub, acts);
     return true;
   }
@@ -582,6 +581,7 @@ export class Control {
       else if (then && then.home) { this.end('Вы дома 🏠'); if (this.o.enterHome) setTimeout(() => this.o.enterHome(), 500); }
       else if (then && then.car) this.enterCar();
       else if (then && then.icom) { this.status('У подъезда'); this.o.intercom(then.icom); }
+      else if (then && then.shop) { this.status('У АТБ'); this.o.enterShop(then.shop); }
       else if (then && then.place) { if (this.nav && !this.nav.id && Math.hypot(this.nav.x - a.x, this.nav.y - a.y) < 40) this.nav = null; this.status('На месте: ' + then.place); this.o.toast('📍 Ты на месте: ' + then.place, 3500); this.o.buzz('ok'); }
       else this.status('Нажми на карту — пойдёшь туда');
     } else if (!P[this.pi].cross || P[this.pi].ok) this.status(this.walkText());

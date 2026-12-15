@@ -5,7 +5,7 @@ import { pathIn } from './interior.js';
 import { GOODS, MAX_ITEMS } from './groceries.js';
 
 const S = 12, W = 22, H = 26, TOP = 56, BLUE = '#1f3f93', RED = '#e3262d';
-const tags = ['Молоко', 'Творог', 'Вареники', 'Пломбир', 'Хлеб', 'Булка', 'Томат', 'Огурец', 'Кофе', 'Сок', 'Мыло', 'Порошок'];
+const tags = ['Молоко', 'Сир', 'Вареники', 'Пломбір', 'Хліб', 'Булка', 'Томати', 'Огірки', 'Кава', 'Сік', 'Мило', 'Прання']; // shelf tags in Ukrainian, as in a real ATB
 const CSS = `
 #shop{position:fixed;inset:0;z-index:4;background:#151e35;color:white;font:600 14px system-ui;touch-action:none;user-select:none}
 #shop:not([hidden]){display:flex;flex-direction:column;padding:calc(var(--top,0px) + 8px) 8px calc(var(--bot,0px) + 8px);gap:8px}
