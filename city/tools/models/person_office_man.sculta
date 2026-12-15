@@ -1,4 +1,4 @@
-# person: adult man
+# person: adult man bag
 # An office worker: a long dark wool overcoat, a plaid scarf, bare head with short hair, a briefcase.
 _A = 24
 _hz = 0.9 + _bob

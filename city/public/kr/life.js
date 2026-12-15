@@ -5,21 +5,99 @@ import { drawVehicle, drawTramModel, truckKind, G } from './vehicles.js';
 import { stepIndustry, railNext } from './industry.js';
 import { hash, pointAt, getTile, tilesIn, liftAt } from './data.js';
 import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
+import { ASSET_V } from './assetv.js';
 
 const rng = seed => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const R = Math.random;
 
-// ---------------------------------------------------------------- people sprites (grey sheet tinted per person)
+// ---------------------------------------------------------------- people sprites
+// Street people are 18 Sculta models (tools/build_people.py -> assets/people.webp + people_mask.png + people.json):
+// a babushka, an office man, a steelworker, kids in snowsuits... each 4 directions x (standing + 6 walking frames).
+// Every pixel carries its region (coat, hat, trousers, bag, hair, skin, a printed pattern) in the mask, and each
+// person gets their own colours per region from the palettes in people.json, picked by the seed.
+// Until that atlas arrives (or if it fails) the old grey sheet tinted per person stands in.
 let sheetImg = null, FW = 24, FH = 36;
-export function setPeopleSheet(img, m) { sheetImg = img; FW = m.frameW; FH = m.frameH; }
+const PPL = { meta: null, col: null, msk: null, pools: null, tints: new Map() };
+export function setPeopleSheet(img, m) {
+  sheetImg = img; FW = m.frameW; FH = m.frameH;
+  if (!PPL.meta && !PPL.loading) loadPeople(m.image.replace(/[^/]*$/, '')); // the people atlas sits next to the old sheet
+}
+async function loadPeople(base) {
+  PPL.loading = true;
+  try {
+    const v = '?v=' + ASSET_V, img = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = base + src + v; });
+    const [meta, col, msk] = await Promise.all([fetch(base + 'people.json' + v).then(r => r.json()), img('people.webp'), img('people_mask.png')]);
+    const cv = (im, read) => { const c = mkCanvas(im.width, im.height); c.getContext('2d', read ? { willReadFrequently: true } : undefined).drawImage(im, 0, 0); return c; };
+    PPL.col = cv(col, true); PPL.msk = cv(msk, true);
+    const pools = { adult: [], old: [], kid: [], worker: [], janitor: [] };
+    meta.models.forEach((m, i) => {
+      const t = m.tags; m.i = i; m.has = new Set(t);
+      if (t.includes('kid')) pools.kid.push(m);
+      else if (t.includes('worker')) (m.name === 'janitor' ? pools.janitor : pools.worker).push(m);
+      else { if (t.includes('old')) pools.old.push(m); else pools.adult.push(m); }
+    });
+    if (!pools.janitor.length) pools.janitor = pools.worker;
+    PPL.pools = pools; PPL.meta = meta;
+  } catch (e) { PPL.failed = true; }
+}
+const mix32 = (a, b) => { let h = (a ^ Math.imul(b + 0x9e3779b9, 0x85ebca6b)) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
+// which model a person is: kids, the elderly and workers have their own; everyone else from the street pool
+// (now and then an old person in it too, for the people at stops and stalls)
+function modelFor(seed, opts) {
+  const P = PPL.pools, h = mix32(seed, 7);
+  const pool = opts.kid ? P.kid : opts.worker === 'janitor' ? P.janitor : opts.worker || opts.coat ? P.worker
+    : opts.old ? P.old : (h % 9 === 0 ? P.old : P.adult);
+  return (pool.length ? pool : P.adult)[(h >>> 4) % (pool.length || P.adult.length)];
+}
+function palFor(m) {
+  const pal = PPL.meta.pal, out = Object.assign({}, pal.default);
+  const t = m.tags.find(t => pal[t]); if (t) Object.assign(out, pal[t]);
+  return out;
+}
+const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+function hueMat(deg) {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return [0.299 + 0.701 * c + 0.168 * s, 0.587 - 0.587 * c + 0.330 * s, 0.114 - 0.114 * c - 0.497 * s,
+    0.299 - 0.299 * c - 0.328 * s, 0.587 + 0.413 * c + 0.035 * s, 0.114 - 0.114 * c + 0.292 * s,
+    0.299 - 0.3 * c + 1.25 * s, 0.587 - 0.588 * c - 1.05 * s, 0.114 + 0.886 * c - 0.203 * s];
+}
+// the person's own copy of their model's block, recoloured region by region (cached: a few dozen people on screen)
+function personBlock(m, seed, coatOver) {
+  const pal = palFor(m), M = PPL.meta, R = M.regions, pick = {};
+  let key = m.i + ':';
+  for (const r in R) { if (!R[r] || !pal[r]) continue; const l = pal[r]; pick[r] = r === 'coat' && coatOver && !m.has.has('worker') ? coatOver : l[mix32(seed, R[r] * 31) % l.length]; key += pick[r] + ','; }
+  let cv = PPL.tints.get(key);
+  if (cv) { PPL.tints.delete(key); PPL.tints.set(key, cv); return cv; } // most recently used last
+  const bw = M.cw * (1 + M.walk), bh = M.ch * 4;
+  const d = PPL.col.getContext('2d').getImageData(m.x, m.y, bw, bh), px = d.data;
+  const mk = PPL.msk.getContext('2d').getImageData(m.x, m.y, bw, bh).data;
+  const byId = [];
+  for (const r in R) {
+    const id = R[r]; if (!id || pick[r] === undefined) continue;
+    const v = pick[r];
+    byId[id] = r === 'skin' ? { mul: v } : r === 'hue' ? { mat: hueMat(v) } : { rgb: hexRgb(v), ref: m.ref[r] || 160 };
+  }
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] === 0) continue;
+    const t = byId[(mk[i] + 8) >> 4]; if (!t) continue;
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+    if (t.rgb) { const k = (r * 0.3 + g * 0.59 + b * 0.11) / t.ref; px[i] = t.rgb[0] * k; px[i + 1] = t.rgb[1] * k; px[i + 2] = t.rgb[2] * k; }
+    else if (t.mul) { px[i] = r * t.mul; px[i + 1] = g * t.mul; px[i + 2] = b * t.mul; }
+    else { const q = t.mat; px[i] = q[0] * r + q[1] * g + q[2] * b; px[i + 1] = q[3] * r + q[4] * g + q[5] * b; px[i + 2] = q[6] * r + q[7] * g + q[8] * b; }
+  }
+  cv = mkCanvas(bw, bh); cv.getContext('2d').putImageData(d, 0, 0);
+  PPL.tints.set(key, cv);
+  if (PPL.tints.size > 64) PPL.tints.delete(PPL.tints.keys().next().value); // drop the longest unused
+  return cv;
+}
+
+// the old fallback: one grey sheet, hat and coat tinted by hue
 const COATS = ['#2c3340', '#5a2a35', '#3b4a3a', '#6b4a33', '#24415f', '#7a2f2f', '#4d4d55', '#8a6a3c', '#2f5d6b', '#b8463d', '#d9a441', '#5f4b8b'];
 const HATS = ['#b8463d', '#2c3340', '#e9e2cf', '#3a6ea5', '#d9a441', '#6b4a33', '#4f7a4c', '#c0c4ca'];
 const tints = new Map();
-const LEGS = [[46, 52, 66], [38, 40, 44], [58, 66, 92], [70, 62, 54]], BOOTS = [30, 28, 28];
-function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 export function personSheet(seed, coatOver) {
   seed = seed >>> 0;
-  const key = (seed % HATS.length) + ':' + (coatOver || (seed >>> 8) % COATS.length) + ':' + (seed % LEGS.length);
+  const key = (seed % HATS.length) + ':' + (coatOver || (seed >>> 8) % COATS.length);
   let cv = tints.get(key);
   if (cv || !sheetImg) return cv || null;
   cv = mkCanvas(sheetImg.width, sheetImg.height);
@@ -32,28 +110,43 @@ export function personSheet(seed, coatOver) {
     const sat = Math.max(r, g, b) - Math.min(r, g, b), lum = (r + g + b) / 3;
     if (sat > 28 || lum < 70) continue;
     const y = ((i / 4) / cv.width | 0) % FH;
-    // hat/hair on top, the coat in the middle, dark trousers and boots below: not one colour head to toe
-    const col = y < FH * 0.4 ? hat : y > FH * 0.74 ? (y > FH * 0.9 ? BOOTS : LEGS[seed % LEGS.length]) : coat, k = lum / 200;
+    const col = y < FH * 0.4 ? hat : y > FH * 0.74 ? [58, 60, 70] : coat, k = lum / 200; // trousers and boots below the coat
     px[i] = Math.min(255, col[0] * k); px[i + 1] = Math.min(255, col[1] * k); px[i + 2] = Math.min(255, col[2] * k);
   }
   c.putImageData(d, 0, 0);
   tints.set(key, cv);
   return cv;
 }
-const PERSON_H = 2.7; // metres covered by a sprite frame
+const PERSON_H = 2.7; // metres covered by a frame of the old sheet
+const ROW = { down: 0, left: 1, right: 2, up: 3 };
+// draw a person standing at (x, y). frame: 0-3 as the callers count steps (0 = standing / mid-step);
+// opts: scale, coat (a colour: work clothes), rot (fallen over), lift, and for the model choice kid / old / worker,
+// f6 (one of the 6 walking frames, smoother than frame), idle (standing still). Returns the model drawn (or null).
 export function drawPerson(ctx, x, y, seed, dir, frame, opts = {}) {
-  const sh = personSheet(seed, opts.coat); if (!sh) return;
-  const sc = (opts.scale || 1) * PERSON_H / FH, w = FW * sc, h = FH * sc;
-  const row = { down: 0, left: 1, right: 2, up: 3 }[dir] || 0;
-  const sm = ctx.imageSmoothingEnabled, big = Math.hypot(ctx.getTransform().a, ctx.getTransform().b) * h > FH * 1.5;
-  if (big) ctx.imageSmoothingEnabled = false; // close up: crisp pixels, not a blur
-  ctx.fillStyle = 'rgba(40,55,80,.22)'; ctx.beginPath(); ctx.ellipse(x + 0.15, y, w * 0.32, w * 0.12, 0, 0, 7); ctx.fill();
+  seed = seed >>> 0;
+  const row = ROW[dir] || 0, M = PPL.meta;
+  let img, sx, sy, fw, fh, w, h, ax, ay, m = null;
+  if (M) {
+    m = modelFor(seed, opts);
+    img = personBlock(m, seed, opts.coat);
+    const col = opts.idle ? 0 : 1 + (opts.f6 != null ? opts.f6 % M.walk : Math.round((frame & 3) * M.walk / 4) % M.walk);
+    const k = (m.has.has('kid') ? (opts.scale || 0.66) / 0.66 : opts.scale || 1) * M.disp / M.ppm; // kid models are small already: callers' kid scale (~0.66) is their full size
+    fw = M.cw; fh = M.ch; sx = col * fw; sy = row * fh; w = fw * k; h = fh * k; ax = w / 2; ay = M.ay * k;
+  } else {
+    img = personSheet(seed, opts.coat); if (!img) return null;
+    const k = (opts.scale || 1) * PERSON_H / FH;
+    fw = FW; fh = FH; sx = (frame & 3) * FW; sy = row * FH; w = fw * k; h = fh * k; ax = w / 2; ay = h;
+  }
+  const sw = M ? w * 0.7 : w;
+  ctx.fillStyle = 'rgba(40,55,80,.22)'; ctx.beginPath(); ctx.ellipse(x + 0.15, y, sw * 0.32, sw * 0.12, 0, 0, 7); ctx.fill();
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; // pixel art: crisp when the camera is close
   if (opts.rot) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(opts.rot);
-    ctx.drawImage(sh, frame * FW, row * FH, FW, FH, -w / 2, -h, w, h);
+    ctx.drawImage(img, sx, sy, fw, fh, -ax, -ay, w, h);
     ctx.restore();
-  } else ctx.drawImage(sh, frame * FW, row * FH, FW, FH, x - w / 2, y - h - (opts.lift || 0), w, h);
+  } else ctx.drawImage(img, sx, sy, fw, fh, x - ax, y - ay - (opts.lift || 0), w, h);
   ctx.imageSmoothingEnabled = sm;
+  return m;
 }
 const dirOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) * 0.8 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
 
@@ -77,7 +170,7 @@ export class Life {
     const area = (v.x1 - v.x0) * (v.y1 - v.y0);
     const pad = 40, inV = (x, y, m = pad) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
     // walkers
-    const wantW = z >= 2.5 ? Math.min(45, Math.round(area / 2600) + 2) : 0; // a few people about, not a crowd
+    const wantW = z >= 2.5 ? Math.min(14, Math.round(area / 9000) + 1) : 0; // only a handful of made-up passers-by: the real players are the life of the street
     this.walkers = this.walkers.filter(w => !w.gone && inV(w.x, w.y, 80));
     if (this.walkers.length < (this.started && z >= 3 ? wantW * 0.5 : wantW)) { // once the scene is set, most people come out of the entrances
       const routes = this.routesNear(v, ['res', 'ter', 'sec', 'pri', 'foot', 'ped', 'path']);
@@ -333,7 +426,7 @@ function drawWalker0(ctx, w, time) {
     const t = w.slip, k = Math.min(1, t / 0.45);
     const rot = w.fall * (t < 1.9 ? k * k * 1.45 : Math.max(0, 1.45 * (1 - (t - 1.9) / 0.7)));
     ctx.fillStyle = 'rgba(200,230,250,.75)'; ctx.beginPath(); ctx.ellipse(w.x, w.y, 1.3, 0.5, 0, 0, 7); ctx.fill();
-    drawPerson(ctx, w.x, w.y, w.seed, w.fall > 0 ? 'right' : 'left', 0, { rot });
+    drawPerson(ctx, w.x, w.y, w.seed, w.fall > 0 ? 'right' : 'left', 0, { rot, old: w.old });
     if (t > 0.45 && t < 1.9) { // stars
       ctx.fillStyle = '#ffd94a';
       for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; ctx.fillRect(w.x + w.fall * 1.1 + Math.cos(a) * 0.5, w.y - 0.6 + Math.sin(a) * 0.2, 0.18, 0.18); }
@@ -342,11 +435,12 @@ function drawWalker0(ctx, w, time) {
   }
   if (w.seed % 11 === 0 && drawSpr(ctx, 'pram', w.x, w.y + 0.1, { flip: (w.dx || 1) > 0 })) return; // a young mum with the pram
   const dir = dirOf(w.dx || 1, w.dy || 0), fr = w.idle ? 0 : Math.floor(time * (w.old ? 3.5 : 6) + (w.seed & 7)) % 4;
+  const f6 = Math.floor(time * (w.old ? 5 : 8.5) * (w.sp || 1) + (w.seed & 7)) % 6, po = { old: w.old, idle: w.idle, f6 };
   if (w.kind === 'sled') { // a parent pulling a kid on a sled
     const bx = w.x - (w.dx || 1) * 1.6, by = w.y - (w.dy || 0) * 1.6;
     ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(w.x, w.y - 0.7); ctx.lineTo(bx, by - 0.2); ctx.stroke();
     ctx.fillStyle = '#b8463d'; ctx.fillRect(bx - 0.6, by - 0.25, 1.2, 0.25);
-    drawPerson(ctx, bx, by - 0.15, w.seed ^ 0x5555, 'down', 0, { scale: 0.55 });
+    drawPerson(ctx, bx, by - 0.15, w.seed ^ 0x5555, 'down', 0, { scale: 0.55, kid: true, idle: true });
   }
   if (w.kind === 'janitor') { // the yard keeper in the orange vest pushing a wide scraper: a ridge of snow grows in front of it
     const dx = w.dx || 1, dy = w.dy || 0, still = (w.work || 0) % 9 > 7, bx = w.x + dx * 0.95, by = w.y + dy * 0.95, px = -dy, py = dx;
@@ -357,7 +451,7 @@ function drawWalker0(ctx, w, time) {
       ctx.fillStyle = '#2f6fb0'; ctx.beginPath(); ctx.moveTo(bx + px * 0.55, by + py * 0.55 - 0.05); ctx.lineTo(bx - px * 0.55, by - py * 0.55 - 0.05); ctx.lineTo(bx - px * 0.55, by - py * 0.55 - 0.38); ctx.lineTo(bx + px * 0.55, by + py * 0.55 - 0.38); ctx.closePath(); ctx.fill();
     };
     if (back) blade();
-    drawPerson(ctx, w.x, w.y, w.seed, dirOf(dx, dy), still ? 0 : Math.floor(time * 3 + (w.seed & 7)) % 4, { coat: '#e8772e' });
+    drawPerson(ctx, w.x, w.y, w.seed, dirOf(dx, dy), 0, { coat: '#e8772e', worker: 'janitor', idle: still, f6: Math.floor(time * 4.5 + (w.seed & 7)) % 6 });
     if (!back) blade();
     return;
   }
@@ -367,16 +461,18 @@ function drawWalker0(ctx, w, time) {
     ctx.fillRect(bx - 0.35, by - 0.45, 0.7, 0.3); ctx.fillRect(bx + ((w.dx || 1) > 0 ? 0.25 : -0.45), by - 0.6, 0.22, 0.22);
     ctx.fillRect(bx - 0.3, by - 0.18, 0.08, 0.18 + (fr % 2) * 0.05); ctx.fillRect(bx + 0.2, by - 0.18, 0.08, 0.23 - (fr % 2) * 0.05);
   }
+  let m = null;
   if (w.pair) { // a couple walking side by side, 0.7 m apart
     const px = -(w.dy || 0) * 0.7, py = (w.dx || 1) * 0.7 * 0.6, fr2 = w.idle ? 0 : (fr + 2) % 4;
-    if (py < 0) { drawPerson(ctx, w.x + px, w.y + py, w.pair, dir, fr2); drawPerson(ctx, w.x, w.y, w.seed, dir, fr); }
-    else { drawPerson(ctx, w.x, w.y, w.seed, dir, fr); drawPerson(ctx, w.x + px, w.y + py, w.pair, dir, fr2); }
-  } else drawPerson(ctx, w.x, w.y, w.seed, dir, fr);
-  if (w.old) { // a walking stick on the leading side
+    const po2 = { idle: w.idle, f6: (f6 + 3) % 6 };
+    if (py < 0) { drawPerson(ctx, w.x + px, w.y + py, w.pair, dir, fr2, po2); m = drawPerson(ctx, w.x, w.y, w.seed, dir, fr, po); }
+    else { m = drawPerson(ctx, w.x, w.y, w.seed, dir, fr, po); drawPerson(ctx, w.x + px, w.y + py, w.pair, dir, fr2, po2); }
+  } else m = drawPerson(ctx, w.x, w.y, w.seed, dir, fr, po);
+  if (w.old && !(m && m.has.has('stick'))) { // the model may have its own stick // a walking stick on the leading side
     const sx = w.x + (dir === 'left' ? -0.42 : 0.42), bob = w.idle ? 0 : (fr & 1) * 0.08;
     ctx.strokeStyle = '#4a3526'; ctx.lineWidth = 0.07; ctx.beginPath(); ctx.moveTo(sx, w.y - 1.05); ctx.lineTo(sx + (dir === 'left' ? -0.12 : 0.12), w.y - bob); ctx.stroke();
   }
-  if (w.bag && dir !== 'up') { // an ATB carrier bag at the hand: blue with the yellow band
+  if (w.bag && dir !== 'up' && !(m && m.has.has('bag'))) { // an ATB carrier bag at the hand: blue with the yellow band
     const hx = w.x + (dir === 'left' ? 0.38 : dir === 'right' ? -0.5 : (w.seed & 1 ? 0.42 : -0.62)), hy = w.y - 0.95 + (w.idle ? 0 : (fr & 1) * 0.05);
     ctx.fillStyle = '#1f4fa8'; ctx.fillRect(hx, hy, 0.2, 0.42);
     ctx.fillStyle = '#f2c230'; ctx.fillRect(hx, hy + 0.14, 0.2, 0.1);
@@ -384,7 +480,7 @@ function drawWalker0(ctx, w, time) {
 }
 export function drawKid(ctx, k, time) {
   const lift = k.hitT > 0 ? Math.sin(k.hitT * 8) * 0.15 : 0;
-  drawPerson(ctx, k.x, k.y, k.seed, k.throwT > 0 ? k.face : 'down', k.throwT > 0 ? 1 : 0, { scale: 0.68, lift });
+  drawPerson(ctx, k.x, k.y, k.seed, k.throwT > 0 ? k.face : 'down', k.throwT > 0 ? 1 : 0, { scale: 0.68, lift, kid: true, idle: !(k.throwT > 0) });
   if (k.throwT > 0) { ctx.fillStyle = '#fff'; ctx.fillRect(k.x + (k.face === 'right' ? 0.25 : -0.4), k.y - 1.25, 0.16, 0.16); }
 }
 export function drawGrannies(ctx, p, time, night = 0) {
@@ -400,7 +496,7 @@ export function drawGrannies(ctx, p, time, night = 0) {
   for (let i = 0; i < 2; i++) {
     const x = p.x - 0.45 + i * 0.9, y = p.y - 0.15;
     const bob = Math.sin(time * 1.3 + i * 2 + p.n) * 0.03;
-    drawPerson(ctx, x, y - 0.25 + bob, (p.n * 131 + i * 977) >>> 0, 'down', 0, { scale: 0.9 });
+    drawPerson(ctx, x, y - 0.25 + bob, (p.n * 131 + i * 977) >>> 0, 'down', 0, { scale: 0.9, old: true, idle: true });
   }
 }
 export function drawBall(ctx, b) {
@@ -708,9 +804,9 @@ export function winterKidsItems(p, time) {
     out.push({ y: sy, fn: ctx => drawSnowman(ctx, sx, sy, p.n) });
     out.push({ y: by, fn: ctx => {
       const g = ctx.createRadialGradient(bx - r * 0.3, by - r * 1.2, r * 0.1, bx, by - r, r); g.addColorStop(0, '#fff'); g.addColorStop(1, '#cfdbe6'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by - r, r, 0, 7); ctx.fill();
-      const dir = Math.cos(e * 0.5) > 0 ? 'right' : 'left'; drawPerson(ctx, bx + (dir === 'right' ? -r - 0.3 : r + 0.3), by + 0.05, p.n * 977 >>> 0, dir, fr, { scale: 0.68 });
+      const dir = Math.cos(e * 0.5) > 0 ? 'right' : 'left'; drawPerson(ctx, bx + (dir === 'right' ? -r - 0.3 : r + 0.3), by + 0.05, p.n * 977 >>> 0, dir, fr, { scale: 0.68, kid: true });
     } });
-    out.push({ y: sy + 0.3, fn: ctx => drawPerson(ctx, sx + 0.75, sy + 0.3, p.n * 131 >>> 0, 'left', Math.sin(time * 6) > 0 ? 1 : 0, { scale: 0.62 }) });
+    out.push({ y: sy + 0.3, fn: ctx => drawPerson(ctx, sx + 0.75, sy + 0.3, p.n * 131 >>> 0, 'left', Math.sin(time * 6) > 0 ? 1 : 0, { scale: 0.62, kid: true }) });
   } else if (v === 2) { // the snow hill: down on the sled in two seconds, back up pulling the sled
     const hx = p.x, hy = p.y + 3, H = 2.3;
     out.push({ y: hy - 1, fn: ctx => {
@@ -729,8 +825,8 @@ export function winterKidsItems(p, time) {
       else { const k = (e - 3) / (T - 3); x = hx + 5.9 - k * 8.6; y = hy + 0.5 - Math.sin(k * Math.PI) * 0.4 - k * 0.2; if (k > 0.75) { x = hx - 2.7 + (k - 0.75) * 4 * 2.4; y = hy + 0.3 - (k - 0.75) * 4 * H * K; } onSled = false; dir = k > 0.75 ? 'right' : 'left'; }
       const fx = x, fy = y, os = onSled, dd = dir, fr = Math.floor(time * 5 + i) % 4;
       out.push({ y: hy + 0.6 + i * 0.01, fn: ctx => {
-        if (os) { ctx.fillStyle = i ? '#3a6ea5' : '#b8463d'; ctx.fillRect(fx - 0.55, fy - 0.22, 1.1, 0.22); drawPerson(ctx, fx, fy - 0.12, sd, dd, 0, { scale: 0.6 }); }
-        else { ctx.fillStyle = i ? '#3a6ea5' : '#b8463d'; const sx = fx + (dd === 'left' ? 1.2 : -1.2); ctx.fillRect(sx - 0.5, fy - 0.2, 1.0, 0.2); ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.moveTo(fx, fy - 0.6); ctx.lineTo(sx, fy - 0.15); ctx.stroke(); drawPerson(ctx, fx, fy, sd, dd, fr, { scale: 0.64 }); }
+        if (os) { ctx.fillStyle = i ? '#3a6ea5' : '#b8463d'; ctx.fillRect(fx - 0.55, fy - 0.22, 1.1, 0.22); drawPerson(ctx, fx, fy - 0.12, sd, dd, 0, { scale: 0.6, kid: true, idle: true }); }
+        else { ctx.fillStyle = i ? '#3a6ea5' : '#b8463d'; const sx = fx + (dd === 'left' ? 1.2 : -1.2); ctx.fillRect(sx - 0.5, fy - 0.2, 1.0, 0.2); ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.moveTo(fx, fy - 0.6); ctx.lineTo(sx, fy - 0.15); ctx.stroke(); drawPerson(ctx, fx, fy, sd, dd, fr, { scale: 0.64, kid: true }); }
       } });
     }
   }

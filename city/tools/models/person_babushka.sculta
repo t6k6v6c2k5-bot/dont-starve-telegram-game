@@ -1,4 +1,4 @@
-# person: old woman
+# person: old woman bag
 # A babushka: short and stout, a long wool coat, a printed headscarf, felt boots, a bag in one hand; small slow steps.
 _A = 15
 _hz = 0.7 + _bob * 0.5

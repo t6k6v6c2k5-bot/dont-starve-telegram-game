@@ -1,4 +1,4 @@
-# person: old man
+# person: old man stick
 # An elderly man: an ushanka, a long heavy coat, a slight stoop, a walking stick in the right hand; slow short steps.
 _A = 14
 _hz = 0.84 + _bob * 0.5

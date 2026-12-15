@@ -1,4 +1,4 @@
-# person: old woman
+# person: old woman bag
 # An older lady in a long fur coat (shuba) and a tall fur hat, a string bag of groceries; slow, upright.
 _A = 14
 _hz = 0.76 + _bob * 0.5
