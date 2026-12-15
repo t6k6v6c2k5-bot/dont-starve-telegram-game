@@ -242,5 +242,7 @@ export function drawLightBar(ctx, c, now, d) {
     }
   });
 }
-export const CAR_MODELS = ['lanos', 'aveo', 'vaz', 'prius', 'lanos', 'aveo', 'lanos', 'vaz'];
-export const MODEL_DIMS = { prius: [4.48, 0.87], lanos: [4.24, 0.84], aveo: [3.92, 0.84], vaz: [4.15, 0.84] };
+// what Kryvyi Rih drives: lots of Lanos and Zhiguli, Logans and Octavias, an old Passat estate, a Niva, a Tavria, a crossover
+export const CAR_MODELS = ['lanos', 'aveo', 'vaz', 'prius', 'lanos', 'vaz', 'octavia', 'passat', 'logan', 'tucson', 'niva', 'tavria', 'lanos', 'logan', 'octavia', 'aveo'];
+export const MODEL_DIMS = { prius: [4.48, 0.87], lanos: [4.24, 0.84], aveo: [3.92, 0.84], vaz: [4.15, 0.84],
+  octavia: [4.57, 0.885], passat: [4.68, 0.87], logan: [4.25, 0.87], tucson: [4.33, 0.915], niva: [3.74, 0.84], tavria: [3.71, 0.775] };

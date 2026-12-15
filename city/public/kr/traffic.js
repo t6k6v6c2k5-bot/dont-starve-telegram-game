@@ -53,11 +53,12 @@ export function project(p, x, y) {
   return { d: bd, dist: Math.sqrt(best), dx: bdx, dy: bdy };
 }
 // is (x, y) on a carriageway (within m metres of the kerb)? Used to keep poles, lamps and people off the lanes.
-export function onCarriageway(x, y, m = 0.3) {
+const FOOTWAYS = new Set(['foot', 'path', 'ped', 'steps', 'cycle', 'track']);
+export function onCarriageway(x, y, m = 0.3, svc = false) { // svc: service roads and drives count too
   for (const [i, j] of tilesIn(x - 1, y - 1, x + 1, y + 1)) {
     const t = getTile(i, j); if (!t) continue;
     for (const r of t.roads) {
-      if (!CAR_CLS.has(r.cls) || r.flags & 2) continue;
+      if ((svc ? FOOTWAYS.has(r.cls) : !CAR_CLS.has(r.cls)) || r.flags & 2) continue;
       const q = project(r.pts, x, y);
       if (q.dist < r.w / 2 + m) return true;
     }
