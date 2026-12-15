@@ -27,6 +27,7 @@ import { HomeScene } from './kr/home.js';
 import { FlatEditor } from './kr/flatedit.js';
 import { Visit } from './kr/visit.js';
 import { plantItems } from './kr/plants.js';
+import { parkSpot } from './kr/drive.js';
 import { short } from './kr/cards.js';
 import { kyivOffset } from './kr/schedule.js';
 import { Routine, drawBag, drawDog, poisFor, kyivHourNow } from './kr/routine.js';
@@ -1209,7 +1210,9 @@ function visitPlayer(name) {
   const ok = control.travelTo(p); if (ok) closeCard(); return ok;
 }
 const control = new Control({ life, cam, canvas, toast, buzz, api, phone: () => phone, house: p => houseAt(p), bldInfo: b => { const L = homesByBld.get(b.id) || [], my = me.player && me.player.name; let mine = false, players = 0; for (const { r } of L) if (r.tg) { if (r.n === my) mine = true; else players++; } return { mine, players }; }, enterHome: () => phone.o.enterHome(), intercom: B => intercom(B), unwatch: () => stopWatch(), syncBack: () => syncBack(), me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
-const phone = new Phone({ ctl: () => control, chat, mine: openMine, editLook: () => { if (me.player) openEditor(); else openJoin(); }, kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, buzz, toast, home: () => (me.player && me.player.home) || null, flyHome: () => { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); const h = r && r.home; if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 4.5), 1400); }, enterHome: () => goInside(), unread: () => chat.unread || 0 });
+const phone = new Phone({ ctl: () => control, chat, mine: openMine, editLook: () => { if (me.player) openEditor(); else openJoin(); }, kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, buzz, toast, home: () => (me.player && me.player.home) || null, flyHome: () => { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); const h = r && r.home; if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 4.5), 1400); }, enterHome: () => goInside(), unread: () => chat.unread || 0, api,
+  parkSpot: () => { const h = myHome(); if (!h) return null; const k = parkSpot(h.ex, h.ey, 70, true) || parkSpot(h.ex, h.ey, 70); if (k && Math.hypot(k.x - h.ex, k.y - h.ey) < 78) return { x: k.x, y: k.y, dx: k.dx, dy: k.dy }; const nx = h.nx || 0, ny = h.ny || 1; return { x: h.ex + nx * 7, y: h.ey + ny * 7, dx: -ny, dy: nx }; }, // the yard by my entrance (kr/drive.js); if its streets are not loaded, just out front
+  carBought: async () => { control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; const h = myHome(); if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, mine: openMine, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 const flatEditor = new FlatEditor({ api, toast });
 const homeScene = new HomeScene({ edit: () => flatEditor.open(homeScene), kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, snow: () => WEATHER.snowRate > 0.05, buzz, look: () => me.player ? cleanLook(me.player.look) : draft.look, who: () => me.player ? me.player.name : '', phone: () => phone.open(),
@@ -1485,6 +1488,6 @@ $('loading').remove();
 if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 scheduleFrame();
 onAppVisibility(() => { if (appVisible()) { last = performance.now(); scheduleFrame(); } });
-window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts, control, homeScene, visit };
+window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts, control, homeScene, visit, phone };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
 $('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });
