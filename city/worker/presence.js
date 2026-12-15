@@ -1,16 +1,18 @@
 // Mini KR: where the players who walk their character themselves are (public/kr/control.js).
 // POST /api/me/pos { initData, x, y, mode: 'walk'|'wait'|'ride', veh: { line, t, dir } }  — every ~5 s while in control
 // POST /api/me/pos { initData, off: true }                                               — control ended
-// GET  /api/presence -> { players: [{ n, x, y, m, veh, ts, age }] }                       — reported in the last 2 minutes
+// GET  /api/presence -> { players: [{ n, x, y, m, veh, ts, age }] }                       — reported in the last 3 hours
+// A player who closed the app or ended the walk is 'away' (or simply stopped reporting): every client then plays the
+// same way home from that last spot and time (kr/away.js) — on foot when it is near, else by marshrutka.
 // Everybody's client draws these players at the reported spot instead of their daily routine; once a player stops
 // reporting (closed the app, ended the walk) the row ages out and the routine takes over again.
 // Own cars: a player may have a car (a row in `cars`, given by an admin: POST /api/admin/car). It stands where it was
 // parked (in the owner's yard at first); mode 'car' moves it with the driver, { park: true } leaves it there.
 // GET /api/presence also lists every car: { cars: [{ n, x, y, dx, dy, model, col, drive }] }.
 const W = 28400, H = 42100;            // the map box in metres (build/map/meta.json w, h)
-const FRESH = 120e3, KEEP = 600e3;     // shown for 2 min after the last report; rows older than 10 min are deleted
+const FRESH = 120e3, KEEP = 3 * 3600e3; // live for 2 min after the last report; the way home from there is played for up to 3 h
 const MIN_GAP = 2000;                  // at most one report per 2 s per player
-const MODES = new Set(['walk', 'wait', 'ride', 'car']);
+const MODES = new Set(['walk', 'wait', 'ride', 'car', 'away']);
 export const CAR_MODELS = ['lanos', 'aveo', 'vaz', 'prius', 'octavia', 'passat', 'logan', 'tucson', 'niva', 'tavria'];
 let ready = null;
 export const ensurePresence = db => ready || (ready = db.prepare('CREATE TABLE IF NOT EXISTS presence (tg_id INTEGER PRIMARY KEY, name TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, mode TEXT NOT NULL, veh TEXT, ts INTEGER NOT NULL)').run()
@@ -40,7 +42,12 @@ export async function postPos(request, env, ctx, tgUser, json) {
   if (!u) return json({ error: 'bad initData' }, 401);
   await ensurePresence(env.DB);
   const now = Date.now();
-  if (body.off) { await env.DB.prepare('DELETE FROM presence WHERE tg_id = ?').bind(u.id).run(); return json({ ok: true }); }
+  if (body.off) { // gone home: from the spot given (or the last one reported) at this moment
+    const p = cleanPos(body), from = p && p.mode !== 'ride' ? p : null;
+    if (from) await env.DB.prepare('UPDATE presence SET x = ?, y = ?, mode = ?, veh = ?, ts = ? WHERE tg_id = ?').bind(from.x, from.y, 'away', JSON.stringify({ was: p.mode === 'away' ? 'walk' : p.mode }), now, u.id).run();
+    else await env.DB.prepare('UPDATE presence SET mode = ?, veh = ?, ts = ? WHERE tg_id = ?').bind('away', JSON.stringify({ was: p ? 'ride' : 'walk' }), now, u.id).run();
+    return json({ ok: true });
+  }
   const pos = cleanPos(body);
   if (!pos) return json({ error: 'bad pos' }, 400);
   const pl = await env.DB.prepare('SELECT name FROM players WHERE tg_id = ? AND active = 1 AND home IS NOT NULL').bind(u.id).first();
@@ -59,7 +66,7 @@ export async function postPos(request, env, ctx, tgUser, json) {
     if (d > lim) { pos.x = Math.round((from.x + (pos.x - from.x) * lim / d) * 10) / 10; pos.y = Math.round((from.y + (pos.y - from.y) * lim / d) * 10) / 10; }
   }
   if (car) await env.DB.prepare('UPDATE cars SET x = ?, y = ?, dx = ?, dy = ?, ts = ? WHERE tg_id = ?').bind(pos.x, pos.y, pos.veh.dx, pos.veh.dy, now, u.id).run();
-  if (pos.park) { await env.DB.prepare('DELETE FROM presence WHERE tg_id = ?').bind(u.id).run(); return json({ ok: true, x: pos.x, y: pos.y }); }
+  if (pos.park) { pos.mode = 'walk'; pos.veh = null; } // got out of the car: on foot from here
   await env.DB.prepare('INSERT INTO presence (tg_id, name, x, y, mode, veh, ts) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET name = excluded.name, x = excluded.x, y = excluded.y, mode = excluded.mode, veh = excluded.veh, ts = excluded.ts')
     .bind(u.id, pl.name, pos.x, pos.y, pos.mode, pos.veh ? JSON.stringify(pos.veh) : null, now).run();
   if (Math.random() < 0.05) ctx.waitUntil(env.DB.prepare('DELETE FROM presence WHERE ts < ?').bind(now - KEEP).run());
@@ -72,10 +79,10 @@ export async function getPresence(request, env, ctx, json) {
   if (res) return res;
   await ensurePresence(env.DB);
   const now = Date.now();
-  const { results } = await env.DB.prepare('SELECT name, x, y, mode, veh, ts FROM presence WHERE ts > ? ORDER BY ts DESC LIMIT 300').bind(now - FRESH).all();
+  const { results } = await env.DB.prepare('SELECT name, x, y, mode, veh, ts FROM presence WHERE ts > ? ORDER BY ts DESC LIMIT 300').bind(now - KEEP).all();
   const players = (results || []).map(r => ({ n: r.name, x: r.x, y: r.y, m: r.mode, veh: r.veh ? JSON.parse(r.veh) : null, ts: r.ts, age: now - r.ts }));
   const cr = await env.DB.prepare('SELECT p.name, c.model, c.col, c.x, c.y, c.dx, c.dy, c.ts FROM cars c JOIN players p ON p.tg_id = c.tg_id WHERE p.active = 1').all();
-  const driving = new Set(players.filter(p => p.m === 'car').map(p => p.n));
+  const driving = new Set(players.filter(p => p.m === 'car' && p.age < FRESH).map(p => p.n));
   const cars = (cr.results || []).map(r => ({ n: r.name, model: r.model, col: r.col, x: r.x, y: r.y, dx: r.dx, dy: r.dy, drive: driving.has(r.name), ts: r.ts }));
   res = json({ players, cars, now }, 200, { 'cache-control': 'public, max-age=3' });
   ctx.waitUntil(cache.put(key, res.clone()));

@@ -15,8 +15,9 @@ import { project, controllersOf, pedLight } from './traffic.js';
 import { pointInRing } from './draw.js';
 import { drawAvatar } from './avatar.js';
 import { Transit, bindTransit } from './transit.js';
-import { Car, parkSpot, streetAt } from './drive.js';
+import { Car, parkSpot, streetAt, RoadGraph, pilot } from './drive.js';
 import { drawVehicle } from './vehicles.js';
+import { Away } from './away.js';
 
 export const CONTROL_ON = true; // the feature switch: false = nothing of this module shows or runs unless the URL has ?ctl=1
 const WALK = 1.45, RUN_K = 1.25; // m/s
@@ -108,13 +109,14 @@ export class Control {
     const el = (tag, id, cls, html, parent = document.body) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent.appendChild(e); return e; };
     this.ui = {
       go: el('button', 'ctl-go', '', '🚶 Гулять'),
-      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="joy" aria-label="Джойстик">🕹</button><button class="sec" data-k="home">Домой</button><button data-k="end">Закончить</button>'),
+      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="joy" aria-label="Джойстик">🕹</button><button class="sec" data-k="home">Домой</button><button data-k="end">Закончить</button>'),
       nav: el('div', 'ctl-nav', 'panel', ''),
       sheet: el('div', 'ctl-sheet', 'panel', ''),
       joy: el('div', 'ctl-joy', '', '<i></i>'),
       me: el('button', 'ctl-me', '', '◎ К персонажу'),
     };
     for (const k of ['go', 'bar', 'sheet', 'joy', 'me', 'nav']) this.ui[k].hidden = true;
+    this.away = new Map(); this.A = new Away(); this.clockOff = 0; // players gone home from where they left the game
     this.cars = new Map(); this.car = null; this.nav = null; // players' cars by name; the one I drive; where I am heading
     this.ui.go.onclick = () => { o.buzz(); this.start(); };
     this.ui.me.onclick = () => { this.follow = true; this.ui.me.hidden = true; };
@@ -123,13 +125,14 @@ export class Control {
       if (k === 'end') this.end();
       else if (k === 'home') this.goHome();
       else if (k === 'car') this.carBtn();
+      else if (k === 'auto') { if (this.auto) this.stopAuto('✋ Ведёшь сам'); else if (this.nav) this.startAuto(this.nav); }
       else if (k === 'joy') { this.ui.joy.hidden = !this.ui.joy.hidden; e.target.classList.toggle('on', !this.ui.joy.hidden); }
     };
     this.ui.sheet.onclick = e => this.sheetClick(e);
     // the stick
     const J = this.ui.joy, knob = J.firstChild;
     const jm = e => { const r = J.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let dx = (e.clientX - cx) / (r.width / 2), dy = (e.clientY - cy) / (r.height / 2); const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } this.joy = { x: dx, y: dy }; knob.style.transform = `translate(${dx * 32}px,${dy * 32}px)`; };
-    J.addEventListener('pointerdown', e => { J.setPointerCapture(e.pointerId); this.path = null; this.dest = null; if (this.mode === 'wait') this.leaveStop(); jm(e); });
+    J.addEventListener('pointerdown', e => { J.setPointerCapture(e.pointerId); this.path = null; this.dest = null; if (this.auto) this.stopAuto('✋ Автопилот выключен — ведёшь сам'); if (this.mode === 'wait') this.leaveStop(); jm(e); });
     J.addEventListener('pointermove', e => { if (this.joy) jm(e); });
     const ju = () => { this.joy = null; knob.style.transform = ''; };
     J.addEventListener('pointerup', ju); J.addEventListener('pointercancel', ju);
@@ -138,7 +141,7 @@ export class Control {
     o.canvas.addEventListener('pointerdown', e => { ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; });
     o.canvas.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p) return; if (ptr.size === 1) { moved += Math.abs(e.clientX - p[0]) + Math.abs(e.clientY - p[1]); if (moved > 14 && this.active && this.follow) { this.follow = false; this.ui.me.hidden = false; } } p[0] = e.clientX; p[1] = e.clientY; });
     const pu = e => ptr.delete(e.pointerId); o.canvas.addEventListener('pointerup', pu); o.canvas.addEventListener('pointercancel', pu);
-    addEventListener('pagehide', () => { if (this.active) this.send(true, true); });
+    addEventListener('pagehide', () => { if (this.active) { if (this.mode === 'drive') this.park(true); this.send(true, true); } }); // left the game: the car stays parked, the character goes home from here (kr/away.js)
   }
 
   // ------------------------------------------------------------ start / end
@@ -148,7 +151,11 @@ export class Control {
     if (this.active || !this.canStart()) return;
     const p = this.player(), cam = this.o.cam;
     let x = cam.x, y = cam.y;
-    if (p) { const h = p.home; x = h.ex + h.nx * 2.2; y = h.ey + h.ny * 2.2; this.home = { x: h.ex, y: h.ey, nx: h.nx, ny: h.ny }; }
+    if (p) {
+      const h = p.home; x = h.ex + h.nx * 2.2; y = h.ey + h.ny * 2.2; this.home = { x: h.ex, y: h.ey, nx: h.nx, ny: h.ny };
+      const w = this.away.get(this.myName()), f = w && !w.done && this.A.at(w, h, Date.now()); // still on my way home from where I left: go on from there
+      if (f && !f.hidden) { x = f.x; y = f.y; }
+    }
     else { const s = this.freeSpot(x, y); x = s.x; y = s.y; this.home = { x, y, nx: 0, ny: 1 }; }
     if (this.dbg && new URLSearchParams(location.search).has('car') && !this.dbgCar) { const k = parkSpot(x + 6, y, 60); if (k) { this.dbgCar = true; this.cars.set('я', { n: 'Я', model: 'octavia', col: '#2b3a55', x: k.x, y: k.y, dx: k.dx, dy: k.dy, drive: false }); } } // tests: &ctl=1&car=1 a car of mine nearby
     this.av = { x, y, dir: 'down', step: 0, alpha: 0, moving: false };
@@ -163,6 +170,7 @@ export class Control {
   end(msg) {
     if (!this.active) return;
     if (this.mode === 'drive') this.park(true);
+    this.auto = null; this.pendingAuto = null;
     if (this.veh) { this.veh.pin = false; this.veh.rider = false; }
     for (const c of this.o.life.cars) if (c.pinFor) { c.pin = false; c.pinFor = null; }
     this.active = false; this.mode = 'off'; this.veh = null; this.stop = null; this.path = null; this.joy = null; this.homePlan = null; this.nav = null;
@@ -281,8 +289,12 @@ export class Control {
     if (!this.on) return false;
     if (!this.active) { if (!this.canStart()) return false; this.start(); }
     this.nav = { x: p.x, y: p.y, label: p.label, id: p.id };
-    if (this.mode === 'drive') { this.o.toast('🚗 Едем: ' + p.label + ' — стрелка вверху покажет куда', 3500); return true; }
+    if (this.mode === 'drive') { this.startAuto(this.nav, true); return true; }
     if (this.mode === 'ride') { this.o.toast('Выйди на остановке, дальше подскажу дорогу'); return true; }
+    const car = this.myCar(), D = Math.hypot(p.x - this.av.x, p.y - this.av.y);
+    if (car && D > 600 && Math.hypot(car.x - this.av.x, car.y - this.av.y) < 700 && D < 9000) { // my car is near: by car, on the autopilot
+      this.pendingAuto = this.nav; this.o.toast('🚗 Едем на машине: ' + p.label, 3000); this.carBtn(); return true;
+    }
     this.goTo(p.x, p.y, { place: p.label });
     return true;
   }
@@ -506,6 +518,8 @@ export class Control {
     if (this.mode === 'drive') t = '🅿️ Выйти';
     else if (c && (this.mode === 'walk' || this.mode === 'wait')) { const d = Math.hypot(c.x - this.av.x, c.y - this.av.y); t = d < 7 ? '🚗 В машину' : d < 1500 ? '🚗 К машине' : ''; }
     b.hidden = !t; if (t && b.textContent !== t) b.textContent = t;
+    const ab = this.ui.bar.querySelector('[data-k=auto]'), at = this.mode === 'drive' && (this.auto || this.nav) ? (this.auto ? '✋ Сам' : '🤖 Авто') : '';
+    ab.hidden = !at; if (at && ab.textContent !== at) ab.textContent = at;
   }
   carBtn() {
     if (this.mode === 'drive') return this.park();
@@ -522,23 +536,50 @@ export class Control {
     document.body.classList.add('ctl-drive');
     this.ui.joy.hidden = false; this.ui.bar.querySelector('[data-k=joy]').classList.add('on');
     if (this.o.cam.z > 4.5 || this.o.cam.z < 2.6) this.zoomTo = 3.6;
-    this.o.buzz('ok'); this.o.toast('🚗 Джойстик — руль и газ. Потяни назад — тормоз и задний ход', 4000);
-    this.status('🚗 Заводим…'); this.send(false, true);
+    this.status('🚗 Заводим…'); this.send(false, true); this.o.buzz('ok');
+    if (this.pendingAuto) { const n = this.pendingAuto; this.pendingAuto = null; this.startAuto(n, true); }
+    else this.o.toast('🚗 Джойстик — руль и газ. Потяни назад — тормоз и задний ход', 4000);
   }
   driving(dt) {
     const C = this.car, a = this.av;
     const near = []; for (const o of this.o.life.cars) { const ex = o.x - C.x, ey = o.y - C.y; if (ex * ex + ey * ey < 400) near.push(o); }
     for (const o of this.cars.values()) if (o !== C.rec && o.obj) near.push(o.obj);
     const was = C.bump > 0;
-    C.step(dt, this.joy, near);
+    let J = this.joy;
+    if (this.auto && this.auto.pts && !J) {
+      const r = pilot(C, this.auto, near);
+      if (r.done) {
+        const A = this.auto; this.auto = null; this.o.buzz('ok');
+        if (A.walk && this.nav) { const n = this.nav; this.o.toast('📍 Приехали — паркуюсь, дальше пешком', 3000); this.park(true); setTimeout(() => { if (this.active && this.mode === 'walk') this.walkTo(n.x, n.y, { place: n.label }); }, 400); return; }
+        this.o.toast('📍 Приехали: ' + A.label + ' — припаркуйся 🅿️', 4000); J = null;
+      }
+      else J = r;
+    }
+    C.step(dt, J, near);
     if (C.bump > 0 && !was) this.o.buzz('err');
     a.x = C.x; a.y = C.y; a.dir = dirOf(C.dx, C.dy); a.moving = false; a.alpha = 0;
     if (Math.abs(C.v) > 0.3) this.idleT = 0;
     const rec = C.rec; rec.x = C.x; rec.y = C.y; rec.dx = C.dx; rec.dy = C.dy;
-    if ((this.driveUi = (this.driveUi || 0) - dt) <= 0) { this.driveUi = 0.3; const st = streetAt(C.x, C.y); this.status(`🚗 ${C.kmh()} км/ч${st && st.name ? ' · ' + st.name : st ? '' : ' · двор'}`); }
+    if ((this.driveUi = (this.driveUi || 0) - dt) <= 0) { this.driveUi = 0.3; const st = streetAt(C.x, C.y); this.status(`${this.auto ? (this.auto.pts ? '🤖 ' : '🤖 прокладываю… ') : '🚗 '}${C.kmh()} км/ч${st && st.name ? ' · ' + st.name : st ? '' : ' · двор'}`); }
   }
+  async startAuto(n, walk = false) { // walk: once there, park and walk the last metres
+    const C = this.car; if (!C || !n) return;
+    const D = Math.hypot(n.x - C.x, n.y - C.y);
+    if (D > 9000) { this.o.toast('Слишком далеко для автопилота — веди сам по стрелке'); return; }
+    const A = this.auto = { label: n.label, pts: null, i: 0, walk }, seq = ++this.autoSeq || (this.autoSeq = 1);
+    const m = 300 + D * 0.15, x0 = Math.min(C.x, n.x) - m, y0 = Math.min(C.y, n.y) - m, x1 = Math.max(C.x, n.x) + m, y1 = Math.max(C.y, n.y) + m;
+    const G = await RoadGraph.build(x0, y0, x1, y1, async tiles => { const w = []; for (const [i, j] of tiles) if (!getTile(i, j)) { const p = requestTile(i, j); if (p && p.then) w.push(p); } if (w.length) await Promise.all(w); });
+    if (this.auto !== A || !this.car) return;
+    const s = G.nearest(C.x, C.y, 40), e = G.nearest(n.x, n.y, 120), ids = s >= 0 && e >= 0 ? G.path(s, e) : null;
+    if (!ids || ids.length < 2) { this.auto = null; this.o.toast('Не нашёл дорогу туда — веди сам по стрелке'); return; }
+    A.pts = G.route(ids); A.i = 0;
+    let L = 0; for (let k = 1; k < A.pts.length; k++) L += Math.hypot(A.pts[k].x - A.pts[k - 1].x, A.pts[k].y - A.pts[k - 1].y);
+    this.o.toast(`🤖 Автопилот: ${n.label} · ${L < 1000 ? Math.round(L / 10) * 10 + ' м' : (L / 1000).toFixed(1) + ' км'}. Тронь джойстик — поведёшь сам`, 4500);
+  }
+  stopAuto(msg) { if (!this.auto) return; this.auto = null; if (msg) this.o.toast(msg, 2500); }
   park(quiet = false) {
     const C = this.car; if (!C) return;
+    this.auto = null;
     C.v = 0; const rec = C.rec; rec.drive = false; rec.x = C.x; rec.y = C.y; rec.dx = C.dx; rec.dy = C.dy; rec.obj = null;
     const o = this.o; if (o.inTg() && o.conf() && o.conf().tg) o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: C.dx, dy: C.dy }, park: true });
     this.sentT = performance.now();
@@ -575,7 +616,7 @@ export class Control {
   async send(off = false, now = false) {
     const o = this.o; if (!o.inTg() || !(o.conf() && o.conf().tg) || !this.player()) return;
     const t = performance.now(); if (!now && t - this.sentT < 5000) return; this.sentT = t;
-    if (off) { o.api('/api/me/pos', { off: true }); return; }
+    if (off) { const a = this.av, m = this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk'; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m } : { off: true }); return; }
     const a = this.av; if (!a) return;
     if (this.mode === 'drive' && this.car) { const C = this.car; o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: Math.round(C.dx * 1000) / 1000, dy: Math.round(C.dy * 1000) / 1000 } }); return; }
     const lab = this.veh ? this.T.label(this.veh) : null;
@@ -587,15 +628,24 @@ export class Control {
     if ((this.pollT -= dt) > 0) return; this.pollT = 5;
     fetch('/api/presence').then(r => r.ok ? r.json() : null).then(d => {
       if (!d || !Array.isArray(d.players)) return;
-      const now = performance.now(), seen = new Set();
+      const now = performance.now(), seen = new Set(), off = d.now ? Date.now() - d.now : 0, awaySeen = new Set();
       for (const p of d.players) {
-        const k = String(p.n).toLowerCase(); seen.add(k);
+        const k = String(p.n).toLowerCase();
+        if (p.m === 'away' || (p.age || 0) > 45e3) { // not reporting any more: on the way home from that spot (kr/away.js)
+          awaySeen.add(k);
+          const t0 = p.ts + off + (p.m === 'away' ? 0 : 20e3), was = p.m === 'away' ? (p.veh && p.veh.was) || 'walk' : p.m;
+          const o = this.away.get(k);
+          if (!o || o.x !== p.x || o.y !== p.y || Math.abs(o.t0 - t0) > 30e3) this.away.set(k, { n: p.n, x: p.x, y: p.y, t0, was });
+          continue;
+        }
+        seen.add(k);
         const o = this.pres.get(k);
         if (o && o.ts === p.ts) continue;
         const cur = o ? this.presPos(o, now) : { x: p.x, y: p.y };
         this.pres.set(k, { n: p.n, x0: cur.x, y0: cur.y, x: p.x, y: p.y, m: p.m, veh: p.veh, ts: p.ts, tr: now, age: p.age || 0 });
       }
       for (const k of [...this.pres.keys()]) if (!seen.has(k)) this.pres.delete(k);
+      for (const k of [...this.away.keys()]) if (!awaySeen.has(k)) this.away.delete(k);
       if (Array.isArray(d.cars)) {
         const keep = new Set();
         for (const c of d.cars) {
@@ -616,7 +666,8 @@ export class Control {
     if (!this.on || !r || !r.n) return false;
     const k = r.n.toLowerCase();
     if (this.active && k === this.myName()) return true;
-    return this.pres.has(k);
+    if (this.pres.has(k)) return true;
+    const w = this.away.get(k); return !!(w && !w.done);
   }
   items(items, inV, time, z, social) {
     if (!this.on) return;
@@ -627,9 +678,20 @@ export class Control {
       const a = this.av, look = this.o.look();
       if (inV(a.x, a.y, 4)) items.push({ y: a.y, fn: ctx => { if (a.alpha < 1) ctx.globalAlpha = Math.max(0, a.alpha); drawAvatar(ctx, a.x, a.y, look, a.dir, a.step, 0.85); ctx.globalAlpha = 1; } });
       const r = me && this.o.find(me); if (r) { social.track(r, a); r.now = this.nowText(this.mode); }
-    } else if (this.active && this.mode === 'drive') { const r = me && this.o.find(me); if (r) r.now = this.nowText('drive');
+    } else if (this.active && this.mode === 'drive') { const r = me && this.o.find(me); if (r) { r.now = this.nowText('drive'); if (this.car) social.track(r, this.car); }
     }
     this.riders = [];
+    const ms = Date.now();
+    for (const [k, w] of this.away) {
+      if (w.done || (k === me && this.active)) continue;
+      const r = this.o.find(k); if (!r) continue;
+      const f = this.A.at(w, r.home || r.h, ms);
+      if (!f) { w.done = true; continue; }
+      r.now = f.text; if (f.hidden) continue;
+      if (!inV(f.x, f.y, 4)) continue;
+      items.push({ y: f.y, fn: ctx => drawAvatar(ctx, f.x, f.y, r.look, f.dir, f.step, 0.85) });
+      social.track(r, f);
+    }
     for (const [k, o] of this.pres) {
       if (k === me && this.active) continue;
       const r = this.o.find(k); if (!r) continue;
@@ -642,12 +704,12 @@ export class Control {
         if (L > 0.5) { c.dx = (o.x - o.x0) / L; c.dy = (o.y - o.y0) / L; } else if (v.dx != null) { c.dx = v.dx; c.dy = v.dy; }
         c.v = p.moving ? L / 5 : 0; c.sp = c.v;
         this.riders.push({ r, x: c.x, y: c.y + 1.5, veh: { t: 'car' } });
-        car(c); continue;
+        social.track(r, c); car(c); continue;
       }
       if (o.m === 'ride') { // on board: a marker over the vehicle of that line nearest the reported spot
         let best = null, bd = 60;
         for (const c of this.o.life.cars) { if (!c.tl || !o.veh || c.tl.ref !== String(o.veh.line)) continue; const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
-        this.riders.push({ r, x: best ? best.x : p.x, y: best ? best.y : p.y, veh: o.veh });
+        this.riders.push({ r, x: best ? best.x : p.x, y: best ? best.y : p.y, veh: o.veh }); social.track(r, this.riders[this.riders.length - 1]);
         continue;
       }
       if (!inV(p.x, p.y, 4)) continue;
@@ -673,6 +735,12 @@ export class Control {
       const C = this.car; if (C) { ctx.strokeStyle = 'rgba(255,196,70,.95)'; ctx.lineWidth = Math.max(0.15, 2 / z); ctx.beginPath(); ctx.ellipse(C.x, C.y - 0.7, 2.9, 1.7, 0, 0, 7); ctx.stroke(); ui(C.x, C.y - 3, () => { const t = '▼ Вы'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -22, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -13); }); }
       if (c && !c.drive && z >= 2 && c.x > v.x0 - 5 && c.x < v.x1 + 5 && c.y > v.y0 - 5 && c.y < v.y1 + 10) ui(c.x, c.y - 2.4, () => { const t = '🚗 Моя'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -22, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -13); }); }
     if (!this.active) return;
+    if (this.auto && this.auto.pts && this.mode === 'drive') { // the autopilot's way
+      const P = this.auto.pts; ctx.strokeStyle = 'rgba(70,150,255,.85)'; ctx.lineWidth = Math.max(0.5, 3.5 / z); ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(this.car.x, this.car.y);
+      for (let k = this.auto.i + 1; k < P.length; k++) ctx.lineTo(P[k].x, P[k].y);
+      ctx.stroke();
+      const e = P[P.length - 1]; ctx.fillStyle = 'rgba(70,150,255,.95)'; ctx.beginPath(); ctx.ellipse(e.x, e.y, 1.4, 0.7, 0, 0, 7); ctx.fill();
+    }
     // the way ahead
     if (this.path && this.pi < this.path.length && this.mode === 'walk') {
       ctx.strokeStyle = 'rgba(255,196,70,.9)'; ctx.lineWidth = Math.max(0.35, 2.5 / z); ctx.setLineDash([1.2, 1.2]); ctx.beginPath(); ctx.moveTo(this.av.x, this.av.y);

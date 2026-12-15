@@ -348,7 +348,10 @@ export class Hangouts {
     if (!r || !r.tg) return;
     if (this.isMe(r)) return this.myCard(box);
     const me = this.o.me().player;
-    if (!this.o.demo && (!this.o.inTg() || !me || !me.home)) return;
+    if (!this.o.demo && (!this.o.inTg() || !me || !me.home)) { // not living here (yet): you can still watch them
+      if (this.o.watch) { const g = el('div', 'hg-acts hg-acts2'), b = btn('soc-a'); b.append(el('b', null, '👁'), el('span', null, 'Следить')); b.onclick = () => this.o.watch(r.n); g.style.gridTemplateColumns = '1fr'; g.appendChild(b); box.appendChild(g); }
+      return;
+    }
     const name = r.n, items = (this.mine && this.mine.items || []).filter(i => i.n === name && (i.st === 'pending' || i.st === 'accepted'));
     const grid = el('div', 'hg-acts');
     const dmB = btn('soc-a'); dmB.append(el('b', null, '💬'), el('span', null, 'Написать'));
@@ -360,6 +363,16 @@ export class Hangouts {
       grid.appendChild(b);
     }
     box.appendChild(grid);
+    if (this.o.watch || this.o.visit) { // see what they are really doing / go to them
+      const g2 = el('div', 'hg-acts hg-acts2');
+      if (this.o.watch) { const b = btn('soc-a'); b.append(el('b', null, '👁'), el('span', null, 'Следить')); b.onclick = () => this.o.watch(name); g2.appendChild(b); }
+      if (this.o.visit) {
+        const ctl = this.o.ctl && this.o.ctl(), car = ctl && ctl.myCar && ctl.myCar();
+        const b = btn('soc-a'); b.append(el('b', null, car ? '🚗' : '🧭'), el('span', null, car ? 'Поехать к ' + name : 'Пойти к ' + name));
+        b.onclick = () => { this.o.buzz('sel'); if (!this.o.visit(name)) this.o.toast('Сначала выбери дом', 2500); }; g2.appendChild(b);
+      }
+      box.appendChild(g2);
+    }
     for (const i of items) box.appendChild(this.itemRow(i));
     if (this.pick && this.pick.name === name) box.appendChild(this.picker(r));
   }

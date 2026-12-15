@@ -66,3 +66,5 @@ body.video #chatbtn, body.picking #chatbtn, body:has(#card:not([hidden])) #chatb
 .hg-need b.hi { background: #3cc47c; } .hg-need b.mid { background: var(--acc); } .hg-need b.lo { background: var(--warn); }
 .hg-dot { position: absolute; top: -6px; left: -4px; width: 22px; height: 22px; border-radius: 50%; background: #fff; font-size: 12px; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--acc); }
 @media (max-width: 500px) { #chatbtn { bottom: calc(var(--bot) + 152px); } }
+.hg-acts2 { grid-template-columns: 1fr 2fr; margin-top: 6px; }
+.hg-acts2 .soc-a span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

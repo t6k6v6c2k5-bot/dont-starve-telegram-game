@@ -124,6 +124,7 @@ canvas.addEventListener('pointermove', e => {
   const p = pointers.get(e.pointerId); if (!p) return;
   if (pointers.size === 1 && !pinchStart) {
     cam.x -= (e.clientX - p.x) / cam.z; cam.y -= (e.clientY - p.y) / cam.z; dragMoved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y);
+    if (watching && dragMoved > 24) stopWatch();
     const now = performance.now(), dt = Math.max(1, now - vel.t), a = Math.min(1, dt / 60); // px/ms, smoothed over ~60 ms
     vel.x = vel.x * (1 - a) + (e.clientX - p.x) / dt * a; vel.y = vel.y * (1 - a) + (e.clientY - p.y) / dt * a; vel.t = now;
   }
@@ -624,6 +625,12 @@ function frame(now) {
   }
   if (TIMELAPSE) timelapse(now);
   control.camera(dt); // in control mode the camera follows the character / the vehicle you ride
+  if (watching) { // "Следить": the camera keeps the player in the middle, wherever they really are
+    const a = social.cur.get(watching) || social.prev.get(watching), k = 1 - Math.exp(-dt * 4);
+    if (a) { cam.x += (a.x - cam.x) * k; cam.y += (a.y - 1.5 - cam.y) * k; watchSeen = now; }
+    else if (now - watchSeen > 4000) { const r = byName.get(('tg:' + watching).toLowerCase()); $('watch').firstChild.textContent = r && r.now ? `👁 ${r.n}: ${r.now}` : `👁 ${watching}: дома`; }
+    if (now - watchUi > 700) { watchUi = now; const r = byName.get(('tg:' + watching).toLowerCase()); if (r) $('watch').firstChild.textContent = `👁 ${r.n} · ${r.now || '…'}`; }
+  }
   clampCam();
   const z = cam.z, W = innerWidth, H = innerHeight;
   const v = { x0: cam.x - W / 2 / z, y0: cam.y - H / 2 / z, x1: cam.x + W / 2 / z, y1: cam.y + H / 2 / z };
@@ -1079,7 +1086,7 @@ const me = { conf: null, member: false, player: null, channel: null };
 const inTg = () => !!(tg && tg.initData);
 async function api(path, body = {}) {
   try {
-    const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: tg && tg.initData, ...body }) });
+    const r = await fetch(path, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData: tg && tg.initData, ...body }) });
     return { ok: r.ok, status: r.status, d: await r.json().catch(() => ({})) };
   } catch (e) { return { ok: false, status: 0, d: {} }; }
 }
@@ -1087,8 +1094,28 @@ const routine = new Routine();
 const social = new Social({ api, me: () => me, inTg, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 const DEMO_LIFE = params.has('demo_life'); // canned chat + two hangouts near the camera, for screenshots outside Telegram
 const chat = new Chat({ api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
+// "Следить" from a player's card: the camera follows them; a drag or ✕ stops it
+let watching = null, watchSeen = 0, watchUi = 0;
+{ const w = document.createElement('div'); w.id = 'watch'; w.className = 'panel'; w.hidden = true; w.innerHTML = '<span></span><button aria-label="Не следить">✕</button>'; document.body.appendChild(w);
+  const st = document.createElement('style'); st.textContent = '#watch{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top, 0px) + 64px);max-width:calc(100% - 24px);display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:var(--sh);z-index:6}#watch span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#watch button{width:28px;height:28px;border-radius:50%;padding:0;background:rgba(22,26,48,.08);color:var(--ink)}body.ctl #watch{display:none}'; document.head.appendChild(st);
+  w.lastChild.onclick = () => stopWatch(); }
+function startWatch(name) {
+  watching = String(name).toLowerCase(); watchSeen = performance.now(); watchUi = 0;
+  const r = byName.get(('tg:' + name).toLowerCase()); $('watch').firstChild.textContent = '👁 ' + (r ? r.n : name); $('watch').hidden = false;
+  closeCard(); if (cam.z < 3.5) cam.z = 4.5; buzz('sel');
+  if (r && r.home && !social.cur.get(watching)) { const h = r.home; cam.x = h.ex; cam.y = h.ey; } // at home (or out of sight): start at the house
+}
+function stopWatch() { watching = null; $('watch').hidden = true; }
+// "К игроку": go there yourself, on foot, by marshrutka or in your car — to where they are now, or to their house
+function visitPlayer(name) {
+  const k = String(name).toLowerCase(), r = byName.get(('tg:' + name).toLowerCase()); if (!r) return false;
+  const a = social.cur.get(k) || social.prev.get(k), h = r.home;
+  const p = a ? { x: a.x, y: a.y, label: r.n } : h ? { x: h.ex + (h.nx || 0) * 3, y: h.ey + (h.ny || 0) * 3, label: 'дом ' + r.n } : null;
+  if (!p) return false;
+  const ok = control.travelTo(p); if (ok) closeCard(); return ok;
+}
 const control = new Control({ life, cam, canvas, toast, buzz, api, me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
-const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
+const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
   try { me.conf = await fetch('/api/config').then(r => r.json()); } catch (e) { me.conf = { tg: false }; }
