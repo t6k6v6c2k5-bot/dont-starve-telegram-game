@@ -103,7 +103,7 @@ export class Life {
       w.x = p.x - p.dy * w.side; w.y = p.y + p.dx * w.side; w.dx = p.dx * w.dirn; w.dy = p.dy * w.dirn;
     }
     // cars and marshrutkas
-    const wantC = z >= 1.2 ? Math.min(110, Math.round(area / 650) + 10) : 0;
+    const wantC = z >= 1.2 ? Math.round(Math.min(120, (Math.round(area / 650) + 10) * (this.density || 1))) : 0;
     if (this.cars.length < wantC) {
       const routes = this.routesNear(v, ['pri', 'sec', 'ter', 'res']);
       const major = routes.filter(r => r.cls !== 'res');

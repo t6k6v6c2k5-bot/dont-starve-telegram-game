@@ -597,6 +597,7 @@ function frame(now) {
   frame.missing = missing;
 
   // ---- living layer
+  { const hr = kyivHour(); life.density = hr < 5 ? 0.3 : hr < 6.5 ? 0.55 : hr < 9.5 ? 1.35 : hr < 16.5 ? 1 : hr < 19.5 ? 1.35 : hr < 22 ? 0.85 : 0.5; } // rush hours and the empty night streets
   life.update(dt, v, z, now);
   const items = [], lampsVis = [], smokeSrc = [], winLights = [], cutaways = [];
   const tilesV = z >= VEC_MIN ? tilesIn(v.x0 - 20, v.y0 - 10, v.x1 + 20, v.y1 + 140).map(([i, j]) => getTile(i, j)).filter(Boolean) : [];
@@ -733,6 +734,14 @@ function frame(now) {
       ctx.fillStyle = `rgba(255,236,190,${night})`; ctx.fillRect(lx - 0.35, ly, 0.7, 0.25);
     }
     for (const c of life.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
+    // the steelworks at night: floodlit stacks, the plume lit orange from below, red aviation lights blinking on the tall ones
+    for (const [x, y, hgt, big] of smokeSrc) { if (!big) continue;
+      const top = y - hgt * K, blink = Math.floor(time * 0.9 + x * 0.01) % 2 === 0;
+      ctx.globalAlpha = 0.3 * night; ctx.drawImage(redGlow(1), x - hgt * 0.25, top - hgt * 0.22, hgt * 0.5, hgt * 0.3); // the plume's underside lit orange
+      ctx.globalAlpha = 0.45 * night; ctx.drawImage(redGlow(1), x - 8, y - 4, 16, 6); // floodlights at the foot
+      if (hgt >= 30 && blink) { ctx.globalAlpha = night; ctx.fillStyle = '#ff2a1a'; ctx.fillRect(x - 0.35, top - 0.5, 0.7, 0.5); ctx.globalAlpha = 0.6 * night; ctx.drawImage(redGlow(), x - 3, top - 3, 6, 6); }
+    }
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     for (const { r, h } of cutaways) { ctx.globalAlpha = 0.85 * night; drawRoomOnWall(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h); }
     ctx.globalAlpha = 1;
@@ -807,6 +816,14 @@ function atmosphere(W, H, z, night, tilesV, now) {
       g.addColorStop(0, `rgba(165,118,96,${(0.16 * (0.5 + 0.5 * D) + 0.05) * I})`); g.addColorStop(0.6, `rgba(168,124,100,${0.09 * I})`); g.addColorStop(1, `rgba(176,120,90,${0.04 * I})`);
       g0.fillStyle = g; g0.fillRect(0, 0, w, h);
     }
+    // dusk: the sky behind the haze goes peach and lilac while the lamps come on
+    const DU = Math.sin(Math.PI * Math.min(1, N * 1.15));
+    if (DU > 0.05 && N < 0.97) {
+      g = g0.createLinearGradient(0, 0, 0, h * 0.7);
+      g.addColorStop(0, `rgba(255,150,112,${0.26 * DU})`); g.addColorStop(0.45, `rgba(214,140,170,${0.12 * DU})`); g.addColorStop(1, 'rgba(160,130,190,0)');
+      g0.fillStyle = g; g0.fillRect(0, 0, w, h * 0.7);
+      g0.fillStyle = `rgba(120,96,170,${0.07 * DU})`; g0.fillRect(0, 0, w, h);
+    }
     // the private sector: blue wood and coal smoke lying low between the houses
     if (PV > 0.02) {
       g = g0.createLinearGradient(0, h * 0.2, 0, h);
@@ -827,6 +844,11 @@ function atmosphere(W, H, z, night, tilesV, now) {
   }
 }
 
+function redGlow(orange = 0) {
+  const k = orange ? 'co' : 'cr'; if (redGlow[k]) return redGlow[k];
+  const c = redGlow[k] = mkCanvas(32, 32), g = c.getContext('2d'), rg = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  rg.addColorStop(0, orange ? 'rgba(255,140,50,.8)' : 'rgba(255,60,40,.9)'); rg.addColorStop(1, orange ? 'rgba(255,110,40,0)' : 'rgba(255,40,30,0)'); g.fillStyle = rg; g.fillRect(0, 0, 32, 32); return c;
+}
 function gradeLayer(W, H, night) {
   const nb = Math.round(night * 8), key = W + 'x' + H + ':' + nb;
   if (gradeLayer.key === key) return gradeLayer.c;

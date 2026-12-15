@@ -1,6 +1,7 @@
 // Vehicles as small polygonal models in the oblique projection (z up = -y * K): any heading, real proportions.
 // Body box, tapered glass house, wheels, lights, plates; marshrutka, bus, truck, trolleybus with its two poles,
 // tram, and the Patrol Police (white with the blue band and the light bar).
+import { drawHeavy } from './heavy.js';
 import { drawCarBody, drawPolicePrius, drawLightBar, CAR_MODELS, MODEL_DIMS } from './cars.js';
 const K = 0.8;
 const DARK = '#1f262e';
@@ -135,12 +136,10 @@ function lightBar(ctx, c, f1, r1, z, now) {
     if (on) { ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 3.2); g.addColorStop(0, col + 'aa'); g.addColorStop(1, col + '00'); ctx.fillStyle = g; ctx.fillRect(p[0] - 3.2, p[1] - 3.2, 6.4, 6.4); ctx.globalCompositeOperation = 'source-over'; }
   }
 }
-function marshrutka(ctx, c, night) { // Bogdan / Sprinter-type marshrutka, yellow and white
-  const L = 7.2, W = 1.15, col = '#f2c230';
-  shadowOf(ctx, c, L, W + 0.1); wheels(ctx, c, L, W, 0.42);
-  block(ctx, c, L / 2, -L / 2, W, L / 2 - 0.2, -L / 2, W, 0.35, 1.25, col, null);
-  block(ctx, c, L / 2 - 0.2, -L / 2, W, L / 2 - 0.9, -L / 2, W * 0.97, 1.25, 2.75, f => f.kind === 'side' ? shade('#f4f4ef', f.lit) : '#2f3d4b', '#eef2f5', { glass: 4 });
-  lamps(ctx, c, L, W, 0.8, night, c.v !== undefined && c.v < 2);
+function marshrutka(ctx, c, night) { // Bogdan A092 on the Isuzu chassis, in the city's yellow
+  shadowOf(ctx, c, 7.05, 1.2);
+  ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 'a092', c); ctx.restore();
+  lamps(ctx, c, 7.05, 1.0, 0.8, night, c.v !== undefined && c.v < 2);
 }
 function truck(ctx, c, night) {
   const L = 7.6, W = 1.2;
@@ -149,33 +148,18 @@ function truck(ctx, c, night) {
   block(ctx, c, L / 2, 1.2, W, L / 2 - 0.3, 1.3, W * 0.95, 0.5, 2.5, f => f.kind === 'side' ? shade('#3a6ea5', f.lit) : '#30404f', '#eef2f5', { glass: 1 });
   lamps(ctx, c, L, W, 0.8, night, false);
 }
-// trolleybus: 12 m body, two current-collector poles up to the pair of contact wires at 5.8 m
+// trolleybus: LAZ E183, 12 m, its two poles trailing back and up to the pair of contact wires at 5.8 m
 function trolleybus(ctx, c, night) {
-  const L = 12, W = 1.25, col = '#f1f1ec';
-  shadowOf(ctx, c, L, W + 0.1); wheels(ctx, c, L, W, 0.5);
-  block(ctx, c, L / 2, -L / 2, W, L / 2, -L / 2, W, 0.35, 1.1, '#2f6db5', null);   // blue skirt
-  block(ctx, c, L / 2, -L / 2, W, L / 2 - 0.15, -L / 2 + 0.1, W, 1.1, 2.95, f => f.kind === 'side' ? shade(col, f.lit) : '#2c3946', '#e8edf2', { glass: 6 });
-  block(ctx, c, 1.5, -2.5, W * 0.7, 1.4, -2.4, W * 0.6, 2.95, 3.35, '#9aa3ab', '#eef2f5'); // roof equipment
-  // poles: hinged at the back of the roof, sprung up and forward to the wires above the lane
-  ctx.strokeStyle = '#22272c'; ctx.lineWidth = 0.09;
-  for (const b of [-0.3, 0.3]) {
-    const base = S(G(c, -2.6, b * 0.6), 3.35), tip = S(G(c, 2.4, b), 5.8);
-    ctx.beginPath(); ctx.moveTo(...base); ctx.lineTo(...tip); ctx.stroke();
-  }
-  lamps(ctx, c, L, W, 0.9, night, c.v !== undefined && c.v < 2);
+  shadowOf(ctx, c, 12, 1.35);
+  ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 'laz', c); ctx.restore();
+  lamps(ctx, c, 12, 1.05, 0.9, night, c.v !== undefined && c.v < 2);
 }
-export function drawTramModel(ctx, t) { // a Tatra-type tram, 15 m, with its pantograph to the single wire
-  const c = { x: t.x, y: t.y, dx: t.dx, dy: t.dy }, L = 15, W = 1.25, col = t.col ? '#d8b23a' : '#c4372f';
-  shadowOf(ctx, c, L, W + 0.1);
-  block(ctx, c, L / 2, -L / 2, W, L / 2, -L / 2, W, 0.35, 1.5, col, null);
-  block(ctx, c, L / 2, -L / 2, W, L / 2 - 0.3, -L / 2 + 0.3, W * 0.95, 1.5, 3.1, f => f.kind === 'side' ? shade('#efe6cf', f.lit) : '#33404e', '#dfe5ea', { glass: 6 });
-  ctx.strokeStyle = '#22272c'; ctx.lineWidth = 0.1;
-  const a = S(G(c, 0.5, 0), 3.1), b = S(G(c, 1.3, 0), 4.6), d = S(G(c, -0.3, 0), 4.6), e = S(G(c, 0.5, 0), 5.8);
-  ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...e); ctx.lineTo(...d); ctx.lineTo(...a); ctx.stroke();
+export function drawTramModel(ctx, t) { // Tatra T3SU, 14 m, cream and red, the pantograph to the single wire
+  const c = { x: t.x, y: t.y, dx: t.dx, dy: t.dy }, L = 14;
+  shadowOf(ctx, c, L, 1.35);
+  ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 't3', c); ctx.restore();
   // the driver in the front cab window (a woman in a red-orange vest, as most Kryvyi Rih tram drivers), passengers inside
-  const dr = S(G(c, L / 2 - 1.0, 0), 2.2); ctx.fillStyle = '#e8c3a0'; ctx.fillRect(dr[0] - 0.16, dr[1] - 0.32, 0.32, 0.3); ctx.fillStyle = '#e0602a'; ctx.fillRect(dr[0] - 0.24, dr[1] - 0.03, 0.48, 0.35);
-  ctx.fillStyle = 'rgba(40,40,46,.55)';
-  for (let k = 0; k < 5; k++) if (((t.seed || 7) >> k) & 1) { const pp = S(G(c, L / 2 - 3 - k * 2.3, (k % 2 ? 0.6 : -0.6)), 2.4); ctx.fillRect(pp[0] - 0.15, pp[1] - 0.25, 0.3, 0.3); }
+  if (!(c.dy > 0.02)) return; const dr = S(G(c, L / 2 - 1.0, 0), 2.2); // only through the windscreen we see ctx.fillStyle = '#e8c3a0'; ctx.fillRect(dr[0] - 0.16, dr[1] - 0.32, 0.32, 0.3); ctx.fillStyle = '#e0602a'; ctx.fillRect(dr[0] - 0.24, dr[1] - 0.03, 0.48, 0.35);
 }
 // a patrol officer: navy uniform, cap, reflective stripes; facing the car window when talking
 export function drawOfficer(ctx, o, now) {

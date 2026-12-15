@@ -353,6 +353,16 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
     }
   } else {
     for (const w of walls) wallDetails(ctx, b, w, wallH, s, true, litFrac);
+    if (b.kind === 'ind' && s >= 1) for (const w of walls) { // sodium floodlights on the workshop walls, the night shift is on
+      if (w.inner || w.L < 8) continue;
+      const ux = (w.x2 - w.x1) / w.L, uy = (w.y2 - w.y1) / w.L, zl = Math.min(wallH - 0.8, 7);
+      for (let t = 5; t < w.L - 2; t += 14) {
+        const x = w.x1 + ux * t, y = w.y1 + uy * t - zl * K;
+        ctx.fillStyle = 'rgba(255,170,80,.22)'; ctx.beginPath(); ctx.moveTo(x - 0.3, y); ctx.lineTo(x + 0.3, y); ctx.lineTo(x + 3, y + (zl - 0.2) * K); ctx.lineTo(x - 3, y + (zl - 0.2) * K); ctx.fill(); // the cone down the wall
+        ctx.fillStyle = '#ffd08a'; ctx.fillRect(x - 0.35, y - 0.2, 0.7, 0.35);
+      }
+      if ((b.seed >>> 4) % 3 === 0 && w.L > 14) { const t = w.L * 0.4, x = w.x1 + ux * t, y = w.y1 + uy * t; ctx.fillStyle = 'rgba(255,150,60,.55)'; ctx.fillRect(x - 2, y - 4.5 * K, 4, 4.5 * K); } // an open shop gate, the hot work inside
+    }
   }
   if (b.lm) drawLandmarkOverlay(ctx, b, walls, s, emi);
   if (emi) return;

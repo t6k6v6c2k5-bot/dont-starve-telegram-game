@@ -99,7 +99,7 @@ function topZ(M, a) {
 
 // draw in the car's local frame: x along +dx, y; the caller sets ctx so that world = (cx, cy) at origin
 export function drawCarBody(ctx, model, c, col, opts = {}) {
-  const M = MODELS[model] || MODELS.lanos, dx = c.dx, dy = c.dy;
+  const M = typeof model === 'object' ? model : MODELS[model] || MODELS.lanos, dx = c.dx, dy = c.dy;
   const P = (a, b, z) => [dx * a - dy * b, dy * a + dx * b - z * K];
   const vis = (na, nb, nz) => (dy * na + dx * nb) * VY + nz * VZ;           // > 0: turned to the camera
   const lit = (na, nb, nz) => { const wx = dx * na - dy * nb, wy = dy * na + dx * nb, L = Math.hypot(wx, wy, nz) || 1; return 0.7 + 0.34 * Math.max(0, (wx * SX + wy * SY + nz * SZ) / L) - 0.1 * Math.max(0, -nz / L); };
@@ -114,16 +114,16 @@ export function drawCarBody(ctx, model, c, col, opts = {}) {
     for (let k = 0; k < nr - 1; k++) {
       const p = [[a0, ...R0[k]], [a0, ...R0[k + 1]], [a1, ...R1[k + 1]], [a1, ...R1[k]]];
       // normal = (p1 - p0) x (p3 - p0), oriented outward from the car's axis
-      const ux = p[1][0] - p[0][0], uy = p[1][1] - p[0][1], uz = p[1][2] - p[0][2];
-      const vx = p[3][0] - p[0][0], vy = p[3][1] - p[0][1], vz = p[3][2] - p[0][2];
-      // the ring runs right -> crown -> left and the stations run front -> back, so -(u x v) points outward
-      const na = -(uy * vz - uz * vy), nb = -(uz * vx - ux * vz), nz = -(ux * vy - uy * vx);
+      // Newell normal of the (possibly twisted) quad = cross of its diagonals; outward for this winding
+      const d1 = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]], d2 = [p[3][0] - p[1][0], p[3][1] - p[1][1], p[3][2] - p[1][2]];
+      const na = -(d1[1] * d2[2] - d1[2] * d2[1]), nb = -(d1[2] * d2[0] - d1[0] * d2[2]), nz = -(d1[0] * d2[1] - d1[1] * d2[0]);
+      if (Math.hypot(na, nb, nz) < 1e-6) continue;
       if (vis(na, nb, nz) <= 0.001) continue;
       let fill;
-      const zone = k < 2 || k > 5 ? 'low' : k === 2 || k === 5 ? 'side' : 'top';
+      const zone = (M.zones || ['low', 'low', 'side', 'top'])[k < 4 ? k : 7 - k];
       if (zone === 'low') fill = shade(col, lit(na, nb, nz) * (k === 0 || k === 7 ? 0.92 : 1));
       else if (zone === 'side') fill = sideK === 'g' ? shade(glass, 0.9 + 0.3 * lit(na, nb, nz)) : shade(col, lit(na, nb, nz));
-      else fill = top === 'w' || top === 'g' ? shade(nz > 0.6 * Math.hypot(na, nb, nz) ? glassHi : glass, lit(na, nb, nz)) : roofCol && top === 'r' ? roofCol : shade(col, lit(na, nb, nz) * 1.02);
+      else fill = top === 'w' || top === 'g' ? shade(nz > 0.6 * Math.hypot(na, nb, nz) ? glassHi : glass, lit(na, nb, nz)) : top === 'd' ? '#15181b' : roofCol && top === 'r' ? roofCol : shade(top === 'r' && M.roofCol ? M.roofCol : col, lit(na, nb, nz) * 1.02);
       const ctr = p.reduce((s, q) => [s[0] + q[0] / 4, s[1] + q[1] / 4, s[2] + q[2] / 4], [0, 0, 0]);
       faces.push({ pts: p.map(q => P(q[0], q[1], q[2])), d: (dy * ctr[0] + dx * ctr[1]) * VY + ctr[2] * VZ, fill });
     }
@@ -132,7 +132,7 @@ export function drawCarBody(ctx, model, c, col, opts = {}) {
   for (const [i, sg] of [[0, 1], [M.st.length - 1, -1]]) {
     if (vis(sg, 0, 0) <= 0) continue;
     const a = M.st[i][0];
-    faces.push({ pts: rings[i].map(q => P(a, q[0], q[1])), d: dy * a * VY + 0.6 * VZ, fill: shade(col, lit(sg, 0, 0) * 0.95) });
+    faces.push({ pts: rings[i].map(q => P(a, q[0], q[1])), d: dy * a * VY + (rings[i].reduce((t, q) => t + q[1], 0) / rings[i].length) * VZ, fill: shade(col, lit(sg, 0, 0) * 0.95) });
   }
   faces.sort((f, g) => f.d - g.d);
   // far wheels first (they peek out under the sill)
@@ -146,6 +146,11 @@ export function drawCarBody(ctx, model, c, col, opts = {}) {
   for (const a of M.axles) { if (nearSide !== 1) wheel(a, 1); if (nearSide !== -1) wheel(a, -1); }
   ctx.lineWidth = 0.025; ctx.lineJoin = 'round';
   for (const f of faces) { ctx.fillStyle = ctx.strokeStyle = f.fill; ctx.beginPath(); ctx.moveTo(f.pts[0][0], f.pts[0][1]); for (let k = 1; k < f.pts.length; k++) ctx.lineTo(f.pts[k][0], f.pts[k][1]); ctx.closePath(); ctx.fill(); ctx.stroke(); } // the stroke closes hairline seams between faces
+  if (M.heavy) { // buses, trolleybuses, trams: their own livery decals, no car lamps or plates
+    const sideDecal = (sgn, poly, fill) => { ctx.fillStyle = fill; ctx.beginPath(); poly.forEach(([a, z], k) => { const q = P(a, sgn * (sideW(M, a, z) + 0.012), z); k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fill(); };
+    const endDecal = (a, poly, fill) => { ctx.fillStyle = fill; ctx.beginPath(); poly.forEach(([b, z], k) => { const q = P(a, b, z); k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fill(); };
+    return { sideDecal, endDecal, sides: [rightVis ? 1 : 0, leftVis ? -1 : 0].filter(Boolean), frontVis, rearVis, P, M, wheel, nearSide };
+  }
 
   // decals on a side: polygon given in (a, z), pushed onto the side surface
   const sideDecal = (sgn, poly, fill) => {
