@@ -68,7 +68,7 @@ body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,bod
 #ctl-bar button.sec{background:rgba(22,26,48,.07);color:var(--ink)}
 #ctl-bar button.on{background:var(--acc);color:var(--ink)}
 #ctl-bar button.car{background:var(--ink);color:#fff}
-body.ctl-drive #ctl-bar [data-k=home]{display:none}
+body.ctl-drive #ctl-bar [data-k=home],body.ctl-drive #ctl-bar [data-k=joy]{display:none}
 #ctl-nav{position:fixed;left:50%;top:calc(var(--top, 0px) + 64px);transform:translateX(-50%);padding:7px 14px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:var(--sh)}
 #ctl-nav i{display:inline-block;font-style:normal;margin-right:6px;transition:transform .2s}
 #ctl-sheet{left:10px;right:10px;bottom:calc(var(--bot) + 54px);padding:12px 14px;max-height:46vh;overflow:auto}
