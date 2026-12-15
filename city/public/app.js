@@ -1301,7 +1301,7 @@ $('card-edit').onclick = () => { closeCard(); editMyLook(); };
 $('join-look').onclick = () => openAvatarEditor({ look: draft.look, onDone: lk => { draft.look = lk; updateMeBtn(); } });
 function editMyLook() {
   const p = me.player; if (!p) return openJoin();
-  openAvatarEditor({ look: cleanLook(p.look), doneText: 'Сохранить', onDone: async lk => { draft.name = p.name; draft.look = lk; const r = await saveMe(); if (!r.ok) { buzz('err'); return errText(r.d); } buzz('ok'); } });
+  openAvatarEditor({ look: cleanLook(p.look), doneText: 'Сохранить', onDone: async lk => { const was = { name: draft.name, look: draft.look }; draft.name = p.name; draft.look = lk; const r = await saveMe(); if (!r.ok) { Object.assign(draft, was); buzz('err'); return errText(r.d); } buzz('ok'); } }); // a failed save leaves the draft as it was
 }
 if (params.get('editor')) openAvatarEditor({ look: draft.look, onDone: lk => { draft.look = lk; updateMeBtn(); } }); // debug: straight into the editor
 $('card-move').onclick = () => { closeCard(); openJoin(); };
