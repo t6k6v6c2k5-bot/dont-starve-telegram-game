@@ -137,6 +137,24 @@ def ring_xy(ring):
     return [proj(lon, lat) for lon, lat in ring]
 
 
+def road_width(t):
+    """class and carriageway width; one half of a dual carriageway is a one-way of its own lanes, so the median survives"""
+    cls, wid = ROAD[t["highway"]]
+    if t.get("highway") == "service" and t.get("service") in ("parking_aisle", "drive-through"):
+        wid = 3.6
+    lanes = None
+    try:
+        lanes = int(str(t.get("lanes", "")).split(";")[0]) if t.get("lanes") else None
+    except ValueError:
+        pass
+    oneway = t.get("oneway") in ("yes", "1", "true", "-1") and t.get("junction") not in ("roundabout", "circular")
+    if oneway and cls in ("pri", "sec", "ter"):
+        wid = lanes * 3.3 if lanes else {"pri": 7.5, "sec": 7.0, "ter": 6.5}[cls]
+    elif lanes:
+        wid = max(wid, lanes * 3.3)
+    return cls, wid
+
+
 def to_poly(rings):
     polys = []
     for r in rings:
@@ -190,6 +208,7 @@ def enc(coords, ox, oy, closed=False):
 
 
 SAT_BLD = {}
+SAT_ROOF = {}
 
 
 def num(v):
@@ -215,7 +234,7 @@ def tiles_for_bounds(b, m=0):
 
 
 # ---------------------------------------------------------------- main
-OLDTOWN = [(14400, 24300, 700), (15098, 25033, 450), (13318, 23168, 500), (10696, 23387, 450)]
+OLDTOWN = [(14400, 24300, 700), (15098, 25033, 450), (13318, 23168, 500), (10696, 23387, 450), (18950, 23000, 1000)]  # + old Dovhyntseve
 
 
 def main(src, out):
@@ -224,6 +243,10 @@ def main(src, out):
     sat_dir = os.environ.get("SAT_DATA", "")
     SAT_BLD = json.load(open(os.path.join(sat_dir, "sat_bld.json"))) if sat_dir else {}
     SAT_TREES = json.load(open(os.path.join(sat_dir, "trees.json"))) if sat_dir else []
+    global SAT_ROOF
+    rp_ = os.path.join(sat_dir, "sat_roof.json") if sat_dir else ""
+    SAT_ROOF = json.load(open(rp_)) if rp_ and os.path.exists(rp_) else {}
+    print("satellite roofs", len(SAT_ROOF))
     print("satellite buildings", len(SAT_BLD), "trees", len(SAT_TREES))
     tiles = defaultdict(lambda: {"a": [], "r": [], "l": [], "w": [], "b": [], "p": [], "n": [], "g": [], "s": [], "f": [], "bx": [], "tr": []})
     names = defaultdict(dict)
@@ -321,18 +344,17 @@ def main(src, out):
                 split_roads.append({"tags": r["tags"], "pts": cur}); cur = [pts[k]]
         split_roads.append({"tags": r["tags"], "pts": cur})
     print("road pieces after junction cuts", len(raw["roads"]), "->", len(split_roads))
+    named_lines, named_names = [], []
+    for r in raw["roads"]:
+        nm_ = r["tags"].get("name") or r["tags"].get("name:uk")
+        if nm_ and ROAD[r["tags"]["highway"]][0] in ("pri", "sec", "ter", "res", "svc", "liv", "ped"):
+            named_lines.append(LineString([proj(*p) for p in r["pts"]])); named_names.append(nm_)
+    named_tree = STRtree(named_lines)
     for r in split_roads:
         t = r["tags"]
-        cls, wid = ROAD[t["highway"]]
+        cls, wid = road_width(t)
         if t.get("tunnel") in ("yes", "building_passage") and cls in ("foot", "path", "svc"):
             continue
-        if t.get("highway") == "service" and t.get("service") in ("parking_aisle", "drive-through"):
-            wid = 3.6
-        if t.get("lanes"):
-            try:
-                wid = max(wid, int(t["lanes"]) * 3.3)
-            except ValueError:
-                pass
         ow = t.get("oneway") in ("yes", "1", "true", "-1") or t.get("junction") in ("roundabout", "circular")
         pts_ = r["pts"][::-1] if t.get("oneway") == "-1" else r["pts"]
         ln = LineString([proj(*p) for p in pts_]).simplify(0.4)
@@ -378,7 +400,7 @@ def main(src, out):
         return c.x + dx / d * (w / 2 + extra), c.y + dy / d * (w / 2 + extra)
     all_road_geoms, axis_lines = [], []
     for r in raw["roads"]:
-        cls, wid = ROAD[r["tags"]["highway"]]
+        cls, wid = road_width(r["tags"])
         if cls in ("pri", "sec", "ter", "res", "svc"):
             axis_lines.append((LineString([proj(*p) for p in r["pts"]]), wid))
         if cls in ("pri", "sec", "ter", "res", "svc", "ped"):
@@ -536,6 +558,9 @@ def main(src, out):
                     levels = (3 if v < 3.8 else 4) if short_side >= 13 and v < 4.6 else 5
                 else:
                     levels = 9 if v < 11 else 12 if v < 13 else 14 if v < 15 else 16
+                sr0 = SAT_ROOF.get(str(ri))
+                if levels >= 5 and sr0 is not None and sr0[0] > 22 and (a < 800 or long_side / max(short_side, 1) > 2.5):
+                    levels = 2  # a red tin roof on a long low barracks: the shadow lied
             elif kind == "ind":
                 levels = max(1, min(6, round(v / 1.6)))
             elif kind in ("house", "dacha"):
@@ -560,6 +585,11 @@ def main(src, out):
                 levels = 2 if a < 1500 else 3
             else:
                 levels = 1
+        # a 4+ storey block with a street address and no shop/office on it is housing, whatever the land use says
+        if kind == "com" and levels >= 4 and t.get("addr:housenumber") and not (t.get("shop") or t.get("office") or t.get("amenity")) and bt in ("yes", "residential", None):
+            kind = "apt"
+        if kind in ("house", "dacha") and a < 60:
+            levels = min(levels, 2)
         if kind == "apt" and levels <= 2 and a < 300:
             kind = "house"
         # height in decimetres
@@ -571,6 +601,7 @@ def main(src, out):
             hgt = round(max(8, min(25, math.sqrt(a) * 0.8)) * 10)
         elif kind == "church":
             hgt = 120
+            levels = min(levels, 3)  # a nave, not a tower of flats
         else:
             hgt = round((levels * 3 + (0.8 if kind != "house" else 1.6)) * 10)
         roof = 1 if kind in ("house", "dacha", "shed") and rect > 0.8 and short_side < 14 else 0
@@ -579,9 +610,21 @@ def main(src, out):
             roof = 0
         elif rs in ("hipped", "gabled") and rect > 0.85 and short_side < 18:
             roof = 1 | (4 if rs == "hipped" else 0)
-        # the old towns (Sotsmisto, the centre, Dovhyntseve): low apartment blocks there are stalinkas under hipped roofs
-        if kind == "apt" and 2 <= levels <= 5 and not rs and any(math.hypot(rp.x - ox_, rp.y - oy_) < r_ for ox_, oy_, r_ in OLDTOWN):
-            roof = 1 | 4 | 8
+        elif rs == "hipped" and kind in ("apt", "house", "com", "school", "hosp"):
+            roof = 1 | 4 | 8  # L/U-shaped or deep: the polygon hip roof
+        sr = SAT_ROOF.get(str(ri))
+        if not rs and kind in ("apt", "com", "school", "hosp") and levels <= 5:
+            if sr is not None:
+                # what the satellite sees: a coloured roof (tin, tiles, red slate) or a ridge (two halves lit differently) is pitched;
+                # dark or grey bitumen with vent boxes is flat - most of Sotsmisto's khrushchevkas
+                if sr[0] > 22 or sr[1] > 15:
+                    roof = 1 | 4 | 8 if (rect <= 0.85 or short_side >= 14 or long_side / max(short_side, 1) < 2.2) else 1
+                else:
+                    roof = 0
+            elif kind == "apt" and 2 <= levels <= 5 and any(math.hypot(rp.x - ox_, rp.y - oy_) < r_ for ox_, oy_, r_ in OLDTOWN):
+                roof = 1 | 4 | 8  # no picture: the old towns' low blocks are stalinkas under hipped roofs
+        if kind in ("house", "dacha") and roof & 1 and not rs and long_side / max(short_side, 1) < 1.6:
+            roof |= 4  # the private sector is mostly four-slope (hipped) roofs, gables on long narrow houses
         variant = h32("v", idx) % 8
         flags = roof
         i, j = tile_of(rp.x, rp.y)
@@ -643,7 +686,13 @@ def main(src, out):
             bcol = "#a85a40"
         if len(bcol) == 7 and bcol[0] == "#":
             tiles[(i, j)].setdefault("bc", []).append([bi, bcol])
-        hn, hs = (t.get("addr:housenumber") or "")[:10], (t.get("addr:street") or "")[:40]
+        hn, hs = (t.get("addr:housenumber") or "")[:10], (t.get("addr:street") or t.get("addr:place") or "")[:40]
+        if hn and not hs:  # a number without a street: the nearest named street within 60 m is the one it is on
+            best_d = 60
+            for m in named_tree.query(rp.buffer(60)):
+                dd = named_lines[m].distance(rp)
+                if dd < best_d:
+                    best_d, hs = dd, named_names[m][:40]
         if hn:
             tiles[(i, j)].setdefault("ad", []).append([bi, hn, hs])
             if hs:
@@ -659,7 +708,7 @@ def main(src, out):
                     n_ents[1] += 1 if ref else 0
         bld_geoms.append(p)
         nm = t.get("name") or t.get("name:uk")
-        if nm and bt not in ("house", "apartments", "garages", "garage", "service", "ruins", "roof", "detached") and kind not in ("shed", "garage", "svc") and a > 150 and not nm.isdigit():
+        if nm and bt not in ("house", "apartments", "garages", "garage", "service", "ruins", "roof", "detached") and kind not in ("shed", "garage", "svc", "church") and a > 150 and not nm.isdigit():
             tiles[(i, j)]["s"].append([round((rp.x - ox) * Q), round((rp.y - oy) * Q), nm[:28], 7])
         if t.get("man_made") == "mineshaft":
             bld_landmarks.append(("headframe", rp.x, rp.y))
@@ -697,6 +746,7 @@ def main(src, out):
     for kind, x, y in bld_landmarks:
         i, j = tile_of(x, y)
         tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), h32("lm", x, y) % 256])
+    chim_xy = [proj(q["lon"], q["lat"]) for q in raw["pois"] if q["tags"].get("man_made") == "chimney" and not q["tags"].get("height")]
     for poi in raw["pois"]:
         t = poi["tags"]
         x, y = proj(poi["lon"], poi["lat"])
@@ -827,8 +877,12 @@ def main(src, out):
                 except ValueError:
                     hgt = 0
                 if not hgt:
+                    # stacks standing together share one height (a hashed cell); a row of five or more is a row of low process stacks
                     lu_c = landuse_at(Point(x, y))
-                    hgt = (60 + h32("ch", x, y) % 60) if lu_c in ("ind", "quarry") else (24 + h32("ch", x, y) % 12)
+                    cx_, cy_ = int(x // 60), int(y // 60)
+                    near = sum(1 for (qx, qy) in chim_xy if abs(qx - x) < 60 and abs(qy - y) < 60)
+                    hh = h32("ch", cx_, cy_)
+                    hgt = (30 + hh % 15 if near >= 5 else 60 + hh % 60) if lu_c in ("ind", "quarry") else (24 + hh % 12)
             tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), hgt])
 
     # ---- linear details: fences, walls, hedges, tree rows, power lines, pipelines

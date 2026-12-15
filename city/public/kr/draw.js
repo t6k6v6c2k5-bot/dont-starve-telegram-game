@@ -516,7 +516,7 @@ function wallDetails(ctx, b, w, wallH, s, emi, litFrac) {
     return;
   }
   const apt = kind === 'apt' || kind === 'hosp' || kind === 'school' || kind === 'com';
-  const floorH = 3, nf = Math.max(1, b.lv);
+  const floorH = 3, nf = Math.max(1, Math.min(b.lv, Math.floor((wallH - 0.5) / floorH))); // never windows above the eaves
   const bay = kind === 'school' ? 3.6 : kind === 'house' || kind === 'dacha' ? 2.6 : 3.1;
   const nb = Math.max(1, Math.floor((w.L - 0.8) / bay));
   if (w.L < 1.6) return;
@@ -643,9 +643,12 @@ function flatRoof(ctx, b, hk, s) {
     const r = rng(b.seed);
     // vents, exits, antennas
     ctx.fillStyle = '#cfd6dd';
-    for (let i = 0; i < 2 + (b.lv >= 9 ? 2 : 0); i++) {
-      const px = x0 + (x1 - x0) * (0.25 + r() * 0.5), py = y0 + (y1 - y0) * (0.3 + r() * 0.4) - hk;
-      prism(ctx, [px - 0.9, py - 0.9, px + 0.9, py - 0.9, px + 0.9, py + 0.9, px - 0.9, py + 0.9].map((v, k) => k % 2 ? v + hk : v), wallHeight(b), wallHeight(b) + (b.lv >= 9 ? 2.4 : 1.1), '#c3c0b8', '#f3f6f9');
+    const R0 = b.rings[0], onRoof = (x, y, m) => pointInRing(R0, x - m, y - m) && pointInRing(R0, x + m, y - m) && pointInRing(R0, x + m, y + m) && pointInRing(R0, x - m, y + m);
+    for (let i = 0, tries = 0; i < 2 + (b.lv >= 9 ? 2 : 0) && tries < 12; tries++) {
+      const fx = x0 + (x1 - x0) * (0.2 + r() * 0.6), fy = y0 + (y1 - y0) * (0.2 + r() * 0.6);
+      if (!onRoof(fx, fy, 1.5)) continue; // curved, stepped and L-shaped blocks: never beside the roof
+      i++;
+      prism(ctx, [fx - 0.5, fy - 0.4, fx + 0.5, fy - 0.4, fx + 0.5, fy + 0.4, fx - 0.5, fy + 0.4], wallHeight(b), wallHeight(b) + (b.lv >= 9 ? 1.4 : 1.0), '#c3c0b8', '#f3f6f9');
     }
     if (b.lv >= 9) { // lift machine rooms, one per entrance
       const or = orientedRect(b.rings[0]), [[ax, ay], [bx2, by2], , [dx, dy]] = or.c;
@@ -653,6 +656,7 @@ function flatRoof(ctx, b, hk, s) {
       const A = ARCH[archOf(b)], n = A && A.sec ? sectionsOf(A, or.len) : Math.max(1, Math.round(or.len / 15)), wc = wallColor(b);
       for (let k = 0; k < n; k++) {
         const a = (k + 0.5) * or.len / n, px = ax + ux * a + vx * or.wid * 0.5, py = ay + uy * a + vy * or.wid * 0.5;
+        if (!onRoof(px, py, 1.8)) continue;
         prism(ctx, rectPts(px, py, ux, uy, 3.2, 2.6), wallHeight(b), wallHeight(b) + 2.6, wc, '#f3f6f9', '#7d8792');
       }
     }
@@ -736,11 +740,11 @@ function polyHipRoof(ctx, b, outer, wallH, s) {
   ctx.lineJoin = 'round';
   for (const f of faces) {
     const sun = -0.57 * f.nx + 0.82 * f.ny; // the low south-west sun on the snow
-    const c = sun > 0.3 ? '#f3f7fa' : sun > -0.3 ? '#dfe7ef' : '#c9d4e2';
+    const c = sun > 0.3 ? '#f6f8fa' : sun > -0.3 ? '#d3dce8' : '#aab8cc'; // three clear tones: the hip reads as a roof, not a slab
     poly(f.pts); ctx.fillStyle = ctx.strokeStyle = c; ctx.lineWidth = 0.05; ctx.fill(); ctx.stroke();
     ctx.strokeStyle = roofCol; ctx.lineWidth = Math.max(0.25, 1.5 / s); // the eave: slate or rusty tin under the snow
     ctx.beginPath(); ctx.moveTo(...f.pts[0]); ctx.lineTo(...f.pts[1]); ctx.stroke();
-    if (s >= 4) { ctx.strokeStyle = 'rgba(120,130,150,.35)'; ctx.lineWidth = Math.max(0.08, 0.6 / s); ctx.beginPath(); ctx.moveTo(...f.pts[1]); ctx.lineTo(...f.pts[2]); ctx.stroke(); } // hip line
+    if (s >= 2) { ctx.strokeStyle = '#97a6bb'; ctx.lineWidth = Math.max(0.08, 1 / s); ctx.beginPath(); ctx.moveTo(...f.pts[1]); ctx.lineTo(...f.pts[2]); ctx.stroke(); } // hip line
   }
   // dormers and chimneys of a stalinka roof
   if (s >= 2) for (let i = 0; i < n; i++) {

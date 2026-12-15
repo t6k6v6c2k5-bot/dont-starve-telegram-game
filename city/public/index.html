@@ -30,7 +30,7 @@
   #card-status { color: #b0413e; font-size: 13px; margin-top: 4px; }
   #card-close { position: absolute; top: 6px; right: 6px; padding: 0 8px; background: #f3e3c2; }
   #card .actions { margin-top: 10px; display: flex; gap: 6px; }
-  #toast { left: 50%; top: 80px; transform: translateX(-50%); padding: 8px 14px; font-weight: 600; font-size: 14px; }
+  #toast { left: 50%; top: calc(108px + env(safe-area-inset-top) + var(--tg-content-safe-area-inset-top, 0px)); max-width: 92vw; text-align: center; transform: translateX(-50%); padding: 8px 14px; font-weight: 600; font-size: 14px; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #2a3550; color: #fff; font-weight: 800; font-size: 20px; text-shadow: 0 2px 0 #121a2b; }
   #osm { position: fixed; left: 10px; bottom: max(52px, calc(env(safe-area-inset-bottom) + 44px)); font-size: 10px; color: #1d2633; background: rgba(255,255,255,.7); padding: 1px 5px; border-radius: 4px; text-decoration: none; }
   body.video #osm { display: none; }

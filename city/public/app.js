@@ -27,7 +27,7 @@ const ctx = canvas.getContext('2d');
 const $ = id => document.getElementById(id);
 if (VIDEO) document.body.classList.add('video');
 const tg = window.Telegram && window.Telegram.WebApp;
-if (tg && tg.initData) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {} } // dragging the map must not close the app
+if (tg && tg.initData) { tg.ready(); tg.expand(); try { tg.setHeaderColor && tg.setHeaderColor('#fff8e8'); tg.setBackgroundColor && tg.setBackgroundColor('#e6edf3'); } catch (e) {} try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {} } // dragging the map must not close the app
 
 // ---------------------------------------------------------------- boot
 const meta = await loadMeta();
@@ -61,10 +61,16 @@ let dpr = 1;
 let dprCap = 2, slowT = 0, fastT = 0;
 function adaptDpr(dt) { // a phone that cannot hold the frame rate drops to fewer pixels; it climbs back when it can
   if (frame.manual || BAKE || VIDEO || params.has('hq')) return;
-  if (dt > 0.024) { slowT += dt; fastT = 0; } else if (dt < 0.0175) { fastT += dt; slowT = Math.max(0, slowT - dt * 0.5); }
+  // judged on the median frame of a 2 s window, never while loading, flying or in the first seconds (those hitches are not the phone)
+  const now = performance.now();
+  if (now < 6000 || flight || frame.missing || pointers.size) { adaptDpr.win = []; return; }
+  const win = adaptDpr.win || (adaptDpr.win = []); win.push(dt);
+  if (win.length < 90) return;
+  const med = win.slice().sort((a, c) => a - c)[win.length >> 1]; adaptDpr.win = [];
   const native = Math.min(2, window.devicePixelRatio || 1);
-  if (slowT > 1.5 && dprCap > 1) { dprCap = dprCap > 1.5 ? 1.5 : 1; slowT = 0; resize(); }
-  else if (fastT > 6 && dprCap < native) { dprCap = Math.min(native, dprCap + 0.5); fastT = 0; resize(); }
+  if (med > 0.026) { slowT++; fastT = 0; } else if (med < 0.019) { fastT++; slowT = 0; }
+  if (slowT >= 2 && dprCap > 1) { dprCap = dprCap > 1.5 ? 1.5 : 1; slowT = 0; resize(); }
+  else if (fastT >= 3 && dprCap < native) { dprCap = Math.min(native, dprCap + 0.5); fastT = 0; resize(); }
 }
 function resize() {
   dpr = Math.min(dprCap, window.devicePixelRatio || 1);
@@ -83,10 +89,15 @@ function flyTo(x, y, z, ms = 1400) { flight = { from: { ...cam }, to: { x, y, z 
 
 const pointers = new Map();
 let dragMoved = 0, pinchStart = null;
-canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); dragMoved = 0; flight = null; });
+let fling = null, vel = { x: 0, y: 0, t: 0 }, lastTap = { t: 0, x: 0, y: 0 };
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); dragMoved = 0; flight = null; fling = null; vel = { x: 0, y: 0, t: performance.now() }; });
 canvas.addEventListener('pointermove', e => {
   const p = pointers.get(e.pointerId); if (!p) return;
-  if (pointers.size === 1 && !pinchStart) { cam.x -= (e.clientX - p.x) / cam.z; cam.y -= (e.clientY - p.y) / cam.z; dragMoved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y); }
+  if (pointers.size === 1 && !pinchStart) {
+    cam.x -= (e.clientX - p.x) / cam.z; cam.y -= (e.clientY - p.y) / cam.z; dragMoved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y);
+    const now = performance.now(), dt = Math.max(1, now - vel.t), a = Math.min(1, dt / 60); // px/ms, smoothed over ~60 ms
+    vel.x = vel.x * (1 - a) + (e.clientX - p.x) / dt * a; vel.y = vel.y * (1 - a) + (e.clientY - p.y) / dt * a; vel.t = now;
+  }
   p.x = e.clientX; p.y = e.clientY;
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -96,7 +107,14 @@ canvas.addEventListener('pointermove', e => {
   }
   clampCam();
 });
-canvas.addEventListener('pointerup', e => { if (pointers.size === 1 && dragMoved < 10) onTap(e.clientX, e.clientY); pointers.delete(e.pointerId); if (pointers.size < 2) pinchStart = null; });
+canvas.addEventListener('pointerup', e => {
+  const now = performance.now();
+  if (pointers.size === 1 && dragMoved < 10) {
+    if (now - lastTap.t < 300 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { const w = toWorld(e.clientX, e.clientY); flyTo(w.x, w.y, cam.z * 2, 350); lastTap.t = 0; }
+    else { onTap(e.clientX, e.clientY); lastTap = { t: now, x: e.clientX, y: e.clientY }; }
+  } else if (pointers.size === 1 && !pinchStart && now - vel.t < 80 && Math.hypot(vel.x, vel.y) > 0.25) fling = { vx: vel.x, vy: vel.y, t: now };
+  pointers.delete(e.pointerId); if (pointers.size < 2) pinchStart = null;
+});
 canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinchStart = null; });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
@@ -269,37 +287,38 @@ function onTap(sx, sy) {
       if ((pointInRing(b.rings[0], p.x, p.y + hh) || pointInRing(b.rings[0], p.x, p.y)) && b.bb[3] > hy) { hb = b; hy = b.bb[3]; }
     }
   }
-  if (hb) { showHouse(hb); return; }
+  if (hb) { showHouse(hb); if (!$('hcard').hidden && sy > $('hcard').getBoundingClientRect().top - 30) fitHouse(hb); return; } // the card would cover the house you tapped
   closeCard(); closeHouse();
 }
 let house = null;
-function showHouse(b) {
-  closeCard();
+function showHouse(b, mark = 0) {
+  closeCard(); closeHouse();
   const sides = houseSides(b);
   if (!sides.length) return;
-  house = { b, sides, k: 0 };
+  house = { b, sides, k: 0, mark };
   const an = archOf(b), A = an && ARCH[an];
-  $('hcard-name').textContent = b.hn ? (b.st ? b.st + ', ' : '') + b.hn : (A ? A.name[0].toUpperCase() + A.name.slice(1) : 'Здание');
-  $('hcard-type').textContent = (A ? A.name : b.kind === 'com' ? 'нежилое' : 'здание') + (b.lv > 1 ? ', ' + b.lv + ' эт.' : '');
+  $('hcard-name').textContent = b.hn ? (b.st ? shortSt(b.st) + ', ' : 'дом ') + b.hn : (A ? A.name[0].toUpperCase() + A.name.slice(1) : 'Здание');
+  $('hcard-type').textContent = (b.kind === 'church' ? 'храм' : b.kind === 'apt' && b.lv <= 2 ? 'малоэтажный дом' : A ? A.name : b.kind === 'com' ? 'нежилое' : 'здание') + (b.lv > 1 && b.kind !== 'church' ? ', ' + b.lv + ' эт.' : '');
   const n = (b.ents || []).length;
-  $('hcard-ents').textContent = n ? n + ' (по карте OSM)' : sides[0].ents ? sides[0].ents + ' (примерно)' : '—';
-  $('hcard-res').textContent = (homesByBld.get(b.id) || []).length || 'пока никого';
+  $('hcard-ents').textContent = n ? n + ' (точно)' : sides[0].ents ? sides[0].ents + ' (примерно)' : '—';
+  $('hcard-res').textContent = (homesByBld.get(b.id) || []).length || 'пока никто не заселился';
   drawHouseSide();
   $('hcard').hidden = false; syncBack(); buzz();
 }
+function plural(n, a, b, c) { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; }
 function drawHouseSide() {
   if (!house) return;
   const sd = house.sides[house.k];
-  $('hcard-sidename').textContent = 'Сторона: ' + sideName(sd) + (sd.ents ? ' · подъездов ' + sd.ents : '') + ' (' + (house.k + 1) + '/' + house.sides.length + ')';
-  drawElevation($('hcard-view'), house.b, sd, wallHeight(house.b), nightAmount());
+  $('hcard-sidename').textContent = 'Сторона: ' + sideName(sd) + (sd.ents ? ' · ' + sd.ents + ' ' + plural(sd.ents, 'подъезд', 'подъезда', 'подъездов') : '') + ' (' + (house.k + 1) + '/' + house.sides.length + ')';
+  drawElevation($('hcard-view'), house.b, sd, wallHeight(house.b), nightAmount(), house.mark);
 }
 function closeHouse() { house = null; $('hcard').hidden = true; syncBack(); }
 function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; const open = !$('hcard').hidden || !$('card').hidden; open ? tg.BackButton.show() : tg.BackButton.hide(); }
-function buzz(kind = 'light') { try { tg && tg.initData && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(kind); } catch (e) {} }
+function buzz(kind = 'light') { try { const hf = tg && tg.initData && tg.HapticFeedback; if (!hf) return; kind === 'ok' ? hf.notificationOccurred('success') : kind === 'err' ? hf.notificationOccurred('error') : kind === 'sel' ? hf.selectionChanged() : hf.impactOccurred(kind); } catch (e) {} }
 if (tg && tg.initData && tg.BackButton) tg.BackButton.onClick(() => { closeHouse(); closeCard(); });
 $('hcard-close').onclick = closeHouse;
-$('hcard-prev').onclick = () => { if (house) { house.k = (house.k + house.sides.length - 1) % house.sides.length; drawHouseSide(); } };
-$('hcard-next').onclick = () => { if (house) { house.k = (house.k + 1) % house.sides.length; drawHouseSide(); } };
+$('hcard-prev').onclick = () => { if (house) { house.k = (house.k + house.sides.length - 1) % house.sides.length; drawHouseSide(); buzz('sel'); } };
+$('hcard-next').onclick = () => { if (house) { house.k = (house.k + 1) % house.sides.length; drawHouseSide(); buzz('sel'); } };
 async function select(name, fly = true) {
   const r = byName.get(String(name).toLowerCase().replace(/^@/, ''));
   if (!r) return false;
@@ -307,7 +326,7 @@ async function select(name, fly = true) {
   const h = homeFor(r.p);
   if (!h) return false;
   r.home = h; selected = r;
-  if (fly) { const zz = Math.max(cam.z, 20); flyTo(h.x, flatY(h) + innerHeight * 0.16 / zz, zz, 2200); }
+  if (fly) { const zz = Math.min(Math.max(cam.z, 9), 11); flyTo(h.x, flatY(h) + innerHeight * 0.16 / zz, zz, 2200); }
   showCard(r);
   history.replaceState(null, '', '?u=' + encodeURIComponent(r.u) + (DEMO ? '&demo=' + DEMO : ''));
   return true;
@@ -318,52 +337,73 @@ function showCard(r) {
   $('card-name').textContent = '@' + r.u + ' живёт здесь';
   const rank = state.residents.indexOf(r) + 1;
   $('card-rank').textContent = 'Житель №' + rank + ' из ' + (state.pop || state.residents.length);
-  $('card-home').textContent = (h.street || 'двор') + (h.levels > 1 ? ', ' + (h.floor + 1) + ' этаж' : ', частный дом');
+  const hb = getTile(h.ti, h.tj)?.blds?.[h.bi];
+  $('card-home').textContent = shortSt(hb?.st || h.street || 'двор') + (hb?.hn ? ', ' + hb.hn : '') + (h.levels > 1 ? ' · ' + (h.floor + 1) + ' этаж' : ' · частный дом');
   $('card-district').textContent = h.district || '—';
   $('card-job').textContent = (state.jobs && state.jobs[r.j]) || JOBS[r.j] || r.j || '—';
   $('card-coins').textContent = (r.c || 0).toLocaleString('ru');
   $('card-days').textContent = days === 0 ? 'новосёл' : 'с ' + new Date(r.t).toLocaleDateString('ru', { day: 'numeric', month: 'short' });
-  $('card-status').textContent = r.a ? '' : 'Уехал(а) из города — квартира пустует';
+  $('card-status').textContent = r.a ? '' : 'Больше не живёт в городе — квартира пустует';
   $('card-ig').href = 'https://instagram.com/' + encodeURIComponent(r.u);
   $('card').hidden = false; syncBack(); buzz();
 }
+function shortSt(s) { return String(s).replace(/^вулиця\s/i, 'вул. ').replace(/^проспект\s/i, 'пр. ').replace(/\sпроспект$/i, ' пр.').replace(/^провулок\s/i, 'пров. ').replace(/^бульвар\s/i, 'бул. ').replace(/^площа\s/i, 'пл. '); }
 function closeCard() { selected = null; $('card').hidden = true; syncBack(); }
 $('card-close').onclick = closeCard;
 // ---------------------------------------------------------------- address search: "Металургів 15 п.3", "пр. Миру 7а"
 let addrIdx = null, pin = null;
-const STREET_WORDS = new Set('вулиця вул улица ул проспект просп пр пр-т пр-кт бульвар бул б-р площа площадь пл провулок переулок пров пер майдан шосе шоссе мікрорайон микрорайон мкр м-н квартал кв'.split(' '));
+// pre-2016 names people still use (decommunisation renamings); keys are skel() forms
+const ALIAS = { 'карла маркса': 'Поштовий', 'к маркса': 'Поштовий', 'мира': 'Миру' };
+const STREET_WORDS = new Set('вулиця вул улица ул проспект просп пр пр-т пр-кт бульвар бул б-р площа площадь пл провулок переулок пров пер майдан шосе шоссе мікрорайон микрорайон мкр м-н'.split(' '));
+const TYPE_OF = { вулиця: 'в', вул: 'в', улица: 'в', ул: 'в', проспект: 'п', просп: 'п', пр: 'п', 'пр-т': 'п', 'пр-кт': 'п', бульвар: 'б', бул: 'б', 'б-р': 'б', площа: 'пл', площадь: 'пл', пл: 'пл', провулок: 'пр', переулок: 'пр', пров: 'пр', пер: 'пр', майдан: 'м', шосе: 'ш', шоссе: 'ш' };
+const typeOf = s => { for (const w of String(s).toLowerCase().replace(/[.,]/g, ' ').split(/\s+/)) if (TYPE_OF[w]) return TYPE_OF[w]; return ''; };
+const LAT = { a: 'а', b: 'б', c: 'ц', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'х', i: 'і', j: 'й', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', w: 'в', x: 'кс', y: 'и', z: 'з' };
+const translit = s => s.toLowerCase().replace(/shch/g, 'щ').replace(/sh/g, 'ш').replace(/ch/g, 'ч').replace(/zh/g, 'ж').replace(/kh/g, 'х').replace(/ts/g, 'ц').replace(/yu/g, 'ю').replace(/ya/g, 'я').replace(/yi/g, 'ї').replace(/ye/g, 'є').replace(/[a-z]/g, c => LAT[c] || c);
+const normNum = s => String(s).toLowerCase().replace(/[\s\-–—]/g, '').replace(/a/g, 'а').replace(/b/g, 'б').replace(/v/g, 'в');
 const skel = s => String(s).toLowerCase().replace(/ё/g, 'е').replace(/[.,]/g, ' ').split(/\s+/).filter(w => w && !STREET_WORDS.has(w)).join(' ')
   .replace(/[іїыйи]/g, 'и').replace(/[єэ]/g, 'е').replace(/ґ/g, 'г').replace(/[ьъ'’`ʼ]/g, '').replace(/[^a-zа-я0-9 ]/g, ' ')
-  .replace(/(.)\1+/g, '$1').replace(/\s+/g, ' ').trim();
+  .replace(/([a-zа-я])\1+/g, '$1').replace(/\s+/g, ' ').trim();
 function lev(a, b) {
   const m = a.length, n = b.length; if (!m || !n) return m + n;
   let prev = Array.from({ length: n + 1 }, (_, k) => k);
   for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
   return prev[n];
 }
-async function findAddress(q) {
-  const m = q.match(/^(.*?)[,\s]+(\d+[\p{L}]?(?:[/-]\d+[\p{L}]?)?)(?:[,\s]*(?:п|под|підʼ?їзд|подъезд|під)\.?\s*(\d+))?\s*$/iu);
+async function findAddress(q0) {
+  let q = /[a-z]{3}/i.test(q0) && !/[а-яіїєґ]/i.test(q0) ? translit(q0) : q0;
+  q = q.replace(/[,\s]*(?:кв|квартира)\.?\s*№?\s*\d+\s*$/iu, '').replace(/[,\s]*(?:эт|этаж|поверх)\.?\s*\d+\s*$/iu, ''); // a flat number is not a house number
+  const m = q.match(/^(.*?)[,\s]+(\d+(?:\s*[-/]?\s*[\p{L}\d]{1,3})??)(?:[,\s]*(?:п|под|подъезд|під['ʼ’`]?їзд|пiд'?їзд|під)\.?\s*№?\s*(\d+))?\s*$/iu);
   if (!m || !/\p{L}{3}/u.test(m[1])) return false;
   if (!addrIdx) {
     const raw = await fetch(MAP_BASE + 'addr.json' + (meta.v ? '?v=' + meta.v : '')).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-    addrIdx = Object.entries(raw).map(([st, list]) => ({ st, k: skel(st), list }));
+    addrIdx = Object.entries(raw).map(([st, list]) => ({ st, k: skel(st), t: typeOf(st), list }));
   }
-  const want = skel(m[1]), num = m[2].toLowerCase().replace(/\s/g, ''), ent = m[3] ? +m[3] : 0;
-  let best = null, bd = 1e9;
-  for (const s of addrIdx) {
-    let d = s.k === want ? 0 : s.k.includes(want) || want.includes(s.k) ? 1 : 2 + lev(want, s.k) / Math.max(want.length, 1) * 10;
-    if (d < bd) { bd = d; best = s; }
-  }
-  if (!best || bd > 5) return false;
-  const h = best.list.find(e => String(e[0]).toLowerCase().replace(/\s/g, '') === num) || best.list.find(e => parseInt(e[0]) === parseInt(num));
-  if (!h) { toast('На ' + best.st + ' не нашёл дом ' + m[2]); return true; }
-  let [hn, x, y, ti, tj, bi] = h, label = best.st + ', ' + hn;
+  const want = skel(ALIAS[skel(m[1])] || m[1]), wtype = typeOf(m[1]), num = normNum(m[2]), ent = m[3] ? +m[3] : 0;
+  const ww = want.split(' '), wordHit = k => { const kw = k.split(' '); return ww.every(w => kw.some(x => x.startsWith(w) || (w.length > 4 && lev(w, x) <= 1))); };
+  const scored = addrIdx.map(s => ({ s, d: (s.k === want ? 0 : wordHit(s.k) ? 1 + Math.abs(s.k.length - want.length) / 40 : 2 + lev(want, s.k) / Math.max(want.length, 1) * 10) + (wtype && s.t && wtype !== s.t ? 0.5 : 0) }))
+    .filter(o => o.d <= 5).sort((a, b) => a.d - b.d);
+  if (!scored.length) { toast('Адрес не найден: ' + q); buzz('err'); return true; }
+  const hasNum = s => s.list.some(e => normNum(e[0]) === num);
+  // several streets fit equally ("Миру" is both a prospect and a street): prefer the one with this house, say about the others
+  const top = scored.filter(o => o.d <= scored[0].d + 0.3), withNum = top.filter(o => hasNum(o.s));
+  const best = (withNum[0] || top[0]).s, others = (withNum.length ? withNum : top).slice(1, 3).map(o => shortSt(o.s.st));
+  let h = best.list.find(e => normNum(e[0]) === num), note = '';
+  if (!h) { h = best.list.find(e => parseInt(e[0]) === parseInt(num)); if (h) note = ' (дома ' + m[2] + ' нет, показываю ' + h[0] + ')'; }
+  if (!h) { toast('На ' + best.st + ' не нашёл дом ' + m[2]); buzz('err'); return true; }
+  const twins = best.list.filter(e => normNum(e[0]) === num && Math.hypot(e[1] - h[1], e[2] - h[2]) > 150).length;
+  const msgs = [];
+  if (note) msgs.push(note.slice(2, -1));
+  if (others.length) msgs.push('есть ещё: ' + others.join(', '));
+  if (twins) msgs.push('на этой улице ' + (twins + 1) + ' дома с номером ' + h[0] + ' — показываю первый');
+  if (msgs.length) toast(msgs.join(' · '), 5500);
+  let [hn, x, y, ti, tj, bi] = h, label = shortSt(best.st) + ', ' + hn;
   pin = { x, y, z: 0, label, until: performance.now() + 60000 };
   flyTo(x, y, Math.max(cam.z, 9), 1800);
   requestTile(ti, tj);
   // once the tile is here: stand the pin on the right staircase, above the roof line
+  let tries = 0;
   const settle = () => {
-    const t = getTile(ti, tj); if (!t) return setTimeout(settle, 300);
+    const t = getTile(ti, tj); if (!t) return ++tries < 60 && setTimeout(settle, 300);
     const b = t.blds[bi]; if (!b || pin?.label !== label) return;
     let px = x, py = y;
     let e = ent && b.ents && b.ents.find(q => q.ref === ent);
@@ -373,20 +413,44 @@ async function findAddress(q) {
         if (k !== undefined) { const t = en.off + (k + 0.5) * en.bay; e = { x: sd.x1 + (sd.x2 - sd.x1) / sd.L * t, y: sd.y1 + (sd.y2 - sd.y1) / sd.L * t, ref: ent, approx: true }; break; }
       }
     }
-    if (e) { px = e.x; py = e.y; pin.label = label + ', под. ' + ent + (e.approx ? ' (примерно)' : ''); }
-    else if (ent) pin.label = label + ' (подъезда ' + ent + ' нет на карте)';
+    if (e) { px = e.x; py = e.y; pin.label = label + ', под. ' + ent + (e.approx ? ' ≈' : ''); }
+    else if (ent) { pin.label = label; toast('Подъезда ' + ent + ' у этого дома нет на карте', 4000); }
     pin.x = px; pin.y = py; pin.z = e ? 2.6 : wallHeight(b) + 1;
-    const zz = Math.max(cam.z, e ? 18 : 12);
-    flyTo(px, py - pin.z * K * 0.5 + innerHeight * 0.22 / zz, zz, 1400); // the house card covers the lower half: keep the pin above it
+    // fit the whole house in the upper half of the screen (the card covers the rest), never closer than the crisp zoom
+    const r0 = b.rings[0]; let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9;
+    for (let i = 0; i < r0.length; i += 2) { bx0 = Math.min(bx0, r0[i]); bx1 = Math.max(bx1, r0[i]); by0 = Math.min(by0, r0[i + 1]); by1 = Math.max(by1, r0[i + 1]); }
+    const wh = wallHeight(b);
+    pin.b = b; pin.wh = wh;
     // the house card shows the side with this staircase (the map looks from the south and may not see it)
-    showHouse(b);
+    showHouse(b, ent);
+    fitHouse(b, e ? e : null);
+    buzz('ok');
     if (house && e) { const k = house.sides.findIndex(sd => { const ux = (sd.x2 - sd.x1) / sd.L, uy = (sd.y2 - sd.y1) / sd.L, dx = e.x - sd.x1, dy = e.y - sd.y1; return Math.abs(dx * uy - dy * ux) < 1.2 && dx * ux + dy * uy > -0.5 && dx * ux + dy * uy < sd.L + 0.5; }); if (k >= 0) { house.k = k; drawHouseSide(); } }
   };
   settle();
   return true;
 }
+// fly so the house sits in the band between the top bar and the card, as large as fits
+function fitHouse(b, focus) {
+  const r0 = b.rings[0]; let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9;
+  for (let i = 0; i < r0.length; i += 2) { bx0 = Math.min(bx0, r0[i]); bx1 = Math.max(bx1, r0[i]); by0 = Math.min(by0, r0[i + 1]); by1 = Math.max(by1, r0[i + 1]); }
+  const wh = wallHeight(b), lift = wh * K;
+  const topY = ($('top')?.getBoundingClientRect().bottom || 60) + 34; // the pin label above the roof
+  const cardY = $('hcard').hidden ? innerHeight - 20 : $('hcard').getBoundingClientRect().top - 10;
+  const band = Math.max(80, cardY - topY), bw = bx1 - bx0 + 8, bh = by1 - by0 + lift + 6;
+  const zz = Math.max(2.5, Math.min(10, innerWidth * 0.85 / bw, band * 0.9 / bh));
+  let cx = (bx0 + bx1) / 2, cy = (by0 + by1 - lift) / 2;
+  if (focus && bw * zz > innerWidth * 0.8) cx = Math.max(bx0 + innerWidth * 0.4 / zz, Math.min(bx1 - innerWidth * 0.4 / zz, focus.x)); // a long block: the staircase in view
+  flyTo(cx, cy - ((topY + cardY) / 2 - innerHeight / 2) / zz, zz, 1400);
+}
 function drawPin(z, W, H) {
   if (!pin || performance.now() > pin.until) return;
+  if (pin.b && !$('hcard').hidden) { // the found house: its roof outline glows
+    const r0 = pin.b.rings[0], lift = pin.wh * K;
+    ctx.beginPath();
+    for (let i = 0; i < r0.length; i += 2) { const sx = (r0[i] - cam.x) * z + W / 2, sy = (r0[i + 1] - lift - cam.y) * z + H / 2; i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }
+    ctx.closePath(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(214,58,58,' + (0.55 + 0.35 * Math.sin(performance.now() / 300)) + ')'; ctx.stroke();
+  }
   const x = (pin.x - cam.x) * z + W / 2, y = (pin.y - pin.z * K - cam.y) * z + H / 2 - 6;
   const bob = Math.sin(performance.now() / 260) * 3;
   ctx.font = '700 13px system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -401,13 +465,17 @@ $('search').addEventListener('submit', async e => {
   e.preventDefault();
   const q = $('q').value.trim();
   if (!q) return;
+  $('q').blur(); // the soft keyboard would cover the card
   if (/\d/.test(q) && /\p{L}{3}.*\s.*\d|\p{L}{3}\s*,?\s*\d/u.test(q) && !q.startsWith('@') && await findAddress(q)) return;
-  if (!(await select(q))) toast('@' + q.replace(/^@/, '') + ' ещё не живёт здесь. Подпишись — квартиру выдадим в течение часа');
+  if (await select(q)) { buzz('ok'); return; }
+  closeCard(); buzz('err');
+  if (/\s/.test(q) || /\d/.test(q) && /\p{L}{3}/u.test(q)) toast('Не нашёл «' + q + '». Адрес пиши так: Металургів 15 п.3, ник — без пробелов', 5000);
+  else toast('@' + q.replace(/^@/, '') + ' ещё не живёт здесь. Подпишись в Instagram — квартиру выдадим в течение часа', 5000);
 });
 $('zin').onclick = () => flyTo(cam.x, cam.y, cam.z * 1.7, 350);
 $('zout').onclick = () => flyTo(cam.x, cam.y, cam.z / 1.7, 350);
-$('home').onclick = () => flyTo(CX, CY, 2.2, 1200);
-function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 2600); }
+$('home').onclick = () => flyTo(CX, CY, minZoom() * 1.3, 1200);
+function toast(t, ms = 3200) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, ms); }
 function updateHud() {
   const n = Math.min(state.pop || state.residents.length, shownN);
   $('pop').textContent = n.toLocaleString('ru');
@@ -436,6 +504,11 @@ function frame(now) {
     cam.x = flight.from.x + (flight.to.x - flight.from.x) * e; cam.y = flight.from.y + (flight.to.y - flight.from.y) * e;
     cam.z = flight.from.z * Math.pow(flight.to.z / flight.from.z, e);
     if (k >= 1) flight = null;
+  }
+  if (fling) { // the map glides on after a swipe
+    const k = Math.pow(0.92, dt * 60);
+    cam.x -= fling.vx * dt * 1000 / cam.z; cam.y -= fling.vy * dt * 1000 / cam.z; fling.vx *= k; fling.vy *= k;
+    if (Math.hypot(fling.vx, fling.vy) < 0.02) fling = null;
   }
   if (TIMELAPSE) timelapse(now);
   clampCam();
@@ -600,10 +673,8 @@ function frame(now) {
     for (const b of winLights) { const sp = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO); if (!sp) continue; ctx.drawImage(sp.c, sp.X0, sp.Y0, sp.w, sp.h); }
     ctx.globalAlpha = 1;
     for (const l of lampsVis) {
-      const lx = l.x + 1.1, ly = l.y - 8 * K + 0.2;
-      for (const [rr, al] of [[14, 0.06], [8.5, 0.11], [4.2, 0.2]]) { // sodium orange pools on the snow
-        ctx.fillStyle = `rgba(255,168,80,${al * night})`; ctx.beginPath(); ctx.ellipse(lx, l.y + 0.3, rr, rr * K * 0.6, 0, 0, 7); ctx.fill();
-      }
+      const lx = l.x - 0.8, ly = l.y - 3.8; // the head of the lamp sprite (its arm reaches left), not the air beside it
+      ctx.globalAlpha = 0.42 * night; ctx.drawImage(lampGlow(), lx - 10, l.y + 0.2 - 5, 20, 10); ctx.globalAlpha = 1; // a soft sodium pool on the snow under the head
       ctx.fillStyle = `rgba(255,236,190,${night})`; ctx.fillRect(lx - 0.35, ly, 0.7, 0.25);
     }
     for (const c of life.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
@@ -615,7 +686,7 @@ function frame(now) {
 
   // ---- screen-space finish: snowfall, grade, vignette, labels
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (SNOW > 0) snowfall.draw(ctx, W, H, dt, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z, SNOW);
+  if (SNOW > 0) snowfall.draw(ctx, W, H, dt, (cam.x - lastCam.x) * z, (cam.y - lastCam.y) * z, SNOW, night);
   atmosphere(W, H, z, night, tilesV, now);
   ctx.globalCompositeOperation = 'soft-light';
   ctx.fillStyle = night > 0.5 ? 'rgba(30,50,110,.15)' : 'rgba(150,185,230,.25)'; ctx.fillRect(0, 0, W, H);
@@ -704,19 +775,45 @@ function atmosphere(W, H, z, night, tilesV, now) {
   }
 }
 
+function lampGlow() {
+  return lampGlow.c || (lampGlow.c = (() => { const c = mkCanvas(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,150,60,1)'); gr.addColorStop(0.4, 'rgba(255,130,40,.4)'); gr.addColorStop(1, 'rgba(255,120,30,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c; })());
+}
 function farLights(tilesV, v, z, night) {
   ctx.globalCompositeOperation = 'lighter';
-  const sz = Math.max(1.2, 1.6 / z);
+  // lit windows on the walls that face the viewer, one dot per ~7 m of wall per floor, ~30% of them on
+  const sz = Math.max(1.1, 1.7 / z);
+  ctx.fillStyle = `rgba(255,214,140,${night})`;
   for (const t of tilesV) for (const b of t.blds) {
     if (b.kind !== 'apt' && b.kind !== 'house') continue;
-    if (b.bb[2] < v.x0 || b.bb[0] > v.x1 || b.bb[1] > v.y1 || b.bb[3] < v.y0) continue;
-    const n = b.kind === 'apt' ? 2 + (b.lv >> 2) : 1;
-    for (let k = 0; k < n; k++) {
-      if (((b.seed >>> (k * 5)) & 7) > 3) continue;
-      const x = b.bb[0] + (b.bb[2] - b.bb[0]) * (((b.seed >>> (k * 3)) & 15) / 15), y = b.bb[3] - ((b.seed >>> (k * 7)) % Math.max(1, b.lv)) * 3 * K - 1.5;
-      ctx.fillStyle = `rgba(255,205,125,${0.85 * night})`; ctx.fillRect(x, y, sz, sz * 0.8);
+    if (b.bb[2] < v.x0 || b.bb[0] > v.x1 || b.bb[1] - 60 > v.y1 || b.bb[3] < v.y0) continue;
+    if (!b._fl) {
+      const out = [], r = b.rings[0], n = r.length / 2, wh = wallHeight(b), lv = Math.max(1, b.lv || 1);
+      let sd = b.seed >>> 0;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, x1 = r[2 * i], y1 = r[2 * i + 1], x2 = r[2 * j], y2 = r[2 * j + 1], L = Math.hypot(x2 - x1, y2 - y1);
+        if (L < 5 || -(x2 - x1) / L < 0.25) continue; // only walls whose outward normal points at the viewer
+        for (let k = 0; k < Math.floor(L / 7); k++) for (let f = 0; f < lv; f++) {
+          sd = (sd * 1103515245 + 12345) >>> 0;
+          if ((sd >>> 16) % 100 > 40) continue;
+          const u = (k + 0.5) / Math.floor(L / 7), hgt = Math.min(wh - 1, f * wh / lv + 1.4);
+          out.push(x1 + (x2 - x1) * u, y1 + (y2 - y1) * u - hgt * K);
+        }
+      }
+      b._fl = out;
     }
+    const fl = b._fl;
+    for (let i = 0; i < fl.length; i += 2) ctx.fillRect(fl[i] - sz / 2, fl[i + 1] - sz * 0.8, sz, sz * 0.8);
   }
+  // street lamps: a warm dot and a soft pool, so the street grid shows at night from far away
+  const rr = Math.max(6, 2.2 / z), d = Math.max(0.8, 1.6 / z);
+  const glow = lampGlow();
+  ctx.globalAlpha = 0.32 * night;
+  for (const t of tilesV) for (const l of lampsOf(t)) {
+    if (l.x < v.x0 || l.x > v.x1 || l.y < v.y0 || l.y > v.y1) continue;
+    ctx.drawImage(glow, l.x - rr, l.y - rr * 0.6, rr * 2, rr * 1.2); // a soft pool, no rings
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = `rgba(255,205,130,${night})`;
+  for (const t of tilesV) for (const l of lampsOf(t)) if (l.x >= v.x0 && l.x <= v.x1 && l.y >= v.y0 && l.y <= v.y1) ctx.fillRect(l.x - d / 2, l.y - d / 2, d, d);
   ctx.globalCompositeOperation = 'source-over';
 }
 

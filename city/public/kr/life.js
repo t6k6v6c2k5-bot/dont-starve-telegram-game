@@ -114,7 +114,7 @@ export class Life {
         // never inside a junction or just past a stop line
         let d0 = 14 + R() * (r.len - 28); { const p0 = pointAt(r.pts, d0); if (this.started && inV(p0.x, p0.y, 0)) continue; } // after the first frame new cars drive in from off screen
         { const p1 = pointAt(r.pts, d0); if (this.cars.some(o => Math.abs(o.x - p1.x) < 12 && Math.abs(o.y - p1.y) < 12)) continue; } // never on top of another car
-        this.cars.push({ r, d: d0, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, seed: (R() * 1e6) | 0, col: pick(CAR_COLS, (R() * 1e6) | 0), laneK: (R() * lanesOf(r)) | 0, x: 0, y: 0, dx: 1, dy: 0 });
+        this.cars.push({ r, d: d0, dirn, sp: (r.cls === 'res' ? 5 : 9) + R() * 5, type, seed: (R() * 1e6) | 0, col: pick(CAR_COLS, (R() * 1e6) | 0), laneK: type === 'bus' || type === 'trolley' || type === 'truck' ? 0 : (R() * lanesOf(r)) | 0, x: 0, y: 0, dx: 1, dy: 0 });
         { const c = this.cars[this.cars.length - 1]; c.lane = laneOffset(r, c.laneK); const p = pointAt(r.pts, c.d), off = c.lane * dirn; c.dx = p.dx * dirn; c.dy = p.dy * dirn; c.x = p.x - p.dy * off; c.y = p.y + p.dx * off; c.v = c.sp * 0.6; }
       }
     }
@@ -211,9 +211,11 @@ export function drawCarLights(ctx, c) {
   ctx.fillStyle = g; ctx.beginPath();
   ctx.moveTo(gx + nx * 0.8, gy + ny * 0.8); ctx.lineTo(ex + nx * 2.6, ey + ny * 2.6); ctx.lineTo(ex - nx * 2.6, ey - ny * 2.6); ctx.lineTo(gx - nx * 0.8, gy - ny * 0.8); ctx.fill();
   // lamps on the body: two headlights at the front corners, two tail lights at the back, at bumper height
+  if (c.type === 'car' || c.type === 'police') return; // the car model draws its own lamps on the visible end
   for (const sg of [-1, 1]) {
     const fx = c.x + hx * f + nx * 0.6 * sg, fy = c.y + hy * f + ny * 0.6 * sg - 0.6 * K;
-    ctx.fillStyle = '#fff6d8'; ctx.fillRect(fx - 0.14, fy - 0.12, 0.28, 0.24);
+    if (hy > -0.02) { ctx.fillStyle = '#fff6d8'; ctx.fillRect(fx - 0.14, fy - 0.12, 0.28, 0.24); } // headlamps only when the front faces us
+    if (hy > 0.02) continue;
     const bx = c.x - hx * f + nx * 0.6 * sg, by = c.y - hy * f + ny * 0.6 * sg - 0.6 * K;
     ctx.fillStyle = c.v !== undefined && c.v < 0.5 ? 'rgba(255,45,40,1)' : 'rgba(255,60,50,.8)'; ctx.fillRect(bx - 0.13, by - 0.1, 0.26, 0.2); // brighter when braking / stopped
   }
@@ -331,12 +333,12 @@ export function drawFirework(ctx, f, night) {
 // ---------------------------------------------------------------- falling snow (screen space)
 export class Snowfall {
   constructor() { this.p = []; this.wind = 0.3; }
-  draw(ctx, w, h, dt, camDx, camDy, strength) {
+  draw(ctx, w, h, dt, camDx, camDy, strength, night = 0) {
     camDx = Math.max(-60, Math.min(60, camDx)); camDy = Math.max(-60, Math.min(60, camDy));
     const want = Math.round(w * h / 2600 * strength);
     while (this.p.length < want) this.p.push({ x: R() * w, y: R() * h, d: 0.3 + R() * 0.7, ph: R() * 6.28 });
     this.p.length = Math.min(this.p.length, want);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = night > 0.05 ? `rgb(${255 - 112 * night | 0},${255 - 99 * night | 0},${255 - 63 * night | 0})` : '#ffffff'; // flakes are not stars at night
     const t = performance.now() / 1000;
     for (const p of this.p) {
       p.y += (18 + 40 * p.d) * dt - camDy * p.d * 0.6;

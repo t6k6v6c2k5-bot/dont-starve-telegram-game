@@ -224,8 +224,8 @@ export function drawLightBar(ctx, c, now, d) {
   const domes = [[-0.6, -0.04], [0.04, 0.6]];
   domes.forEach(([b0, b1], k) => {
     const on = mode && (k === 0 ? ph === 0 || ph === 2 : ph === 1 || ph === 3), col = on ? (k === 0 && mode === 'redblue' ? '#ff2b2b' : '#3f8bff') : '#2a5bd7';
-    if (c.dy < 0) quad([P(a0, b0, z0), P(a0, b1, z0), P(a0, b1, z1), P(a0, b0, z1)], shade(col, 0.75)); // front face shows when driving away
-    else quad([P(a1, b0, z0), P(a1, b1, z0), P(a1, b1, z1), P(a1, b0, z1)], shade(col, 0.75));
+    const ae = c.dy < 0 ? a1 : a0; // the end facing the camera: the rear when driving away
+    quad([P(ae, b0, z0), P(ae, b1, z0), P(ae, b1, z1), P(ae, b0, z1)], shade(col, 0.75));
     const sb = c.dx > 0 ? b1 : b0;
     quad([P(a0, sb, z0), P(a1, sb, z0), P(a1, sb, z1), P(a0, sb, z1)], shade(col, 0.85));
     quad([P(a0, b0, z1), P(a0, b1, z1), P(a1, b1, z1), P(a1, b0, z1)], col);
