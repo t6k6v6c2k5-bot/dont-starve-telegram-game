@@ -421,10 +421,9 @@ export function drawRailCar(ctx, rc, night) {
   shadowOf(ctx, c, L, W);
   const nm = rc.kind === 'emu' && rc.front ? 'rail_emu_f' : RAIL[rc.kind];
   if (nm && drawVeh(ctx, nm, c)) { // the Sculta model; live on top: the ore load, the driver, the lit windows at night
-    if (rc.kind === 'hopper' && rc.load) {
-      ctx.fillStyle = '#7f3e29'; ctx.beginPath(); for (const [a, b] of [[L / 2 - 0.5, -1.5], [L / 2 - 0.5, 1.5], [-L / 2 + 0.5, 1.5], [-L / 2 + 0.5, -1.5]]) ctx.lineTo(...S(G(c, a, b), 3.1)); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(240,244,248,.55)'; const p = S(G(c, 0, 0), 3.4); ctx.beginPath(); ctx.ellipse(p[0], p[1], 2.4, 0.7, Math.atan2(c.dy, c.dx), 0, 7); ctx.fill();
-    }
+    if (rc.kind === 'hopper' && rc.load) oreLoad(ctx, c, 0.85, L / 2 - 0.9, -L / 2 + 0.9, 1.35, 2.7, ((rc.x * 13) | 0) % 997 + 1); // the ore heaped in the dump car
+    if (rc.kind === 'ladle') moltenTop(ctx, c, night);
+    railWheels(ctx, c, rc);
     if (night && rc.kind === 'emu') { ctx.fillStyle = 'rgba(255,226,168,.55)'; for (let a = -9; a <= 9; a += 1.8) { const p = S(G(c, a, 1.56), 2.7); ctx.fillRect(p[0] - 0.5, p[1] - 0.35, 1.0, 0.7); } }
     return;
   }
@@ -450,6 +449,38 @@ export function drawRailCar(ctx, rc, night) {
     block(ctx, c, L / 2, -L / 2, W, L / 2, -L / 2, W, 1.0, 4.2, f => f.kind === 'side' ? shade('#4a6b8c', f.lit) : shade(rc.front ? '#e9c02c' : '#4a6b8c', f.lit), '#dfe6ec', { glass: 8, glassCol: night ? '#ffe2a8' : '#2e3e4d' });
     ctx.fillStyle = '#e9c02c'; ctx.beginPath(); ctx.moveTo(...S(G(c, L / 2, W), 1.6)); ctx.lineTo(...S(G(c, -L / 2, W), 1.6)); ctx.lineTo(...S(G(c, -L / 2, W), 1.9)); ctx.lineTo(...S(G(c, L / 2, W), 1.9)); ctx.fill();
     if (rc.front) { const d = S(G(c, L / 2 - 1.0, 0.5), 3.0); ctx.fillStyle = '#e8c3a0'; ctx.fillRect(d[0] - 0.14, d[1] - 0.3, 0.28, 0.28); }
+  }
+}
+
+// the hot-metal ladle's mouth: a bright pour under a drifting dark crust, and the air shimmering above it
+function moltenTop(ctx, c, night) {
+  const now = performance.now() / 1000, p = S(G(c, 0, 0), 3.4), sd = (c.x * 7 + c.y * 3) | 0;
+  const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 1.9);
+  g.addColorStop(0, '#fff2a8'); g.addColorStop(0.45, '#ffb43a'); g.addColorStop(1, '#e0521c');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(p[0], p[1], 1.9, 1.55, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(70,40,30,.75)'; // crust floes drifting round
+  for (let i = 0; i < 4; i++) { const a = now * (0.12 + 0.1 * hrand(sd + i * 5)) + hrand(sd + i * 9) * 6.28, r = 0.5 + 0.9 * hrand(sd + i), w = 0.25 + 0.4 * hrand(sd + i * 3); ctx.beginPath(); ctx.ellipse(p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r * 0.75, w, w * 0.6, a * 2, 0, 7); ctx.fill(); }
+  ctx.strokeStyle = night ? 'rgba(255,190,120,.35)' : 'rgba(255,255,255,.28)'; ctx.lineWidth = 0.14; // heat haze
+  for (let i = 0; i < 4; i++) {
+    const u = (now * 0.7 + i * 0.25) % 1, x0 = p[0] + (i - 1.5) * 0.8, y0 = p[1] - 0.6 - u * 5;
+    ctx.globalAlpha = Math.sin(u * Math.PI); ctx.beginPath();
+    for (let k = 0; k <= 6; k++) { const y = y0 - k * 0.4, x = x0 + Math.sin(now * 6 + k * 1.3 + i * 2) * 0.22; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+// the wheels on the near side turn: a bright spoke on each dark wheel going round with the distance run
+const AXLES = { loco: [5.8, 3.9, 2.0, -2.0, -3.9, -5.8], hopper: [4.9, 3.1, -3.1, -4.9], ladle: [3.3, 1.6, -1.6, -3.3], emu: [8.9, 6.5, -6.5, -8.9] };
+function railWheels(ctx, c, rc) {
+  const ax = AXLES[rc.kind]; if (!ax || Math.abs(c.dx) < 0.15) return;
+  const m = ctx.getTransform(); if (Math.hypot(m.a, m.b) < 6) return; // too small to tell
+  const sg = c.dx > 0 ? 1 : -1, r = 0.46, th = (rc.odo || 0) / r;
+  for (const a of ax) {
+    const p = S(G(c, a, sg * 1.42), r);
+    ctx.fillStyle = '#1d2024'; ctx.beginPath(); ctx.ellipse(p[0], p[1], r * 0.95, r * 0.8, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#8a9096'; ctx.lineWidth = 0.09; ctx.beginPath();
+    for (const o of [0, Math.PI / 2]) { const ca = Math.cos(th + o), sa = Math.sin(th + o); ctx.moveTo(p[0] - ca * r * 0.8, p[1] - sa * r * 0.65); ctx.lineTo(p[0] + ca * r * 0.8, p[1] + sa * r * 0.65); }
+    ctx.stroke();
   }
 }
 
