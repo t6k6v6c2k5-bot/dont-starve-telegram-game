@@ -155,6 +155,15 @@ function decodeTile(i, j, raw) {
   for (const p of raw.p) t.pts.push({ kind: META.pts[p[0]], x: ox + p[1] / q, y: oy + p[2] / q, n: p[3] });
   t.lines = (raw.f || []).map(f => { const pts = decodeRing(f, 2, ox, oy, q); return { kind: META.lines[f[0]], n: f[1], pts, bb: bboxOf(pts) }; });
   attachSigns(t, raw.s || [], ox, oy, q);
+  // shapes people know: the ATB shed, the market hall
+  const mk = t.areas.filter(a => a.cls === 'market');
+  for (const b of t.blds) {
+    if (b.signs && b.signs.some(sg => /атб|atb/i.test(sg.name)) && b.lv <= 3 && b.kind === 'com' && (b.bb[2] - b.bb[0]) * (b.bb[3] - b.bb[1]) < 4000) { b.atb = 1; b._wh = 6.2; } // a one-storey shed whatever the shadow said
+    if ((b.kind === 'com' || b.kind === 'ind' || b.kind === 'roof') && b.lv <= 2) {
+      const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2, bba = (b.bb[2] - b.bb[0]) * (b.bb[3] - b.bb[1]), big = bba > 500 && bba < 6000 && !b.hn;
+      if ((b.signs && b.signs.some(sg => /ринок|рынок|базар/i.test(sg.name)) && big) || (big && mk.some(a => inRing(a.rings[0], cx, cy)))) b.mkt = 1;
+    }
+  }
   t.plots = (raw.g || []).map(g => { const ring = ringOf(g[2], ox, oy, q); return { type: g[0], n: g[1], ring, path: pathOf([ring], true), bb: bboxOf(ring) }; });
   yardify(t);
   return t;

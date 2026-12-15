@@ -4,6 +4,7 @@ import { META, hash, rand2, tilesIn, getTile, pointAt, liftAt, quarryBands } fro
 import { drawLandmark, drawLandmarkOverlay, LM_HEIGHT } from './landmarks.js';
 import { bakeCemeteries } from './scenery.js';
 import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf } from './facade.js';
+import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
 
 export const K = 0.8;
 export function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
@@ -292,7 +293,7 @@ export function wallHeight(b) {
   return (b._wh = ah ? ((b.flags & 1) ? ah - ARCH[archOf(b)].par : ah) : (b.flags & 1) ? b.lv * 3 + 0.4 : b.h);
 }
 
-function orientedRect(r) { // minimum-ish rectangle along the longest edge
+export function orientedRect(r) { // minimum-ish rectangle along the longest edge
   let best = 0, ux = 1, uy = 0;
   for (let i = 0, n = r.length / 2; i < n; i++) {
     const j = (i + 1) % n, dx = r[2 * j] - r[2 * i], dy = r[2 * j + 1] - r[2 * i + 1], L = Math.hypot(dx, dy);
@@ -332,6 +333,9 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   });
   walls.sort((a, c) => a.my - c.my);
   if (b.lm && drawLandmark(ctx, b, walls, s, emi)) return;
+  const roof = () => { if (b.flags & 8 || (b.kind === 'church' && !(b.flags & 1))) polyHipRoof(ctx, b, outer, wallH, s); else if (b.flags & 1) pitchedRoof(ctx, b, outer, wallH, s); else flatRoof(ctx, b, hk, s); };
+  if (b.kind === 'church' && s >= 1) { drawChurch(ctx, b, walls, s, emi, wallH, roof); return; }
+  if (b.atb && s >= 1) { drawAtb(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
   if (archOf(b) && s >= 1) drawFacade(ctx, b, walls, s, emi, litFrac, wallH);
   else if (!emi) {
     for (const w of walls) {
@@ -353,6 +357,8 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   if (b.lm) drawLandmarkOverlay(ctx, b, walls, s, emi);
   if (emi) return;
   if (b.signs && s >= 4) drawSigns(ctx, b, walls);
+  if (b.kind === 'school') schoolExtras(ctx, b, walls, s, wallH);
+  if (b.mkt && s >= 1 && !(b.flags & 9)) { marketVault(ctx, b, s, wallH); return; }
   // roof
   if (b.flags & 8) polyHipRoof(ctx, b, outer, wallH, s);
   else if ((b.flags & 1) && (b.kind !== 'apt' || (b.flags & 4))) pitchedRoof(ctx, b, outer, wallH, s);
@@ -361,7 +367,7 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
 
 // brand colours for the chains people recognise at a glance
 const BRANDS = [
-  [/атб|atb/i, '#1f3f93', '#ffffff', '#e3262d'], [/сільпо|сильпо|silpo/i, '#f28c00', '#ffffff'], [/нова пошта|nova poshta/i, '#da291c', '#ffffff'],
+  [/атб|atb/i, '#e3262d', '#ffffff', '#1f3f93'], [/сільпо|сильпо|silpo/i, '#f28c00', '#ffffff'], [/нова пошта|nova poshta/i, '#da291c', '#ffffff'],
   [/приват/i, '#5aa531', '#ffffff'], [/ощад/i, '#00684a', '#ffffff'], [/укрпошт/i, '#ffd100', '#1a1a1a'], [/аврора/i, '#e5007d', '#ffffff'],
   [/eva|єва|ева/i, '#c3007a', '#ffffff'], [/варус|varus/i, '#e30613', '#ffffff'], [/фора|fora/i, '#e2001a', '#ffffff'], [/rozetka|розетка/i, '#00a046', '#ffffff'],
   [/mcdonald|макдон/i, '#da291c', '#ffc72c'], [/копійка|копейка/i, '#e4002b', '#ffffff'], [/watsons/i, '#00a19a', '#ffffff'], [/comfy|комфі/i, '#ff4a00', '#ffffff'],
@@ -670,8 +676,7 @@ function flatRoof(ctx, b, hk, s) {
       }
     }
   }
-  if (b.kind === 'church' && SPR.ready && s >= 2 && drawSpr(ctx, b.seed & 1 ? 'domes' : 'domes_b', cx, cy + 0.5, { w: Math.round(Math.max(4, Math.min(16, (x1 - x0) * 0.85))) })) return;
-  if (b.kind === 'church') {
+  if (b.kind === 'church' && false) {
     const R = Math.min(x1 - x0, y1 - y0) * 0.22;
     ctx.fillStyle = '#f1eee6'; ctx.fillRect(cx - R * 0.8, cy - R * 1.4, R * 1.6, R * 1.4);
     const g = ctx.createRadialGradient(cx - R * 0.3, cy - R * 2.2, R * 0.1, cx, cy - R * 1.8, R);

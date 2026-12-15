@@ -1,0 +1,231 @@
+// Buildings people know by their shape, not by a box: the Orthodox church (nave, drum, onion domes, bell tower),
+// the ATB supermarket (grey shed, blue fascia, red logo, glass front), the school (porch, plate, flag) and the market hall (barrel vault).
+import { K, prism, rectPts, orientedRect } from './draw.js';
+
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+const rng = seed => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
+
+// draw in a wall's own plane: x along the wall from (x1,y1), y up as -z*K (the facade faces the viewer, ny > 0)
+function onWall(ctx, w, fn) {
+  const ux = (w.x2 - w.x1) / w.L, uy = (w.y2 - w.y1) / w.L;
+  ctx.save(); ctx.transform(ux, uy, 0, 1, w.x1, w.y1); fn(ux, uy); ctx.restore();
+}
+const lightOf = w => 0.66 + 0.34 * (-w.nx * 0.55 + w.ny * 0.83);
+function plainWalls(ctx, walls, col, hk) {
+  for (const w of walls) {
+    ctx.fillStyle = shade(col, lightOf(w) * (w.inner ? 0.9 : 1));
+    ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.lineTo(w.x2, w.y2 - hk); ctx.lineTo(w.x1, w.y1 - hk); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f4f7fa'; ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.lineTo(w.x2, w.y2 - 0.3 * K); ctx.lineTo(w.x1, w.y1 - 0.3 * K); ctx.closePath(); ctx.fill();
+  }
+}
+function textFit(ctx, text, max, px, weight = 800) { ctx.font = `${weight} ${px}px "Trebuchet MS", "DejaVu Sans", sans-serif`; const w = ctx.measureText(text).width; if (w > max) { px *= max / w; ctx.font = `${weight} ${px}px "Trebuchet MS", "DejaVu Sans", sans-serif`; } return px; }
+
+// ---------------------------------------------------------------- the church
+// a solid of revolution seen from above-front: stacked discs, the higher drawn over the lower
+function revolve(ctx, cx, cy, z0, h, prof, col, s) {
+  const steps = Math.max(10, Math.min(70, Math.ceil(h * s * 0.9)));
+  let R = 0; for (let i = 0; i <= 20; i++) R = Math.max(R, prof(i / 20));
+  const g = ctx.createLinearGradient(cx - R, 0, cx + R, 0);
+  g.addColorStop(0, shade(col[0], 1)); g.addColorStop(0.32, col[0]); g.addColorStop(0.62, col[1]); g.addColorStop(1, col[2]);
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, r = prof(t), z = z0 + t * h;
+    if (r <= 0.01) continue;
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy - z * K, r, r, 0, 0, Math.PI * 2); ctx.fill();
+    if (i < steps * 0.45) { ctx.fillStyle = `rgba(60,40,10,${0.22 * (1 - t / 0.45)})`; ctx.fill(); } // the underside of the bulb in its own shadow
+  }
+  // a highlight on the upper left of the bulb
+  const tm = 0.42, rm = prof(tm);
+  ctx.fillStyle = 'rgba(255,255,240,.55)'; ctx.beginPath(); ctx.ellipse(cx - rm * 0.45, cy - (z0 + h * tm) * K - rm * 0.25, rm * 0.18, rm * 0.32, -0.4, 0, Math.PI * 2); ctx.fill();
+}
+const onion = R => t => t < 0.36 ? R * (0.6 + 0.4 * Math.sin(t / 0.36 * Math.PI / 2)) : R * Math.pow(Math.cos((t - 0.36) / 0.64 * Math.PI / 2), 1.7); // neck, bulge, then the concave point
+const helmet = R => t => R * Math.sqrt(Math.max(0, 1 - t * t)); // the low Ukrainian-baroque cap
+function cylinder(ctx, cx, cy, r, z0, z1, col, s, slits) {
+  const g = ctx.createLinearGradient(cx - r, 0, cx + r, 0);
+  g.addColorStop(0, shade(col, 1.02)); g.addColorStop(0.45, col); g.addColorStop(1, shade(col, 0.72));
+  ctx.fillStyle = g; ctx.beginPath();
+  ctx.moveTo(cx - r, cy - z1 * K); ctx.lineTo(cx - r, cy - z0 * K); ctx.ellipse(cx, cy - z0 * K, r, r, 0, Math.PI, 0, true); ctx.lineTo(cx + r, cy - z1 * K); ctx.closePath(); ctx.fill();
+  if (slits && s >= 3) { // narrow windows round the drum
+    ctx.fillStyle = '#3b4656';
+    for (const a of [-0.75, -0.25, 0.25, 0.75]) { const x = cx + r * Math.sin(a * 1.4); ctx.fillRect(x - r * 0.07 * Math.cos(a), cy - (z1 - 0.5) * K + r * 0.3, r * 0.14 * Math.cos(a * 1.4), (z1 - z0 - 1.1) * K); }
+  }
+  ctx.fillStyle = shade(col, 1.08); ctx.beginPath(); ctx.ellipse(cx, cy - z1 * K, r, r, 0, 0, Math.PI * 2); ctx.fill(); // the cornice
+}
+function cross(ctx, x, y, z, h) {
+  ctx.strokeStyle = '#e8b83c'; ctx.lineWidth = Math.max(0.09, h * 0.07); ctx.lineCap = 'round';
+  const top = y - (z + h) * K;
+  ctx.beginPath(); ctx.moveTo(x, y - z * K); ctx.lineTo(x, top);
+  ctx.moveTo(x - h * 0.28, top + h * 0.3 * K); ctx.lineTo(x + h * 0.28, top + h * 0.3 * K);
+  ctx.moveTo(x - h * 0.16, top + h * 0.12 * K); ctx.lineTo(x + h * 0.16, top + h * 0.12 * K);
+  ctx.moveTo(x - h * 0.17, top + h * 0.72 * K); ctx.lineTo(x + h * 0.17, top + h * 0.6 * K); // the slanted foot bar
+  ctx.stroke(); ctx.lineCap = 'butt';
+}
+const DOME_COL = { gold: ['#fff4b0', '#e3b23c', '#8d5c12'], blue: ['#9fc4ec', '#3a6fb0', '#1d3a66'], green: ['#a9d6b3', '#3f8a5a', '#1f4a31'] };
+function dome(ctx, x, y, zBase, rDrum, hDrum, kind, s, bulb = onion) {
+  cylinder(ctx, x, y, rDrum, zBase, zBase + hDrum, '#f3efe6', s, true);
+  const R = rDrum * (bulb === onion ? 1.2 : 1.05), H = R * (bulb === onion ? 2.5 : 0.95);
+  revolve(ctx, x, y, zBase + hDrum, H, bulb(R), DOME_COL[kind], s);
+  if (kind === 'blue' && s >= 4) { ctx.fillStyle = '#ffe08a'; const r = rng(Math.round(x * 7 + y)); for (let i = 0; i < 6; i++) ctx.fillRect(x - R * 0.6 + r() * R * 1.2, y - (zBase + hDrum + H * (0.2 + r() * 0.4)) * K, 0.12, 0.12); } // gold stars
+  cross(ctx, x, y, zBase + hDrum + H - 0.05, Math.max(1, R * 0.9));
+}
+function archedWindows(ctx, w, wallH, s, emi, step = 3.2) {
+  if (w.inner || w.L < 2.5 || s < 2) return;
+  const n = Math.max(1, Math.floor(w.L / step)), off = (w.L - (n - 1) * step) / 2;
+  const z0 = 1.6, z1 = Math.max(z0 + 1.6, wallH - 1.6), ww = 0.95;
+  onWall(ctx, w, () => {
+    for (let i = 0; i < n; i++) {
+      const x = off + i * step;
+      ctx.fillStyle = emi ? 'rgba(255,196,110,.85)' : '#344052';
+      ctx.beginPath(); ctx.moveTo(x - ww / 2, -z0 * K); ctx.lineTo(x - ww / 2, -(z1 - ww / 2) * K); ctx.ellipse(x, -(z1 - ww / 2) * K, ww / 2, ww / 2 * K, 0, Math.PI, 0); ctx.lineTo(x + ww / 2, -z0 * K); ctx.closePath(); ctx.fill();
+      if (!emi && s >= 4) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.16; ctx.stroke(); } // the white surround
+    }
+    if (!emi) { ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(0, -(wallH - 0.35) * K, w.L, 0.35 * K); } // cornice
+  });
+}
+export function drawChurch(ctx, b, walls, s, emi, wallH, roof) {
+  const or = orientedRect(b.rings[0]), [[ax, ay], [bx, by], , [dx, dy]] = or.c;
+  let ux = (bx - ax) / or.len, uy = (by - ay) / or.len; const vx = (dx - ax) / or.wid, vy = (dy - ay) / or.wid;
+  let ox = ax, oy = ay; if (ux > 0) { ox = bx; oy = by; ux = -ux; uy = -uy; } // walk from the east (altar) end to the west (entrance, belfry)
+  const P = (a, c) => [ox + ux * a + vx * c, oy + uy * a + vy * c];
+  const hk = wallH * K, gold = (b.seed & 3) !== 3, kind = gold ? 'gold' : (b.seed & 4) ? 'blue' : 'green';
+  if (emi) { for (const w of walls) archedWindows(ctx, w, wallH, s, true); return; }
+  plainWalls(ctx, walls, '#f2eee4', hk);
+  for (const w of walls) archedWindows(ctx, w, wallH, s, false);
+  b._rm = 'roof_metal_green';
+  roof();
+  const small = or.len * or.wid < 90, rh = Math.min(3.2, or.wid * 0.42);
+  const towerSide = Math.min(or.wid * 0.6, 5.5), hasTower = !small && or.len > or.wid * 1.35 && or.len > 13;
+  const zRoof = wallH + rh * 0.55;
+  // depth order: things further up the screen first
+  const parts = [];
+  const [mx, my] = P((hasTower ? (or.len - towerSide) : or.len) * 0.45, or.wid / 2);
+  const rD = Math.max(0.9, Math.min(3.2, or.wid * (small ? 0.24 : 0.2)));
+  parts.push({ y: my, f: () => dome(ctx, mx, my, zRoof, rD, Math.max(1.4, rD * 1.3), kind, s) });
+  if (!small && or.len > 20 && or.wid > 11) for (const [a, c] of [[0.27, 0.22], [0.27, 0.78], [0.63, 0.22], [0.63, 0.78]]) { // four small domes round the main one
+    const [x, y] = P((or.len - (hasTower ? towerSide : 0)) * a, or.wid * c);
+    parts.push({ y, f: () => dome(ctx, x, y, wallH + rh * 0.3, rD * 0.5, rD * 0.7, kind, s) });
+  }
+  if (hasTower) {
+    const [tx, ty] = P(or.len - towerSide / 2, or.wid / 2), zt = wallH + 6.5;
+    parts.push({ y: ty + towerSide / 2, f: () => {
+      const tp = rectPts(tx, ty, ux, uy, towerSide, towerSide);
+      prism(ctx, tp, 0, zt - 3.2, '#f2eee4', '#e9e4d8');
+      const tp2 = rectPts(tx, ty, ux, uy, towerSide * 0.82, towerSide * 0.82);
+      prism(ctx, tp2, zt - 3.2, zt, '#f2eee4', '#f6f8fa');
+      // the bell openings: dark arches on the faces we see
+      if (s >= 2) {
+        const pts = tp2, n = 4;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n, x1 = pts[2 * i], y1 = pts[2 * i + 1], x2 = pts[2 * j], y2 = pts[2 * j + 1], L = Math.hypot(x2 - x1, y2 - y1);
+          const nx = (y2 - y1) / L, ny = -(x2 - x1) / L;
+          const area = pts.reduce((acc, _, k) => k % 2 ? acc : acc + pts[k] * pts[(k + 3) % 8] - pts[(k + 2) % 8] * pts[k + 1], 0);
+          const nny = area > 0 ? ny : -ny; if (nny <= 0) continue;
+          onWall(ctx, { x1, y1, x2, y2, L }, () => { ctx.fillStyle = '#2c3442'; const ww = L * 0.42; ctx.beginPath(); ctx.moveTo(L / 2 - ww / 2, -(zt - 2.8) * K); ctx.lineTo(L / 2 - ww / 2, -(zt - 1.0 - ww / 2) * K); ctx.ellipse(L / 2, -(zt - 1.0 - ww / 2) * K, ww / 2, ww / 2 * K, 0, Math.PI, 0); ctx.lineTo(L / 2 + ww / 2, -(zt - 2.8) * K); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#c99a3a'; ctx.fillRect(L / 2 - ww * 0.15, -(zt - 1.9) * K, ww * 0.3, 0.5 * K); });
+        }
+      }
+      dome(ctx, tx, ty, zt, towerSide * 0.26, 1.2, kind, s);
+    } });
+  }
+  parts.sort((p, q) => p.y - q.y);
+  for (const p of parts) p.f();
+}
+
+// ---------------------------------------------------------------- ATB: the grey shed with the blue band and the red logo
+export function drawAtb(ctx, b, walls, s, emi, wallH) {
+  const hk = wallH * K;
+  const vis = walls.filter(w => !w.inner && w.L > 3);
+  const main = vis.slice().sort((a, c) => c.L * c.ny - a.L * a.ny)[0];
+  if (emi) { // the shop is open till 23:00: the glass front and the logo glow
+    if (main && main.L > 6) onWall(ctx, main, () => { const gw = Math.min(main.L * 0.5, 14), g0 = (main.L - gw) / 2; ctx.fillStyle = 'rgba(255,240,200,.95)'; ctx.fillRect(g0, -2.5 * K, gw, 2.2 * K); ctx.fillStyle = 'rgba(255,90,80,.9)'; ctx.fillRect(main.L / 2 - 2.4, -(wallH - 0.15) * K, 4.8, 1.6 * K); });
+    return;
+  }
+  plainWalls(ctx, walls, '#dfe2e5', hk);
+  for (const w of vis) onWall(ctx, w, () => {
+    if (s >= 3) { ctx.fillStyle = 'rgba(120,130,145,.18)'; for (let x = 0.6; x < w.L; x += 1.2) ctx.fillRect(x, -hk, 0.08, hk - 0.3 * K); } // sandwich panel seams
+    ctx.fillStyle = '#1f3f93'; ctx.fillRect(0, -(wallH - 0.1) * K, w.L, 1.3 * K); // the blue band right round
+    ctx.fillStyle = '#f4f7fa'; ctx.fillRect(0, -(wallH + 0.05) * K, w.L, 0.18 * K);
+  });
+  if (!main) return;
+  onWall(ctx, main, () => {
+    const L = main.L, gw = Math.min(L * 0.5, 14), g0 = (L - gw) / 2;
+    // the glass front with the sliding doors in the middle
+    ctx.fillStyle = '#2d4058'; ctx.fillRect(g0, -2.7 * K, gw, 2.4 * K);
+    ctx.fillStyle = 'rgba(170,200,230,.35)'; for (let x = g0 + 0.4; x < g0 + gw; x += 1.6) { ctx.beginPath(); ctx.moveTo(x, -0.3 * K); ctx.lineTo(x + 0.7, -0.3 * K); ctx.lineTo(x + 1.3, -2.7 * K); ctx.lineTo(x + 0.6, -2.7 * K); ctx.fill(); }
+    ctx.fillStyle = '#c9ced4'; for (let x = g0; x <= g0 + gw + 0.01; x += gw / Math.max(2, Math.round(gw / 1.8))) ctx.fillRect(x - 0.05, -2.7 * K, 0.1, 2.4 * K);
+    ctx.fillStyle = '#8e99a6'; ctx.fillRect(L / 2 - 1.1, -2.3 * K, 2.2, 2.0 * K); ctx.fillStyle = '#5d7088'; ctx.fillRect(L / 2 - 0.05, -2.3 * K, 0.1, 2.0 * K);
+    ctx.fillStyle = '#e3262d'; ctx.fillRect(g0, -2.95 * K, gw, 0.22 * K); // red canopy strip over the glass
+    // the logo box: white АТБ on red, "маркет" below on the band
+    const lw = Math.min(6, L * 0.4), lh = 1.9;
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(L / 2 - lw / 2 + 0.1, -(wallH + 0.55) * K + 0.1, lw, lh * K);
+    ctx.fillStyle = '#e3262d'; ctx.fillRect(L / 2 - lw / 2, -(wallH + 0.55) * K, lw, lh * K);
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    textFit(ctx, 'АТБ', lw * 0.86, 1.25, 900); ctx.fillText('АТБ', L / 2, -(wallH + 0.55 - lh / 2) * K);
+    if (L > 14) { ctx.fillStyle = '#ffffff'; textFit(ctx, 'маркет', 3.2, 0.7, 700); ctx.fillText('маркет', L / 2 + lw / 2 + 2, -(wallH - 0.6) * K); }
+    ctx.fillStyle = '#f4f7fa'; ctx.fillRect(L / 2 - lw / 2, -(wallH + 0.6) * K, lw, 0.14 * K);
+  });
+  // a row of trolleys and the bike rack by the door
+  if (s >= 4 && main.L > 8) {
+    const ux = (main.x2 - main.x1) / main.L, uy = (main.y2 - main.y1) / main.L, t0 = main.L / 2 + Math.min(main.L * 0.25, 7) + 1;
+    for (let i = 0; i < 4; i++) {
+      const t = t0 + i * 0.35; if (t > main.L - 0.5) break;
+      const x = main.x1 + ux * t + main.nx * 1.4, y = main.y1 + uy * t + main.ny * 1.4;
+      ctx.strokeStyle = '#9aa3ad'; ctx.lineWidth = 0.06; ctx.strokeRect(x - 0.3, y - 0.9 * K, 0.6, 0.5 * K);
+      ctx.fillStyle = '#e3262d'; ctx.fillRect(x - 0.3, y - 0.95 * K, 0.6, 0.08);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the school: porch with a canopy, the plate, the flag
+export function schoolExtras(ctx, b, walls, s, wallH) {
+  if (s < 2) return;
+  const main = walls.filter(w => !w.inner && w.L > 8).sort((a, c) => c.L * c.ny - a.L * a.ny)[0];
+  if (!main) return;
+  const ux = (main.x2 - main.x1) / main.L, uy = (main.y2 - main.y1) / main.L, t = main.L / 2;
+  const kg = b.lv <= 2, cw = kg ? 3 : 5, cd = 1.8;
+  const px = main.x1 + ux * t, py = main.y1 + uy * t;
+  // porch steps and the canopy on two posts
+  prism(ctx, rectPts(px + main.nx * cd / 2, py + main.ny * cd / 2, ux, uy, cw, cd), 0, 0.45, '#b9b4aa', '#eef2f5');
+  for (const sgn of [-1, 1]) { const x = px + ux * sgn * (cw / 2 - 0.25) + main.nx * (cd - 0.2), y = py + uy * sgn * (cw / 2 - 0.25) + main.ny * (cd - 0.2); ctx.fillStyle = '#e8e4da'; ctx.fillRect(x - 0.13, y - 3.1 * K, 0.26, 3.1 * K - 0.45 * K); }
+  prism(ctx, rectPts(px + main.nx * cd / 2, py + main.ny * cd / 2, ux, uy, cw + 0.6, cd + 0.3), 3.1, 3.4, '#cfd3d8', '#f4f7fa');
+  // the plate over the porch
+  if (!(b.signs && b.signs.length)) onWall(ctx, main, () => {
+    const pw = kg ? 3.4 : 4.6, z = 3.8;
+    ctx.fillStyle = kg ? '#e9813a' : '#24569c'; ctx.fillRect(t - pw / 2, -(z + 0.9) * K, pw, 0.9 * K);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    textFit(ctx, kg ? 'ДИТСАДОК' : 'ШКОЛА', pw * 0.9, 0.62, 800); ctx.fillText(kg ? 'ДИТСАДОК' : 'ШКОЛА', t, -(z + 0.45) * K);
+  });
+  // the flagpole by the porch
+  const fx = px + ux * (cw / 2 + 2.2) + main.nx * (cd + 1.5), fy = py + uy * (cw / 2 + 2.2) + main.ny * (cd + 1.5), fh = Math.min(9, wallH + 2);
+  ctx.fillStyle = '#cfd5dc'; ctx.fillRect(fx - 0.06, fy - fh * K, 0.12, fh * K);
+  if (s >= 3) { const fw = 1.5, fl = 0.5; ctx.fillStyle = '#2a5db0'; ctx.fillRect(fx + 0.06, fy - fh * K, fw, fl * K); ctx.fillStyle = '#f5cd2a'; ctx.fillRect(fx + 0.06, fy - (fh - fl) * K, fw, fl * K); }
+}
+
+// ---------------------------------------------------------------- the market hall: a barrel vault over a long box
+export function marketVault(ctx, b, s, wallH) {
+  const or = orientedRect(b.rings[0]), [[ax, ay], [bx, by], , [dx, dy]] = or.c;
+  const ux = (bx - ax) / or.len, uy = (by - ay) / or.len, vx = (dx - ax) / or.wid, vy = (dy - ay) / or.wid;
+  const hv = Math.min(or.wid * 0.32, 7), n = 14;
+  const at = (a, phi) => { const c = or.wid / 2 * (1 - Math.cos(phi)); return [ax + ux * a + vx * c, ay + uy * a + vy * c - (wallH + hv * Math.sin(phi)) * K]; };
+  const strips = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = Math.PI * i / n, p1 = Math.PI * (i + 1) / n;
+    const nzc = Math.cos((p0 + p1) / 2); // the strip's tilt across the vault: >0 faces the start side
+    const ny = -(vy * nzc), light = 0.62 + 0.38 * Math.max(0, Math.sin((p0 + p1) / 2) * 0.7 + (vx * -nzc * -0.5 + ny * 0.6));
+    strips.push({ p0, p1, light, y: (at(0, p0)[1] + at(or.len, p1)[1]) / 2 });
+  }
+  strips.sort((a, c) => a.y - c.y);
+  for (const st of strips) {
+    const A = at(0, st.p0), B = at(or.len, st.p0), C = at(or.len, st.p1), D = at(0, st.p1);
+    ctx.fillStyle = `rgb(${200 * st.light + 40 | 0},${210 * st.light + 38 | 0},${222 * st.light + 30 | 0})`;
+    ctx.beginPath(); ctx.moveTo(...A); ctx.lineTo(...B); ctx.lineTo(...C); ctx.lineTo(...D); ctx.closePath(); ctx.fill();
+  }
+  if (s >= 2) { ctx.strokeStyle = 'rgba(90,105,125,.35)'; ctx.lineWidth = 0.1; for (let a = 3; a < or.len; a += 6) { ctx.beginPath(); for (let i = 0; i <= n; i++) ctx.lineTo(...at(a, Math.PI * i / n)); ctx.stroke(); } } // the ribs
+  // the end gables (half discs) that face us
+  for (const a of [0, or.len]) {
+    const sgn = a === 0 ? -1 : 1, fny = uy * sgn; if (fny <= 0.05) continue;
+    ctx.fillStyle = '#d8d2c4'; ctx.beginPath(); for (let i = 0; i <= n; i++) ctx.lineTo(...at(a, Math.PI * i / n)); ctx.closePath(); ctx.fill();
+    if (s >= 2) { // the big sign on the gable
+      const [gx, gy] = at(a, Math.PI / 2); ctx.save(); ctx.fillStyle = '#b8463d'; const w = Math.min(or.wid * 0.55, 9); ctx.fillRect(gx - w / 2, gy + hv * K * 0.35, w, 1.4 * K);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textFit(ctx, 'РИНОК', w * 0.9, 1.0, 900); ctx.fillText('РИНОК', gx, gy + hv * K * 0.35 + 0.7 * K); ctx.restore();
+    }
+  }
+}
