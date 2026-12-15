@@ -339,7 +339,10 @@ async function hgMine(request, env, ctx, H) {
   const db = env.DB, now = Date.now(), id = a.me.tg_id;
   const rows = (await db.prepare(`SELECT h.*, pa.name AS na, pa.look AS la, pb.name AS nb, pb.look AS lb FROM hangouts h
     JOIN players pa ON pa.tg_id = h.from_id JOIN players pb ON pb.tg_id = h.to_id
-    WHERE (h.from_id = ?1 OR (h.to_id = ?1 AND h.status != 'swallowed')) AND h.at > ?2 ORDER BY h.at LIMIT 30`).bind(id, now - 864e5).all()).results;
+    WHERE (h.from_id = ?1 OR (h.to_id = ?1 AND h.status != 'swallowed')) AND h.at > ?2
+    AND NOT (h.status IN ('pending', 'swallowed') AND h.at < ?3) AND NOT (h.status IN ('declined', 'cancelled') AND h.answered < ?4)
+    AND (h.fin & CASE WHEN h.from_id = ?1 THEN 1 ELSE 2 END) = 0
+    ORDER BY h.at LIMIT 30`).bind(id, now - 864e5, now, now - 6 * 3600e3).all()).results; // the filters below, in SQL first, so LIMIT counts only what is shown
   const items = [], seen = [];
   for (const h of rows) {
     const mine = h.from_id === id, status = h.status === 'swallowed' ? 'pending' : h.status;
