@@ -573,3 +573,5 @@ export function ambientTap(p, z, life, time, night = 0) {
   return false;
 }
 export function litBuildingsHint() { return winBlds.length; }
+// for tests: what is in the scene now
+export const ambientDebug = () => ({ people: people.map(p => [p.scene.kind, Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), parts: PARTS.length, marks: MARKS.length, say: SAY.length, cat: !!cat });

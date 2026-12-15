@@ -17,7 +17,7 @@ def _pk(x) = (_rk * (1 - _sd(x)) + _lk * (1 + _sd(x))) / 2
 def _bl(x, v, rv, lv) = v * (1 - _pk(x)) + (rv * (1 - _sd(x)) + lv * (1 + _sd(x))) / 2 * _pk(x)
 def _kz(k) = max(k, 0.001)
 def _hold(x, k) = _kz(k * (1 - _sd(x)) / 2)
-def hprops(x, L2, r) = union([box(0.07, 0.025, 0.13, at=(0, -r * 1.1, -L2 - r * 0.5)) | scale(_hold(x, _kph), _hold(x, _kph), _hold(x, _kph)) | mat("fix_phone", color=(0.1, 0.11, 0.14)), union([box(0.035, 0.035, 1.0, at=(0, 0, -L2 - 0.4)) | mat("fix_handle", color=(0.55, 0.4, 0.25)), box(0.28, 0.05, 0.32, at=(0, -0.03, -L2 - 1.0)) | mat("fix_blade", color=(0.25, 0.38, 0.6))]) | scale(_hold(x, _ksh), _hold(x, _ksh), _hold(x, _ksh)), box(0.016, 0.08, 0.016, at=(0, -r - 0.04, -L2 - r * 0.4)) | scale(_hold(x, _kcg), _hold(x, _kcg), _hold(x, _kcg)) | mat("fix_cig", color=(0.95, 0.93, 0.9))])
+def hprops(x, L2, r) = union([box(0.07, 0.025, 0.13, at=(0, -r * 1.1, -L2 - r * 0.5)) | scale(_hold(x, _kph), _hold(x, _kph), _hold(x, _kph)) | mat("fix_phone", color=(0.1, 0.11, 0.14)), union([box(0.06, 0.06, 1.0, at=(0, 0, -L2 - 0.4)) | mat("fix_handle", color=(0.55, 0.4, 0.25)), box(0.32, 0.2, 0.3, at=(0, -0.03, -L2 - 1.0)) | mat("fix_blade", color=(0.25, 0.38, 0.6)), box(0.3, 0.18, 0.08, at=(0, -0.03, -L2 - 0.83)) | mat("fix_snow", color=(0.95, 0.97, 1.0))]) | scale(_hold(x, _ksh), _hold(x, _ksh), _hold(x, _ksh)), box(0.03, 0.1, 0.03, at=(0, -r - 0.05, -L2 - r * 0.4)) | scale(_hold(x, _kcg), _hold(x, _kcg), _hold(x, _kcg)) | mat("fix_cig", color=(0.95, 0.93, 0.9))])
 
 # an ellipse section for loft()
 def ell(rx, ry, n=16, dy=0) = [(rx * cos(2 * pi * i / n), ry * sin(2 * pi * i / n) + dy) for i in range(n)]
