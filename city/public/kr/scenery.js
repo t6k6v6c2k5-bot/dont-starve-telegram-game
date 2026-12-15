@@ -1,6 +1,7 @@
 // Scenery models built from real map features: the aviation museum's aircraft (historic=aircraft, by type),
 // staffed street stands where the map has a florist or a shawarma place, cemetery plots, market stall rows.
 import { block, G, S, shade, shadowOf } from './vehicles.js';
+import { getTile, hasTile, requestTile, tilesIn } from './data.js';
 import { drawPerson } from './life.js';
 
 const K = 0.8;
@@ -231,8 +232,16 @@ export function bakeCemeteries(ctx, areas, x0, y0, cm, s, inPath) {
 }
 
 // ---------------------------------------------------------------- markets: rows of stalls with striped awnings, sellers behind the counters
+const NO_STALLS = [];
 export function marketStalls(a, ok) {
   if (a._stalls) return a._stalls;
+  // ok calls onCarriageway within the market polygon, with a 1 m tile margin.
+  const [x0, y0, x1, y1] = a.bb;
+  let ready = true;
+  for (const [i, j] of tilesIn(x0 - 1, y0 - 1, x1 + 1, y1 + 1)) {
+    if (hasTile(i, j) && !getTile(i, j)) { requestTile(i, j); ready = false; }
+  }
+  if (!ready) return NO_STALLS;
   const ring = a.rings[0]; let best = 0, ang = 0;
   for (let i = 0; i + 3 < ring.length; i += 2) { const dx = ring[i + 2] - ring[i], dy = ring[i + 3] - ring[i + 1], L = dx * dx + dy * dy; if (L > best) { best = L; ang = Math.atan2(dy, dx); } }
   const ux = Math.cos(ang), uy = Math.sin(ang), vx = -uy, vy = ux, out = [];

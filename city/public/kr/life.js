@@ -184,6 +184,16 @@ export const PEOPLE_KIT = { PPL, modelFor, palFor, mix32, hexRgb, hueMat, dirOf 
 export const HOOKS = { walker: null, car: null };
 
 // ---------------------------------------------------------------- the simulation
+function farFromView(v, x, y) {
+  const mx = (v.x1 - v.x0) * 1.5, my = (v.y1 - v.y0) * 1.5;
+  return x < v.x0 - mx || x > v.x1 + mx || y < v.y0 - my || y > v.y1 + my;
+}
+function sceneDt(scene, dt, far) {
+  const elapsed = (scene.pending || 0) + dt;
+  if (far && elapsed < 1) { scene.pending = elapsed; return 0; }
+  scene.pending = 0;
+  return elapsed;
+}
 export class Life {
   constructor() {
     this.walkers = []; this.cars = []; this.trams = []; this.groups = new Map(); this.smoke = []; this.fx = []; this.snow = [];
@@ -339,15 +349,21 @@ export class Life {
     }
     // snowball fights
     for (const g of this.groups.values()) {
+      const elapsed = sceneDt(g, dt, farFromView(v, g.p.x, g.p.y));
+      if (!elapsed) continue;
       for (const k of g.kids) {
-        k.cd -= dt;
+        if (k.throwT > 0) k.throwT -= elapsed;
+        if (k.hitT > 0) k.hitT -= elapsed;
+      }
+      for (const k of g.kids) {
+        k.cd -= elapsed;
         if (k.cd <= 0) {
           const target = g.kids[(g.kids.indexOf(k) + 1 + (R() * (g.kids.length - 1) | 0)) % g.kids.length];
-          if (target !== k) this.balls.push({ x0: k.x, y0: k.y, x1: target.x + (R() - 0.5) * 0.8, y1: target.y + (R() - 0.5) * 0.5, t: 0, T: 0.45 + R() * 0.3, hit: target });
-          k.cd = 1.2 + R() * 2.5; k.throwT = 0.3; k.face = target.x > k.x ? 'right' : 'left';
+          const age = -k.cd, T = 0.45 + R() * 0.3;
+          if (age >= T) target.hitT = Math.max(target.hitT, 0.4 - (age - T));
+          else if (target !== k) this.balls.push({ x0: k.x, y0: k.y, x1: target.x + (R() - 0.5) * 0.8, y1: target.y + (R() - 0.5) * 0.5, t: age - dt, T, hit: target });
+          k.cd += 1.2 + R() * 2.5; k.throwT = 0.3 - age; k.face = target.x > k.x ? 'right' : 'left';
         }
-        if (k.throwT > 0) k.throwT -= dt;
-        if (k.hitT > 0) k.hitT -= dt;
       }
     }
     for (const b of this.balls) {
@@ -720,32 +736,46 @@ export function stepFlocks(life, dt, v, z, night) {
   const fl = life.flocks || (life.flocks = []);
   const want = z >= 3 && night < 0.5 ? Math.min(3, 1 + Math.floor((v.x1 - v.x0) * (v.y1 - v.y0) / 40000)) : 0;
   const inV = (x, y, m) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
-  for (let i = fl.length - 1; i >= 0; i--) if (!inV(fl[i].cx, fl[i].cy, 120)) fl.splice(i, 1);
-  while (fl.length < want) {
+  // Retain one extra view of flocks for a pan back, without blocking local spawns.
+  let nearby = 0, distant = 0;
+  for (let i = fl.length - 1; i >= 0; i--) {
+    const f = fl[i];
+    f.remote = !inV(f.cx, f.cy, 120);
+    if (!f.remote) nearby++;
+    else if (++distant > 3) fl.splice(i, 1);
+  }
+  while (nearby++ < want) {
     const cx = v.x0 + Math.random() * (v.x1 - v.x0), cy = v.y0 + Math.random() * (v.y1 - v.y0), n = 7 + (Math.random() * 9 | 0);
     const birds = []; for (let k = 0; k < n; k++) birds.push({ ox: (Math.random() - 0.5) * 4, oy: (Math.random() - 0.5) * 2.5, x: cx, y: cy, z: 0, ph: Math.random() * 6, face: Math.random() < 0.5, peck: Math.random() * 3 });
     for (const b of birds) { b.x = cx + b.ox; b.y = cy + b.oy; }
     fl.push({ cx, cy, st: 'ground', t: 4 + Math.random() * 12, ang: Math.random() * 6.28, R: 10 + Math.random() * 12, H: 7 + Math.random() * 6, birds, tx: cx, ty: cy });
   }
   for (const f of fl) {
-    f.t -= dt;
+    const far = farFromView(v, f.cx, f.cy) && (f.st !== 'land' || farFromView(v, f.tx, f.ty));
+    const elapsed = sceneDt(f, dt, far);
+    if (!elapsed) continue;
+    f.t -= elapsed;
     if (f.st === 'ground' && f.t <= 0) { f.st = 'fly'; f.t = 8 + Math.random() * 12; }
-    else if (f.st === 'fly' && f.t <= 0) { f.st = 'land'; f.tx = v.x0 + (0.15 + Math.random() * 0.7) * (v.x1 - v.x0); f.ty = v.y0 + (0.15 + Math.random() * 0.7) * (v.y1 - v.y0); }
-    if (f.st === 'fly') { f.ang += dt * 0.55; }
+    else if (f.st === 'fly' && f.t <= 0) {
+      f.st = 'land';
+      f.tx = far || f.remote ? f.cx : v.x0 + (0.15 + Math.random() * 0.7) * (v.x1 - v.x0);
+      f.ty = far || f.remote ? f.cy : v.y0 + (0.15 + Math.random() * 0.7) * (v.y1 - v.y0);
+    }
+    if (f.st === 'fly') { f.ang += elapsed * 0.55; }
     for (const b of f.birds) {
       let tx, ty, tz;
-      if (f.st === 'ground') { b.peck -= dt; if (b.peck < 0) { b.peck = 0.6 + Math.random() * 2.5; b.ox += (Math.random() - 0.5) * 0.5; b.oy += (Math.random() - 0.5) * 0.3; b.face = Math.random() < 0.5; } tx = f.cx + b.ox; ty = f.cy + b.oy; tz = 0; }
+      if (f.st === 'ground') { b.peck -= elapsed; if (b.peck < 0) { b.peck = 0.6 + Math.random() * 2.5; b.ox += (Math.random() - 0.5) * 0.5; b.oy += (Math.random() - 0.5) * 0.3; b.face = Math.random() < 0.5; } tx = f.cx + b.ox; ty = f.cy + b.oy; tz = 0; }
       else if (f.st === 'fly') { const a = f.ang + b.ph * 0.12; tx = f.cx + Math.cos(a) * f.R + b.ox * 1.5; ty = f.cy + Math.sin(a) * f.R * 0.7 + b.oy * 1.5; tz = f.H + Math.sin(b.ph + f.ang * 3) * 0.8; }
       else { tx = f.tx + b.ox; ty = f.ty + b.oy; tz = 0; }
-      const k = Math.min(1, dt * (f.st === 'ground' ? 3 : 1.6));
-      const dx = tx - b.x; b.x += dx * k; b.y += (ty - b.y) * k; b.z += (tz - b.z) * Math.min(1, dt * 1.4);
+      const k = Math.min(1, elapsed * (f.st === 'ground' ? 3 : 1.6));
+      const dx = tx - b.x; b.x += dx * k; b.y += (ty - b.y) * k; b.z += (tz - b.z) * Math.min(1, elapsed * 1.4);
       if (Math.abs(dx) > 0.05) b.face = dx > 0;
     }
     if (f.st === 'land' && f.birds.every(b => Math.hypot(b.x - f.tx - b.ox, b.y - f.ty - b.oy) < 0.6 && b.z < 0.1)) { f.st = 'ground'; f.cx = f.tx; f.cy = f.ty; f.t = 6 + Math.random() * 16; }
   }
 }
 export function drawFlocks(ctx, life, time) {
-  for (const f of life.flocks || []) for (const b of f.birds) {
+  for (const f of life.flocks || []) if (!f.remote || f.st === 'land') for (const b of f.birds) {
     if (b.z < 0.15) { if (!drawSpr(ctx, 'pigeon', b.x, b.y + ((f.st === 'ground' && b.peck < 0.25) ? 0.05 : 0), { flip: b.face })) { ctx.fillStyle = '#6b7380'; ctx.fillRect(b.x - 0.18, b.y - 0.22, 0.36, 0.2); } continue; }
     ctx.fillStyle = 'rgba(50,65,90,.18)'; ctx.fillRect(b.x - 0.2, b.y - 0.05, 0.4, 0.1); // its shadow on the snow
     const sy = b.y - b.z * K, flap = Math.sin(time * 14 + b.ph * 5);

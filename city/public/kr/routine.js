@@ -316,7 +316,7 @@ function resolve(dest, G) {
 }
 
 // ---------------------------------------------------------------- per home: graph, places, paths
-const homes = new Map(); // homeKey -> { G, pois, paths: Map(destId -> route | null) }
+const homes = new Map(); // homeKey -> { G, pois, paths: Map(poiHash:destId -> route | null) }
 let building = 0, buildMs = [];
 function homeOf(h) {
   const k = homeKey(h);
@@ -360,15 +360,24 @@ function startHome(H, h) {
     H.retryAt = Date.now() + 30000;
   }).finally(() => { H.loading = false; });
 }
-function route(H, h, dest) {
-  if (H.paths.has(dest.id)) return H.paths.get(dest.id);
+function route(H, h, dest, pois, state) {
+  // Residents sharing an entrance may have different saved places.
+  let hash = 7;
+  for (const p of pois) if (typeof p?.id === 'string') hash = Math.imul(hash ^ hashName(p.id), 16777619);
+  if (state.poiHash !== hash || state.destId !== dest.id) {
+    state.poiHash = hash; state.destId = dest.id;
+    state.routeKey = hash + ':' + dest.id;
+  }
+  const key = state.routeKey;
+  if (H.paths.has(key)) return H.paths.get(key);
+  if (H.paths.size >= 300) H.paths.delete(H.paths.keys().next().value);
   const G = H.G, t0 = performance.now();
   let res = null;
   const spot = resolve(dest, G);
   if (spot) {
     const sx = h.ex + h.nx * 2.2, sy = h.ey + h.ny * 2.2;
     if (G.inBld(sx, sy) || G.segBld(h.ex + h.nx * 0.1, h.ey + h.ny * 0.1, sx, sy) || (spot.door && G.segBld(spot.x, spot.y, spot.door.x, spot.door.y))) {
-      H.paths.set(dest.id, null); return null;
+      H.paths.set(key, null); return null;
     }
     const a = G.anchor('home', sx, sy), b = G.anchor(dest.id, spot.x, spot.y);
     const ids = a >= 0 && b >= 0 ? G.path(a, b) : null;
@@ -381,9 +390,17 @@ function route(H, h, dest) {
       res = { P, T: P[P.length - 1][2], spot };
     }
   }
-  H.paths.set(dest.id, res);
+  H.paths.set(key, res);
   route.ms = performance.now() - t0;
   return res;
+}
+function offset(G, p, dx, dy) {
+  if (!dx && !dy) return;
+  if (G.inBld(p.x + dx, p.y + dy)) {
+    dx *= 0.5; dy *= 0.5;
+    if (G.inBld(p.x + dx, p.y + dy)) return;
+  }
+  p.x += dx; p.y += dy;
 }
 function posAt(P, t) { // t seconds along the timeline -> { x, y, dx, dy, moving }
   if (t <= 0) return { x: P[0][0], y: P[0][1], dx: P[1] ? P[1][0] - P[0][0] : 0, dy: P[1] ? P[1][1] - P[0][1] : 1, moving: false };
@@ -446,20 +463,23 @@ export class Routine {
       r.now = labelOf(a, 'at');
       const T = 16 + seed % 9, ph = ((ms - a.a0) / 1000) / T * Math.PI * 2 - Math.PI / 2; // starts at the door side and paces
       const tx = -h.ny, ty = h.nx, along = 4.5 * Math.sin(ph), v = Math.cos(ph), out = Math.min(1, (ms - a.a0) / 2500, (a.a1 - ms) / 2500);
-      const x = h.ex + h.nx * 2.4 * out + tx * along * out, y = h.ey + h.ny * 2.4 * out + ty * along * out, pause = Math.abs(v) < 0.25;
-      const vx = tx * v, vy = ty * v;
-      return { ...base, x, y, dir: pause ? 'down' : dirOf(vx, vy), step: pause ? 0 : step, alpha: Math.min(1, out * 2), atDest: true };
+      if (!H.G) { startHome(H, h); return null; }
+      const pause = Math.abs(v) < 0.25;
+      const p = { ...base, x: h.ex, y: h.ey, dir: pause ? 'down' : dirOf(tx * v, ty * v), step: pause ? 0 : step, alpha: Math.min(1, out * 2), atDest: true };
+      offset(H.G, p, (h.nx * 2.4 + tx * along) * out, (h.ny * 2.4 + ty * along) * out);
+      return H.G.inBld(p.x, p.y) ? null : p;
     }
     if (!H.G) { startHome(H, h); r.now = labelOf(a, ms < a.a0 ? 'go' : ms < a.a1 ? 'at' : 'back'); return null; }
-    const R = route(H, h, a.dest);
+    const R = route(H, h, a.dest, pois, L);
     if (!R) { r.now = 'гуляет у подъезда'; return { fallback: true }; } // nowhere to walk to from here: the old stroll
     r.icon = ICON[a.kind] || '';
     const slot0 = a.t0 + 15e3, slot1 = a.t1 - 15e3;
     const walk = R.T * 1000, go0 = Math.max(slot0, a.a0 - walk), goT = a.a0 - go0; // a long way: a brisker step
     const back0 = a.a1, backT = Math.min(walk, slot1 - a.a1);
     const P = R.P, S0 = R.spot, J = S0.door ? 0 : (((hashName(r.n) >>> 4) % 9) - 4) * 0.5; // people at a stop or a kiosk stand side by side, not on top of each other
-    const S = { ...S0, x: S0.x - S0.fy * J, y: S0.y + S0.fx * J };
-    const walkPos = (k, rev) => { const p = posAt(P, rev ? R.T * (1 - k) : R.T * k); if (rev) { p.dx = -p.dx; p.dy = -p.dy; } const w = Math.max(0, 1 - (rev ? k : 1 - k) * R.T * WALK / 3) * J; p.x -= S0.fy * w; p.y += S0.fx * w; return p; };
+    const S = { ...S0 };
+    offset(H.G, S, -S0.fy * J, S0.fx * J);
+    const walkPos = (k, rev) => { const p = posAt(P, rev ? R.T * (1 - k) : R.T * k); if (rev) { p.dx = -p.dx; p.dy = -p.dy; } const w = Math.max(0, 1 - (rev ? k : 1 - k) * R.T * WALK / 3) * J; offset(H.G, p, -S0.fy * w, S0.fx * w); return p; };
     const fig = (p, extra = {}) => ({ ...base, x: p.x, y: p.y, dir: p.moving || p.look ? dirOf(p.dx || 0.01, p.dy) : 'down', step: p.moving ? step : 0, ...extra });
     const fadeDoor = (k, len) => Math.max(0, Math.min(1, k * R.T / len)); // the first metres out of the door fade in
     if (a.kind === 'bus_in') { // the bus brought them: they step off at the stop and walk home
@@ -529,7 +549,14 @@ export class Routine {
       const A = list[i], B = list[j];
       if (A.a.slot !== B.a.slot) continue;
       let d = Math.hypot(A.a.x - B.a.x, A.a.y - B.a.y); if (d > 14) continue;
-      if (d < 0.9 && A.a.kind !== 'stroll') { const dx = A.a.dir === 'left' || A.a.dir === 'right' ? 0 : 1.1, dy = 1.1 - dx; B.a.x += dx; B.a.y += dy * 0.6; d = 1; } // never two figures on one spot
+      if (d < 0.9 && A.a.kind !== 'stroll') {
+        const G = B.r.home && homes.get(homeKey(B.r.home))?.G;
+        if (G) {
+          const dx = A.a.dir === 'left' || A.a.dir === 'right' ? 0 : 1.1;
+          offset(G, B.a, dx, (1.1 - dx) * 0.6);
+          d = Math.hypot(A.a.x - B.a.x, A.a.y - B.a.y);
+        }
+      }
       if (A.a.kind !== 'stroll' && B.a.kind !== 'stroll' && d > 0.6) { A.a.dir = dirOf(B.a.x - A.a.x, B.a.y - A.a.y); B.a.dir = dirOf(A.a.x - B.a.x, A.a.y - B.a.y); }
       const mk = meetKind(A.r.n, B.r.n, A.a.day, A.a.slot); if (!mk) continue;
       const key = [A.r.n, B.r.n].sort().join('|') + ':' + A.a.day + ':' + A.a.slot;
@@ -564,4 +591,4 @@ export function drawDog(ctx, a, time) {
   ctx.quadraticCurveTo((hx + cx) / 2, Math.max(hy, cy) + 0.25, cx, cy); ctx.stroke();
 }
 // for tests and other modules (hangouts): a walking route from a home's entrance to a place on a given graph
-export const _route = (G, h, dest) => route({ G, paths: new Map() }, h, dest);
+export const _route = (G, h, dest) => route({ G, paths: new Map() }, h, dest, [dest], {});
