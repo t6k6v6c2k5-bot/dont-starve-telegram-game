@@ -197,19 +197,54 @@ function stopsOf(r) {
 }
 
 // ---------------------------------------------------------------- cars
+// car following by the Intelligent Driver Model, city settings: b comfortable braking, s0 jam gap, T time headway;
+// winter: no braking harder than B_MAX unless something is about to be hit
+const IDM_B = 2.0, IDM_S0 = 2.0, IDM_T = 1.2, B_MAX = 4, B_EMERG = 8, CROSS = 2.6;
+const lenOf = c => c.type === 'bus' || c.type === 'trolley' ? 11 : c.type === 'truck' ? 8 : 4.6;
+// acceleration at speed v toward v0 with something s metres ahead (bumper to bumper) closing at dv m/s
+function idm(v, v0, a, s, dv) {
+  const free = 1 - Math.pow(v / Math.max(0.1, v0), 4);
+  if (!(s < 1e8)) return a * free;
+  const sStar = IDM_S0 + Math.max(0, v * IDM_T + v * dv / (2 * Math.sqrt(a * IDM_B)));
+  return a * (free - (sStar / Math.max(0.1, s)) ** 2);
+}
+// the junction registry: which cars are on a curve through which junction. Junctions are keyed by a 6 m cell of their
+// centre (every road meeting there has its own J object); it is rebuilt each frame, so cars that left or were removed drop out
+const jkey = J => Math.round(J.x / 6) + ',' + Math.round(J.y / 6);
+function near(map, jk) {
+  const [i, j] = jk.split(',').map(Number), out = [];
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = map.get((i + a) + ',' + (j + b)); if (l) out.push(...l); }
+  return out;
+}
+const addTo = (map, jk, c) => { const l = map.get(jk); if (l) l.push(c); else map.set(jk, [c]); };
+// do two curves through a junction come within CROSS of each other (from t0 on along the second one)?
+// cars going opposite ways in neighbouring lanes pass closer than that: they only count when really overlapping
+function crosses(sa, sb, t0 = 0) {
+  for (let i = 0; i < sa.length; i++) for (let k = Math.max(0, Math.floor(t0 * 8)); k < sb.length; k++) {
+    const p = sa[i], q = sb[k], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (d < (p[2] * q[2] + p[3] * q[3] < -0.9 ? 1.8 : CROSS)) return true;
+  }
+  return false;
+}
+let SEQ = 0;
 export function stepCars(life, dt, inV) {
   const now = clock();
   const cars = life.cars;
+  const occ = new Map(); // junction cell -> cars on their curve through it
+  for (const c of cars) if (c.bz && c.bz.jk) addTo(occ, c.bz.jk, c);
+  const waitPrev = life._jwait || new Map(), waitNext = new Map(); life._jwait = waitNext; // cars waiting at a junction mouth
   for (const c of cars) {
     if (c.v === undefined) c.v = c.sp;
     const hx = c.dx || 1, hy = c.dy || 0, ang = Math.atan2(hy, hx);
-    let target = c.sp;
-    const myLen = c.type === 'bus' || c.type === 'trolley' ? 11 : c.type === 'truck' ? 8 : 4.6, nose = Math.max(0, myLen / 2 - 2.3); // stop lines are for the front bumper
+    let v0 = c.sp, halt = !!c.hold;
+    const obs = []; // what is ahead: [bumper gap, closing speed, a real car]
+    const standAt = g => obs.push([g + IDM_S0 - 0.4, c.v, false]); // a virtual standing leader: the bumper comes to rest at g
+    const myLen = lenOf(c), nose = Math.max(0, myLen / 2 - 2.3); // stop lines are for the front bumper
+    const acc0 = c.type === 'bus' || c.type === 'trolley' || c.type === 'truck' ? 0.8 : 1.2;
     if (c.laneT !== undefined) c.lane += (c.laneT - c.lane) * Math.min(1, dt * 1.2); // pulling over to the kerb / back out
-    if (c.hold) target = 0;                                                            // stopped by the police
     if (c.stopBehind) { // the patrol pulls in 7 m behind the car it stopped, never past it
       const o = c.stopBehind, gap = (o.x - c.x) * hx + (o.y - c.y) * hy - 7;
-      target = Math.min(target, gap < 0.4 ? 0 : Math.min(6, Math.sqrt(2 * 3 * gap)));
+      v0 = Math.min(v0, 6); standAt(gap);
     }
     if (!c.ignoreLights) for (const s of stopsOf(c.r)) {
       const ahead = (s.d - c.d) * c.dirn, stopAt = ahead - s.gap - nose;
@@ -218,29 +253,28 @@ export function stepCars(life, dt, inV) {
       if (s.xing) stop = life.crossers.some(w => w.cr === s.xing && w.state === 'cross') || (() => { const l = carLight(s.ctrl, ang, now); return l === 'r' || (l === 'y' && c.v * c.v / 7 < stopAt); })();
       else if (s.ctrl) { const l = carLight(s.ctrl, ang, now); stop = l === 'r' || (l === 'y' && c.v * c.v / 7 < stopAt); } // amber: stop if it can (3.5 m/s²)
       else if (s.zebra) stop = life.crossers.some(w => w.cr === s.zebra && w.state === 'cross');
-      if (stop) target = Math.min(target, stopAt < 0.4 ? 0 : Math.sqrt(2 * 3.2 * stopAt));
+      if (stop) standAt(stopAt);
     }
-    const brake = gap => gap < 0.4 ? 0 : Math.sqrt(2 * 3.5 * gap);
     // buses and trolleybuses call at their stops: the front at the pole, doors open 10-25 s
     if ((c.type === 'bus' || c.type === 'trolley') && !c.ignoreLights) {
-      if (c.dwell > 0) { c.dwell -= dt; target = 0; }
+      if (c.dwell > 0) { c.dwell -= dt; halt = true; }
       else for (const st of busStopsOf(c.r)) {
         if (st === c.served || Math.sign(st.side) !== c.dirn) continue;
         const ahead = (st.d - c.d) * c.dirn - myLen / 2;
         if (ahead < -2 || ahead > 45) continue;
-        if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 12 + Math.random() * 12; c.served = st; target = 0; break; }
-        target = Math.min(target, brake(ahead));
+        if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 12 + Math.random() * 12; c.served = st; halt = true; break; }
+        standAt(Math.max(0, ahead));
         break;
       }
     }
     // the garbage truck pulls up level with the bins of a yard: the crew rolls them out and tips them (life.js finds the bins)
     if (c.type === 'truck') {
-      if (c.dwell > 0) { c.dwell -= dt; target = 0; if (c.dwell <= 0) c.gbin = null; }
+      if (c.dwell > 0) { c.dwell -= dt; halt = true; if (c.dwell <= 0) c.gbin = null; }
       else if (c.binD != null) {
         const ahead = (c.binD - c.d) * c.dirn;
         if (ahead < -3) c.binD = null;
-        else if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 16; c.binD = null; target = 0; }
-        else target = Math.min(target, brake(Math.max(0, ahead)));
+        else if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 16; c.binD = null; halt = true; }
+        else standAt(Math.max(0, ahead));
       }
     }
     for (const o of cars) {
@@ -248,19 +282,33 @@ export function stepCars(life, dt, inV) {
       const ex = o.x - c.x, ey = o.y - c.y;
       if (ex * ex + ey * ey > 1600) continue;
       const along = ex * hx + ey * hy, lat = Math.abs(ex * hy - ey * hx), hd = o.dx * hx + o.dy * hy;
-      const oLen = o.type === 'bus' || o.type === 'trolley' ? 11 : o.type === 'truck' ? 8 : 4.6;
-      if (along > 0 && along < 40 && lat < 1.7 && hd > 0.5) target = Math.min(target, brake(along - (myLen + oLen) / 2 - 2.2)); // the car in front, same way
-      else if (along > 0 && along < (myLen + oLen) / 2 + 3.5 + c.v * 0.6 && lat < 2.4 && !(-(ex * o.dx + ey * o.dy) > 0 && Math.abs(ex * o.dy - ey * o.dx) < 2.4 && (c.seed | 0) < (o.seed | 0))) target = Math.min(target, brake(along - (myLen + oLen) / 2 - 1.2)); // anything across the bonnet: never drive through it
+      const oLen = lenOf(o), gap = along - (myLen + oLen) / 2;
+      if (along > 0 && along < 40 && lat < 1.7 && hd > 0.5) obs.push([gap, c.v - o.v * hd, true]); // the car in front, same way
+      else if (along > 0 && along < (myLen + oLen) / 2 + 3.5 + c.v * 0.6 && lat < 2.4 && !(c.bz && o.jblk && gap > 0.5) && !(-(ex * o.dx + ey * o.dy) > 0 && Math.abs(ex * o.dy - ey * o.dx) < 2.4 && (c.seed | 0) < (o.seed | 0))) obs.push([gap + 0.8, c.v - o.v * hd, true]); // anything across the bonnet: never drive through it (a car on its curve does not stop for one waiting at the mouth)
+    }
+    // on the curve: keep the distance to a car that entered the junction earlier and stands on the rest of my path
+    if (c.bz && c.bz.jk) {
+      const b = c.bz;
+      for (const o of near(occ, b.jk)) {
+        if (o === c || !o.bz || o.bz.seq > b.seq) continue;
+        for (let k = Math.ceil(b.t * 8); k < b.s.length; k++) {
+          const q = b.s[k];
+          if (Math.hypot(q[0] - o.x, q[1] - o.y) > CROSS || q[2] * o.dx + q[3] * o.dy < -0.9) continue;
+          obs.push([(k / 8 - b.t) * b.len - (myLen + lenOf(o)) / 2, c.v - o.v * (o.dx * hx + o.dy * hy), true]);
+          break;
+        }
+      }
     }
     // junction ahead: give way (main road over side road, a car from the right when equal, the ring over cars entering it)
     const toEnd = c.dirn > 0 ? c.r.len - c.d : c.d;
     const J = toEnd < 45 && !c.ignoreLights ? junctionAt(c.r, c.dirn > 0) : null;
+    const endD = c.dirn > 0 ? c.r.len : 0;
+    const signalled = J ? J._sig ?? (J._sig = stopsOf(c.r).some(s => s.ctrl && Math.abs(s.d - endD) < 35)) : false; // lights rule there, not priority
+    const giveWayAt = J ? toEnd - (J.w / 2 + 2.2) - nose : 0;
     if (J && !isRing(c.r)) {
-      const stopAt = toEnd - (J.w / 2 + 2.2) - nose;
       c.wait = c.wait || 0;
-      if (stopAt > -0.5) {
-        const mine = RANK[c.r.cls] || 1, endD = c.dirn > 0 ? c.r.len : 0;
-        const signalled = J._sig ?? (J._sig = stopsOf(c.r).some(s => s.ctrl && Math.abs(s.d - endD) < 35)); // lights rule there, not priority
+      if (giveWayAt > -0.5) {
+        const mine = RANK[c.r.cls] || 1;
         let yieldTo = false;
         for (const o of cars) {
           if (o === c || o.r === c.r) continue;
@@ -273,24 +321,59 @@ export function stepCars(life, dt, inV) {
           const prio = signalled ? false : J.ring ? theirs === 9 : theirs > mine || (theirs === mine && fromRight && c.wait < 7);
           if (prio && dj / Math.max(o.v, 1) < 5 && (J.ring ? c.wait < 30 || dj < 12 : c.wait < 14)) { yieldTo = true; break; } // never force onto a ring into a near gap
         }
-        if (yieldTo) { target = Math.min(target, brake(stopAt)); if (c.v < 0.5) c.wait += dt; } else c.wait = 0;
+        if (yieldTo) { standAt(giveWayAt); if (c.v < 0.5) c.wait += dt; } else c.wait = 0;
       }
     }
+    // junction reservation (no lights there): the turn is chosen in advance; the car enters only when its curve
+    // crosses no curve of a car already in the junction, and no car that has waited longer at another mouth wants a crossing one
+    let blocked = false;
+    if (c.bz || !J || isRing(c.r) || (c.jplan && (c.jplan.r0 !== c.r || c.jplan.dirn0 !== c.dirn || c.jplan.J !== J))) c.jplan = null;
+    if (J && !c.bz && !isRing(c.r) && !signalled) {
+      const toEntry = toEnd - Math.max(3, J.w / 2 + 1);
+      if (toEntry < Math.max(8, c.v * 2.5)) {
+        if (!c.jplan) c.jplan = planTurn(c, J);
+        const pl = c.jplan;
+        if (pl) {
+          const pr = c.jwait || 0;
+          blocked = near(occ, pl.jk).some(o => o !== c && o.bz && !(o.r === pl.after.r && o.dirn === pl.after.dirn) && crosses(pl.bz.s, o.bz.s, o.bz.t - 0.15))
+            || near(waitPrev, pl.jk).some(o => o !== c && o.jplan && o.jblk && !o.gone && ((o.jwait || 0) > pr || ((o.jwait || 0) === pr && (o.seed | 0) < (c.seed | 0))) && crosses(pl.bz.s, o.jplan.bz.s));
+          if (blocked && pr > 25) blocked = false; // last resort: it has waited long enough, it goes
+          if (blocked) {
+            standAt(Math.max(giveWayAt, toEntry - nose - 0.5));
+            if (c.v < 0.5) c.jwait = pr + dt;
+            if (toEntry < 10) addTo(waitNext, pl.jk, c);
+          }
+        }
+      }
+    }
+    c.jblk = blocked;
     // slow for the corner when it comes, follow the curve through the junction
-    for (const bd of bumpsOf(c.r)) { const ahead = (bd - c.d) * c.dirn; if (ahead > -2 && ahead < 14) target = Math.min(target, 2.2 + Math.max(0, ahead - 3) * 0.5); } // over the speed bump at a crawl
-    if (c.bz) target = Math.min(target, c.bz.vmax);
-    else if (J && !isRing(c.r)) target = Math.min(target, 6.5 + toEnd * 0.3);
+    for (const bd of bumpsOf(c.r)) { const ahead = (bd - c.d) * c.dirn; if (ahead > -2 && ahead < 14) v0 = Math.min(v0, 2.2 + Math.max(0, ahead - 3) * 0.5); } // over the speed bump at a crawl
+    if (c.bz) v0 = Math.min(v0, c.bz.vmax);
+    else if (J && !isRing(c.r)) v0 = Math.min(v0, 6.5 + toEnd * 0.3);
     c.stuck = c.v < 0.3 && !c.hold && !(c.dwell > 0) && !(c.stopBehind && c.stopBehind.hold) ? (c.stuck || 0) + dt : 0;
     if (c.stuck > 45 && !inV(c.x, c.y, 5)) { c.gone = true; continue; } // a jam nobody sees clears itself
     if (c.stuck > 30) { c.fade = (c.fade ?? 1) - dt / 1.5; if (c.fade <= 0) { c.gone = true; continue; } } // a deadlock on screen: the car turns off into a yard
-    c.v += Math.max(-6 * dt, Math.min((c.type === 'bus' || c.type === 'trolley' ? 0.8 : 1.4) * dt, target - c.v)); // winter: gentle starts, no hard stops on snow
-    c.v = Math.max(0, c.v);
+    // IDM toward the nearest of: the car ahead, a stop line, a bus stop, the junction mouth (winter: gentle starts, no hard stops on snow)
+    let acc;
+    if (halt) acc = -Math.min(B_MAX, c.v / Math.max(dt, 1e-3));
+    else {
+      let emerg = false; acc = idm(c.v, v0, acc0, Infinity, 0);
+      for (const [s, dv] of obs) {
+        acc = Math.min(acc, idm(c.v, v0, acc0, s, dv));
+        if (s < 1.2 || (dv > 0 && dv * dv / (2 * Math.max(0.1, s)) > B_MAX)) emerg = true;
+      }
+      acc = Math.max(emerg ? -B_EMERG : -B_MAX, Math.min(acc0, acc));
+    }
+    c.v = Math.max(0, c.v + acc * dt);
     if (c.bz) {
       const b = c.bz; b.t += c.v * dt / b.len;
       if (b.t < 1) { const [x, y, tx, ty] = bez(b, b.t), L = Math.hypot(tx, ty) || 1; c.x = x; c.y = y; c.dx = tx / L; c.dy = ty / L; c.z = 0; continue; }
+      const l = occ.get(b.jk); if (l) l.splice(l.indexOf(c) >>> 0, l.includes(c) ? 1 : 0); // out of the junction: off the registry
       c.bz = null;
     } else if (J && !c.ignoreLights && toEnd < Math.max(3, J.w / 2 + 1) && !isRing(c.r)) {
-      if (startTurn(c, J)) continue;
+      if (blocked) c.v = Math.min(c.v, Math.max(0, toEnd - 0.3) / Math.max(dt, 1e-3)); // wait at the mouth, never past the road end
+      else if (c.jplan ? commitTurn(c, c.jplan) : startTurn(c, J)) { addTo(occ, c.bz.jk, c); continue; }
     }
     const d0 = c.d;
     c.d += c.dirn * c.v * dt;
@@ -316,21 +399,47 @@ function bez(b, t) {
   const ty = 3 * u * u * (b.p[3] - b.p[1]) + 6 * u * t * (b.p[5] - b.p[3]) + 3 * t * t * (b.p[7] - b.p[5]);
   return [x, y, tx, ty];
 }
-function startTurn(c, J) {
-  const x0 = c.x, y0 = c.y, dx0 = c.dx, dy0 = c.dy, r0 = c.r, d0 = c.d, dn0 = c.dirn, l0 = c.lane;
-  const save = () => { c.r = r0; c.d = d0; c.dirn = dn0; c.lane = l0; };
-  const was = c.d; c.d = c.dirn > 0 ? c.r.len + 0.01 : -0.01; // pick the next street as if at the end
-  if (!continueOnto(c)) { save(); c.d = was; return false; }
-  const clear = Math.max(3, J.w / 2 + 1);
-  c.d = Math.max(0, Math.min(c.r.len, c.d + c.dirn * clear));
-  const p = pointAt(c.r.pts, c.d), off = c.lane * c.dirn, dx1 = p.dx * c.dirn, dy1 = p.dy * c.dirn;
+// the curve from (x0,y0) heading (dx0,dy0) onto the planned street; s: 9 samples [x, y, tangent x, tangent y]
+function buildBz(x0, y0, dx0, dy0, af) {
+  const p = pointAt(af.r.pts, af.d), off = af.lane * af.dirn, dx1 = p.dx * af.dirn, dy1 = p.dy * af.dirn;
   const x1 = p.x - p.dy * off, y1 = p.y + p.dx * off, D = Math.hypot(x1 - x0, y1 - y0);
-  if (D < 0.5) return false;
+  if (D < 0.5) return null;
   const k = D * 0.45, cos = dx0 * dx1 + dy0 * dy1;
-  const b = { p: [x0, y0, x0 + dx0 * k, y0 + dy0 * k, x1 - dx1 * k, y1 - dy1 * k, x1, y1], t: 0, len: 0, vmax: cos > 0.9 ? 99 : cos > 0.3 ? 7 : 5 };
-  let px = x0, py = y0; for (let i = 1; i <= 8; i++) { const [qx, qy] = bez(b, i / 8); b.len += Math.hypot(qx - px, qy - py); px = qx; py = qy; }
-  c.bz = b;
+  const b = { p: [x0, y0, x0 + dx0 * k, y0 + dy0 * k, x1 - dx1 * k, y1 - dy1 * k, x1, y1], t: 0, len: 0, vmax: cos > 0.9 ? 99 : cos > 0.3 ? 7 : 5, s: [] };
+  let px = x0, py = y0;
+  for (let i = 0; i <= 8; i++) {
+    const [qx, qy, tx, ty] = bez(b, i / 8), L = Math.hypot(tx, ty) || 1;
+    b.s.push([qx, qy, tx / L, ty / L]);
+    if (i) b.len += Math.hypot(qx - px, qy - py); px = qx; py = qy;
+  }
+  return b;
+}
+// choose the next street at junction J (without moving the car) and the curve the car would take from the mouth
+function planTurn(c, J) {
+  const keep = { r: c.r, d: c.d, dirn: c.dirn, lane: c.lane, laneK: c.laneK, laneT: c.laneT, sp: c.sp, served: c.served };
+  const clear = Math.max(3, J.w / 2 + 1);
+  c.d = c.dirn > 0 ? c.r.len + 0.01 : -0.01; // pick the next street as if at the end
+  let after = null;
+  if (continueOnto(c)) after = { r: c.r, d: Math.max(0, Math.min(c.r.len, c.d + c.dirn * clear)), dirn: c.dirn, lane: c.lane, laneK: c.laneK, laneT: c.laneT, sp: c.sp };
+  Object.assign(c, keep);
+  if (!after) return null;
+  const ed = Math.max(0, Math.min(c.r.len, c.dirn > 0 ? c.r.len - clear : clear)), p = pointAt(c.r.pts, ed), off = c.lane * c.dirn;
+  const bz = buildBz(p.x - p.dy * off, p.y + p.dx * off, p.dx * c.dirn, p.dy * c.dirn, after);
+  return bz ? { J, jk: jkey(J), r0: c.r, dirn0: c.dirn, after, bz } : null;
+}
+// onto the planned curve from where the car is now
+function commitTurn(c, pl) {
+  const b = buildBz(c.x, c.y, c.dx, c.dy, pl.after);
+  c.jplan = null;
+  if (!b) return false;
+  const a = pl.after;
+  c.r = a.r; c.d = a.d; c.dirn = a.dirn; c.lane = a.lane; c.laneK = a.laneK; if (c.laneT !== undefined) c.laneT = a.laneT; c.sp = a.sp; c.served = null;
+  b.jk = pl.jk; b.seq = ++SEQ; c.bz = b; c.jwait = 0;
   return true;
+}
+function startTurn(c, J) {
+  const pl = planTurn(c, J);
+  return pl ? commitTurn(c, pl) : false;
 }
 // roads that leave a roundabout from where the car is now (their end touches the ring)
 function takeExit(c) {
