@@ -12,6 +12,7 @@ import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, hom
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { yardReady } from './kr/yard.js';
+import { drawFlat, flatLabelAt } from './kr/flatmark.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
@@ -331,7 +332,7 @@ function onTap(sx, sy) {
   const sr = social.hit(p, cam.z); if (sr) { select(sr.u, false); return; } // a tap on a player's character
   let best = null, bd = 26 / cam.z + 2; // a resident's own window wins over the ambient taps
   for (const list of homesByBld.values()) for (const { r, h } of list) {
-    const d = Math.hypot(p.x - h.x, p.y - flatY(h));
+    const fa = flatLabelAt(h), d = Math.hypot(p.x - fa.x, p.y - fa.ty);
     if (d < bd) { bd = d; best = r; }
   }
   if (best) { select(best.u, false); return; }
@@ -728,7 +729,7 @@ function frame(now) {
       if (b._cat && z >= 4) drawCat(ctx, b._cat, time);
       if (b._flag && z >= 3) drawFlag(ctx, b._flag, time);
       const list = homesByBld.get(b.id);
-      if (list && z >= 4) for (const { r, h } of list) { drawRoomOnWall(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h); cutaways.push({ r, h }); }
+      if (list && z >= 4) for (const { r, h } of list) { drawFlat(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); cutaways.push({ r, h, b }); } // an edge-on or hidden wall: the room moves where it is seen (kr/flatmark.js)
       if (night > 0) winLights.push(b);
     } else if (it.p) {
       const p = it.p;
@@ -812,7 +813,7 @@ function frame(now) {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    for (const { r, h } of cutaways) { ctx.globalAlpha = 0.85 * night; drawRoomOnWall(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h); }
+    for (const { r, h, b } of cutaways) { ctx.globalAlpha = 0.85 * night; drawFlat(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); }
     ctx.globalAlpha = 1;
     if (s < 4 && z >= VEC_MIN) farLights(tilesV, v, z, night);
   }
@@ -1019,7 +1020,7 @@ function drawLabels(v, z, W, H) {
   for (const list of homesByBld.values()) for (const { r, h } of list) {
     const sel = r === selected;
     if (!(sel || z >= 2.5)) continue;
-    const av = r.tg && (routine.drawn.get(r) || hangouts.drawn.get(r)), x = av ? sx(av.x) : sx(h.x), y = av ? sy(av.y - 3.9) - 4 : sy(h.y - (h.floor * 3 + 3.2) * K) - 4; // a player out of the house: the label follows the figure
+    const av = r.tg && (routine.drawn.get(r) || hangouts.drawn.get(r)), fa = flatLabelAt(h), x = av ? sx(av.x) : sx(fa.x), y = av ? sy(av.y - 3.9) - 4 : sy(fa.y) - 4; // a player out of the house: the label follows the figure; at home, the flat's marker
     if (x < -60 || x > W + 60 || y < -20 || y > H + 40) continue;
     const fr = r.tg && social.isFriend(r.n); // neighbours' labels come first and carry a heart
     cand.push({ r, x, y, sel, fr, d: sel ? -1 : Math.hypot(x - W / 2, y - H / 2) - (fr ? 1e4 : 0) });
