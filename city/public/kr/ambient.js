@@ -146,7 +146,7 @@ function scenes(tilesV, v, z, night, time, life) {
     for (const b of t.blds) {
       if (!b._doors || b.bb[2] < v.x0 || b.bb[0] > v.x1 || b.bb[1] > v.y1 + 4 || b.bb[3] < v.y0) continue;
       for (const d of b._doors) {
-        if (!inV(d.x, d.y) || nd++ > DOORS_MAX) continue;
+        if (!inV(d.x, d.y) || nd++ >= DOORS_MAX) continue;
         const h = h32(d.x, d.y, 1), r = h % 14, ux = -d.ny, uy = d.nx, dy = d.ny > 0 ? b.bb[3] + 0.02 : undefined; // in front of the wall: drawn after the building
         if (r <= 1 && (day || r === 0)) out.push({ kind: 'smoker', dy, x: d.x + ux * 1.15 + d.nx * 0.3, y: d.y + uy * 1.15 + d.ny * 0.3, seed: h, d, key: 's' + h });
         else if (r === 2 && day) out.push({ kind: 'pair', dy, x: d.x + d.nx * 2.2, y: d.y + d.ny * 2.2, ux, uy, seed: h, key: 'p' + h });
@@ -213,11 +213,12 @@ export function ambientStep(life, dt, v, z, night, time, tilesV) {
   // scene timers: smokers exhale, the flock at the feeder takes off when someone passes and comes back
   for (const s of people) if (s.step) s.step(dt, time, life);
   // tree snow, sparks, seeds, puffs
+  const drag = Math.pow(0.985, dt * 60);
   for (const p of PARTS) {
     p.t += dt;
     if (p.k === 'n') { p.vh -= 6 * dt; p.hgt += p.vh * dt; p.x += p.vx * dt; if (p.hgt < 0) p.t = p.T; }
     else if (p.k === 'k') { p.vh -= 12 * dt; p.hgt += p.vh * dt; p.x += p.vx * dt; }
-    else { p.x += p.vx * dt; p.hgt += p.vh * dt; p.vh *= 0.985; p.r += p.gr * dt; }
+    else { p.x += p.vx * dt; p.hgt += p.vh * dt; p.vh *= drag; p.r += p.gr * dt; }
   }
   for (let i = PARTS.length - 1; i >= 0; i--) if (PARTS[i].t >= PARTS[i].T) PARTS.splice(i, 1);
   if (PARTS.length > 400) PARTS.splice(0, PARTS.length - 400);
@@ -255,8 +256,8 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
     if (s.kind === 'smoker') {
       const dir = s.d.ny > 0.3 ? 'down' : s.d.nx > 0 ? 'right' : 'left', cyc = 9 + (s.seed % 5), e = (time + (s.seed % 97)) % cyc;
       const f = S.wave > time ? -1 : e < 3 ? 0 : e < 3.4 ? 1 : e < 5 ? 2 : e < 5.4 ? 3 : 0;
-      if (e > 5.6 && e < 5.7 && !S.ex) { S.ex = 1; const [hx, hy] = handAt('smoke', 2, dir, s.x, s.y); for (let i = 0; i < 3; i++) PARTS.push({ k: 'p', x: hx + (dir === 'left' ? -0.2 : 0.2), y: s.y, hgt: s.y - hy + 0.05, vx: (dir === 'left' ? -0.4 : 0.4) + R() * 0.2, vh: 0.25, r: 0.08, gr: 0.35, t: i * 0.1, T: 2.2 }); }
-      if (e < 1) S.ex = 0;
+      const cycle = Math.floor((time + s.seed % 97) / cyc);
+      if (e >= 5.6 && e < 5.85 && S.ex !== cycle) { S.ex = cycle; const [hx, hy] = handAt('smoke', 2, dir, s.x, s.y); for (let i = 0; i < 3; i++) PARTS.push({ k: 'p', x: hx + (dir === 'left' ? -0.2 : 0.2), y: s.y, hgt: s.y - hy + 0.05, vx: (dir === 'left' ? -0.4 : 0.4) + R() * 0.2, vh: 0.25, r: 0.08, gr: 0.35, t: i * 0.1, T: 2.2 }); }
       const p = { x: s.x, y: s.y, scene: s, S, say: 'smoke', f, dir, act: f < 0 ? 'wave' : 'smoke', s: 1 };
       p.draw = ctx => { const fr = p.f < 0 ? Math.floor(time * 5) % 4 : p.f; drawAct(ctx, p.x, p.y, s.seed, p.act, fr, dir, {}); if (p.f >= 0) { const [hx, hy] = handAt('smoke', fr, dir, p.x, p.y); ctx.fillStyle = '#ff7a2a'; ctx.fillRect(hx - 0.05, hy - 0.05, 0.1, 0.1); } };
       p.night = ctx => { if (p.f < 0) return; const [hx, hy] = handAt('smoke', p.f, dir, p.x, p.y); ctx.globalAlpha = 0.6 + 0.4 * Math.sin(time * 6 + s.seed); ctx.drawImage(glow('#ff7a2a'), hx - 0.4, hy - 0.4, 0.8, 0.8); ctx.globalAlpha = 1; };
@@ -273,7 +274,12 @@ export function ambientItems(items, life, v, z, night, time, tilesV) {
     } else if (s.kind === 'shovel') {
       if (S.u === undefined) { S.u = 0; S.dir = 1; }
       const cyc = (time * 0.9 + (s.seed % 7)) % 4, f = Math.floor(cyc) % 4, still = (time + s.seed % 11) % 14 > 12;
-      if (!still) { S.u += S.dir * 0.016; if (Math.abs(S.u) > 2.2) S.dir *= -1; }
+      const elapsed = Math.min(0.25, Math.max(0, time - (S.last ?? time)));
+      S.last = time;
+      if (!still) {
+        S.u += S.dir * 0.96 * elapsed;
+        if (Math.abs(S.u) > 2.2) { S.u = S.dir * 4.4 - S.u; S.dir *= -1; }
+      }
       if (f === 2 && !still && S.th !== Math.floor(time * 0.9)) { // the shovelful goes over the side
         S.th = Math.floor(time * 0.9);
         const x = s.x + s.ux * S.u, y = s.y + s.uy * S.u, side = S.dir;
@@ -490,7 +496,13 @@ export function drawAmbientNight(ctx, life, night, time, inV) {
   for (const w of life.walkers) if (w._act && w._phone && inV(w.x, w.y, 2)) { const [hx, hy] = handAt('phone', 0, w._phone[0], w.x, w.y); ctx.globalAlpha = night * 0.9; ctx.drawImage(glow('#9fd0ff'), hx - 0.55, hy - 0.75, 1.1, 1.1); }
   for (const c of life.cars) {
     if (c.type !== 'trolley' || !inV(c.x, c.y, 15)) continue;
-    if (!c._spk || time - c._spk > 4) { if (R() < 0.006 + (c.v > 3 && c.v < 6 ? 0.01 : 0)) c._spk = time; else continue; }
+    const dt = Math.max(0, Math.min(0.25, time - (c._sparkTime ?? (time - 1 / 60))));
+    c._sparkTime = time;
+    if (c._spk == null || time - c._spk > 4) {
+      const chance = c.v > 3 && c.v < 6 ? 0.016 : 0.006;
+      if (R() >= 1 - Math.pow(1 - chance, 60 * dt)) continue;
+      c._spk = time;
+    }
     const e = time - c._spk; if (e > 0.5) continue;
     for (const b of [-0.3, 0.3]) {
       if ((c._spk * 10 | 0) % 2 && b < 0) continue;
@@ -517,7 +529,7 @@ export function drawAmbientScreen(ctx, W, H, dt, night, time, camDx = 0, camDy =
   const rk = rainK();
   camDx = Math.max(-60, Math.min(60, camDx || 0)); camDy = Math.max(-60, Math.min(60, camDy || 0));
   if (rk > 0) {
-    const want = Math.round(W * H / 2400 * rk);
+    const want = Math.min(20000, Math.max(0, Math.round(W * H / 2400 * rk) || 0));
     while (rain.length < want) rain.push({ x: R() * W, y: R() * H, l: 10 + R() * 14, s: 0.7 + R() * 0.5 });
     rain.length = Math.min(rain.length, want);
     const wx = (WEATHER.windX || 0) * 18;
@@ -561,7 +573,7 @@ function stepSay(time) {
 }
 // ---------------------------------------------------------------- taps
 export function ambientTap(p, z, life, time, night = 0) {
-  if (z < 2.5) return false;
+  if (OFF || z < 2.5) return false;
   const tol = Math.max(0.25, 10 / z);
   // a person: the one in front (largest y) whose figure covers the tap
   let best = null, by = -1e9;

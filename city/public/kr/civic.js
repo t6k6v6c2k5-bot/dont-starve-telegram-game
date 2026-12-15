@@ -95,6 +95,7 @@ function archedWindows(ctx, w, wallH, s, emi, step = 3.2) {
 }
 export function drawChurch(ctx, b, walls, s, emi, wallH, roof) {
   const or = orientedRect(b.rings[0]), [[ax, ay], [bx, by], , [dx, dy]] = or.c;
+  if (!(or.len > 0 && or.wid > 0)) return;
   let ux = (bx - ax) / or.len, uy = (by - ay) / or.len; const vx = (dx - ax) / or.wid, vy = (dy - ay) / or.wid;
   let ox = ax, oy = ay; if (ux > 0) { ox = bx; oy = by; ux = -ux; uy = -uy; } // walk from the east (altar) end to the west (entrance, belfry)
   const P = (a, c) => [ox + ux * a + vx * c, oy + uy * a + vy * c];
@@ -215,6 +216,7 @@ export function schoolExtras(ctx, b, walls, s, wallH) {
 // ---------------------------------------------------------------- the market hall: a barrel vault over a long box
 export function marketVault(ctx, b, s, wallH) {
   const or = orientedRect(b.rings[0]), [[ax, ay], [bx, by], , [dx, dy]] = or.c;
+  if (!(or.len > 0 && or.wid > 0)) return;
   const ux = (bx - ax) / or.len, uy = (by - ay) / or.len, vx = (dx - ax) / or.wid, vy = (dy - ay) / or.wid;
   const hv = Math.min(or.wid * 0.32, 7), n = 14;
   const at = (a, phi) => { const c = or.wid / 2 * (1 - Math.cos(phi)); return [ax + ux * a + vx * c, ay + uy * a + vy * c - (wallH + hv * Math.sin(phi)) * K]; };

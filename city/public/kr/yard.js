@@ -27,6 +27,18 @@ function inRing(r, x, y) {
   }
   return c;
 }
+const cross2 = (ax, ay, bx, by, cx, cy, dx, dy) => { // do segments ab and cd properly intersect?
+  const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+  const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+};
+export function hitsBuilding(b, x0, y0, x1, y1) {
+  if (Math.max(x0, x1) < b.bb[0] || Math.min(x0, x1) > b.bb[2] || Math.max(y0, y1) < b.bb[1] || Math.min(y0, y1) > b.bb[3]) return false;
+  const r = b.rings[0];
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
+    if (cross2(x0, y0, x1, y1, r[j], r[j + 1], r[i], r[i + 1])) return true;
+  return inRing(r, (x0 + x1) / 2, (y0 + y1) / 2);
+}
 const dist = (ax, ay, bx, by) => Math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
 function segDist(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
@@ -183,7 +195,7 @@ function buildPlan(t) {
   const keep = [];
   for (const p of t.pts) {
     if (p.kind === 'car' && !p.real) {
-      const L = Math.hypot(p.dx || 1, p.dy || 0), dx = (p.dx ?? 1) / L, dy = (p.dy ?? 0) / L;
+      const L = Math.hypot(p.dx ?? 1, p.dy ?? 0), dx = L ? (p.dx ?? 1) / L : 1, dy = L ? (p.dy ?? 0) / L : 0;
       if (!carFree(p.x, p.y, dx, dy, FOOT | TAKEN | BLD | NEAR)) continue;
       carTake(p.x, p.y, dx, dy);
     }
@@ -202,10 +214,12 @@ function buildPlan(t) {
     if (a.cls !== 'parking' || a.area > 25000 || a.area < 60) continue;
     const r = a.rings[0], n = r.length / 2;
     let bi = 0, bl = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, L = Math.hypot(r[2 * j] - r[2 * i], r[2 * j + 1] - r[2 * i + 1]); if (L > bl) { bl = L; bi = i; } }
+    if (!bl) continue;
     const ax = r[2 * bi], ay = r[2 * bi + 1], bj = (bi + 1) % n, ux = (r[2 * bj] - ax) / bl, uy = (r[2 * bj + 1] - ay) / bl;
     let v0 = 1e9, v1 = -1e9, u0 = 1e9, u1 = -1e9;
     for (let i = 0; i < n; i++) { const qx = r[2 * i] - ax, qy = r[2 * i + 1] - ay, u = qx * ux + qy * uy, v = -qx * uy + qy * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
     const sg = Math.abs(v1) > Math.abs(v0) ? 1 : -1, depth = Math.abs(sg > 0 ? v1 : v0); // the side the lot lies on
+    if (!Number.isFinite(depth)) continue;
     const occ = 0.55 + R() * 0.3;
     for (let row = 0; ; row++) {
       const vc = 2.75 + Math.floor(row / 2) * 16 + (row % 2) * 10.5; if (vc > depth - 2.4) break;
@@ -407,6 +421,7 @@ function snowDetail(s) {
     let x = r() * N, y = r() * N; const a = r() * Math.PI * 2, ux = Math.cos(a), uy = Math.sin(a), st = 0.7 * s;
     for (let k = 0; k < 9; k++) { const sd = k % 2 ? 1 : -1; px(Math.round(x - uy * sd * 0.12 * s), Math.round(y + ux * sd * 0.12 * s), 'rgba(150,168,192,.35)', fp + 1, fl); x += ux * st; y += uy * st; }
   }
+  if (DETAIL.size >= 16) DETAIL.delete(DETAIL.keys().next().value);
   DETAIL.set('snow' + s, c); return c;
 }
 function asphDetail(s) {
@@ -420,6 +435,7 @@ function asphDetail(s) {
   }
   g.strokeStyle = 'rgba(40,44,50,.35)'; g.lineWidth = 1;
   for (let i = 0; i < 4; i++) { let x = r() * N, y = r() * N; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 18; y += (r() - 0.5) * 18; g.lineTo(x | 0, y | 0); } g.stroke(); } // cracks
+  if (DETAIL.size >= 16) DETAIL.delete(DETAIL.keys().next().value);
   DETAIL.set('asph' + s, c); return c;
 }
 const detailPat = (ctx, c, s) => { const p = ctx.createPattern(c, 'repeat'); p.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0])); return p; };
@@ -601,11 +617,11 @@ export function playArea(ctx, a, s) {
     // the fence, far edges first; a gate in the middle of the nearest long edge
     const segs = [], m = r.length / 2;
     for (let i = 0; i < m; i++) { const j = (i + 1) % m; segs.push([r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1]]); }
-    let gi = -1, gy = -1e9; segs.forEach((g, i) => { const L = dist(g[0], g[1], g[2], g[3]), my = (g[1] + g[3]) / 2; if (L > 4 && my > gy) { gy = my; gi = i; } });
+    let gate = null, gy = -1e9; segs.forEach(g => { const L = dist(g[0], g[1], g[2], g[3]), my = (g[1] + g[3]) / 2; if (L > 4 && my > gy) { gy = my; gate = g; } });
     segs.sort((p, q2) => (p[1] + p[3]) - (q2[1] + q2[3]));
     for (const g of segs) {
       const L = dist(g[0], g[1], g[2], g[3]);
-      if ((g[1] + g[3]) / 2 === gy && gi >= 0) { const f0 = (L / 2 - 0.8) / L, f1 = (L / 2 + 0.8) / L; palisade(ctx, g[0], g[1], g[0] + (g[2] - g[0]) * f0, g[1] + (g[3] - g[1]) * f0, 0.7, col, s); palisade(ctx, g[0] + (g[2] - g[0]) * f1, g[1] + (g[3] - g[1]) * f1, g[2], g[3], 0.7, col, s); }
+      if (g === gate) { const f0 = (L / 2 - 0.8) / L, f1 = (L / 2 + 0.8) / L; palisade(ctx, g[0], g[1], g[0] + (g[2] - g[0]) * f0, g[1] + (g[3] - g[1]) * f0, 0.7, col, s); palisade(ctx, g[0] + (g[2] - g[0]) * f1, g[1] + (g[3] - g[1]) * f1, g[2], g[3], 0.7, col, s); }
       else palisade(ctx, g[0], g[1], g[2], g[3], 0.7, col, s);
     }
   }
@@ -687,7 +703,8 @@ export function yardProp(ctx, p, s) {
   return false;
 }
 function garden(ctx, p, s) {
-  const L = dist(p.x1, p.y1, p.x2, p.y2), ux = (p.x2 - p.x1) / L, uy = (p.y2 - p.y1) / L, D = 2.9, n = p.n;
+  const L = dist(p.x1, p.y1, p.x2, p.y2); if (!L) return;
+  const ux = (p.x2 - p.x1) / L, uy = (p.y2 - p.y1) / L, D = 2.9, n = p.n;
   // untouched snow inside, a shade brighter than the trodden yard
   ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.moveTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2); ctx.lineTo(p.x2 + p.nx * D, p.y2 + p.ny * D); ctx.lineTo(p.x1 + p.nx * D, p.y1 + p.ny * D); ctx.closePath(); ctx.fill();
   const items = [];
