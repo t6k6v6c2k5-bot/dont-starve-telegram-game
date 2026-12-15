@@ -76,7 +76,8 @@ body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,bod
 #ctl-bar button.car{background:var(--ink);color:#fff}
 body.ctl-drive #ctl-bar [data-k=home],body.ctl-drive #ctl-bar [data-k=joy],body.ctl-drive #ctl-bar [data-k=stop]{display:none}
 #ctl-nav{position:fixed;left:50%;top:calc(var(--top, 0px) + 64px);transform:translateX(-50%);padding:7px 14px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;box-shadow:var(--sh)}
-#ctl-nav b.x{margin-left:8px;opacity:.5;font-weight:600}#ctl-nav{cursor:pointer}
+body:has(#ctl-nav:not([hidden])) #toast{top:calc(var(--top, 0px) + 108px)}body:has(#ctl-cards:not([hidden])) #toast{max-width:calc(100vw - 120px)}
+#ctl-nav b.nx{margin-left:8px;opacity:.5;font-weight:600}#ctl-nav{cursor:pointer}
 #ctl-nav i{display:inline-block;font-style:normal;margin-right:6px;transition:transform .2s}
 #ctl-sheet{left:10px;right:10px;bottom:calc(var(--bot) + 54px);padding:12px 14px;max-height:46vh;overflow:auto}
 #ctl-sheet h3{margin:0 30px 2px 0;font-size:16px;line-height:1.25}
@@ -733,7 +734,7 @@ export class Control {
     if (d < 25) { e.hidden = true; if (!n.here) { n.here = true; if (this.mode === 'drive') { this.o.toast('📍 Приехали: ' + n.label + ' — припаркуйся', 3500); this.o.buzz('ok'); } } return; }
     n.here = false;
     const ang = Math.atan2(n.y - y, n.x - x) * 180 / Math.PI + 90;
-    const html = `<i style="transform:rotate(${Math.round(ang / 5) * 5}deg)">⬆</i>${esc(n.label)} · ${d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1) + ' км'}<b class="x">✕</b>`;
+    const html = `<i style="transform:rotate(${Math.round(ang / 5) * 5}deg)">⬆</i>${esc(n.label)} · ${d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1) + ' км'}<b class="nx">✕</b>`;
     if (e.dataset.h !== html) { e.innerHTML = html; e.dataset.h = html; }
     e.hidden = false;
   }
