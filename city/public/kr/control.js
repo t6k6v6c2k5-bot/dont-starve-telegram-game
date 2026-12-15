@@ -90,7 +90,7 @@ body:has(#ctl-nav:not([hidden])) #toast{top:calc(var(--top, 0px) + 108px)}body:h
 .ctl-row button{height:30px;padding:0 12px;border-radius:999px;font-size:13px;background:var(--acc);color:var(--ink)}
 .ctl-num{min-width:30px;height:24px;padding:0 6px;border-radius:7px;display:inline-grid;place-items:center;font-weight:800;font-size:12px;background:var(--ink);color:#fff;white-space:nowrap}
 .ctl-num.trolley{background:#2456a6}.ctl-num.mini{background:var(--acc);color:var(--ink)}.ctl-num.bus{background:#2e7a4c}
-.ctl-acts{display:flex;gap:6px;margin-top:8px}.ctl-acts button{flex:1;height:36px;border-radius:999px;font-size:13px}
+.ctl-acts{display:flex;gap:6px;margin-top:8px}.ctl-acts button{flex:1;min-height:44px;padding:4px 10px;line-height:1.15;border-radius:999px;font-size:13px}
 .ctl-acts button.sec{background:rgba(22,26,48,.07);color:var(--ink)}.ctl-acts button.on{background:var(--acc);color:var(--ink)}
 #ctl-joy{position:fixed;left:16px;bottom:calc(var(--bot) + 62px);width:108px;height:108px;border-radius:50%;background:rgba(22,26,48,.13);border:1px solid rgba(255,255,255,.65);touch-action:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 #ctl-joy i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:var(--ink);box-shadow:var(--sh)}
@@ -237,7 +237,7 @@ export class Control {
   // walk to (tx, ty) along the pavements; then: { stop: S } waits there, { home: true } goes in
   async walkTo(tx, ty, then = null) {
     const a = this.av; if (!a) return;
-    this.dest = { x: tx, y: ty, then }; this.path = null; this.idleT = 0;
+    this.owTok = (this.owTok || 0) + 1; this.dest = { x: tx, y: ty, then }; this.path = null; this.idleT = 0;
     if (!(then && then.car)) this.pendingAuto = null;
     this.closeWays();
     if (this.mode === 'wait') this.leaveStop();
@@ -359,11 +359,15 @@ export class Control {
     }
     return [...best.values()].sort((x, y) => x.min - y.min);
   }
-  offerWays(hx, hy, then, label) {
+  offerWays(hx, hy, then, label, again) {
     const a = this.av; if (!a) return;
     if (this.mode === 'wait') this.leaveStop();
     const D = Math.hypot(hx - a.x, hy - a.y);
     if (D < 300) { this.homePlan = null; this.walkTo(hx, hy, then); return; } // near: just go
+    if (!again) { // stops are read from loaded tiles: fetch those around both ends first (a failed tile is skipped)
+      const ws = [tilesReady(a.x, a.y, 700), tilesReady(hx, hy, 500)].filter(Boolean);
+      if (ws.length) { const tk = this.owTok = (this.owTok || 0) + 1; this.status('Ищу маршрут…'); Promise.all(ws).catch(() => {}).then(() => { if (this.active && tk === this.owTok) this.offerWays(hx, hy, then, label, true); }); return; }
+    }
     this.pendingAuto = null;
     const W = [], fm = m => m < 1 ? '1 мин' : m < 60 ? Math.round(m) + ' мин' : Math.floor(m / 60) + ' ч ' + Math.round(m % 60) + ' мин', km = d => d < 1000 ? Math.round(d / 10) * 10 + ' м' : (d / 1000).toFixed(1) + ' км';
     if (D < 5000) W.push({ k: 'walk', ico: '🚶', t: 'Пешком', sub: km(D * 1.3) + ' по тротуарам', min: D * 1.3 / WALK / 60 });
@@ -599,15 +603,15 @@ export class Control {
     const nx = this.next;
     const now = atStop ? `Остановка: <b>${esc(nx ? this.T.stopName(c.x, c.y, c.tl && c.tl.L) : '')}</b> · двери открыты` : nx ? `Следующая: <b>${esc(nx.name)}</b> · ${nx.dist < 1000 ? Math.round(nx.dist / 10) * 10 + ' м' : (nx.dist / 1000).toFixed(1) + ' км'}` : 'Следующая остановка — не видно';
     const html = `<h3><span class="ctl-num ${lab.t}">${lab.icon} ${esc(lab.ref || '—')}</span> Вы едете: ${esc(lab.kind)}${lab.ref ? ' №' + esc(lab.ref) : ''}${lab.to ? ' → ' + esc(lab.to) : ''}</h3><div class="sub">${now}${this.homePlan ? (this.homePlan.then && this.homePlan.then.home ? ' · выйду у дома: ' : ' · выйду: ') + esc(this.homePlan.exit.name) : ''}</div>
-<div class="ctl-acts">${atStop ? '<button data-k="out">Выйти здесь</button>' : `<button data-k="exit" class="${this.exitReq ? 'on' : ''}">${this.exitReq ? '🔔 Выхожу на следующей' : 'Выйти на следующей'}</button>`}<button data-k="fare" class="sec">${this.paid ? '🎫 Оплачено' : '🎫 Оплатить проезд'}</button></div>`;
+<div class="ctl-acts">${atStop ? '<button data-k="out">Выйти здесь</button>' : `<button data-k="exit" class="${this.exitReq ? 'on' : ''}">${this.exitReq ? '🔔 Выхожу на следующей' : 'Выйти на следующей'}</button>`}<button data-k="fare" class="sec">${this.paid ? '🎫 Билет пробит' : '🎫 Пробить билет'}</button></div>`;
     if (this.ui.sheet.dataset.h !== html) { this.ui.sheet.innerHTML = html; this.ui.sheet.dataset.h = html; }
     this.ui.sheet.hidden = false; document.body.classList.add('ctl-sheet');
     this.status(`${lab.icon} ${lab.kind} №${lab.ref || '—'} · ${this.rideStops} ост.`);
   }
   fare() {
-    if (this.paid) { this.o.toast('Проезд уже оплачен'); return; }
+    if (this.paid) { this.o.toast('Билет уже пробит'); return; }
     this.paid = true; this.o.buzz('ok');
-    const t = document.createElement('div'); t.id = 'ctl-ticket'; t.innerHTML = '<b>💳📟</b>Проезд оплачен ✓'; document.body.appendChild(t);
+    const t = document.createElement('div'); t.id = 'ctl-ticket'; t.innerHTML = '<b>🎫📟</b>Билет пробит ✓ <small>игра, без списания</small>'; document.body.appendChild(t);
     setTimeout(() => t.remove(), 1900); this.renderRide(true);
   }
   alight() {

@@ -104,7 +104,7 @@ export class Social {
   announce(fresh) {
     const a = fresh[0], act = ACTS[a.k] || ACTS.wave;
     const more = fresh.length - 1;
-    this.o.toast(`${a.n} ${act.did} ${act.e}` + (more > 0 ? ` · и ещё ${more} — смотри в своей карточке` : ''), 5500);
+    this.o.toast(`${a.n} ${act.did} ${act.e}` + (more > 0 ? ` · и ещё ${more} — нажми, чтобы посмотреть` : ''), 5500, more > 0 ? this.o.mine : null);
     this.o.buzz('ok');
     this.unread += fresh.length; this.badge();
     const me = this.myName();

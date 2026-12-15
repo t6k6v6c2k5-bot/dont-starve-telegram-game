@@ -185,7 +185,7 @@ export class Hangouts {
       this.done.push(i); this.o.toast(`${KINDS[i.k].e} Ты и ${i.n} ${KINDS[i.k].done}${i.poi ? (i.k === 'walk' ? ' — ' + i.poi.n : ' в «' + i.poi.n + '»') : ''}`, 5000);
     }
     if (fresh.length) {
-      const i = fresh[0]; this.o.toast(`${KINDS[i.k].e} ${i.n} зовёт тебя: ${KINDS[i.k].what}, ${i.when} — ответь в своей карточке`, 6000); this.o.buzz('ok');
+      const i = fresh[0]; this.o.toast(`${KINDS[i.k].e} ${i.n} зовёт тебя: ${KINDS[i.k].what}, ${i.when} — нажми, чтобы ответить`, 7000, this.o.mine); this.o.buzz('ok');
       for (const x of fresh) this.announced.add(x.id);
       localStorage.setItem('hg-seen', JSON.stringify([...this.announced].slice(-50)));
     }
@@ -194,7 +194,7 @@ export class Hangouts {
       const left = i.at - Date.now(), key = 'go' + i.id;
       if (i.st !== 'accepted' || left < 0 || left > 35 * 60e3 || this.announced.has(key)) continue;
       this.announced.add(key); localStorage.setItem('hg-seen', JSON.stringify([...this.announced].slice(-50)));
-      this.o.toast(`${KINDS[i.k].e} Через ${Math.max(1, Math.round(left / 60e3))} мин встреча с ${i.n}${i.poi ? ': ' + i.poi.n : ''} — «🧭 Добраться» в твоей карточке`, 6000); this.o.buzz('ok');
+      this.o.toast(`${KINDS[i.k].e} Через ${Math.max(1, Math.round(left / 60e3))} мин встреча с ${i.n}${i.poi ? ': ' + i.poi.n : ''} — нажми, чтобы добраться`, 7000, this.o.mine); this.o.buzz('ok');
     }
     this.dot(r.d.items.some(i => !i.mine && i.st === 'pending'));
     const c = this.o.card && this.o.card(); if (c && c.tg) this.card(c);

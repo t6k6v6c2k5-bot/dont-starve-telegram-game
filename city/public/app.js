@@ -648,7 +648,8 @@ $('search').addEventListener('submit', async e => {
 $('zin').onclick = () => flyTo(cam.x, cam.y, cam.z * 1.7, 350);
 $('zout').onclick = () => flyTo(cam.x, cam.y, cam.z / 1.7, 350);
 $('home').onclick = () => flyTo(CX, CY, minZoom() * 1.3, 1200);
-function toast(t, ms = 3200) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, ms); }
+function toast(t, ms = 3200, fn = null) { const el = $('toast'); el.textContent = t; el.hidden = false; el.onclick = fn ? () => { el.hidden = true; fn(); } : null; el.classList.toggle('tap', !!fn); clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, ms); }
+function openMine() { if (me.player && byName.get(('tg:' + me.player.name).toLowerCase())) select('tg:' + me.player.name, true); } // a toast about your invites opens your own card
 function updateHud() {
   const n = Math.min(state.pop || state.residents.length, shownN);
   $('pop').textContent = n.toLocaleString('ru');
@@ -1170,7 +1171,7 @@ async function api(path, body = {}) {
   } catch (e) { return { ok: false, status: 0, d: {} }; }
 }
 const routine = new Routine();
-const social = new Social({ api, me: () => me, inTg, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
+const social = new Social({ api, me: () => me, inTg, mine: openMine, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 const DEMO_LIFE = params.has('demo_life'); // canned chat + two hangouts near the camera, for screenshots outside Telegram
 const chat = new Chat({ api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
 // "Следить" from a player's card: the camera follows them; a drag or ✕ stops it
@@ -1195,7 +1196,7 @@ function visitPlayer(name) {
   const ok = control.travelTo(p); if (ok) closeCard(); return ok;
 }
 const control = new Control({ life, cam, canvas, toast, buzz, api, unwatch: () => stopWatch(), syncBack: () => syncBack(), me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
-const hangouts = new Hangouts({ api, me: () => me, inTg, toast, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
+const hangouts = new Hangouts({ api, me: () => me, inTg, toast, mine: openMine, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 function playerRes(p) { return { u: 'tg:' + p.name, n: p.name, look: cleanLook(p.look), h: p.home, t: p.joined, a: 1, tg: 1 }; }
 async function loadMe() {
   try { me.conf = await fetch('/api/config').then(r => r.json()); } catch (e) { me.conf = { tg: false }; }
