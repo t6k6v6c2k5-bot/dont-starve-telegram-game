@@ -249,6 +249,10 @@ function decodeTile(i, j, raw) {
   t.lines = (raw.f || []).map(f => { const pts = decodeRing(f, 2, ox, oy, q); return { kind: META.lines[f[0]], n: f[1], pts, bb: bboxOf(pts) }; });
   attachSigns(t, raw.s || [], ox, oy, q);
   for (const b of t.blds) if (b.signs && b.signs.some(sg => /^цирк$/i.test(sg.name)) && Math.abs(b.bb[0] - 14940) < 30 && Math.abs(b.bb[1] - 23955) < 30) { b.circus = { x: 14985.7, y: 23987.5, R: 31.5 }; b._wh = 7; } // the drum is drawn on its own (kr/draw.js)
+  for (const b of t.blds) if (b.kind === 'school' && b.lv < 2) { // the shadow guess said one storey; the satellite shows the big school blocks at two or three
+    const r = b.rings[0]; let A = 0; for (let i = 0, n = r.length / 2; i < n; i++) { const j = (i + 1) % n; A += r[2 * i] * r[2 * j + 1] - r[2 * j] * r[2 * i + 1]; }
+    A = Math.abs(A / 2); if (A > 700) { b.lv = A > 1500 ? 3 : 2; b.h = b.lv * 3.4 + 0.8; }
+  }
   // SPOTS; the cathedral's footprint becomes the Greek cross seen on the satellite, not the churchyard ring
   for (const b of t.blds) { const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2; for (const p of SPOTS) if (Math.abs(cx - p.x) < 6 && Math.abs(cy - p.y) < 6) { b.look = p.look; if (p.lv) b.lv = p.lv; if (p.look === 'sobor') { const a = 6, e = 14.5, X = [-a, -e, -e, -a, -a, a, a, e, e, a, a, -a], Y = [-a, -a, a, a, e, e, a, a, -a, -a, -e, -e]; b.rings = [X.flatMap((x, i) => [cx + x, cy + Y[i]])]; b.bb = [cx - e, cy - e, cx + e, cy + e]; } if (p.wh) { b._wh = p.wh; b.flags = 0; } } }
   // shapes people know: the ATB shed, the market hall
