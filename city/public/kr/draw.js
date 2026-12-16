@@ -519,6 +519,62 @@ function windowsOf(key) {
   }
   WINS.set(key, r); return r;
 }
+// the glass rectangles of a facade module's light mask, in module pixels: [{ x0, x1, y0, y1 }]
+const GLASS = new Map();
+function glassOf(key) {
+  let r = GLASS.get(key); if (r) return r;
+  r = []; const c = TEX.mods[key];
+  if (c) {
+    const W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, on = (x, y) => d[(y * W + x) * 4 + 3] > 100;
+    const col = x => { let y0 = -1, y1 = -1; for (let y = 0; y < H; y++) if (on(x, y)) { if (y0 < 0) y0 = y; y1 = y; } return [y0, y1]; };
+    for (let x = 0; x < W;) {
+      let [y0, y1] = col(x); if (y0 < 0 || y1 - y0 < H * 0.15) { x++; continue; }
+      let x1 = x + 1; for (; x1 < W; x1++) { const [a, b] = col(x1); if (a < 0) break; y0 = Math.min(y0, a); y1 = Math.max(y1, b); }
+      const L = r[r.length - 1]; // panes split by a mullion of a few pixels make one window
+      if (L && x - L.x1 <= 4 && y0 < L.y1 && y1 + 1 > L.y0) { L.x1 = x1; L.y0 = Math.min(L.y0, y0); L.y1 = Math.max(L.y1, y1 + 1); }
+      else if (x1 - x > 2) r.push({ x0: x, x1, y0, y1: y1 + 1 });
+      x = x1;
+    }
+  }
+  r = r.filter(g => g.x1 - g.x0 > 5);
+  GLASS.set(key, r); return r;
+}
+// a resident's own window, lit warm with the curtains drawn aside: the real window of the facade picture nearest the
+// flat on its floor (the glass from the light mask), so it sits in the wall like every other window. q: the flat's wall
+// piece { x, y, floor } on the building's outline. false where the wall has no such picture (the caller draws nothing)
+export function drawHomeWindow(ctx, b, q, night = 0) {
+  const st = !b.lm && b.kind !== 'church' && facadeStyle(b); if (!st || TEX.mods[st + ':s']) return false;
+  const r = b.rings[0], n = r.length / 2; let w = null, t = 0, bd = 0.8;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, x1 = r[2 * i], y1 = r[2 * i + 1], x2 = r[2 * j], y2 = r[2 * j + 1], L = Math.hypot(x2 - x1, y2 - y1);
+    if (L < 0.05 || -(x2 - x1) / L <= 0.02) continue; // walls facing us only
+    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, tt = (q.x - x1) * ux + (q.y - y1) * uy, d = Math.abs((q.x - x1) * uy - (q.y - y1) * ux);
+    if (tt < 0 || tt > L || d >= bd) continue;
+    bd = d; t = tt; w = { x1, y1, x2, y2, L };
+  }
+  if (!w) return false;
+  const f = Math.min(q.floor, Math.max(0, Math.floor(wallHeight(b) / 3 + 0.01) - 1)), key = f > 0 && TEX.mods[st + ':fL'] ? st + ':fL' : st + ':gL';
+  const mod = TEX.mods[key]; if (!mod) return false;
+  const P = TEX.ppm, W = mod.width, ph = ((b.seed >>> 5) % 97) * 0.37 + w.x1 * 0.13, m = (((t + ph) * P) % W + W) % W;
+  let best = null, bdx = 1e9;
+  for (const g of glassOf(key)) for (const o of [-W, 0, W]) { const dx = Math.abs((g.x0 + g.x1) / 2 + o - m); if (dx < bdx && t + ((g.x0 + o) - m) / P > 0.2 && t + ((g.x1 + o) - m) / P < w.L - 0.2) { bdx = dx; best = { ...g, o }; } }
+  if (!best) return false;
+  const t0 = t + (best.x0 + best.o - m) / P, t1 = t + (best.x1 + best.o - m) / P, zt = f * 3 + 3, z1 = zt - best.y0 / P, z0 = zt - best.y1 / P;
+  ctx.save();
+  texFill(ctx, w, null, key, t0, t1, z0, z1, zt, ph, 1 / P); // the glass, warm
+  const ck = tintKey(key, 'curtain', '#b2543e'), cw = Math.min(0.16, (t1 - t0) * 0.16); // the curtains: the same glass tinted, at its two sides (behind any railing)
+  if (ck) { texFill(ctx, w, null, ck, t0, t0 + cw, z0, z1, zt, ph, 1 / P); texFill(ctx, w, null, ck, t1 - cw, t1, z0, z1, zt, ph, 1 / P); }
+  ctx.restore();
+  return true;
+}
+// a light mask in one flat colour (curtains)
+function tintKey(key, tag, col) {
+  const k2 = key + ':' + tag; if (TEX.mods[k2]) return k2;
+  const src = TEX.mods[key]; if (!src) return null;
+  const c = mkCanvas(src.width, src.height), g = c.getContext('2d'); g.drawImage(src, 0, 0);
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height);
+  TEX.mods[k2] = c; return k2;
+}
 // TVs at night: the glass of some lit rooms turns a flickering blue (the evening news, a film)
 function tvKey(key) {
   const k2 = key + ':tv'; if (TEX.mods[k2]) return k2;
