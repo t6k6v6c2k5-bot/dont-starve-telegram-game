@@ -211,6 +211,8 @@ function furnish(p,rng,month) {
           if(code==='chair' && p.items.some(o=>(o[0]==='sofa'||o[0]==='bed') && (()=>{const [oa,ob]=size(o); return o[2]+ob>=y-1 && o[2]<y+b && o[1]<x+a+1 && o[1]+oa>x-1})())) continue
           // a piece with a front (drawn facing us) does not stand at the near wall: it would turn its back on the room
           if(rot===0 && FACING.has(code) && y+b===r.y+r.h && y!==r.y && r.h>2) continue
+          // a bed stands with its head (the pillows) against a wall: the back wall, or the left one when turned
+          if(code==='bed' && !(rot===0 ? y===r.y : x===r.x)) continue
           // a rug hangs on a papered wall: the back wall of the flat, never on a low-cut one or the floor
           if((code==='rug' || code==='curtain') && !(rot===0 && y===r.y && r.y===0)) continue
           const item=[code,x,y,rot]
