@@ -66,3 +66,22 @@ export function drawFlat(ctx, img, h, b, night = 0) {
   ctx.restore();
   ctx.fillStyle = '#f7fafc'; ctx.fillRect(x0 - 0.06, y0 - 0.14, CARD_W + 0.12, 0.12); // snow on its top
 }
+
+// a resident's flat as it is seen from the street: their own window lit warm, curtains drawn to the sides (the room
+// itself shows only when the flat is picked). Edge-on and hidden walls show nothing.
+export function drawLitWindow(ctx, h, b, night = 0) {
+  const v = flatView(h, b); if (v.mode !== 'wall') return;
+  const q = v.h, L = Math.hypot(q.bx - q.ax, q.by - q.ay); if (!L) return;
+  const ux = (q.bx - q.ax) / L, uy = (q.by - q.ay) / L, w = Math.min(1.3, L * 0.5), s0 = L / 2 - w / 2, z0 = q.floor * 3 + 0.95, z1 = z0 + 1.45;
+  ctx.save();
+  ctx.transform(ux, uy, 0, 1, q.ax + ux * s0, q.ay + uy * s0 - z1 * K); // x along the wall, y down the projected height
+  const H = (z1 - z0) * K;
+  if (night > 0) { ctx.globalAlpha = 0.5 * night; ctx.fillStyle = 'rgba(255,190,110,.6)'; ctx.fillRect(-0.35, -0.3, w + 0.7, H + 0.6); ctx.globalAlpha = 1; }
+  ctx.fillStyle = '#4a4440'; ctx.fillRect(-0.08, -0.08, w + 0.16, H + 0.16); // the frame
+  ctx.fillStyle = night > 0.3 ? '#ffd27a' : '#f6cf86'; ctx.fillRect(0, 0, w, H); // warm lamp light inside
+  ctx.fillStyle = '#ffeab8'; ctx.fillRect(w * 0.3, H * 0.15, w * 0.4, H * 0.45); // the lampshade's glow
+  ctx.fillStyle = '#c4664a'; ctx.fillRect(0, 0, w * 0.18, H); ctx.fillRect(w * 0.82, 0, w * 0.18, H); // curtains
+  ctx.fillStyle = '#4a4440'; ctx.fillRect(w / 2 - 0.04, 0, 0.08, H); ctx.fillRect(0, H * 0.32, w, 0.07); // the sash
+  ctx.fillStyle = '#f4f7fa'; ctx.fillRect(-0.12, H + 0.04, w + 0.24, 0.1); // snow on the sill
+  ctx.restore();
+}

@@ -12,7 +12,7 @@ import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, hom
 import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, treeSortY, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { yardReady } from './kr/yard.js';
-import { drawFlat, flatLabelAt } from './kr/flatmark.js';
+import { drawFlat, flatLabelAt, drawLitWindow } from './kr/flatmark.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
@@ -852,7 +852,7 @@ function frame(now) {
       if (b._cat && z >= 4) drawCat(ctx, b._cat, time);
       if (b._flag && z >= 3) drawFlag(ctx, b._flag, time);
       const list = homesByBld.get(b.id);
-      if (list && z >= 4) for (const { r, h } of list) { drawFlat(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); cutaways.push({ r, h, b }); } // an edge-on or hidden wall: the room moves where it is seen (kr/flatmark.js)
+      if (list && z >= 4) for (const { r, h } of list) { if (r === selected) drawFlat(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); else drawLitWindow(ctx, h, b, 0); cutaways.push({ r, h, b }); } // an edge-on or hidden wall: the room moves where it is seen (kr/flatmark.js)
       if (night > 0) winLights.push(b);
     } else if (it.p) {
       const p = it.p;
@@ -941,7 +941,7 @@ function frame(now) {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    for (const { r, h, b } of cutaways) { ctx.globalAlpha = 0.85 * night; drawFlat(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); }
+    for (const { r, h, b } of cutaways) { ctx.globalAlpha = 0.85 * night; if (r === selected) drawFlat(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); else drawLitWindow(ctx, h, b, night); }
     ctx.globalAlpha = 1;
     if (s < 4 && z >= VEC_MIN) farLights(tilesV, v, z, night);
   }
