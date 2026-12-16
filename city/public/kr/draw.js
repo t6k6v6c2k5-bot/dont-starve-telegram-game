@@ -1679,6 +1679,44 @@ function gateAlong(ts, p) {
   }
   return best;
 }
+// the monuments people know, drawn from their photos instead of a random sprite
+const MONU = [
+  { x: 13713, y: 23662, look: 'peremoga' }, // «Перемога»: a red granite column with the winged figure, the black inscription wall (rudana.com.ua)
+  { x: 14597, y: 23724, look: 'kozak' }, // «Козак Кривий Ріг»: the Cossack by his horse on a rough rock (igotoworld)
+];
+function monument(ctx, look, x, y) {
+  const B = '#3b3530', poly = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.closePath(); ctx.fill(); };
+  if (look === 'peremoga') {
+    ctx.fillStyle = 'rgba(40,50,70,.22)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 0.5, 7, 2.5, 0, 0, 7); ctx.fill();
+    prism(ctx, rectPts(x, y + 0.5, 1, 0, 13, 8), 0, 0.45, '#9a948c', '#d9dee4'); // the granite podium with its steps
+    prism(ctx, rectPts(x, y - 1, 1, 0, 1.4, 1.4), 0.45, 17, '#7a3b33', '#8c4a40'); // the column
+    prism(ctx, rectPts(x, y - 1, 1, 0, 1.9, 1.9), 0.45, 1.6, '#6e6862', '#d9dee4');
+    const t = y - 1 - 17 * K; // the figure: a cloaked soldier, the right arm raised
+    poly([x - 0.35, t, x + 0.35, t, x + 0.3, t - 2.2, x - 0.3, t - 2.2], B);
+    poly([x + 0.2, t - 2.1, x + 1.9, t - 1.6, x + 1.4, t - 0.4, x + 0.3, t - 1.2], '#2e2925'); // the cloak in the wind
+    ctx.fillStyle = B; ctx.beginPath(); ctx.arc(x, t - 2.55, 0.32, 0, 7); ctx.fill();
+    ctx.strokeStyle = B; ctx.lineWidth = 0.22; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - 0.25, t - 2.0); ctx.lineTo(x - 0.9, t - 3.3); ctx.stroke(); ctx.lineCap = 'butt';
+    prism(ctx, rectPts(x - 1, y + 2.6, 1, 0, 9, 0.6), 0.45, 2.6, '#26282c', '#3a3d42'); // the black wall with the words
+    ctx.fillStyle = 'rgba(220,200,140,.55)'; for (let i = 0; i < 5; i++) ctx.fillRect(x - 5 + 0.6, y + 2.9 - (2.2 - i * 0.32) * K, 7.5 - (i % 2) * 1.5, 0.07);
+    return;
+  }
+  if (look === 'kozak') {
+    ctx.fillStyle = 'rgba(40,50,70,.22)'; ctx.beginPath(); ctx.ellipse(x + 1.5, y + 0.4, 4.2, 1.6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8f8a83'; ctx.beginPath(); ctx.ellipse(x, y, 5.6, 3, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#e6ebf0'; ctx.beginPath(); ctx.ellipse(x, y - 0.1, 5.2, 2.7, 0, 0, 7); ctx.fill(); // the paved round
+    const h = 2.4 * K;
+    poly([x - 3, y + 0.4, x - 3.2, y - h * 0.6, x - 2.4, y - h, x + 1.5, y - h * 1.05, x + 2.9, y - h * 0.7, x + 3.1, y + 0.3], '#6f6b66'); // the rough rock
+    poly([x - 2.4, y - h, x + 1.5, y - h * 1.05, x + 2.9, y - h * 0.7, x + 2.2, y - h * 1.25, x - 2, y - h * 1.2], '#d8dde3'); // snow on its top
+    ctx.fillStyle = 'rgba(40,35,30,.25)'; ctx.fillRect(x - 2.6, y - h * 0.5, 4.8, 0.1); ctx.fillRect(x - 1.8, y - h * 0.25, 3.6, 0.08);
+    const g = y - h * 1.12; ctx.save(); ctx.translate(x, g); ctx.scale(1.5, 1.5); ctx.translate(-x, -g); // the bronze is 1.3 times life size: the horse (side on, head to the left) and the Cossack at its shoulder
+    poly([x - 0.9, g - 1.2, x + 1.2, g - 1.25, x + 1.45, g - 0.95, x + 1.3, g - 0.6, x - 0.8, g - 0.6], B);
+    for (const lx of [-0.75, -0.45, 0.9, 1.2]) ctx.fillRect(x + lx, g - 0.65, 0.14, 0.65);
+    poly([x - 0.85, g - 1.15, x - 1.35, g - 2.05, x - 1.0, g - 2.2, x - 0.5, g - 1.3], B); // the neck
+    poly([x - 1.35, g - 2.05, x - 1.9, g - 1.75, x - 1.75, g - 1.55, x - 1.15, g - 1.8], B); // the head
+    ctx.strokeStyle = B; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.moveTo(x + 1.4, g - 1.0); ctx.quadraticCurveTo(x + 1.8, g - 0.7, x + 1.6, g - 0.2); ctx.stroke(); // the tail
+    poly([x + 0.05, g - 0.1, x + 0.45, g - 0.1, x + 0.5, g - 1.3, x + 0.4, g - 1.85, x + 0.1, g - 1.85, x, g - 1.3], '#2e2925');
+    ctx.fillStyle = '#2e2925'; ctx.beginPath(); ctx.arc(x + 0.25, g - 2.05, 0.2, 0, 7); ctx.fill(); ctx.restore();
+  }
+}
 export function groundProp(ctx, p, s, asItem = false) {
   const x = p.x, y = p.y, n = p.n;
   if (TALL.has(p.kind) && !asItem) return;
@@ -1711,6 +1749,7 @@ export function groundProp(ctx, p, s, asItem = false) {
     return;
   }
   if ((p.kind === 'gate' || p.kind === 'doghouse') && p.ga == null) return; // no fence there (see onPavement / gateAlong)
+  if (p.kind === 'memorial' && s >= 1) { const m = MONU.find(q => Math.abs(q.x - x) < 4 && Math.abs(q.y - y) < 4); if (m) { monument(ctx, m.look, x, y); return; } }
   const ps = s >= 2 && SPR.ready && (p.kind === 'rack' && (n & 1) ? ['laundry'] : PROP_SPR[p.kind]);
   if (ps && drawSpr(ctx, sprPick(ps, n >>> 3), x, y, { flip: (n & 1) === 1 && p.kind !== 'bus_stop' })) return;
   switch (p.kind) {
