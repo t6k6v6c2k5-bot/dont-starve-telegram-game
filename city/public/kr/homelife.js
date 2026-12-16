@@ -35,7 +35,25 @@ export function seatsOf(it) {
 }
 
 // a figure: { x, y, dir, step, pose, look, ... } drawn into g (scene art pixels)
+// the table a sitter's legs go under: its top hides them (the figures are drawn after the furniture)
+export function tableOf(f, items) {
+  if (f.pose !== 'sit' || f.dir === 'up') return null; // facing up, the sitter is in front of the table
+  const fx = f.x + 0.5, fy = f.y + 0.8;
+  for (const it of items) {
+    if (it[0] !== 'table' && it[0] !== 'desk') continue;
+    const [a, b] = sizeOf(it);
+    if (fx > it[1] - 1 && fx < it[1] + a + 1 && fy > it[2] - 0.6 && fy < it[2] + b + 1.2) return it;
+  }
+  return null;
+}
 export function drawFigure(g, f, look, t, opt = {}) {
+  if (opt.under) { // everything but the table top and the floor under it
+    const it = opt.under, [a, b] = sizeOf(it), z = Math.round(CATALOG[it[0]].height * S * 2 * 0.8);
+    g.save(); g.beginPath(); g.rect(-1e4, -1e4, 2e4, 2e4);
+    g.rect(it[1] * S + 1, it[2] * S + 1 - z, a * S - 2, b * S + z + 3); g.clip('evenodd');
+    drawFigure(g, f, look, t, Object.assign({}, opt, { under: null }));
+    g.restore(); return;
+  }
   const x = (f.x + 0.5) * S, y = (f.y + 0.8) * S, pose = f.pose || 'stand';
   if (pose !== 'shower' && fig3d(g, f, look, x, y, pose, t, opt)) { /* the rendered figure */ }
   else if (pose === 'sit') {

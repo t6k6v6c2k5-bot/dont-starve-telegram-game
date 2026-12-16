@@ -3,7 +3,7 @@ import { flatBase } from './flatbase.js';
 import { hashStr as hash } from './schedule.js';
 import { applyPatch, flatPlan, drawFlat, stairPlan, walkGrid, CATALOG } from './interior.js';
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], DIAG = [[0, 1], [2, 1], [2, 3], [0, 3]]; // NE SE SW NW as two straight steps
-import { seatsOf, drawFigure, tvScreen, deskScreen, panOn, mug, centre, dirTo, toAv, sizeOf, CHANNELS } from './homelife.js';
+import { seatsOf, tableOf, drawFigure, tvScreen, deskScreen, panOn, mug, centre, dirTo, toAv, sizeOf, CHANNELS } from './homelife.js';
 
 const S = 12, TOP = 56; // interior.js: pixels per half-metre cell, wall height above row 0
 const KIND = { fridge: ['eat', 5], weights: ['sport', 15], cat: ['fun', 0], sink: ['', 0] }; // the needs an activity feeds (worker /api/home/act) and after how long
@@ -343,7 +343,7 @@ export class HomeScene {
     let together = false;
     for (const f of items) {
       const x = (f.x + 0.5) * S, y = (f.y + 0.8) * S;
-      drawFigure(g, f, f === a ? this.look : f.look, t, { zzz: f.pose === 'lie' && night > 0.4, company: items.length > 1 });
+      drawFigure(g, f, f === a ? this.look : f.look, t, { zzz: f.pose === 'lie' && night > 0.4, company: items.length > 1, under: tableOf(f, this.p.items) });
       if (f === a) continue;
       if (f.pose === 'sit' && a.pose === 'sit') together = true;
       g.font = '600 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,38,.75)';
