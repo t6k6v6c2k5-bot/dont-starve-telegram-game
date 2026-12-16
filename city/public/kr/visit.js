@@ -59,7 +59,7 @@ export class Visit {
   }
   async positions() {
     const H = this.o.home(), me = H && H.isOpen() && H.mode === 'flat' ? H.av : null, a = H ? H.act : '';
-    const pos = me ? { x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, a } : {};
+    const pos = me ? { x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, a, pose: me.pose, act: me.act } : {};
     const c = this.cur;
     if (c && c.id) {
       const r = await this.o.api('/api/visit/pos', { id: c.id, ...(c.st === 'in' ? pos : {}) });
@@ -103,7 +103,7 @@ export class Visit {
   // the host: a guest at the intercom (from the chat poll)
   dismiss() {
     clearTimeout(this.askTimer);
-    this.ask?.remove(); this.ask = null; this.o.syncBack?.();
+    this.ask?.remove(); this.ask = null; this.inviteId = null; this.o.syncBack?.();
   }
   back() {
     if (this.ask) this.dismiss();
@@ -111,17 +111,38 @@ export class Visit {
     else return false;
     return true;
   }
-  onRing(r) {
+  atHome() { return !!this.inside && this.o.home().isOpen() && !this.o.home().opt.owner; }
+  hostIn() {
+    this.inside = true;
+    this.o.api('/api/visit/home', { open: true });
+  }
+  onVisits({ arrivals, ring, invite }) {
+    if (this.atHome()) for (const g of arrivals || []) {
+      if (this.hosting.has(g.id)) continue;
+      this.hosting.set(g.id, g);
+      this.o.home().opt.others = () => this.guests();
+      this.o.toast('👋 ' + g.n + ' пришёл в гости', 3500); this.poll(true);
+    }
+    // A short intercom ring takes priority. Offer the invitation again afterwards.
+    if (ring && this.inviteId && !this.asked.has(ring.id)) {
+      this.asked.delete(this.inviteId); this.dismiss();
+    }
+    if (ring) this.onRing(ring);
+    if (invite && !this.hosting.size) this.onRing(invite, true);
+  }
+  onRing(r, invited = false) {
     if (!r || this.cur || this.panel || this.ask || this.answering) return;
     const now = Date.now();
-    for (const [id, t] of this.asked) if (now - t >= 60e3) this.asked.delete(id);
+    for (const [id, t] of this.asked) if (now >= t) this.asked.delete(id);
     if (this.asked.has(r.id)) return;
-    this.asked.set(r.id, now);
+    this.asked.set(r.id, now + (r.left ?? 60e3));
     this.css();
     const el = this.ask = document.createElement('div'); el.id = 'vask';
-    el.innerHTML = `🔔 <b>${esc(r.n)}</b> звонит тебе в домофон. Впустить в гости?<div class="a"><button data-y="0">Не сейчас</button><button class="y" data-y="1">Впустить</button></div>`;
+    if (invited) this.inviteId = r.id;
+    el.innerHTML = invited ? `👋 <b>${esc(r.n)}</b> зовёт в гости<div class="a"><button data-y="0">Не сейчас</button><button class="y" data-y="1">Пойти</button></div>`
+      : `🔔 <b>${esc(r.n)}</b> звонит тебе в домофон. Впустить в гости?<div class="a"><button data-y="0">Не сейчас</button><button class="y" data-y="1">Впустить</button></div>`;
     if (this.o.buzz) this.o.buzz('medium');
-    this.askTimer = setTimeout(() => this.dismiss(), Math.min(55e3, r.left ?? 55e3));
+    this.askTimer = setTimeout(() => this.dismiss(), invited ? r.left : Math.min(55e3, r.left ?? 55e3));
     el.onclick = async e => {
       const b = e.target.closest('button'); if (!b || this.ask !== el) return; this.dismiss();
       const yes = b.dataset.y === '1';
@@ -132,7 +153,16 @@ export class Visit {
       this.answering = false;
       if (!res.ok || !res.d.ok) {
         if (res.status !== 409) this.o.api('/api/visit/end', { id: r.id });
+        if (invited) {
+          const msg = { out: 'Хозяин уже ушёл', busy: ERR.busy, 'too late': 'Время приглашения истекло' };
+          this.o.toast(msg[res.d?.error] || 'Не удалось принять приглашение', 3000); return;
+        }
         this.o.toast(res.status === 409 ? 'Уже не получается впустить гостя' : 'Не удалось ответить на звонок', 2500); return;
+      }
+      if (invited) {
+        this.o.prepare();
+        this.cur = { id: r.id, n: r.n, look: r.look };
+        this.letIn(this.cur); this.poll(true); return;
       }
       const g = { id: r.id, n: r.n, look: r.look, other: null }; this.hosting.set(r.id, g);
       const H = this.o.home();
@@ -161,5 +191,9 @@ export class Visit {
     this.list.push(o);
   }
   // the host leaves the flat: the guests are seen out
-  hostOut() { this.answering = false; for (const id of this.hosting.keys()) this.o.api('/api/visit/end', { id }); this.hosting.clear(); this.poll(); }
+  hostOut() {
+    if (this.inside) { this.inside = false; this.o.api('/api/visit/home', { open: false }); }
+    for (const id of this.hosting.keys()) this.o.api('/api/visit/end', { id });
+    this.answering = false; this.hosting.clear(); this.poll();
+  }
 }

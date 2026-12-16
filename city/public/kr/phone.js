@@ -146,7 +146,11 @@ export class Phone {
       body = this.head('Открытки · ' + L.length) + (L.length ? L.slice(0, 80).map(c => `<div class="card"><i>${esc(c.ico || '📮')}</i><span><b>${esc(c.n || '')}</b><br><small>${esc(c.kind || '')}${c.st ? ' · ' + esc(c.st) : ''}</small></span></div>`).join('') : '<div class="note">Подходи к кафе, аптекам, почте и памятникам — каждое новое место попадёт сюда открыткой.</div>');
     } else if (s === 'flat') {
       const h = this.o.home();
-      body = this.head('Мой дом') + (h ? `<button class="it" data-a="gohome">🚪<span>Зайти домой<small>Квартира — отдельный мир, город подождёт</small></span></button><button class="it" data-a="flyhome">🔭<span>Показать дом на карте</span></button><div class="note">Дома нажми 🛠, чтобы сменить обои, пол или мебель. Друзья могут позвонить в домофон.</div>` : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
+      const action = this.o.atHome?.() ? '<button class="it" data-app="invite">👋 <span>Позвать в гости</span></button>'
+        : '<button class="it" data-a="gohome">🚪<span>Зайти домой<small>Квартира — отдельный мир, город подождёт</small></span></button>';
+      body = this.head('Мой дом') + (h ? `${action}<button class="it" data-a="flyhome">🔭<span>Показать дом на карте</span></button><div class="note">Дома нажми 🛠, чтобы сменить обои, пол или мебель. Друзья могут позвонить в домофон.</div>` : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
+    } else if (s === 'invite') {
+      body = this.head('Позвать в гости') + '<div class="note">Приглашение действует 10 минут, пока ты дома.</div><div class="contacts">Загружаем…</div>';
     } else if (s === 'cars') {
       body = this.head('Автосалон') + (this.o.home() ? '<div class="dealer"><div class="note">Загружаем цены…</div></div>'
         : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
@@ -157,6 +161,22 @@ export class Phone {
     this.el.innerHTML = this.frame(body);
     const panel = s === 'cars' && this.el.querySelector('.dealer');
     if (panel) this.loadCars(panel);
+    if (s === 'invite') this.inviteList(this.el.querySelector('.contacts'));
+  }
+  async inviteList(panel) {
+    const r = await this.o.api('/api/chat/threads');
+    if (!panel.isConnected) return;
+    if (!r.ok) { panel.textContent = 'Не удалось загрузить собеседников'; return; }
+    panel.innerHTML = r.d.threads.map(({ n }) => `<button class="it" data-invite="${esc(n)}">👋 <span>${esc(n)}</span></button>`).join('') ||
+      '<div class="note">Сначала напиши кому-нибудь в личные сообщения.</div>';
+  }
+  async invite(t) {
+    if (!this.o.atHome()) return this.o.toast('Сначала зайди домой');
+    t.disabled = true;
+    const r = await this.o.api('/api/visit/invite', { to: t.dataset.invite });
+    if (r.ok && r.d.ok) { t.textContent = '✓ ' + t.dataset.invite + ' · приглашение отправлено'; return; }
+    t.disabled = false;
+    this.o.toast(r.status === 429 ? 'Можно отправить 6 приглашений в час' : 'Сейчас не получается пригласить гостя', 3500);
   }
   click(e) {
     const t = e.target.closest('button'); if (!t) return;
@@ -165,6 +185,7 @@ export class Phone {
     if (app === 'joy' || app === 'meet' || a === 'flyhome' || a === 'home' || a === 'stop' || a === 'pick') o.toCity?.();
     if (a === 'close') return this.close();
     if (a === 'back') return this.back();
+    if (t.dataset.invite) return this.invite(t);
     if (app === 'msg') { this.close(); o.chat.open(); return; }
     if (app === 'meet') { this.close(); o.mine(); return; }
     if (app === 'look') { this.close(); o.editLook(); return; }

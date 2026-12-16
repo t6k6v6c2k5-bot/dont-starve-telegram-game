@@ -1215,7 +1215,7 @@ function visitPlayer(name) {
   const ok = control.travelTo(p); if (ok) closeCard(); return ok;
 }
 const control = new Control({ life, cam, canvas, toast, buzz, api, phone: () => phone, house: p => houseAt(p), bldInfo: b => { const L = homesByBld.get(b.id) || [], my = me.player && me.player.name; let mine = false, players = 0; for (const { r } of L) if (r.tg) { if (r.n === my) mine = true; else players++; } return { mine, players }; }, enterShop: B => shopScene.open(B), enterHome: () => phone.o.enterHome(), intercom: B => intercom(B), openCars: () => phone.open('cars'), unwatch: () => stopWatch(), syncBack: () => syncBack(), me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
-const phone = new Phone({ syncBack, toCity: () => homeScene.close(true), ctl: () => control, chat, mine: openMine, editLook: () => { if (me.player) openEditor(); else openJoin(); }, kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, buzz, toast, home: () => (me.player && me.player.home) || null, flyHome: () => { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); const h = r && r.home; if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 4.5), 1400); }, enterHome: () => goInside(), unread: () => chat.unread || 0, api,
+const phone = new Phone({ syncBack, atHome: () => visit.atHome(), toCity: () => homeScene.close(true), ctl: () => control, chat, mine: openMine, editLook: () => { if (me.player) openEditor(); else openJoin(); }, kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, buzz, toast, home: () => (me.player && me.player.home) || null, flyHome: () => { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); const h = r && r.home; if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 4.5), 1400); }, enterHome: () => goInside(), unread: () => chat.unread || 0, api,
   parkSpot: () => { const h = myHome(); if (!h) return null; const k = parkSpot(h.ex, h.ey, 70, true) || parkSpot(h.ex, h.ey, 70); if (k && Math.hypot(k.x - h.ex, k.y - h.ey) < 78) return { x: k.x, y: k.y, dx: k.dx, dy: k.dy }; const nx = h.nx || 0, ny = h.ny || 1; return { x: h.ex + nx * 7, y: h.ey + ny * 7, dx: -ny, dy: nx }; }, // the yard by my entrance (kr/drive.js); if its streets are not loaded, just out front
   carBought: async coins => { if (athome && Number.isInteger(homeScene.opt.coins)) homeScene.opt.coins = coins; control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; const h = myHome(); if (h && !athome) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, mine: openMine, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
@@ -1226,11 +1226,20 @@ const shopScene = new ShopScene({ api, buzz, look: control.o.look, changed: open
   else { last = performance.now(); scheduleFrame(); }
 } });
 const homeScene = new HomeScene({ edit: () => phone.buying ? toast('Дождись завершения покупки') : flatEditor.open(homeScene), kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, snow: () => WEATHER.snowRate > 0.05, buzz, look: () => me.player ? cleanLook(me.player.look) : draft.look, who: () => me.player ? me.player.name : '', phone: () => phone.open(),
+  acted: k => {
+    if (!inTg() || !me.player || !homeScene.isOpen()) return;
+    if (homeScene.opt.owner) {
+      if (k !== 'guests' || !visit.cur || visit.cur.credited) return;
+      visit.cur.credited = true;
+    }
+    api('/api/home/act', { k });
+  },
   changed: (open, out) => {
     if (open) shopScene.close();
     athome = open; document.body.classList.toggle('athome', open); syncBack();
     if (open) {
       startFocus = true; goInside.pending = null; flight = fling = null;
+      if (inTg() && me.player && !homeScene.opt.owner) visit.hostIn();
       homeScene.visible(appVisible()); return;
     }
     flatEditor.close();
@@ -1244,8 +1253,11 @@ const homeScene = new HomeScene({ edit: () => phone.buying ? toast('Дождис
     }
     last = performance.now(); scheduleFrame();
   } });
-const visit = new Visit({ syncBack, api, toast, buzz, home: () => homeScene, myHome: () => myHome(), resident: n => { const r = byName.get(('tg:' + n).toLowerCase()); return r ? { home: r.home || homeFor(r.p), look: r.look } : null; } });
-chat.o.onRing = r => visit.onRing(r);
+const visit = new Visit({ syncBack, prepare: () => {
+  phone.close(); chat.close(); closeCards(); homeScene.close(false);
+}, api, toast, buzz, home: () => homeScene, myHome: () => myHome(), resident: n => { const r = byName.get(('tg:' + n).toLowerCase()); return r ? { home: r.home || homeFor(r.p), look: r.look } : null; } });
+chat.o.atHome = () => visit.atHome();
+chat.o.onVisits = d => visit.onVisits(d);
 function intercom(B) { // the context menu's "🔔 Домофон": the players living in this house (kr/visit.js)
   if (!me.player || !me.player.home) { toast('🔔 Сначала заселись — тогда сможешь ходить в гости', 3500); return; }
   const my = me.player.name, L = (homesByBld.get(B.id) || []).filter(({ r }) => r.tg && r.n !== my).map(({ r, h }) => ({ n: r.n, floor: h && h.floor })).slice(0, 12);
