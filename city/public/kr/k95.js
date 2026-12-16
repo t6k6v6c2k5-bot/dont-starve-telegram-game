@@ -52,15 +52,33 @@ export function drawK95Stele(ctx, night, part) { // part 0: the back half of the
   ctx.fillStyle = '#c8322f'; ctx.fillRect(x - 0.28, top + 4.2, 0.56, H * K - 10); // the red stripe down the front
   ctx.fillStyle = '#2b3442'; ctx.fillRect(x - w - 0.5, y - 7.2 * K, 2 * w + 1.0, 3.2 * K); // the screen box low on the shaft
   ctx.fillStyle = night > 0.3 ? '#5fe08a' : '#3c4656'; ctx.fillRect(x - w - 0.2, y - 6.9 * K, 2 * w + 0.4, 2.4 * K);
-  // the city arms on top: two shields side by side, red and green with gold
-  for (const [sx, c] of [[-0.75, '#c8322f'], [0.75, '#2f8a4c']]) {
-    const cx = x + sx, cy = top - 1.6;
-    ctx.fillStyle = '#e4b53a'; ctx.beginPath(); ctx.moveTo(cx - 0.85, cy - 1.3); ctx.lineTo(cx + 0.85, cy - 1.3); ctx.lineTo(cx + 0.85, cy + 0.4); ctx.quadraticCurveTo(cx, cy + 1.6, cx - 0.85, cy + 0.4); ctx.fill();
-    ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(cx - 0.65, cy - 1.1); ctx.lineTo(cx + 0.65, cy - 1.1); ctx.lineTo(cx + 0.65, cy + 0.3); ctx.quadraticCurveTo(cx, cy + 1.3, cx - 0.65, cy + 0.3); ctx.fill();
-    ctx.fillStyle = '#e4b53a'; ctx.fillRect(cx - 0.22, cy - 0.6, 0.44, 0.9);
+  // the city arms on top, in a white frame: a shield parted green and red, a silver Cossack powder horn, a golden oak
+  // trefoil with two acorns above it (the 1990s arms)
+  const cx = x + 0.1, cy = top - 2.0, hw = 1.5;
+  ctx.fillStyle = '#f1f3f6'; ctx.fillRect(cx - hw - 0.35, cy - 2.1, 2 * hw + 0.7, 4.3); // the frame
+  ctx.fillStyle = '#cfd5dd'; ctx.fillRect(cx + hw + 0.35, cy - 2.4, 0.55, 4.6);
+  ctx.fillStyle = '#b9c0c9'; ctx.fillRect(cx - hw - 0.35, cy + 2.0, 2 * hw + 0.7, 0.2);
+  const shield = (r) => { ctx.beginPath(); ctx.moveTo(cx - r, cy - 1.7); ctx.lineTo(cx + r, cy - 1.7); ctx.lineTo(cx + r, cy + 0.4); ctx.quadraticCurveTo(cx + r, cy + 1.75, cx, cy + 1.85); ctx.quadraticCurveTo(cx - r, cy + 1.75, cx - r, cy + 0.4); ctx.closePath(); };
+  ctx.fillStyle = '#d9a92e'; shield(hw - 0.05); ctx.fill(); // the gold rim
+  ctx.save(); shield(hw - 0.28); ctx.clip();
+  ctx.fillStyle = '#2f8a4c'; ctx.fillRect(cx - hw, cy - 2, hw, 4);
+  ctx.fillStyle = '#c8322f'; ctx.fillRect(cx, cy - 2, hw, 4);
+  ctx.restore();
+  { // the powder horn: a silver horn lying across the shield, its point down-left, the wide capped mouth up-right
+    const q = (t, o) => { const px = cx - 0.85 + 1.7 * t, py = cy + 0.75 - 0.55 * t + 0.27 * Math.sin(Math.PI * t); return [px - o * 0.55, py - o]; };
+    ctx.fillStyle = night > 0.5 ? '#b8bec8' : '#eef1f4'; ctx.beginPath();
+    for (let i = 0; i <= 10; i++) { const t = i / 10, [px, py] = q(t, 0.05 + 0.3 * t); ctx.lineTo(px, py); }
+    for (let i = 10; i >= 0; i--) { const t = i / 10, [px, py] = q(t, -(0.05 + 0.3 * t)); ctx.lineTo(px, py); }
+    ctx.fill();
+    ctx.fillStyle = '#e4b53a'; for (const t of [0.35, 0.7]) { const [ax, ay] = q(t, 0.06 + 0.3 * t), [bx, by] = q(t, -(0.06 + 0.3 * t)); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineWidth = 0.13; ctx.strokeStyle = '#e4b53a'; ctx.stroke(); }
+    const [mx, my] = q(1, 0); ctx.beginPath(); ctx.ellipse(mx + 0.05, my, 0.2, 0.36, 0.5, 0, 7); ctx.fill(); // the cap on the mouth
   }
-  ctx.fillStyle = '#f1f3f6'; ctx.fillRect(x - 1.7, top - 0.25, 3.4, 0.4);
+  ctx.fillStyle = '#e4b53a'; // the oak trefoil and acorns
+  for (const [dx, dy, r] of [[0, -1.05, 0.3], [-0.38, -0.75, 0.27], [0.38, -0.75, 0.27]]) { ctx.beginPath(); ctx.ellipse(cx + dx, cy + dy, r * 0.8, r, dx * 0.9, 0, 7); ctx.fill(); }
+  ctx.fillRect(cx - 0.06, cy - 0.7, 0.12, 0.45);
+  for (const dx of [-0.62, 0.62]) { ctx.beginPath(); ctx.ellipse(cx + dx, cy - 0.35, 0.14, 0.18, 0, 0, 7); ctx.fill(); }
+  ctx.lineCap = 'butt';
   ring(0, Math.PI);
-  if (night > 0.3) { const g = ctx.createRadialGradient(x, top - 1.6, 0.3, x, top - 1.6, 5); g.addColorStop(0, `rgba(255,220,150,${0.35 * night})`); g.addColorStop(1, 'rgba(255,220,150,0)'); ctx.fillStyle = g; ctx.fillRect(x - 5, top - 6.6, 10, 10); } // floodlit arms
+  if (night > 0.3) { const g = ctx.createRadialGradient(x, top - 2, 0.3, x, top - 2, 5); g.addColorStop(0, `rgba(255,220,150,${0.35 * night})`); g.addColorStop(1, 'rgba(255,220,150,0)'); ctx.fillStyle = g; ctx.fillRect(x - 5, top - 6.6, 10, 10); } // floodlit arms
   ctx.restore();
 }
