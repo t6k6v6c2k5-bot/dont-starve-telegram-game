@@ -3,7 +3,8 @@
 // The figure is composed from parts pre-rendered from a textured 3D human (kr/avatar3d.js); each part loads when a look
 // first needs it.
 import { LOOK_OPTS, cleanLook } from './avatar.js';
-import { loadAvatarCam, avMeta, avOfLook, cleanAv, portraitCell, portraitSize, avReady, onAvatarParts } from './avatar3d.js';
+import { loadAvatarCam, avMeta, avOfLook, cleanAv, portraitCell, portraitSize, avReady, onAvatarParts, pxOf, PX_REG } from './avatar3d.js';
+import { pxLoad, pxLooks, pxDraw, pxBounds, pxSheet, onPx } from './pxchar.js';
 
 const CSS = `
 #ave { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: linear-gradient(#dde7f1, #eef2f6 46%, #f6f7f9); color: var(--ink, #161a30);
@@ -49,6 +50,14 @@ const TABS = [
   ['Обувь', [['Обувь', 'shoes'], ['Цвет', null, 'sc']]],
   ['Аксессуары', [['Шапка', 'hat'], ['Цвет шапки', null, 'htc'], ['Шарф', 'scarf'], ['Цвет шарфа', null, 'sfc']]],
 ];
+// the drawn outfits (kr/pxchar.js): an outfit, then colours per region; the first swatch keeps the drawn colour
+const PXTABS = [
+  ['Образ', [['Образ', 'px'], ['Кожа', null, 'sk', 'skin']]],
+  ['Волосы', [['Цвет волос', null, 'hc', 'hair']]],
+  ['Одежда', [['Верх', null, 'tc', 'top'], ['Низ', null, 'bc', 'bottom'], ['Обувь', null, 'sc', 'shoes']]],
+  ['Аксессуары', [['Шапка', null, 'htc', 'hat'], ['Шарф', null, 'sfc', 'scarf']]],
+];
+const ALL_DRAWN = 127;
 // thumbnails: the band of the figure (metres above the ground) and the turn that shows the option best
 const THUMB = { body: [0.0, 1.8, 1], hair: [1.28, 1.78, 1], hat: [1.28, 1.84, 1], top: [0.55, 1.55, 1],
   bottom: [0.0, 1.0, 1], shoes: [-0.02, 0.3, 1], scarf: [1.05, 1.6, 0] };
@@ -73,26 +82,35 @@ function build() {
   }, true);
   q('.ave-rand').onclick = () => { if (!st?.av || st.saving) return; st.av = randomAv(); changed(); renderBody(); };
   q('.ave-done').onclick = done;
-  q('.ave-turn.l').onclick = () => { st.turn = (st.turn + 7) % 8; st.ang = st.turn * 45; };
-  q('.ave-turn.r').onclick = () => { st.turn = (st.turn + 1) % 8; st.ang = st.turn * 45; };
+  const n = () => (st.px ? 4 : 8);
+  q('.ave-turn.l').onclick = () => { st.turn = (st.turn + n() - 1) % n(); st.ang = st.turn * 360 / n(); };
+  q('.ave-turn.r').onclick = () => { st.turn = (st.turn + 1) % n(); st.ang = st.turn * 360 / n(); };
   // drag to turn the figure: 38 px per eighth of a turn
   const stage = q('.ave-stage');
   stage.addEventListener('pointerdown', e => { if (!st || e.target.tagName === 'BUTTON') return; st.drag = { x: e.clientX, a: st.ang }; stage.setPointerCapture(e.pointerId); });
   stage.addEventListener('pointermove', e => {
     if (!st || !st.drag) return;
-    st.ang = st.drag.a + (e.clientX - st.drag.x) / 38 * 45;
-    const t = ((Math.round(st.ang / 45) % 8) + 8) % 8;
+    const n = st.px ? 4 : 8, step = 360 / n;
+    st.ang = st.drag.a + (e.clientX - st.drag.x) / (st.px ? 60 : 38) * step;
+    const t = ((Math.round(st.ang / step) % n) + n) % n;
     if (t !== st.turn) { st.turn = t; buzz(); }
   });
-  const up = () => { if (!st) return; st.drag = null; st.ang = st.turn * 45; };
+  const up = () => { if (!st) return; st.drag = null; st.ang = st.turn * 360 / (st.px ? 4 : 8); };
   stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 }
+const tabs = () => (st && st.px ? PXTABS : TABS);
 const buzz = () => { try { const hf = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData && Telegram.WebApp.HapticFeedback; if (hf) hf.selectionChanged(); } catch (e) {} };
 
 // hair and clothes that suit the body more often than not
 const LIKE = { m: { hair: ['short', 'side', 'crop', 'classic', 'afro', 'bald'], bottom: ['jeans', 'slacks', 'casual', 'cargo', 'track', 'snow'], shoes: ['winter', 'boots', 'chelsea', 'sneak'] },
   f: { hair: ['bob', 'bob2', 'long', 'pony', 'braid', 'afro'], bottom: ['slim', 'slacks2', 'jeans', 'track', 'snow'], shoes: ['ugg', 'ankle', 'winter', 'sneak'] } };
 function randomAv() {
+  if (st && st.px) { // an outfit in its drawn colours, now and then another hair colour
+    const M = avMeta(), L = pxLooks(), r = n => Math.floor(Math.random() * n), i = r(L.length);
+    const av = cleanAv(Object.assign({}, st.av || {}, { px: i, dr: ALL_DRAWN, bd: Math.max(0, M.cat.body.items.findIndex(it => it[0] === L[i].sex)) }));
+    if (Math.random() < 0.4) { av.dr &= ~1; av.hc = r(M.pal.hc.length); }
+    return av;
+  }
   const M = avMeta(), r = n => Math.floor(Math.random() * n), av = { v: 2 };
   for (const cd of Object.values(M.cat)) {
     av[cd.key] = r(cd.items.length);
@@ -143,6 +161,7 @@ function fitStage() {
 function draw(t) {
   const cv = fitStage(), g = cv.getContext('2d'), W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
+  if (st.px) return drawPx(g, W, H, t);
   if (!avReady('p')) return;
   const { cw, ch, ay, ppm } = portraitSize();
   // the figure: the band from just under the feet to above a waving hand, at a whole number of device px per px
@@ -167,6 +186,17 @@ function draw(t) {
   st.last = c; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(c, 0, 0, cw, ch, Math.round(ox), Math.round(oy), Math.round(cw * k), Math.round(ch * k));
 }
+const PXDIR = ['down', 'right', 'up', 'left'];
+function drawPx(g, W, H, t) {
+  const look = lookWithAv(st.look, st.av), px = pxOf(look); if (!px) return;
+  const b = pxBounds(px); if (!b) { onPx(() => {}); return; }
+  const fh = 50, k = Math.max(1, Math.floor(Math.min((H - 10) / fh, W / 60)));
+  const x = Math.round(W / 2), y = Math.round(H / 2 + fh * k / 2) - 2 * k;
+  g.fillStyle = 'rgba(22,26,48,.08)'; g.beginPath(); g.ellipse(x, y, 16 * k, 5 * k, 0, 0, 7); g.fill();
+  const waving = st.wave != null && t - st.wave < 1.1; if (!waving) st.wave = null;
+  const dir = PXDIR[((st.turn % 4) + 4) % 4];
+  pxDraw(g, x, y, px, dir, waving && dir === 'down' ? 'wave' : waving ? 'walk' : 'stand', (t - (st.wave || 0)) * 1.6, k, false);
+}
 function loop() {
   if (!st || el.hidden) return;
   draw(performance.now() / 1000);
@@ -188,12 +218,13 @@ function thumb(cv, av, cat) {
 
 function renderTabs() {
   const box = el.querySelector('.ave-tabs'); box.textContent = '';
-  TABS.forEach(([name], i) => {
+  tabs().forEach(([name], i) => {
     const b = document.createElement('button'); b.textContent = name; b.className = i === st.tab ? 'on' : '';
     b.onclick = () => { st.tab = i; el.querySelector('.ave-body').scrollTop = 0; renderTabs(); renderBody(); buzz(); }; box.appendChild(b);
   });
 }
 function renderBody() {
+  if (st.px) return renderPx();
   const M = avMeta(), body = el.querySelector('.ave-body'); body.textContent = '';
   for (const [label, cat, colKey] of TABS[st.tab][1]) {
     if (colKey && colKey !== 'sk') { // a colour row only when its part is on
@@ -228,6 +259,52 @@ function renderBody() {
     body.appendChild(sec);
   }
   // Reveal selected items horizontally without scrolling the panel down to its last row.
+  for (const b of body.querySelectorAll('.on')) {
+    const row = b.parentElement;
+    if (row.scrollWidth > row.clientWidth) row.scrollLeft = b.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - b.offsetWidth) / 2;
+  }
+}
+
+function pxThumb(cv, look) {
+  const px = pxOf(look), b = px && pxBounds(px);
+  if (!b) { onPx(() => { if (cv.isConnected) pxThumb(cv, look); }); return; }
+  const dpr = window.devicePixelRatio || 1, S = Math.round(56 * dpr), [bx, by, w, h, sh] = b, hh = Math.min(h, 30);
+  cv.width = S; cv.height = S;
+  const k = Math.max(1, Math.floor(S / Math.max(w, hh + 2))), g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.drawImage(sh, bx, by, w, hh, Math.round((S - w * k) / 2), Math.round((S - hh * k) / 2), w * k, hh * k); // the head and shoulders
+}
+function renderPx() {
+  const M = avMeta(), L = pxLooks(), body = el.querySelector('.ave-body'); body.textContent = '';
+  for (const [label, kind, colKey, reg] of PXTABS[st.tab][1]) {
+    const sec = document.createElement('div'); sec.className = 'ave-sec';
+    sec.innerHTML = `<div class="ave-lbl">${label}</div>`;
+    if (kind === 'px') {
+      const row = document.createElement('div'); row.className = 'ave-items';
+      L.forEach((lk, i) => {
+        const b = document.createElement('button'); b.className = 'ave-it' + ((st.av.px ?? -1) === i ? ' on' : '');
+        const cv = document.createElement('canvas'), sp = document.createElement('span'); sp.textContent = lk.name; b.append(cv, sp);
+        const av = cleanAv(Object.assign({}, st.av, { px: i, dr: ALL_DRAWN }));
+        requestAnimationFrame(() => pxThumb(cv, lookWithAv(st.look, av)));
+        b.onclick = () => { if (st.av.px === i) return; st.av = Object.assign(av, { bd: Math.max(0, M.cat.body.items.findIndex(it => it[0] === lk.sex)) }); changed(); renderBody(); };
+        row.appendChild(b);
+      });
+      sec.appendChild(row);
+    } else {
+      const bit = 1 << PX_REG.indexOf(reg), drawn = (st.av.dr || 0) & bit, row = document.createElement('div'); row.className = 'ave-sw';
+      const keep = document.createElement('button'); keep.className = 'ave-c' + (drawn ? ' on' : ''); keep.textContent = '✦'; keep.title = 'Как нарисовано';
+      keep.style.background = '#fff'; keep.style.color = '#8a7a52'; keep.style.fontSize = '14px'; keep.setAttribute('aria-label', 'Как нарисовано');
+      keep.onclick = () => { if (drawn) return; st.av = Object.assign({}, st.av, { dr: (st.av.dr || 0) | bit }); changed(); renderBody(); };
+      row.appendChild(keep);
+      M.pal[colKey].forEach((hex, i) => {
+        const b = document.createElement('button'); b.className = 'ave-c' + (!drawn && st.av[colKey] === i ? ' on' : ''); b.style.background = hex;
+        b.setAttribute('aria-label', 'Цвет ' + (i + 1));
+        b.onclick = () => { st.av = Object.assign({}, st.av, { [colKey]: i, dr: (st.av.dr || 0) & ~bit }); changed(); renderBody(); };
+        row.appendChild(b);
+      });
+      sec.appendChild(row);
+    }
+    body.appendChild(sec);
+  }
   for (const b of body.querySelectorAll('.on')) {
     const row = b.parentElement;
     if (row.scrollWidth > row.clientWidth) row.scrollLeft = b.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - b.offsetWidth) / 2;
@@ -284,15 +361,16 @@ export async function openAvatarEditor({ look, title, onDone, onClose, doneText 
   el.querySelector('.ave-body').textContent = ''; el.querySelector('.ave-tabs').textContent = '';
   el.hidden = false;
   const tg = window.Telegram?.WebApp, bb = tg?.initData ? tg.BackButton : null;
-  const session = st = { look, onDone, onClose, tab: 1, turn: 0, ang: 0, wave: null, av: null, saving: false, back: bb, backVisible: bb?.isVisible };
+  const session = st = { look, onDone, onClose, tab: 1, px: false, turn: 0, ang: 0, wave: null, av: null, saving: false, back: bb, backVisible: bb?.isVisible };
   controls();
   if (bb) { bb.onClick(back); bb.show(); }
-  try { await loadAvatarCam('p'); } catch (e) {
+  try { await loadAvatarCam('p'); st.px = await pxLoad().then(m => m.looks.length > 0, () => false); } catch (e) {
     if (st === session) load.textContent = 'Не удалось загрузить. Проверь интернет.';
     return;
   }
   if (st !== session) return;
   st.av = avOfLook(look) || randomAv();
+  if (st.px) { st.tab = 0; el.querySelector('.ave-cr').hidden = true; }
   load.hidden = true; controls();
   renderTabs(); renderBody(); changed(); loop();
 }
@@ -315,6 +393,12 @@ export function drawLookPreview(cv, look, t = 0) {
   const g = cv.getContext('2d'), { cw, ch, ay, ppm } = portraitSize();
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#cddbe8'); gr.addColorStop(1, '#eef2f6');
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const px = pxOf(look);
+  if (px && pxSheet(px)) { // the drawn figure from four sides, whole device pixels per pixel
+    const k = Math.max(1, Math.floor((H - 6) / 48)), gap = Math.min(W / 4, 40 * k);
+    ['down', 'left', 'up', 'right'].forEach((d, i) => pxDraw(g, Math.round(W / 2 + (i - 1.5) * gap), H - 3 * k, px, d, 'stand', 0, k, true));
+    return true;
+  }
   const top = Math.round(ay - 1.78 * ppm), fh = ay + 6 - top, turns = [0, 1, 2, 4];
   const k = (H - 4) / fh;
   const gap = Math.min(W / turns.length, cw * k * 0.86);

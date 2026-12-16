@@ -299,7 +299,7 @@ export function applyPatch(p,patch) {
 export const validatePatch=(p,patch)=>applyPatch(p,patch)!==null
 
 // Pixel coordinates in the cached scene. Positive z projects towards the back.
-const S=12, top=56, ink='#392e38', trim='#ffe4b0', cache=new WeakMap()
+const S=14, top=64, ink='#392e38', trim='#ffe4b0', cache=new WeakMap()
 const papers=['#d39880','#94af95','#dec084','#77a5a1','#9eb6c6','#bd98a3']
 function rect(c,x,y,w,h,color) {
   c.fillStyle=color

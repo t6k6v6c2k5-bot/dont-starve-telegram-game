@@ -7,6 +7,7 @@
 //   cam 'h': at home, twice the map's detail (4 directions x standing + 8 walking + sitting + lying)
 // Saved looks keep the old keys (kr/avatar.js) and add look.av = { v: 2, bd, sk, hr, hc, tp, tc, ... } (indices).
 import { ASSET_V } from './assetv.js';
+import { pxMeta, pxDraw, pxBounds, onPx, PX_PPM } from './pxchar.js';
 
 const BASE = 'assets/avatar/';
 const S = { meta: null, metaP: null, parts: new Map(), cells: new Map(), sheets: new Map(), track: new Map(), wait: new Set(), failed: 0 };
@@ -56,6 +57,8 @@ export function cleanAv(av) {
     if (cd.col) o[cd.col] = ok(a[cd.col], M.pal[cd.col].length) ? a[cd.col] : 0;
   }
   o.sk = ok(a.sk, M.pal.sk.length) ? a.sk : 1;
+  if (ok(a.px, 64)) o.px = a.px; // the drawn outfit (kr/pxchar.js)
+  if (ok(a.dr, 128)) o.dr = a.dr; // regions kept in the drawn colours: bits of PX_REG
   return o;
 }
 // the parts of the first 3D figures (v1) by index, and what they became
@@ -221,18 +224,33 @@ function tracker(key, x, y, t) {
   if (!best) { best = { x, y, t, ph: Math.random(), mv: -9 }; L.push(best); if (L.length > 8) L.shift(); }
   return best;
 }
+// the pixel-art figure of a look: { id, col } (kr/pxchar.js), or null until both metas are in. Looks from before the
+// drawn outfits get the first outfit of their sex, in their own colours
+export const PX_REG = ['hair', 'top', 'bottom', 'shoes', 'hat', 'scarf', 'skin'];
+export function pxOf(look) {
+  const m = pxMeta(); if (!m || !S.meta || !m.looks.length) return null;
+  const av = avOfLook(look); if (!av) return null;
+  const L = m.looks, P = S.meta.pal;
+  let i = Number.isInteger(av.px) && av.px < L.length ? av.px : -1;
+  if (i < 0) { const sex = S.meta.cat.body.items[av.bd][0]; i = Math.max(0, L.findIndex(l => l.sex === sex)); }
+  const col = { skin: P.sk[av.sk], hair: P.hc[av.hc], top: P.tc[av.tc], bottom: P.bc[av.bc], shoes: P.sc[av.sc], hat: P.htc[av.htc], scarf: P.sfc[av.sfc] };
+  PX_REG.forEach((k, b) => { if (av.dr & (1 << b)) delete col[k]; }); // kept as drawn
+  return { id: L[i].id, col };
+}
+export { onPx };
 // a player on the map, feet at (x, y) in world units, the street people's size (life.js drawPerson: disp / ppm per pixel;
 // the callers pass scale 0.85 for players); false while the parts are still loading (the caller draws the old figure)
 export function drawAvatar3d(ctx, x, y, look, dir, step, scale = 1) {
   if (!S.meta) { if (!S.metaP && S.failed < 3) loadAvatarMeta().catch(() => {}); return false; }
   const av = avOfLook(look); if (!av) return false;
-  const M = S.meta.m, t = now();
-  const key = avKey(av), sh = sheetOf(av, 'm', key); if (!sh) return false;
+  const M = S.meta.m, t = now(), px = pxOf(look);
+  const key = avKey(av), sh = px ? null : sheetOf(av, 'm', key); if (!px && !sh) return false;
   // walking or standing: from how the figure moves between frames, not from the callers' step counter
   const tr = tracker(key, x, y, t), dist = Math.hypot(x - tr.x, y - tr.y);
   if (dist > 0.002 && dist < 6) { tr.mv = t; tr.ph += dist / STRIDE; }
   tr.x = x; tr.y = y; tr.t = t;
   const nw = 8, walking = t - tr.mv < 0.3;
+  if (px) return pxDraw(ctx, x, y, px, dir, walking ? 'walk' : 'stand', tr.ph, M.disp * scale / 0.85 / PX_PPM, true);
   const fi = walking ? 1 + (Math.floor(tr.ph * nw) % nw + nw) % nw : 0;
   const k = M.disp / M.ppm * scale / 0.85;
   return drawFrame(ctx, x, y, sh, M, ROW[dir] || 0, fi, k, true);
@@ -249,8 +267,10 @@ function drawFrame(ctx, x, y, sh, M, row, fi, k, shadow) {
 export function indoorAvatar(look, scale) {
   if (!S.meta) { loadAvatarMeta().catch(() => {}); return null; }
   const av = avOfLook(look); if (!av) return null;
+  const px = pxOf(look), M = S.meta.m;
+  if (px) { const k = M.disp * scale / 0.85 / PX_PPM; return (ctx, x, y, dir, step) => pxDraw(ctx, x, y, px, dir, step ? 'walk' : 'stand', step ? (step - 1) * 0.5 : 0, k, true); }
   const sh = sheetOf(av, 'm'); if (!sh) return null;
-  const M = S.meta.m, k = M.disp / M.ppm * scale / 0.85;
+  const k = M.disp / M.ppm * scale / 0.85;
   return (ctx, x, y, dir, step) => drawFrame(ctx, x, y, sh, M, ROW[dir] || 0, step ? 1 + Math.floor((step - 1) * 2) % 8 : 0, k, true);
 }
 // At home: twice the detail. pose 'stand' | 'walk' (phase 0..1) | 'sit' | 'lie' (row: 0 head away, 1 left, 2 right), or
@@ -260,6 +280,8 @@ export function indoorAvatar(look, scale) {
 export function drawHomeAvatar(ctx, x, y, look, dir, pose, phase, upm) {
   if (!S.meta) { loadAvatarMeta().catch(() => {}); return false; }
   const av = avOfLook(look); if (!av) return false;
+  const px = pxOf(look);
+  if (px) return pxDraw(ctx, x, y, px, dir, pose, phase, upm / PX_PPM, pose === 'stand' || pose === 'walk' || pose[0] === 'i');
   const M = S.meta.h; if (!M) return false;
   const sh = sheetOf(av, 'h'); if (!sh) return false;
   const x0 = M.hx ? M.hx.indexOf(pose) : -1;
@@ -273,6 +295,15 @@ export const homeAvatarReady = look => { const av = S.meta && avOfLook(look); re
 export function drawAvatarIcon(cv, look, onReady) {
   if (!S.meta) { if (onReady && !S.iconWait) { S.iconWait = 1; loadAvatarMeta().then(() => { S.iconWait = 0; onReady(); }, () => { S.iconWait = 0; }); } return false; }
   const av = avOfLook(look); if (!av) return false;
+  const px = pxOf(look);
+  if (px) {
+    const b = pxBounds(px); if (!b) { if (onReady) onPx(onReady); return false; }
+    if (cv.width !== 48) { cv.width = 48; cv.height = 93; }
+    const [bx, by, w, h, psh] = b, s = Math.max(1, Math.floor(Math.min(cv.width / w, cv.height / h))), g = cv.getContext('2d');
+    g.clearRect(0, 0, cv.width, cv.height); g.imageSmoothingEnabled = false;
+    g.drawImage(psh, bx, by, w, h, Math.round((cv.width - w * s) / 2), cv.height - h * s, w * s, h * s);
+    return true;
+  }
   const M = S.meta.h, sh = sheetOf(av, 'h');
   if (!sh) { if (onReady) onAvatarParts(onReady); return false; }
   if (cv.width !== 48) { cv.width = 48; cv.height = 93; }

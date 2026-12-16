@@ -5,7 +5,7 @@ import { applyPatch, flatPlan, drawFlat, stairPlan, walkGrid, itemSprite, CATALO
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], DIAG = [[0, 1], [2, 1], [2, 3], [0, 3]]; // NE SE SW NW as two straight steps
 import { seatsOf, tableOf, drawFigure, tvScreen, deskScreen, panOn, mug, centre, dirTo, toAv, sizeOf, CHANNELS } from './homelife.js';
 
-const S = 12, TOP = 56; // interior.js: pixels per half-metre cell, wall height above row 0
+const S = 14, TOP = 64; // interior.js: pixels per half-metre cell, wall height above row 0
 const KIND = { fridge: ['eat', 5], weights: ['sport', 15], cat: ['fun', 0], sink: ['', 0] }; // the needs an activity feeds (worker /api/home/act) and after how long
 const SEAT = new Set(['sofa', 'chair', 'stool']);
 const DO = { // what tapping a piece of furniture does

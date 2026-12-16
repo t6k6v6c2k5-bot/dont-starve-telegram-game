@@ -6,8 +6,8 @@ import { CATALOG } from './interior.js';
 import { drawAvatar } from './avatar.js';
 import { drawHomeAvatar } from './avatar3d.js';
 
-export const S = 12;
-const UPM = 24, ZK = UPM * 0.8;                 // the scene's art px per metre on the floor / per metre up
+export const S = 14;
+const UPM = 28, ZK = UPM * 0.8;                 // the scene's art px per metre on the floor / per metre up
 const LEG = 11;                                   // hips to feet of the 12.5-scale figure, hidden when it sits
 export const sizeOf = it => { const c = CATALOG[it[0]]; return it[3] % 2 ? [c.h, c.w] : [c.w, c.h]; };
 const centre = it => { const [w, h] = sizeOf(it); return [(it[1] + w / 2) * S, (it[2] + h / 2) * S]; };
