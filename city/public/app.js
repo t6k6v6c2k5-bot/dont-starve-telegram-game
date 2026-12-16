@@ -294,15 +294,18 @@ let bakedThisFrame = 0, frameT0 = 0;
 const overBudget = ms => bakedThisFrame > 0 && performance.now() - frameT0 > ms; // always let one bake through, then stop at ms
 function chunkScale(z) { const want = z * dpr; return want <= 1 ? 1 : want <= 2 ? 2 : want <= 4 ? 4 : want <= 6 ? 6 : want <= 8 ? 8 : want <= 12 ? 12 : want <= 16 ? 16 : 24; }
 // a bitmap drawn at its own resolution goes onto the device pixel grid with no resampling: crisp pixel art up close
-function blit(img, x, y, w, h) {
-  const m = ctx.getTransform();
+function blit(img, x, y, w, h, c = ctx) {
+  const m = c.getTransform();
   if (img.width > 2 && Math.abs(img.width - w * m.a) < 1.5 && Math.abs(img.height - h * m.d) < 1.5) {
-    const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, (Math.round(x * m.a + m.e) - m.e) / m.a, (Math.round(y * m.d + m.f) - m.f) / m.d, img.width / m.a, img.height / m.d);
-    ctx.imageSmoothingEnabled = sm; return;
+    const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = false;
+    c.drawImage(img, (Math.round(x * m.a + m.e) - m.e) / m.a, (Math.round(y * m.d + m.f) - m.f) / m.d, img.width / m.a, img.height / m.d);
+    c.imageSmoothingEnabled = sm; return;
   }
-  ctx.drawImage(img, x, y, w, h);
+  c.drawImage(img, x, y, w, h);
 }
+// night: the lit windows go to their own layer, drawn house by house from the back, each house first wiping out the
+// light of those behind it, so a far block's windows never shine through the roof of a nearer one
+let lightCv = null, lctx = null;
 function needTiles(x0, y0, cm) {
   let ok = true;
   for (const [i, j] of tilesIn(x0 - 80, y0 - 80, x0 + cm + 80, y0 + cm + 120)) {
@@ -844,6 +847,11 @@ function frame(now) {
     for (const [b] of bl) if (!buildingSprite(b, s, 'day', true)) break;
   }
   items.sort((a, b) => a.y - b.y);
+  const lit = night > 0;
+  if (lit) {
+    if (!lightCv || lightCv.width !== canvas.width || lightCv.height !== canvas.height) { lightCv = mkCanvas(canvas.width, canvas.height); lctx = lightCv.getContext('2d'); }
+    lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, lightCv.width, lightCv.height); lctx.setTransform(...M);
+  }
   drawAmbientGround(ctx, v, z, time, tilesV, night);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium';
   for (const it of items) {
@@ -856,7 +864,14 @@ function frame(now) {
       if (b._flag && z >= 3) drawFlag(ctx, b._flag, time);
       const list = homesByBld.get(b.id);
       if (list && z >= 4) for (const { r, h } of list) { if (r === selected) drawFlat(ctx, roomPic(r, night, 96, 48) || roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); else drawLitWindow(ctx, h, b, 0); cutaways.push({ r, h, b }); } // an edge-on or hidden wall: the room moves where it is seen (kr/flatmark.js)
-      if (night > 0) winLights.push(b);
+      if (lit) {
+        winLights.push(b);
+        lctx.globalCompositeOperation = 'destination-out'; blit(sp.c, sp.X0, sp.Y0, sp.w, sp.h, lctx); // this house hides the light behind it
+        lctx.globalCompositeOperation = 'lighter';
+        const se = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO);
+        if (se) { blit(se.c, se.X0, se.Y0, se.w, se.h, lctx); if (z >= 2.5) { drawTVs(lctx, b, time, night); drawWinLife(lctx, b, time, night, WIN_TAPS); } }
+        lctx.globalCompositeOperation = 'source-over';
+      }
     } else if (it.p) {
       const p = it.p;
       if (p.kind === 'tree' || p.kind === 'yard_tree') drawTree(ctx, p.x, p.y, treeType(p.n, 'street'), p.n & 3, s, p.n, p.r, z >= 2.5 ? { time, shake: treeShake(p, time) } : undefined);
@@ -918,7 +933,7 @@ function frame(now) {
     ctx.setTransform(...M);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = night;
-    for (const b of winLights) { const sp = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO); if (!sp) continue; blit(sp.c, sp.X0, sp.Y0, sp.w, sp.h); if (z >= 2.5) { drawTVs(ctx, b, time, night); drawWinLife(ctx, b, time, night, WIN_TAPS); } }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(lightCv, 0, 0); ctx.setTransform(...M); // the windows, hidden where a nearer house stands
     noteLitBuildings(winLights);
     ctx.globalAlpha = 1;
     for (const l of lampsVis) {

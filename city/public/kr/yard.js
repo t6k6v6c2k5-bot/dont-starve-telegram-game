@@ -414,8 +414,8 @@ function buildPlan(t) {
 let SHADOW = 0.42;
 const DETAIL = new Map();
 // a tile of close-up snow at exactly s px per metre: sparkle, blue specks, wind ripples, old footprints
-function snowDetail(s) {
-  let c = DETAIL.get('snow' + s); if (c) return c;
+function snowDetail(s, prints = true) { // prints: old footprints (on the ground; nobody walks on the roofs)
+  const key = 'snow' + s + (prints ? '' : 'r'); let c = DETAIL.get(key); if (c) return c;
   const N = 256; c = mkCanvas(N, N); const g = c.getContext('2d');
   let seed = 9173; const r = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
   const px = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(((x % N) + N) % N, ((y % N) + N) % N, w, h); };
@@ -426,12 +426,12 @@ function snowDetail(s) {
     px(x, y, 'rgba(255,255,255,.6)', L, 1); px(x + 1, y + 1, 'rgba(150,168,190,.28)', L - 1, 1);
   }
   const fp = Math.max(1, Math.round(s * 0.11)), fl = Math.max(1, Math.round(s * 0.26));
-  for (let i = 0; i < 3; i++) { // a line of old footprints
+  for (let i = 0; i < (prints ? 3 : 0); i++) { // a line of old footprints
     let x = r() * N, y = r() * N; const a = r() * Math.PI * 2, ux = Math.cos(a), uy = Math.sin(a), st = 0.7 * s;
     for (let k = 0; k < 9; k++) { const sd = k % 2 ? 1 : -1; px(Math.round(x - uy * sd * 0.12 * s), Math.round(y + ux * sd * 0.12 * s), 'rgba(150,168,192,.35)', fp + 1, fl); x += ux * st; y += uy * st; }
   }
   if (DETAIL.size >= 16) DETAIL.delete(DETAIL.keys().next().value);
-  DETAIL.set('snow' + s, c); return c;
+  DETAIL.set(key, c); return c;
 }
 function asphDetail(s) {
   let c = DETAIL.get('asph' + s); if (c) return c;
@@ -768,7 +768,7 @@ function snowPaths(c, seed) {
 export function roofSnow(ctx, b, hk, s) {
   if (s < 8) return;
   ctx.save(); ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = detailPat(ctx, snowDetail(s), s); ctx.fillRect(b.bb[0] - 1, b.bb[1] - hk - 1, b.bb[2] - b.bb[0] + 2, b.bb[3] - b.bb[1] + 2);
+  ctx.fillStyle = detailPat(ctx, snowDetail(s, false), s); ctx.fillRect(b.bb[0] - 1, b.bb[1] - hk - 1, b.bb[2] - b.bb[0] + 2, b.bb[3] - b.bb[1] + 2);
   ctx.lineJoin = 'round';
   for (const r of b.rings) { // the drift along the inside of the parapet: a soft ridge, light on top, its lee in blue
     ctx.beginPath(); for (let i = 0; i < r.length; i += 2) ctx[i ? 'lineTo' : 'moveTo'](r[i], r[i + 1] - hk); ctx.closePath();
@@ -780,5 +780,5 @@ export function roofSnow(ctx, b, hk, s) {
 // the same grain on whatever is clipped (a roof slope), over the given rectangle
 export function snowGrain(ctx, s, x, y, w, h) {
   if (s < 8) return;
-  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.fillStyle = detailPat(ctx, snowDetail(s), s); ctx.fillRect(x, y, w, h); ctx.restore();
+  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.fillStyle = detailPat(ctx, snowDetail(s, false), s); ctx.fillRect(x, y, w, h); ctx.restore();
 }
