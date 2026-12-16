@@ -318,6 +318,7 @@ export class HomeScene {
       if (on) { const [w, h] = sizeOf(it); if (f.x + 0.5 > it[1] - 0.2 && f.x + 0.5 < it[1] + w + 0.2 && f.y + 0.8 > it[2] - 0.3 && f.y + 0.8 < it[2] + h + 0.4) continue; }
       if (night < 1) g.drawImage(sp.day, sp.x0, sp.y0);
       if (night > 0) { const al = g.globalAlpha; if (night < 1) g.globalAlpha = al * night; g.drawImage(sp.dusk, sp.x0, sp.y0); g.globalAlpha = al; }
+      if (it[0] === 'tree') garland(g, sp, t, night);
       if (it === this.tvOn) tvScreen(g, it, this.ch, t);
       if (it === this.deskOn) deskScreen(g, it, t);
       if (it === this.panOn) panOn(g, it, t);
@@ -380,6 +381,7 @@ export class HomeScene {
     }
     if (items.length > 1) items.sort(byDepth);
     if (this.mark) { const M = this.mark, k = (now - M.t) / 700; if (k >= 1 || !this.path) this.mark = null; else { const r = 3 + 5 * k; g.strokeStyle = `rgba(255,233,170,${(1 - k).toFixed(2)})`; g.lineWidth = 1.5; g.beginPath(); g.ellipse((M.x + 0.5) * S, (M.y + 0.75) * S, r, r * 0.55, 0, 0, Math.PI * 2); g.stroke(); } }
+    for (const it of this.p.items) if (it[0] === 'tree') garland(g, itemSprite(this.p, it), t, night);
     if (this.tvOn) tvScreen(g, this.tvOn, this.ch, t);
     if (this.deskOn) deskScreen(g, this.deskOn, t);
     if (this.panOn) panOn(g, this.panOn, t);
@@ -409,4 +411,32 @@ export class HomeScene {
     }
     this.raf = requestAnimationFrame(this.frame);
   }
+}
+
+// the garland on the New Year tree: bulbs on the needles of its sprite, twinkling in waves; after dark they glow and
+// throw a warm light round the tree (the room is cosy with only the tree lit)
+const GCOL = ['#ffc23a', '#ff3b30', '#3aa8ff', '#5dff6a', '#ff4fc0'];
+function garland(g, sp, t, night) {
+  if (!sp._bulbs) {
+    const d = sp.day.getContext('2d').getImageData(0, 0, sp.w, sp.h).data, cand = [];
+    for (let y = 1; y < sp.h - 1; y += 2) for (let x = 1; x < sp.w - 1; x += 2) { const i = (y * sp.w + x) * 4; if (d[i + 3] > 200 && d[i + 1] > d[i] + 4 && d[i + 1] >= d[i + 2] - 6) cand.push([x, y]); }
+    const n = Math.min(24, cand.length), out = []; // stratified over the rows, so the lights wind down the whole crown
+    for (let k = 0; k < n; k++) { const c = cand[Math.floor((k + (k * 0.618034 % 1)) / n * cand.length)]; out.push([c[0], c[1], GCOL[k % GCOL.length], k * 1.7]); }
+    sp._bulbs = out;
+  }
+  const B = sp._bulbs; if (!B.length) return;
+  const dark = Math.min(1, Math.max(0, (night - 0.2) * 1.6));
+  g.save();
+  if (dark > 0) { // a warm pool of light round the tree
+    const cx = sp.x0 + sp.w / 2, cy = sp.y0 + sp.h * 0.55, R = Math.max(sp.w, sp.h) * 1.1;
+    const rg = g.createRadialGradient(cx, cy, 2, cx, cy, R); rg.addColorStop(0, `rgba(255,180,100,${0.3 * dark})`); rg.addColorStop(1, 'rgba(255,180,100,0)');
+    g.globalCompositeOperation = 'lighter'; g.fillStyle = rg; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  }
+  for (const [x, y, c, ph] of B) {
+    const tw = 0.5 + 0.5 * Math.sin(t * 2.6 + ph + Math.sin(t * 0.8 + ph) * 1.5), X = sp.x0 + x, Y = sp.y0 + y;
+    g.fillStyle = c;
+    if (dark > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = dark * (0.2 + 0.3 * tw); g.fillRect(X - 1.5, Y - 1.5, 3, 3); }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = dark > 0 ? 0.6 + 0.4 * tw : 0.75; g.fillRect(X - 0.5, Y - 0.5, 1.5, 1.5);
+  }
+  g.restore();
 }

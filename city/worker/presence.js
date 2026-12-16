@@ -155,7 +155,7 @@ export function arriveIn(x, y, goal, was) {
   return 1000 * (D < 12 ? D / 1.3 : D <= 1800 && was !== 'ride' ? D * 1.35 / 1.3 + 4 : (was === 'ride' ? 0 : 190) + D / 7 + 40);
 }
 async function arrival(db, id, a, now) {
-  if (!a) { await db.prepare('DELETE FROM arrivals WHERE tg_id = ?').bind(id).run(); return; }
+  if (!a || Math.hypot(a.x - a.goal.x, a.y - a.goal.y) < 12) { await db.prepare('DELETE FROM arrivals WHERE tg_id = ?').bind(id).run(); return; }
   const eta = Math.round(now + arriveIn(a.x, a.y, a.goal, a.was));
   await db.prepare('INSERT INTO arrivals (tg_id, eta, label, sent, ts) VALUES (?, ?, ?, 0, ?) ON CONFLICT(tg_id) DO UPDATE SET eta = excluded.eta, label = excluded.label, sent = 0, ts = excluded.ts').bind(id, eta, a.goal.l || '', now).run();
 }

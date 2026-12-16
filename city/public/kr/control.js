@@ -98,6 +98,7 @@ body:has(#ctl-nav:not([hidden])) #toast{top:calc(var(--top, 0px) + 108px)}body:h
 #ctl-ctx .h{font-size:14px;font-weight:700;display:flex;gap:8px;align-items:center}#ctl-ctx .h small{font-weight:500;color:var(--ink2);font-size:12px}
 #ctl-ctx .a{display:flex;gap:6px;flex-wrap:wrap}#ctl-ctx .a button{height:36px;padding:0 14px;border-radius:999px;font-size:13px}#ctl-ctx .a button.sec{background:rgba(22,26,48,.07);color:var(--ink)}
 body:has(#ctl-sheet:not([hidden])) #ctl-ctx{display:none}
+body:has(#ctl-sheet:not([hidden])) #zoom,body:has(#ctl-ctx:not([hidden])) #zoom{display:none}
 #ctl-sheet{left:10px;right:10px;bottom:calc(var(--bot) + 54px);padding:12px 14px;max-height:46vh;overflow:auto}
 #ctl-sheet h3{margin:0 30px 2px 0;font-size:16px;line-height:1.25}
 #ctl-sheet .sub{font-size:12px;color:var(--ink2);margin-bottom:6px}
@@ -182,10 +183,10 @@ export class Control {
     const pu = e => ptr.delete(e.pointerId); o.canvas.addEventListener('pointerup', pu); o.canvas.addEventListener('pointercancel', pu);
     addEventListener('pagehide', () => { if (this.active) { if (this.mode === 'drive') this.park(true, true); this.send(true, true); } });
     document.addEventListener('visibilitychange', () => { // Telegram folded away: the world stands still here, the others see me go home after 45 s
-      if (document.hidden) { this.hiddenAt = Date.now(); return; }
+      if (document.hidden) { this.hiddenAt = Date.now(); if (this.active && this.mode !== 'drive' && leaveMode() === 'wait') this.send(true, true); return; } // the others see me wait here, not head home
       if (!this.active || !this.hiddenAt) return;
       const gone = Date.now() - this.hiddenAt; this.hiddenAt = 0;
-      if (gone > 120e3) this.end('Пока тебя не было, персонаж ушёл домой'); else this.send(false, true);
+      if (gone > 120e3 && (leaveMode() !== 'wait' || gone > 3 * 3600e3)) this.end('Пока тебя не было, персонаж ушёл домой'); else this.send(false, true); // waiting mode: it has stood here all along
     }); // left the game: the car stays parked, the character goes home from here (kr/away.js)
   }
 
@@ -201,6 +202,8 @@ export class Control {
       const h = p.home; x = h.ex + h.nx * 2.2; y = h.ey + h.ny * 2.2; this.home = { x: h.ex, y: h.ey, nx: h.nx, ny: h.ny };
       const w = this.away.get(this.myName()), f = w && !w.done && this.A.at(w, h, Date.now()); // still on my way home from where I left: go on from there
       if (f && !f.hidden) { x = f.x; y = f.y; }
+      let hs = null; try { hs = JSON.parse(localStorage.getItem('kr_here_v1')); } catch (e) { /* none */ }
+      if (!w && hs && leaveMode() === 'wait' && Date.now() - hs.t < 3 * 3600e3 && Number.isFinite(hs.x)) { x = hs.x; y = hs.y; } // waiting where I left it
       const lo = this.lastOff; // I have just ended here (the server has not told the others yet): from this very spot
       if (lo && Date.now() - lo.t < (lo.meet ? 3 * 3600e3 : 60e3)) { x = lo.x; y = lo.y; }
     }
@@ -220,6 +223,7 @@ export class Control {
   }
   end(msg, meet = false) { // meet: I have come to my meeting (kr/hangout.js draws me there from now on)
     if (!this.active) return;
+    try { localStorage.removeItem('kr_here_v1'); } catch (e) { /* private mode */ }
     this.ending = true; setTimeout(() => { this.ending = false; }, 0); // ended on purpose: home, not on to the goal
     this.meetOff = meet;
     if (this.mode === 'drive') this.park(true, true);
@@ -845,13 +849,19 @@ export class Control {
   async send(off = false, now = false) {
     const o = this.o; if (!o.inTg() || !(o.conf() && o.conf().tg) || !this.player()) return;
     const t = performance.now(); if (!now && t - this.sentT < 5000) return; this.sentT = t;
-    if (off) { const a = this.av, m = this.meetOff ? 'meet' : this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', goal = m === 'meet' || this.ending ? null : this.goalOf(); this.meetOff = false; const pk = this.parked; this.parked = null; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m, parked: pk, goal } : { off: true, parked: pk }); return; }
+    if (off) { const a = this.av, m = this.meetOff ? 'meet' : this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', goal = m === 'meet' || this.ending ? null : this.goalOf() || this.hereGoal(true); this.meetOff = false; const pk = this.parked; this.parked = null; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m, parked: pk, goal } : { off: true, parked: pk }); return; }
     const a = this.av; if (!a) return;
     const tn = Date.now(), tr = (this.trail || []).filter(q => tn - q[2] < 7000).slice(-16).map(q => [q[0], q[1], tn - q[2]]);
     const goal = this.goalOf(); // where I am going: if I close the app the character goes on there and waits (the phone's settings)
     if (this.mode === 'drive' && this.car) { const C = this.car; o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: Math.round(C.dx * 1000) / 1000, dy: Math.round(C.dy * 1000) / 1000 }, tr, goal }); return; }
     const lab = this.veh ? this.T.label(this.veh) : null;
     o.api('/api/me/pos', { x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', veh: lab ? { line: lab.ref, t: lab.t, dir: lab.to } : null, tr, goal });
+  }
+  hereGoal(keep) { // left the game with nowhere to go: the character stays on this spot and waits (off the carriageway)
+    if (leaveMode() !== 'wait' || !this.av || this.mode === 'ride' || this.mode === 'board') return null;
+    const s = this.freeSpot(this.av.x, this.av.y), g = { x: Math.round(s.x * 10) / 10, y: Math.round(s.y * 10) / 10, l: '' };
+    if (keep) try { localStorage.setItem('kr_here_v1', JSON.stringify({ x: g.x, y: g.y, t: Date.now() })); } catch (e) { /* private mode */ } // the next start picks up here before the presence poll
+    return g;
   }
   goalOf() { // "Дойти и ждать": the place the character is on its way to, unless it is home or a stop
     if (leaveMode() !== 'wait' || !this.av) return null;

@@ -41,7 +41,7 @@ body.video #phone-btn,body.picking #phone-btn,body.ctl #phone-btn,body:has(#card
 const pad = n => String(n).padStart(2, '0');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const LEAVE_KEY = 'kr_leave_v1'; // what the character does when I leave the game: 'life' | 'wait'
-export function leaveMode() { try { return localStorage.getItem(LEAVE_KEY) === 'wait' ? 'wait' : 'life'; } catch (e) { return 'life'; } }
+export function leaveMode() { try { return localStorage.getItem(LEAVE_KEY) === 'life' ? 'life' : 'wait'; } catch (e) { return 'wait'; } } // by default the character stays where I left it
 
 export class Phone {
   // o: { ctl: () => Control, chat, mine, editLook, kyiv: () => Date (Kyiv wall clock in UTC fields), weather: () => text,
@@ -96,7 +96,7 @@ export class Phone {
     const { models, car, coins } = r.d;
     const current = models.find(m => m.model === car?.model);
     const credit = current ? Math.floor(current.price * 0.4) : 0;
-    panel.innerHTML = `<b>🪙 ${coins}</b><div class="note">${current
+    panel.innerHTML = `<b>🪙 ${coins}</b><div class="note">Зарплата жителя — +12 🪙 каждый час (до 5000).</div><div class="note">${current
       ? `Примем в зачёт «${esc(current.name)}» за 40% цены — ${credit} 🪙.`
       : 'От дешёвых к дорогим. Доставим к подъезду.'}</div>` + models.map(m => {
       const cost = m.price - credit, refund = Math.min(-cost, 5000 - coins);
@@ -164,7 +164,7 @@ export class Phone {
         : '<div class="note">Сначала заселись — выбери дом на карте.</div>');
     } else if (s === 'set') {
       const m = leaveMode();
-      body = this.head('Настройки') + `<div class="note">Когда я выхожу из игры, мой персонаж…</div><button class="it ${m === 'life' ? 'on' : ''}" data-a="leave-life">🏠<span>Живёт своей жизнью<small>Вернётся домой и пойдёт по распорядку дня</small></span></button><button class="it ${m === 'wait' ? 'on' : ''}" data-a="leave-wait">🏁<span>Доходит до цели и ждёт меня<small>Дойдёт по маршруту и подождёт до 3 часов</small></span></button>`;
+      body = this.head('Настройки') + `<div class="note">Когда я выхожу из игры, мой персонаж…</div><button class="it ${m === 'life' ? 'on' : ''}" data-a="leave-life">🏠<span>Живёт своей жизнью<small>Вернётся домой и пойдёт по распорядку дня</small></span></button><button class="it ${m === 'wait' ? 'on' : ''}" data-a="leave-wait">🏁<span>Ждёт меня на месте<small>Остаётся там, где я вышел (или доходит до цели) и ждёт до 3 часов</small></span></button>`;
     }
     this.el.innerHTML = this.frame(body);
     const panel = s === 'cars' && this.el.querySelector('.dealer');
@@ -205,6 +205,6 @@ export class Phone {
     if (a === 'pick') { this.close(); walk(); o.toast('📍 Нажми на карте, куда хочешь попасть', 3500); return; }
     if (a === 'gohome') { this.close(); o.enterHome(); return; }
     if (a === 'flyhome') { this.close(); o.flyHome(); return; }
-    if (a === 'leave-life' || a === 'leave-wait') { try { localStorage.setItem(LEAVE_KEY, a.slice(6)); } catch (err) { /* private mode */ } o.toast(a === 'leave-wait' ? '🏁 Персонаж будет доходить до цели и ждать тебя' : '🏠 Персонаж будет жить своей жизнью'); this.render(); }
+    if (a === 'leave-life' || a === 'leave-wait') { try { localStorage.setItem(LEAVE_KEY, a.slice(6)); } catch (err) { /* private mode */ } o.toast(a === 'leave-wait' ? '🏁 Персонаж будет ждать тебя там, где ты вышел' : '🏠 Персонаж будет жить своей жизнью'); this.render(); }
   }
 }

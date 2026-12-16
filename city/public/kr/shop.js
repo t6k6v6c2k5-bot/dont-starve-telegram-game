@@ -319,7 +319,7 @@ export class ShopScene {
     } else {
       const d = r.d;
       this.o.buzz('err');
-      this.update(d.error === 'coins' ? 'Не хватает ' + d.need + ' 🪙' : d.error === 'daily' ? 'Лимит · 3 покупки за сутки'
+      this.update(d.error === 'coins' ? 'Не хватает ' + d.need + ' 🪙 · +12 🪙 в час' : d.error === 'daily' ? 'Лимит · 3 покупки за сутки'
         : r.status === 429 ? 'Повтори через ' + Math.ceil(d.retryAfter / 1000) + ' с'
         : r.status === 401 ? 'Открой игру в Telegram' : r.status === 403 || r.status === 404 ? 'Сначала заселись' : 'Не удалось оплатить');
     }

@@ -138,7 +138,7 @@ export class FlatEditor {
     }
     if (new TextEncoder().encode(JSON.stringify(p)).length > 8192) return this.o.toast('Слишком много изменений');
     const cost = flatCost(this.plan, this.saved, p);
-    if (cost > this.coins) return this.o.toast('Не хватает 🪙 ' + (cost - this.coins));
+    if (cost > this.coins) return this.o.toast('Не хватает 🪙 ' + (cost - this.coins) + ' · зарплата +12 🪙 каждый час', 5000);
     this.dirty = true;
     this.patch = p;
     this.reset();
@@ -164,7 +164,7 @@ export class FlatEditor {
     if (this.closing) { label('Сохраняю…', bar); return; }
     for (const [mode, title] of [['furniture','🛋 Мебель'], ['rooms','🎨 Стены/пол']])
       button(title, () => { this.mode = mode; this.reset(); this.render(); }, this.mode === mode, bar);
-    label('🪙 ' + Math.min(5000, this.coins - flatCost(this.plan, this.saved, this.patch)), bar);
+    button('🪙 ' + Math.min(5000, this.coins - flatCost(this.plan, this.saved, this.patch)), () => this.o.toast('🪙 Монеты — зарплата жителя: +12 каждый час, до 5000. Тратятся на ремонт, мебель, машину и покупки в АТБ', 6000), false, bar); // where coins come from
     button('✔ Готово', () => this.close(), true, bar);
     const cancel = () => { this.reset(); this.render(); };
     if (this.mode === 'rooms') {

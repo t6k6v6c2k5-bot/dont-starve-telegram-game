@@ -16,6 +16,8 @@ import { drawFlat, flatLabelAt, drawLitWindow } from './kr/flatmark.js';
 import { flatThumb } from './kr/flatthumb.js';
 import * as cardA from './kr/card_a.js';
 import { swipeClose } from './kr/swipe.js';
+import { XMAS, xmasSeason, drawXmasTree, drawXmasGlow } from './kr/xmas.js';
+const XMAS_ON = xmasSeason();
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
@@ -777,6 +779,7 @@ function frame(now) {
   const ctrlSeen = new Set();
   if (z >= 3) stepDogs(life, dt, v, z, night, bldAt);
   if (s >= 4 && z >= VEC_MIN) {
+    if (XMAS_ON && XMAS.x > v.x0 - 8 && XMAS.x < v.x1 + 8 && XMAS.y > v.y0 - 2 && XMAS.y < v.y1 + 14) items.push({ y: XMAS.y, fn: ctx => drawXmasTree(ctx, time, night) }); // the city's New Year tree (kr/xmas.js)
     for (const t of tilesV) {
       for (const b of t.blds) {
         const hk = wallHeight(b) * K + 20;
@@ -965,6 +968,7 @@ function frame(now) {
     if (control.lit) for (const c of control.lit) drawCarLights(ctx, c);
     drawIndustryLights(ctx, life, night, time, inV);
     drawAmbientNight(ctx, life, night, time, inV); ctx.globalCompositeOperation = 'lighter';
+    if (XMAS_ON && inV(XMAS.x, XMAS.y, 14)) drawXmasGlow(ctx, time, night);
     // the steelworks at night: floodlit stacks, the plume lit orange from below, red aviation lights blinking on the tall ones
     for (const [x, y, hgt, big] of smokeSrc) { if (!big) continue;
       const top = y - hgt * K, blink = Math.floor(time * 0.9 + x * 0.01) % 2 === 0;
