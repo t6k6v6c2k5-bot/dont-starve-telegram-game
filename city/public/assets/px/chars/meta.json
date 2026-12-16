@@ -52,6 +52,7 @@
   "looks": [
     {
       "id": "f_coat",
+      "home": "f_coat_home",
       "name": "Пальто и каре",
       "sex": "f",
       "default": {
@@ -66,6 +67,7 @@
     },
     {
       "id": "m_parka",
+      "home": "m_parka_home",
       "name": "Парка и шапка",
       "sex": "m",
       "default": {

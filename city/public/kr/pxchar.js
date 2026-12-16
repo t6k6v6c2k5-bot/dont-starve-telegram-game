@@ -13,7 +13,7 @@ const REG = { skin: 1, hair: 2, top: 3, bottom: 4, shoes: 5, hat: 6, scarf: 7, b
 
 export function pxMeta() {
   if (X.meta) return X.meta;
-  if (!X.metaP && X.failed < 3) X.metaP = fetch(BASE + 'meta.json?v=' + ASSET_V).then(r => { if (!r.ok) throw 0; return r.json(); })
+  if (!X.metaP && X.failed < 3) X.metaP = fetch(BASE + 'meta.json?v=' + ASSET_V + '-home').then(r => { if (!r.ok) throw 0; return r.json(); })
     .then(m => { X.meta = m; arrived(); return m; }).catch(() => { X.metaP = null; X.failed++; });
   return null;
 }
@@ -30,7 +30,7 @@ function source(id) {
   const pix = im => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height); };
   Promise.all([img(id + '.png'), img(id + '_mask.png').catch(() => null)])
     .then(([c, m]) => { const d = pix(c); X.src.set(id, { data: d, mask: m && pix(m).data, w: c.width, h: c.height }); arrived(); })
-    .catch(() => { X.src.set(id, 'bad'); setTimeout(() => X.src.delete(id), 20000); });
+    .catch(() => { X.src.set(id, 'bad'); setTimeout(() => X.src.delete(id), 20000); arrived(); });
   return 'wait';
 }
 
@@ -53,7 +53,10 @@ export function pxSheet(px) {
   if (!pxMeta() || !px) return null;
   const key = px.id + JSON.stringify(px.col || {}) + (px.home ? '|home' : '');
   let sh = X.sheets.get(key); if (sh) return sh;
-  const s = source(px.id); if (typeof s === 'string') return null;
+  const home = px.home && X.meta.looks.find(l => l.id === px.id)?.home;
+  const indoor = home && source(home);
+  if (indoor === 'wait') return null;
+  const s = indoor?.mask ? indoor : source(px.id); if (typeof s === 'string') return null;
   const img = new ImageData(new Uint8ClampedArray(s.data.data), s.w, s.h), o = img.data, M = s.mask;
   if (M && px.col) for (const [name, hex] of Object.entries(px.col)) {
     const r = REG[name]; if (!r || typeof hex !== 'string' || hex[0] !== '#') continue;
@@ -65,7 +68,7 @@ export function pxSheet(px) {
     order.forEach(([k], j) => map.set(k, tone(c, n === 1 ? 0.6 : j / (n - 1))));
     for (let i = 0; i < o.length; i += 4) if (M[i] === r && o[i + 3]) { const t = map.get((o[i] << 16) | (o[i + 1] << 8) | o[i + 2]); o[i] = t[0]; o[i + 1] = t[1]; o[i + 2] = t[2]; }
   }
-  if (px.home && M) { unbag(o, M, s.w, s.h); unwrap(o, M, s.w, s.h); }
+  if (px.home && s !== indoor && M) { unbag(o, M, s.w, s.h); unwrap(o, M, s.w, s.h); }
   const cv = document.createElement('canvas'); cv.width = s.w; cv.height = s.h; cv.getContext('2d').putImageData(img, 0, 0);
   if (X.sheets.size > 60) X.sheets.delete(X.sheets.keys().next().value);
   X.sheets.set(key, cv);
