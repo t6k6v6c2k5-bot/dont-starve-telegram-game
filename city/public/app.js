@@ -1162,6 +1162,7 @@ function drawLabels(v, z, W, H) {
   for (const list of homesByBld.values()) for (const { r, h } of list) {
     const sel = r === selected;
     if (!(sel || z >= 2.5)) continue;
+    if (!sel && control.active && me.player && r.n === me.player.name) continue; // me out walking: the marker over my head is enough
     const av = r.tg && (routine.drawn.get(r) || hangouts.drawn.get(r)), fa = flatLabelAt(h), x = av ? sx(av.x) : sx(fa.x), y = av ? sy(av.y - 3.9) - 4 : sy(fa.y) - 4; // a player out of the house: the label follows the figure; at home, the flat's marker
     if (x < -60 || x > W + 60 || y < -20 || y > H + 40) continue;
     const fr = r.tg && social.isFriend(r.n); // neighbours' labels come first and carry a heart
@@ -1175,10 +1176,14 @@ function drawLabels(v, z, W, H) {
     const t = c.r.tg ? (c.fr ? '♥ ' : '') + c.r.n + (c.r.icon ? ' ' + c.r.icon : '') : '@' + c.r.u, w = ctx.measureText(t).width + 12;
     if (!big && (used.length >= 40 || used.some(p => Math.abs(p[0] - c.x) < (p[2] + w) / 2 && Math.abs(p[1] - c.y) < ph))) continue;
     used.push([c.x, c.y, w]); reserveRect(c.x - w / 2, c.y - ph + 1, w, ph + 5);
-    ctx.fillStyle = big ? 'rgba(214,58,58,.95)' : c.r.tg ? (me.player && c.r.n === me.player.name ? 'rgba(42,120,70,.92)' : 'rgba(176,112,20,.9)') : 'rgba(22,28,40,.72)';
-    ctx.beginPath(); ctx.roundRect(c.x - w / 2, c.y - ph + 1, w, ph, ph / 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(c.x - 4, c.y + 1); ctx.lineTo(c.x + 4, c.y + 1); ctx.lineTo(c.x, c.y + 6); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(t, c.x, c.y - (big ? 5 : 4));
+    if (big) { // the one picked: a tag with a pointer
+      ctx.fillStyle = 'rgba(214,58,58,.95)'; ctx.beginPath(); ctx.roundRect(c.x - w / 2, c.y - ph + 1, w, ph, ph / 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(c.x - 4, c.y + 1); ctx.lineTo(c.x + 4, c.y + 1); ctx.lineTo(c.x, c.y + 6); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(t, c.x, c.y - 5);
+    } else { // the rest: quiet outlined names, like the street names, so the town is not papered with tags
+      ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(20,24,40,.8)'; ctx.lineWidth = 3; ctx.strokeText(t, c.x, c.y - 4);
+      ctx.fillStyle = c.r.tg ? (c.fr ? '#ffd1dc' : '#fff4d6') : '#e3ecf5'; ctx.fillText(t, c.x, c.y - 4);
+    }
   }
 }
 
