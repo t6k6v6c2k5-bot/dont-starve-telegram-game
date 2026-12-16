@@ -309,7 +309,7 @@ export class Control {
     if (this.mode === 'drive') { this.o.buzz('light'); this.nav = { x: p.x, y: p.y, label: 'Точка на карте' }; this.mark = { x: p.x, y: p.y, t: this.time }; if (this.auto) this.startAuto(this.nav, false); return true; } // a new goal: the autopilot re-plans, it never keeps driving to the old one
     if (onCar(mine)) { this.o.buzz('sel'); this.carBtn(); return true; }
     { const V = this.vehAt(p); if (V) { this.tapVehicle(V); return true; } } // a bus or trolleybus: get on it, never walk off the stop
-    for (const S of (this.stopsVis || []).slice().reverse()) if (Math.abs(p.x - S.px) < 1.6 + 14 / z && p.y < S.py + 0.5 + 6 / z && p.y > S.py - 5.5 - 16 / z) { this.o.buzz('sel'); this.homePlan = null; this.goStop(S); return true; }
+    for (const S of (this.stopsVis || []).slice().reverse()) if (Math.abs(p.x - S.px) < 1.6 + 14 / z && p.y < S.py + 0.5 + 6 / z && p.y > Math.min(S.py - 5.5 - 16 / z, S.py - 3 - 34 / z)) { this.o.buzz('sel'); this.homePlan = null; this.goStop(S); return true; }
     if (this.o.hit(p)) return false; // a player: their card as usual
     { const B = (this.mode === 'walk' || this.mode === 'wait') && this.o.house && this.o.house(p); if (B && this.ctxBuilding(B)) return true; } // a house: go to its door, with what can be done there
     this.hideCtx();
@@ -1020,7 +1020,7 @@ export class Control {
     // stop signs: a blue plate on a pole with the letters of the lines
     for (const S of this.stopsVis || []) {
       const sel = this.stop === S;
-      ui(S.px, S.py, () => {
+      ui(S.px, S.py - 2.4, () => { // above head height: the people waiting under it stay in sight
         const lab = S.lines.length ? S.lines.slice(0, 3).map(o => o.L.ref).join(' ') + (S.lines.length > 3 ? '…' : '') : 'М';
         ctx.font = '800 10px Inter, system-ui, sans-serif';
         const w = Math.max(20, ctx.measureText(lab).width + 12);
