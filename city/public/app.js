@@ -16,7 +16,7 @@ import { drawFlat, flatLabelAt, drawLitWindow } from './kr/flatmark.js';
 import { flatThumb } from './kr/flatthumb.js';
 import * as cardA from './kr/card_a.js';
 import { swipeClose } from './kr/swipe.js';
-import { XMAS, FAIR, PATH, xmasSeason, drawXmasTree, drawXmasGlow, drawFairStall, drawPath, stepFairWalkers } from './kr/xmas.js';
+import { XMAS, FAIR, PATH, TUNNEL, TUNNEL_BAYS, LEDS, BAUBLE, pathY, drawTunnel, drawLed, drawBauble, xmasSeason, drawXmasTree, drawXmasGlow, drawFairStall, drawPath, stepFairWalkers } from './kr/xmas.js';
 const XMAS_ON = xmasSeason();
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
@@ -780,7 +780,7 @@ function frame(now) {
   if (z >= 3) stepDogs(life, dt, v, z, night, bldAt);
   if (s >= 4 && z >= VEC_MIN) {
     if (XMAS_ON && inV(XMAS.x, XMAS.y, 40)) items.push({ y: XMAS.y, fn: ctx => drawXmasTree(ctx, time, night) });
-    if (XMAS_ON && (inV(XMAS.x, XMAS.y, 40) || inV(14300, PATH.y, 70))) { items.push({ y: PATH.y1 - 8, fn: drawPath }); for (const S of FAIR) items.push({ y: S[1], fn: ctx => drawFairStall(ctx, S, time, night) }); if (z >= 3) for (const w of stepFairWalkers(Date.now() / 1000, kyivHourNow())) items.push({ y: w.y, w }); } // the city's New Year tree and its fair (kr/xmas.js)
+    if (XMAS_ON && (inV(XMAS.x, XMAS.y, 40) || inV(14300, PATH.y, 70))) { items.push({ y: PATH.y1 - 8, fn: drawPath }); for (const S of FAIR) items.push({ y: S[1], fn: ctx => drawFairStall(ctx, S, time, night) }); for (const i of TUNNEL_BAYS) { const xm = TUNNEL.x0 + i * 6 + 3; items.push({ y: pathY(xm) - TUNNEL.hw, fn: ctx => drawTunnel(ctx, 0, i) }, { y: pathY(xm) + TUNNEL.hw, fn: ctx => drawTunnel(ctx, 1, i) }); } items.push({ y: pathY(BAUBLE.x) + 0.1, fn: drawBauble }); for (const L of LEDS) items.push({ y: L[1], fn: ctx => drawLed(ctx, L) }); if (z >= 3) for (const w of stepFairWalkers(Date.now() / 1000, kyivHourNow())) items.push({ y: w.y, w }); } // the city's New Year tree and its fair (kr/xmas.js)
     for (const t of tilesV) {
       for (const b of t.blds) {
         const hk = wallHeight(b) * K + 20;

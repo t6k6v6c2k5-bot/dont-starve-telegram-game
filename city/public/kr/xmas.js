@@ -15,13 +15,64 @@ export const pathY = x => { for (let k = 1; k < PP.length; k++) if (x <= PP[k][0
 export const PATH = { x0: 14247, x1: 14355, y: 23697, y1: 23690, w: 2 };
 const row = (xs, dy, back, k0) => xs.map((x, i) => back ? [x, Math.round((pathY(x) + dy) * 10) / 10, 3.6, 2.2, i + k0, true] : [x, Math.round((pathY(x) + dy) * 10) / 10, 3.6, 2.2, i + k0]);
 const step = (a, b) => Array.from({ length: Math.floor((b - a) / 5) + 1 }, (_, i) => a + i * 5);
+// as photographed from the air (Lumiere, Jan 2022): a handful of stalls by the tree, a tunnel of white light nets
+// over the path, white LED spruces, a walk-through glowing bauble at the avenue end
 export const FAIR = [
-  [14348, Math.round((pathY(14348) - 1.6) * 10) / 10, 6.5, 4.2, -1],
-  ...row(step(14258, 14333), -1.6, false, 0), // north row, a gap at 14339 where the path from the north joins
-  ...row(step(14257, 14347).filter(x => x < 14276 || x > 14321), 3.8, true, 3), // the south row leaves room for the two shop pavilions there
+  [14278, Math.round((pathY(14278) - 1.6) * 10) / 10, 6.5, 4.2, -1],
+  ...row([14258, 14264, 14270], -1.6, false, 0),
+  ...row([14259, 14265], 3.8, true, 3),
 ];
+export const TUNNEL = { x0: 14284, x1: 14344, hw: 2.6, h: 3.4 };
+export const LEDS = [[14250, 23694.5], [14251, 23711], [14328, 23685.5], [14331, 23700]];
+export const BAUBLE = { x: 14350, r: 2.3 };
+const NET = (() => { const out = []; let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 900; k++) out.push([rnd(), rnd(), rnd()]); return out; })(); // light dots: [along, across, phase]
+function tunnelPt(u, v, h) { const x = TUNNEL.x0 + u * (TUNNEL.x1 - TUNNEL.x0); return [x, pathY(x) + (v * 2 - 1) * TUNNEL.hw - h * K]; }
+export function drawTunnel(ctx, side, i) { // one 6 m bay; side 0: its far post, 1: its near post and the net on top (by day: wires and unlit bulbs)
+  const { x0, x1, hw, h } = TUNNEL, xa = x0 + i * 6, xb = Math.min(x1, xa + 6), ua = (xa - x0) / (x1 - x0), ub = (xb - x0) / (x1 - x0);
+  ctx.fillStyle = '#4a4f58';
+  for (const x of i === Math.ceil((x1 - x0) / 6) - 1 ? [xa, xb] : [xa]) { const y = pathY(x) + (side ? hw : -hw); ctx.fillRect(x - 0.07, y - h * K, 0.14, h * K); }
+  if (!side) return;
+  ctx.strokeStyle = 'rgba(70,76,88,.55)'; ctx.lineWidth = 0.05; ctx.beginPath();
+  for (let v = 0; v <= 1.001; v += 0.25) { const [ax, ay] = tunnelPt(ua, v, h), [bx, by] = tunnelPt(ub, v, h); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); }
+  for (const u of [ua, ub]) { const [ax, ay] = tunnelPt(u, 0, h), [bx, by] = tunnelPt(u, 1, h); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); }
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(225,232,240,.8)'; for (let k = 0; k < NET.length; k += 3) if (NET[k][0] >= ua && NET[k][0] < ub) { const [px, py] = tunnelPt(NET[k][0], NET[k][1], h); ctx.fillRect(px - 0.04, py - 0.04, 0.08, 0.08); }
+}
+export const TUNNEL_BAYS = Array.from({ length: Math.ceil((TUNNEL.x1 - TUNNEL.x0) / 6) }, (_, i) => i);
+export function drawLed(ctx, L) { // a white LED spruce: a cone of frosted wire
+  const [x, y] = L, H = 6.5 * K;
+  ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.ellipse(x, y, 1.6, 0.8, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e4ebf3'; ctx.beginPath(); ctx.moveTo(x, y - H); ctx.lineTo(x + 1.5, y - 0.1); ctx.lineTo(x - 1.5, y - 0.1); ctx.fill();
+  ctx.fillStyle = '#c3cdda'; ctx.beginPath(); ctx.moveTo(x, y - H); ctx.lineTo(x + 1.5, y - 0.1); ctx.lineTo(x + 0.2, y - 0.1); ctx.fill();
+  ctx.fillStyle = '#9aa6b6'; for (let n = 0; n < 70; n++) { const f = Math.sqrt((n * 0.618034) % 1), w = 1.4 * f * (((n * 0.7548777) % 1) * 2 - 1); ctx.fillRect(x + w - 0.05, y - 0.2 - (H - 0.2) * (1 - f) - 0.05, 0.1, 0.1); } // the unlit bulbs
+}
+export function drawBauble(ctx) { // the walk-through glowing bauble at the avenue end
+  const { x, r } = BAUBLE, y = pathY(x), cy = y - r * K;
+  ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#d8dfe8'; ctx.lineWidth = 0.12;
+  for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.ellipse(x, cy, Math.abs(Math.cos(k / 6 * Math.PI)) * r + 0.05, r, 0, 0, 7); ctx.stroke(); }
+  for (const f of [-0.6, 0, 0.6]) { ctx.beginPath(); ctx.ellipse(x, cy + f * r, r * Math.sqrt(1 - f * f), 0.2, 0, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = '#c9a54a'; ctx.fillRect(x - 0.35, cy - r - 0.45, 0.7, 0.45); // the cap
+  ctx.fillStyle = 'rgba(40,46,58,.55)'; ctx.beginPath(); ctx.moveTo(x - 0.8, y); ctx.lineTo(x - 0.8, y - 1.6 * K); ctx.quadraticCurveTo(x, y - 2.3 * K, x + 0.8, y - 1.6 * K); ctx.lineTo(x + 0.8, y); ctx.fill(); // the way through
+}
+function lightsGlow(ctx, time, k) {
+  const { h } = TUNNEL;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let x = TUNNEL.x0; x < TUNNEL.x1; x += 4) { const g = ctx.createRadialGradient(x, pathY(x), 0.2, x, pathY(x), 4); g.addColorStop(0, `rgba(170,200,255,${0.16 * k})`); g.addColorStop(1, 'rgba(170,200,255,0)'); ctx.fillStyle = g; ctx.fillRect(x - 4, pathY(x) - 4, 8, 8); }
+  for (const [u, v, ph] of NET) { const [px, py] = tunnelPt(u, v, h), tw = 0.55 + 0.45 * Math.sin(time * 3 + ph * 40);
+    ctx.fillStyle = `rgba(${ph < 0.12 ? '255,214,140' : '215,232,255'},${k * tw})`; ctx.fillRect(px - 0.07, py - 0.07, 0.14, 0.14); }
+  for (const [x, y] of LEDS) { const H = 6.5 * K; for (let n = 0; n < 90; n++) { const f = Math.sqrt(((n * 0.618034) % 1)), w = 1.5 * f * (((n * 0.7548777) % 1) * 2 - 1), px = x + w, py = y - 0.2 - (H - 0.2) * (1 - f);
+      const tw = 0.6 + 0.4 * Math.sin(time * 2.2 + n); ctx.fillStyle = `rgba(230,240,255,${k * tw})`; ctx.fillRect(px - 0.08, py - 0.08, 0.16, 0.16); }
+    const g = ctx.createRadialGradient(x, y - 1.5, 0.3, x, y - 1.5, 4); g.addColorStop(0, `rgba(200,220,255,${0.25 * k})`); g.addColorStop(1, 'rgba(200,220,255,0)'); ctx.fillStyle = g; ctx.fillRect(x - 4, y - 5.5, 8, 8); }
+  const { x, r } = BAUBLE, cy = pathY(x) - r * K;
+  for (let n = 0; n < 90; n++) { const a = n * 2.39996, z = 1 - 2 * ((n + 0.5) / 90), q = Math.sqrt(1 - z * z), px = x + Math.cos(a) * q * r, py = cy + z * r;
+    const tw = 0.6 + 0.4 * Math.sin(time * 2.6 + n * 1.7); ctx.fillStyle = `rgba(${n % 5 ? '235,240,255' : '255,210,120'},${k * tw})`; ctx.fillRect(px - 0.08, py - 0.08, 0.16, 0.16); }
+  const g = ctx.createRadialGradient(x, cy, 0.5, x, cy, r * 2.2); g.addColorStop(0, `rgba(200,215,255,${0.3 * k})`); g.addColorStop(1, 'rgba(200,215,255,0)'); ctx.fillStyle = g; ctx.fillRect(x - r * 2.2, cy - r * 2.2, r * 4.4, r * 4.4);
+  ctx.restore();
+}
 // the park's own trees give way to it: the plaza round the tree, the path and the stalls either side
-const cleared = p => Math.hypot(p.x - XMAS.x, (p.y - XMAS.y) * 1.1) < 13 || (p.x > 14243 && p.x < 14358 && p.y - pathY(p.x) > -6 && p.y - pathY(p.x) < 14);
+const cleared = p => Math.hypot(p.x - XMAS.x, (p.y - XMAS.y) * 1.1) < 13 || (p.x > 14243 && p.x < 14358 && p.y - pathY(p.x) > -9 && p.y - pathY(p.x) < 14);
 const SEASON = xmasSeason();
 export const xmasCleared = (x, y) => SEASON && cleared({ x, y }); // for the baked park fill (kr/draw.js)
 export function xmasClear(t) {
@@ -160,6 +211,7 @@ export function drawXmasGlow(ctx, time, night) {
   const s = ctx.createRadialGradient(x, y - h * K - 0.4, 0.2, x, y - h * K - 0.4, 3.5);
   s.addColorStop(0, `rgba(255,240,170,${0.55 * k})`); s.addColorStop(1, 'rgba(255,240,170,0)');
   ctx.fillStyle = s; ctx.beginPath(); ctx.arc(x, y - h * K - 0.4, 3.5, 0, 7); ctx.fill();
+  lightsGlow(ctx, time, k);
   for (const S of FAIR) { // the stalls: lit counters, their garlands, warm light spilling on the snow
     const [cx, y0, w, d, i, back] = S, wall = (i < 0 ? 3 : 2.3) * K, sy = back ? y0 - d - 0.5 : y0;
     const g2 = ctx.createRadialGradient(cx, sy, 0.3, cx, sy, w * 1.2); g2.addColorStop(0, `rgba(255,190,110,${0.4 * k})`); g2.addColorStop(1, 'rgba(255,190,110,0)');
