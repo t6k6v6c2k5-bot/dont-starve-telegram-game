@@ -1348,6 +1348,10 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   if (s >= 2) for (const p of pts) if ((p.kind === 'swing' || p.kind === 'slide' || p.kind === 'play') && !p.yard) { // trodden snow round the play equipment (a planned playground has its own surface)
     ctx.fillStyle = 'rgba(190,201,214,.55)'; ctx.beginPath(); ctx.ellipse(p.x, p.y - 0.3, 2.2, 1.5, 0, 0, Math.PI * 2); ctx.fill();
   }
+  // a gate hangs in its fence and a kennel stands in a fenced yard; neither out on a street's pavement (where the
+  // generated plot overran it and the paving covers the fence)
+  for (const p of pts) if ((p.kind === 'gate' || p.kind === 'doghouse') && p.ga === undefined)
+    p.ga = onPavement(ts, p.x, p.y) ? null : p.kind === 'gate' ? gateAlong(ts, p) : ts.some(t => (t.plots || []).some(g => !g.type && pointInRing(g.ring, p.x, p.y))) ? 0 : null;
   if (s >= 2) for (const p of pts) groundProp(ctx, p, s);
   // building shadows
   const blds = [];
@@ -1596,6 +1600,36 @@ function yardBins(ctx, p) {
   }
   return drawSpr(ctx, sprPick(PROP_SPR.bins, h >>> 12), p.x, p.y, { flip: ((h >>> 3) & 1) === 1 });
 }
+function onPavement(ts, x, y) { // within a street's carriageway and pavements
+  for (const t of ts) for (const r of t.roads || []) {
+    if (r.cls === 'svc' || r.cls === 'foot' || r.cls === 'path' || r.cls === 'ped' || r.cls === 'track') continue;
+    const m = r.w / 2 + (r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter' ? 8 : 3.2), P = r.pts; // the wide paving along a main street
+    for (let i = 2; i < P.length; i += 2) {
+      const ax = P[i - 2], ay = P[i - 1], dx = P[i] - ax, dy = P[i + 1] - ay;
+      if (Math.min(ax, ax + dx) > x + m || Math.max(ax, ax + dx) < x - m || Math.min(ay, ay + dy) > y + m || Math.max(ay, ay + dy) < y - m) continue;
+      const L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      if (Math.hypot(ax + dx * u - x, ay + dy * u - y) < m) return true;
+    }
+  }
+  return false;
+}
+// the direction of the fence or wall a gate stands in (null: none within 2 m)
+function gateAlong(ts, p) {
+  let best = null, bd = 2;
+  const rings = [];
+  for (const t of ts) {
+    for (const l of t.lines || []) if (l.kind !== 'power' && l.kind !== 'pipe') rings.push([l.bb, l.pts]);
+    for (const g of t.plots || []) if (!g.type) rings.push([g.bb, g.ring]); // the fence round a private plot
+  }
+  for (const [bb, r] of rings) {
+    if (bb[0] > p.x + 2 || bb[2] < p.x - 2 || bb[1] > p.y + 2 || bb[3] < p.y - 2) continue;
+    for (let i = 2; i < r.length; i += 2) {
+      const ax = r[i - 2], ay = r[i - 1], dx = r[i] - ax, dy = r[i + 1] - ay, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / L2));
+      const d = Math.hypot(ax + dx * u - p.x, ay + dy * u - p.y); if (d < bd) { bd = d; best = Math.atan2(dy, dx); }
+    }
+  }
+  return best;
+}
 export function groundProp(ctx, p, s, asItem = false) {
   const x = p.x, y = p.y, n = p.n;
   if (TALL.has(p.kind) && !asItem) return;
@@ -1626,6 +1660,7 @@ export function groundProp(ctx, p, s, asItem = false) {
     for (let i = -1; i <= 1; i++) drawSpr(ctx, 'rakushka3d', x + i * 5.1, y, { flip: ((n >>> (i + 2)) & 1) === 1 });
     return;
   }
+  if ((p.kind === 'gate' || p.kind === 'doghouse') && p.ga == null) return; // no fence there (see onPavement / gateAlong)
   const ps = s >= 2 && SPR.ready && (p.kind === 'rack' && (n & 1) ? ['laundry'] : PROP_SPR[p.kind]);
   if (ps && drawSpr(ctx, sprPick(ps, n >>> 3), x, y, { flip: (n & 1) === 1 && p.kind !== 'bus_stop' })) return;
   switch (p.kind) {
@@ -1684,14 +1719,16 @@ export function groundProp(ctx, p, s, asItem = false) {
       ctx.strokeStyle = '#f6f9fb'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(fx1, fy1 - 0.67 * K); ctx.lineTo(fx2, fy2 - 0.67 * K); ctx.stroke();
       break;
     }
-    case 'gate': { // metal gate and a wicket in the fence
-      const a = (n / 256) * Math.PI, ux = Math.cos(a), uy = Math.sin(a), cols = ['#4b6b4f', '#56708f', '#7a3f35', '#5d5d62'], c = cols[n % 4];
+    case 'gate': { // metal gate and a wicket, in the line of the fence (no fence near: no gate standing in the open)
+      if (p.ga == null) break;
+      const a = p.ga, ux = Math.cos(a), uy = Math.sin(a), cols = ['#4b6b4f', '#56708f', '#7a3f35', '#5d5d62'], c = cols[n % 4];
       const q = (t0, t1, h) => { ctx.beginPath(); ctx.moveTo(x + ux * t0, y + uy * t0); ctx.lineTo(x + ux * t1, y + uy * t1); ctx.lineTo(x + ux * t1, y + uy * t1 - h * K); ctx.lineTo(x + ux * t0, y + uy * t0 - h * K); ctx.closePath(); ctx.fill(); };
       ctx.fillStyle = c; q(-1.8, 1.0, 1.8); ctx.fillStyle = shade(c, 0.8); q(1.15, 2.0, 1.8);
       ctx.fillStyle = '#f7fafc'; q(-1.8, 2.0, 0.0); ctx.fillRect(x - 1.8 * Math.abs(ux), y - 1.8 * K - 0.1, 3.8 * Math.abs(ux) + 0.1, 0.12);
       break;
     }
     case 'doghouse': {
+      if (p.ga === null) break;
       prism(ctx, rectPts(x, y, 1, 0, 1.1, 0.9), 0, 0.8, '#8a6446', '#f4f7fa');
       ctx.fillStyle = '#2d2420'; ctx.fillRect(x - 0.2, y + 0.45 - 0.55 * K, 0.4, 0.45 * K);
       if (n & 1) { ctx.fillStyle = ['#c9a072', '#5a4a3e', '#e8e2d8'][n % 3]; ctx.fillRect(x + 0.7, y + 0.6 - 0.45, 0.6, 0.3); ctx.fillRect(x + 1.15, y + 0.6 - 0.6, 0.25, 0.25); }

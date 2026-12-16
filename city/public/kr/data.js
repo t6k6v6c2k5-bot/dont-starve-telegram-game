@@ -270,14 +270,16 @@ function yardify(t) {
     if (rd.cls !== 'svc' || rd.len < 12) continue;
     for (let d = 4, side = 1; d < rd.len - 4; d += 5.2, side = -side) {
       if (R() > 0.42) continue;
-      const p = pointAt(rd.pts, d), o = rd.w / 2 + 1.3, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
-      if (noParking(t, x, y, rd)) continue;
+      // along the edge of the driveway, as people park in yards (not out on the lawn a metre off it)
+      const p = pointAt(rd.pts, d), o = rd.w / 2 + 0.35, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
+      if (noParking(t, x, y, rd) || t.pts.some(q => TALLP.has(q.kind) && Math.abs(q.x - x) < 2.6 && Math.abs(q.y - y) < 2.6)) continue; // not into a lamp post, a tree or a sign
       add({ kind: 'car', x, y, n: (R() * 256) | 0, dx: p.dx, dy: p.dy });
     }
   }
 }
 // a parked car needs a free spot: not in a house (of this tile or a loaded neighbour), not in another road's lane,
 // and not on a cemetery, in a park or in a works yard
+const TALLP = new Set(['lamp', 'pole', 'tree', 'sign', 'stop', 'pylon', 'memorial', 'billboard', 'bus_stop', 'hydrant', 'bench', 'bins']);
 function noParking(t, x, y, rd, lot = false) {
   const near = [t];
   for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const n = getTile(t.i + di, t.j + dj); if (n && n.blds) near.push(n); }
