@@ -47,7 +47,8 @@ export function cleanPos(b) {
   // "Дойти и ждать" (the phone's settings): where the character goes on to when I leave, and waits up to 3 h
   let goal = null;
   if (b.goal && typeof b.goal === 'object') { const gx = +b.goal.x, gy = +b.goal.y; if (Number.isFinite(gx) && Number.isFinite(gy) && gx >= 0 && gy >= 0 && gx <= W && gy <= H && Math.hypot(gx - x, gy - y) < 25000) goal = { x: Math.round(gx * 10) / 10, y: Math.round(gy * 10) / 10, l: clean(b.goal.l) }; }
-  const v = veh || car || (tr || goal ? {} : null); if (tr) v.tr = tr; if (goal) v.goal = goal;
+  const stay = !goal && b.stay === 1 && (mode === 'walk' || mode === 'wait'); // waits on its spot if the app dies without saying goodbye (kr/control.js)
+  const v = veh || car || (tr || goal || stay ? {} : null); if (tr) v.tr = tr; if (goal) v.goal = goal; if (stay) v.stay = 1;
   return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, mode, veh: v, goal, park: mode === 'car' && !!b.park };
 }
 

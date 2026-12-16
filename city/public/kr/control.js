@@ -852,10 +852,11 @@ export class Control {
     if (off) { const a = this.av, m = this.meetOff ? 'meet' : this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', goal = m === 'meet' || this.ending ? null : this.goalOf() || this.hereGoal(true); this.meetOff = false; const pk = this.parked; this.parked = null; o.api('/api/me/pos', a ? { off: true, x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: m, parked: pk, goal } : { off: true, parked: pk }); return; }
     const a = this.av; if (!a) return;
     const tn = Date.now(), tr = (this.trail || []).filter(q => tn - q[2] < 7000).slice(-16).map(q => [q[0], q[1], tn - q[2]]);
-    const goal = this.goalOf(); // where I am going: if I close the app the character goes on there and waits (the phone's settings)
+    const goal = this.goalOf(), stay = !goal && this.mode !== 'drive' && this.hereGoal(true) ? 1 : 0; // stay: if this app is killed before it can say goodbye, the others still see me wait here
+    const goal0 = goal; // where I am going: if I close the app the character goes on there and waits (the phone's settings)
     if (this.mode === 'drive' && this.car) { const C = this.car; o.api('/api/me/pos', { x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10, mode: 'car', car: { dx: Math.round(C.dx * 1000) / 1000, dy: Math.round(C.dy * 1000) / 1000 }, tr, goal }); return; }
     const lab = this.veh ? this.T.label(this.veh) : null;
-    o.api('/api/me/pos', { x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', veh: lab ? { line: lab.ref, t: lab.t, dir: lab.to } : null, tr, goal });
+    o.api('/api/me/pos', { x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10, mode: this.mode === 'ride' || this.mode === 'board' ? 'ride' : this.mode === 'wait' ? 'wait' : 'walk', veh: lab ? { line: lab.ref, t: lab.t, dir: lab.to } : null, tr, goal: goal0, stay });
   }
   hereGoal(keep) { // left the game with nowhere to go: the character stays on this spot and waits (off the carriageway)
     if (leaveMode() !== 'wait' || !this.av || this.mode === 'ride' || this.mode === 'board') return null;
@@ -888,7 +889,7 @@ export class Control {
           awaySeen.add(k);
           const t0 = p.ts + off + (p.m === 'away' ? 0 : 20e3), was = p.m === 'away' ? (p.veh && p.veh.was) || 'walk' : p.m;
           const o = this.away.get(k);
-          const goal = p.veh && p.veh.goal && Number.isFinite(p.veh.goal.x) && Number.isFinite(p.veh.goal.y) ? p.veh.goal : null;
+          const goal = p.veh && p.veh.goal && Number.isFinite(p.veh.goal.x) && Number.isFinite(p.veh.goal.y) ? p.veh.goal : p.veh && p.veh.stay ? { x: p.x, y: p.y, l: '' } : null; // stay: gone without a word, waits on its spot
           if (!o || o.x !== p.x || o.y !== p.y || o.ts !== p.ts || o.was !== was || o.goal?.x !== goal?.x || o.goal?.y !== goal?.y || o.goal?.l !== goal?.l) this.away.set(k, { n: p.n, x: p.x, y: p.y, t0, ts: p.ts, was, goal });
           continue;
         }
