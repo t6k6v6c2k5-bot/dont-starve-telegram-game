@@ -1,0 +1,20 @@
+{
+  "S": 14,
+  "files": {
+    "floor0.png": [56, 56],
+    "floor1.png": [56, 56],
+    "floor2.png": [56, 56],
+    "paper0.png": [56, 52],
+    "paper1.png": [56, 52],
+    "paper2.png": [56, 52],
+    "paper3.png": [56, 52],
+    "paper4.png": [56, 52],
+    "paper5.png": [56, 52],
+    "window.png": [30, 35],
+    "window_n.png": [30, 35],
+    "wall_h.png": [14, 6],
+    "wall_v.png": [4, 18],
+    "door_h.png": [14, 3],
+    "door_v.png": [4, 14]
+  }
+}
