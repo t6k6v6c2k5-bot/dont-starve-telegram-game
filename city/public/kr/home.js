@@ -21,7 +21,7 @@ const CSS = `#home{position:fixed;inset:0;z-index:4;background:#1d1a28;touch-act
 #home .hm-top{position:absolute;left:10px;right:10px;top:calc(var(--top, 0px) + 8px);display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:18px;background:rgba(40,30,38,.78);color:#ffe9c7;font:600 14px system-ui;backdrop-filter:blur(6px)}
 #home .hm-top b{font-size:16px}#home .hm-top small{display:block;font-weight:500;opacity:.75;font-size:12px}#home .hm-top .hm-clk{margin-left:auto;text-align:right}
 #home .hm-bot{position:absolute;left:10px;right:10px;bottom:calc(var(--bot, 0px) + 12px);display:flex;align-items:center;gap:8px}
-#home .hm-st{flex:1;min-width:0;padding:10px 14px;border-radius:999px;background:rgba(40,30,38,.78);color:#ffe9c7;font:600 14px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#home .hm-st{flex:1;min-width:0;padding:7px 14px;border-radius:18px;background:rgba(40,30,38,.78);color:#ffe9c7;font:600 13px/1.25 system-ui;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;align-self:center}
 #home button{min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#ffd27a;color:#3a2a20;font:700 15px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #home button.sec{width:44px;padding:0;background:rgba(255,233,199,.92);font-size:20px}
 #home .hm-fl{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:14px 22px;border-radius:18px;background:rgba(40,30,38,.85);color:#ffe9c7;font:700 22px system-ui;pointer-events:none}
@@ -78,7 +78,7 @@ export class HomeScene {
     const d = this.p.doors[0]; this.door = [d[0], d[1]];
     this.av = { x: d[0], y: d[1], dir: 'up', step: 0, pose: 'stand' };
     const inn = this.near(d[0], d[1] - 3); if (inn) this.go(inn, null);
-    this.fit(); this.status(this.opt.owner ? 'В гостях. Нажми на мебель — займёшься делом' : 'Дома. Нажми на мебель — займёшься делом');
+    this.fit(); this.status(this.opt.owner ? 'В гостях · нажми на мебель' : 'Дома · нажми на мебель');
   }
   // the stairwell: in at the street door, up the flights floor by floor (a counter), along the landing to the door, a knock
   enterStairs(id, lv, f, st) {
@@ -86,7 +86,7 @@ export class HomeScene {
     const P = this.p, n = P.doors.length - 3, di = 3 + hash(id + ':' + f) % n, dd = P.doors[di];
     this.av = { x: P.doors[0][0], y: P.doors[0][1], dir: 'up', step: 0 }; this.fit();
     const fl = this.el.querySelector('.hm-fl'), wait = ms => new Promise(r => { this.stairTimer = setTimeout(r, ms); }), walk = to => new Promise(r => { this.go(to, null); if (this.path) this.arrived = r; else r(); });
-    this.status('Подъезд. Поднимаюсь на ' + f + '-й этаж…');
+    this.status('Поднимаюсь на ' + f + '-й этаж…');
     (async () => {
       await walk([9, 7]);
       for (let k = 2; k <= f && this.p === P; k++) { fl.hidden = false; fl.textContent = '⬆ ' + k + '-й этаж'; this.av.y = 7; await wait(f > 6 ? 450 : 750); }
