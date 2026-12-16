@@ -88,11 +88,49 @@ function drawPlant(ctx, P, s, night, time, snow) {
     ctx.fillStyle = g; ctx.fillRect(x - 50, y + R - 36, 92, 92);
     ctx.fillStyle = `rgba(255,200,120,${0.75 * night})`; for (let i = 0; i < 9; i++) ctx.fillRect(x - 31 + i * 6.6, y + R + 22 - 12 * K, 3.2, 3 * K);
     ctx.fillStyle = `rgba(255,70,50,${night})`; ctx.fillRect(x - 0.6, y - 2 - (top + 1) * K, 1.2, 1.2); // the aviation light
+    // the furnace is lit all over at night (photo: orange lamps up the frame and the top, a few cold white ones)
+    for (let z = 20; z < top; z += 7) for (let k = -1; k <= 1; k++) {
+      const w = z < H ? f : 6, px = x + k * w, h = Math.sin(z * 7.1 + k * 3 + P.x) * 0.5 + 0.5;
+      ctx.fillStyle = h > 0.8 ? `rgba(225,240,255,${0.9 * night})` : `rgba(255,${170 + (h * 50 | 0)},90,${0.9 * night})`; ctx.fillRect(px - 0.5, y - f - z * K, 1, 1);
+    }
+    for (const [cx, cy] of stoves) { ctx.fillStyle = `rgba(255,70,50,${night})`; ctx.fillRect(cx - 0.5, cy - 47 * K - 6, 1, 1); }
   }
 }
 
+// the ТЕЦ cooling towers at the 3rd Uchastok (satellite, ~60 m across): one standing concrete shell, the other
+// taken down to the ring of raking legs and the fill frame inside
+export const TOWERS = [{ x: 14263, y: 26378, R: 29, H: 88, shell: true }, { x: 14338, y: 26345, R: 29, H: 9, shell: false }];
+const rOf = (T, z) => { const zw = 0.78 * T.H, rw = 0.6 * T.R, c = zw / Math.sqrt((T.R / rw) ** 2 - 1); return rw * Math.sqrt(1 + ((z - zw) / c) ** 2); }; // a hyperboloid, its waist high up
+function drawTower(ctx, T, night, snow) {
+  const { x, y, R, H } = T;
+  ctx.fillStyle = 'rgba(40,50,70,.18)'; ctx.beginPath(); ctx.ellipse(x + 22, y - 6, R * 1.1, R * 0.9, 0, 0, 7); ctx.fill(); // its shadow
+  if (!T.shell) { // the legs in X pairs round the ring, the ring beam, the fill frame
+    ctx.fillStyle = snow ? '#dfe5ea' : '#8a857d'; ctx.beginPath(); ctx.ellipse(x, y, R - 1, R - 1, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#4a4744'; ctx.lineWidth = 0.5; ctx.beginPath();
+    for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, b = (i + 1) / 24 * 6.283; for (let k = 0; k < 24; k += 6) { const r = R * (0.2 + k / 30); ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r - 7 * K); ctx.lineTo(x + Math.cos(b) * r, y + Math.sin(b) * r - 7 * K); } ctx.moveTo(x + Math.cos(a) * R * 0.2, y + Math.sin(a) * R * 0.2 - 7 * K); ctx.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R - 7 * K); }
+    ctx.stroke();
+    ctx.strokeStyle = '#6d6862'; ctx.lineWidth = 0.9; ctx.beginPath();
+    for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283, a2 = (i + 0.5) / 40 * 6.283; ctx.moveTo(x + Math.cos(a) * R, y + Math.sin(a) * R); ctx.lineTo(x + Math.cos(a2) * R, y + Math.sin(a2) * R - H * K); ctx.moveTo(x + Math.cos(a2 + 0.08) * R, y + Math.sin(a2 + 0.08) * R); ctx.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R - H * K); }
+    ctx.stroke(); ctx.lineWidth = 1.4; ctx.strokeStyle = '#7a756e'; ctx.beginPath(); ctx.ellipse(x, y - H * K, R, R, 0, 0, 7); ctx.stroke();
+    return;
+  }
+  const g = ctx.createLinearGradient(x - R, 0, x + R, 0); g.addColorStop(0, '#c9ccce'); g.addColorStop(0.35, '#b4b8bb'); g.addColorStop(1, '#7f8488');
+  if (night > 0.5) { g.addColorStop(0, '#5a6070'); g.addColorStop(1, '#3a3f4c'); }
+  ctx.fillStyle = g;
+  for (let z = 6; z <= H; z += 1.5) { const r = rOf(T, z); ctx.beginPath(); ctx.ellipse(x, y - z * K, r, r, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = night > 0.5 ? '#1c1f26' : '#3b3e42'; ctx.beginPath(); ctx.ellipse(x, y, R, R, 0, 0, Math.PI); ctx.lineTo(x - R, y - 6 * K); ctx.ellipse(x, y - 6 * K, rOf(T, 6), rOf(T, 6), 0, Math.PI, 0, true); ctx.fill(); // the air inlet between the raking legs
+  ctx.strokeStyle = night > 0.5 ? '#4a4f5a' : '#9a9ea2'; ctx.lineWidth = 0.6; ctx.beginPath(); for (let i = 1; i < 16; i++) { const a = i / 16 * Math.PI, b = (i + 0.5) / 16 * Math.PI; ctx.moveTo(x + Math.cos(a) * R, y + Math.sin(a) * R); ctx.lineTo(x + Math.cos(b) * rOf(T, 6), y + Math.sin(b) * rOf(T, 6) - 6 * K); } ctx.stroke();
+  ctx.fillStyle = 'rgba(60,62,64,.25)'; for (let z = 6; z < H; z += 14) { const r = rOf(T, z); ctx.fillRect(x - r, y + r - z * K - 0.3, r * 2, 0.4); } // the pour joints
+  const rt = rOf(T, H), zt = y - H * K;
+  ctx.fillStyle = night > 0.5 ? '#2a2e36' : '#9da2a6'; ctx.beginPath(); ctx.ellipse(x, zt, rt, rt, 0, 0, 7); ctx.fill(); // the rim
+  ctx.fillStyle = '#1d2024'; ctx.beginPath(); ctx.ellipse(x, zt, rt - 1.2, rt - 1.2, 0, 0, 7); ctx.fill(); // the dark mouth
+  ctx.fillStyle = 'rgba(70,74,80,.9)'; ctx.beginPath(); ctx.ellipse(x - 2, zt + 3, rt - 4, rt - 6, 0, 0, Math.PI); ctx.fill(); // the far inner wall seen down the throat
+  if (snow) { ctx.strokeStyle = 'rgba(240,245,250,.9)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.ellipse(x, zt, rt - 0.4, rt - 0.4, 0, 3.4, 6.0); ctx.stroke(); }
+  if (night > 0.3) { ctx.fillStyle = `rgba(255,60,40,${night})`; for (const a of [0.5, 2.6, 4.7]) ctx.fillRect(x + Math.cos(a) * rt - 0.6, zt + Math.sin(a) * rt - 0.6, 1.2, 1.2); }
+}
 // items for the frame's y-sorted list (app.js draws { fn }), and the steam sources
 export function plantItems(v, items, smoke, s, night, time, snow) {
+  for (const T of TOWERS) if (!(T.x + T.R < v.x0 || T.x - T.R > v.x1 || T.y + T.R < v.y0 || T.y - T.R - T.H * K > v.y1)) items.push({ y: T.y + T.R * 0.5, fn: ctx => drawTower(ctx, T, night, snow), occ: T.shell ? c => { c.fillStyle = '#000'; for (let z = 0; z <= T.H; z += 3) { const r = rOf(T, z); c.beginPath(); c.ellipse(T.x, T.y - z * K, r, r, 0, 0, 7); c.fill(); } } : null });
   for (const P of PLANTS) {
     if (P.x1 < v.x0 || P.x0 > v.x1 || P.y1 < v.y0 || P.y0 - 110 > v.y1) continue;
     items.push({ y: P.y + P.R + 22, fn: ctx => drawPlant(ctx, P, s, night, time, snow) });

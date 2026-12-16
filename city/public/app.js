@@ -910,7 +910,7 @@ function frame(now) {
     else if (it.cop) drawOfficer(ctx, it.cop, time);
     else if (it.cpole) drawCatPole(ctx, it.cpole);
     else if (it.sign) drawSign(ctx, it.sign);
-    else if (it.fn) it.fn(ctx);
+    else if (it.fn) { it.fn(ctx); if (it.occ && lctx && night > 0.05) { lctx.globalCompositeOperation = 'destination-out'; it.occ(lctx); lctx.globalCompositeOperation = 'source-over'; } } // occ: what of it hides the lit windows behind
     else if (it.w) drawWalker(ctx, it.w, time);
     else if (it.car) drawCar(ctx, it.car, night);
     else if (it.tram) drawTram(ctx, it.tram);
