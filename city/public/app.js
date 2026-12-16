@@ -14,6 +14,7 @@ import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './
 import { yardReady } from './kr/yard.js';
 import { drawFlat, flatLabelAt, drawLitWindow } from './kr/flatmark.js';
 import { flatThumb } from './kr/flatthumb.js';
+import * as cardA from './kr/card_a.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
@@ -532,7 +533,7 @@ function showCard(r) {
 }
 function districtAt(x, y) { let best = '', bd = 4e3; for (const [lx, ly, name] of meta.labels || []) { const d = Math.hypot(lx - x, ly - y); if (d < bd) { bd = d; best = name; } } return best; } // the nearest place name on the map
 function shortSt(s) { return String(s).replace(/^вулиця\s/i, 'вул. ').replace(/^проспект\s/i, 'пр. ').replace(/\sпроспект$/i, ' пр.').replace(/^провулок\s/i, 'пров. ').replace(/^бульвар\s/i, 'бул. ').replace(/^площа\s/i, 'пл. '); }
-let cardSkin = null; { const v = new URLSearchParams(location.search).get('card'); if (v === 'a' || v === 'b') import('./kr/card_' + v + '.js').then(m => { cardSkin = m; }); } // card design trials
+const cardSkin = cardA; // the player card's layout (kr/card_a.js)
 function closeCard() { cardRequest++; selected = null; $('card').hidden = true; syncBack(); }
 $('card-close').onclick = closeCard;
 // ---------------------------------------------------------------- address search: "Металургів 15 п.3", "пр. Миру 7а"
