@@ -564,7 +564,10 @@ export function dwellingAt(c, S) {
   if (!(c.dwell > 0) || !c.served || !c.r) return false;
   if (S.road === c.r && S.side !== Math.sign(c.served.side)) return false;
   const p = pointAt(c.r.pts, c.served.d), off = (c.r.w / 2 + 1.6) * Math.sign(c.served.side);
-  return Math.hypot(p.x - p.dy * off - S.px, p.y + p.dx * off - S.py) < 10; // the kerb on its side: not the stop across the road
+  // its doors on its own kerb, by the pole or by another pole of the same stop (OSM often maps two, 20 m apart and on
+  // different pieces of the street): along the kerb within 28 m, never across the road
+  const dx = S.px - (p.x - p.dy * off), dy = S.py - (p.y + p.dx * off);
+  return Math.abs(dx * p.dx + dy * p.dy) < 28 && Math.abs(-dx * p.dy + dy * p.dx) < 6;
 }
 // Both the driver and the arrival forecast use the same front bumper and duplicate-pole rule.
 export function nextBusStop(r, d, dirn, served) {
