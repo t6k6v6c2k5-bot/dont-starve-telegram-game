@@ -86,7 +86,7 @@ export function pxCell(dir, pose, phase) {
 // ('down': the head up, 'left' / 'right': the head to that side). true once drawn
 export function pxDraw(ctx, x, y, px, dir, pose, phase, k, shadow) {
   const sh = pxSheet(px); if (!sh) return false;
-  const [cw, ch] = X.meta.cell, [ax, ay] = X.meta.anchor, [r, c] = pxCell(dir, pose, phase);
+  const [cw, ch] = X.meta.cell, [r, c] = pxCell(dir, pose, phase), [ax, ay] = r === 4 && X.meta.lyingAnchor || X.meta.anchor;
   const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
   if (shadow) { ctx.fillStyle = 'rgba(40,40,80,.22)'; ctx.beginPath(); ctx.ellipse(x, y, 8 * k, 3 * k, 0, 0, 7); ctx.fill(); }
   if (r === 4 && dir !== 'down' && dir !== 'up') {

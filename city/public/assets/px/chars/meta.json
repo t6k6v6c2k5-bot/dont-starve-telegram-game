@@ -1,0 +1,82 @@
+{
+  "cell": [
+    48,
+    56
+  ],
+  "anchor": [
+    24,
+    53
+  ],
+  "lyingAnchor": [
+    24,
+    29
+  ],
+  "seatHeight": 10,
+  "cols": {
+    "idle": 0,
+    "walk": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "sit": 5,
+    "tv": 6,
+    "drink": 7,
+    "sitPhone": 8,
+    "phone": 9,
+    "wave": 10,
+    "lying": [
+      0,
+      1
+    ]
+  },
+  "rows": {
+    "down": 0,
+    "left": 1,
+    "right": 2,
+    "up": 3,
+    "lying": 4
+  },
+  "regions": {
+    "skin": 1,
+    "hair": 2,
+    "top": 3,
+    "bottom": 4,
+    "shoes": 5,
+    "hat": 6,
+    "scarf": 7,
+    "accessory": 8,
+    "fixed": 9
+  },
+  "looks": [
+    {
+      "id": "f_coat",
+      "name": "Пальто и каре",
+      "sex": "f",
+      "default": {
+        "skin": "#fdd0a4",
+        "hair": "#8a5344",
+        "top": "#a5684d",
+        "bottom": "#6d5861",
+        "shoes": "#e8d6c5",
+        "scarf": "#35616b",
+        "accessory": "#404e6a"
+      }
+    },
+    {
+      "id": "m_parka",
+      "name": "Парка и шапка",
+      "sex": "m",
+      "default": {
+        "skin": "#fdd0a4",
+        "hair": "#8a5344",
+        "top": "#35616b",
+        "bottom": "#53627e",
+        "shoes": "#87554a",
+        "hat": "#af4941",
+        "scarf": "#db8533"
+      }
+    }
+  ]
+}
