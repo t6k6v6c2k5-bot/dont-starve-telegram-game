@@ -1,21 +1,24 @@
-"""Cut the generated textures (city/assets/gen/raw_*.jpg) into game modules and pack an atlas.
+"""Cut the generated textures into game modules and pack an atlas.
 
-Facades become strips at 8 px per metre: 'g' ground floor, 'f' a repeatable typical floor, 't' cornice (optional),
-each tileable horizontally. Ground and roof textures become seamless 256 px tiles.
-Output: city/public/tex/atlas.png + city/public/tex/tex.json
-Run: python3 city/tools/build_textures.py
+Default: assets/gen/raw_*.jpg at 8 px/m. PX=1: assets/gen/px/raw_*.png at 16 px/m.
+Output: city/build/map/tex/atlas.webp + tex.json
+Run: PX=1 python3 city/tools/build_textures.py
 """
 import json
+import os
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
+PX = os.getenv("PX") == "1"
 GEN = ROOT / "assets" / "gen"
+if PX:
+    GEN /= "px"
 OUT = ROOT / "build" / "map" / "tex"
 OUT.mkdir(parents=True, exist_ok=True)
-PPM = 8          # texture pixels per metre
+PPM = 16 if PX else 8  # texture pixels per metre
 FLOOR = 3.0      # metres per floor
 
 # name: (floors in the picture, mode, manual crop (top, bottom) as fractions or None)
@@ -30,6 +33,8 @@ FACADES = {
 }
 SURFACES = ["gr_snow", "gr_trodden", "gr_asphalt", "gr_sidewalk", "gr_ice", "gr_ore", "gr_quarry",
             "roof_slate", "roof_metal_red", "roof_metal_green", "roof_industrial"]
+if PX:
+    SURFACES.append("roof_flat")
 
 
 def lum(a):
@@ -77,7 +82,31 @@ def tileable_x(a, q):
     return a[:, bx:bx + n * q]
 
 
+def pixel_facade(name, floors, mode):
+    """The PNGs already wrap horizontally. Cut on their pixel grid, without photo heuristics."""
+    im = Image.open(GEN / f"raw_fac_{name}.png").convert("RGB")
+    h = round(PPM * FLOOR)
+    if mode == "stretch":
+        return {"s": im}
+    # Floors start at the bottom. Shops retain the apartment row above the storefront.
+    def strip(i):
+        y = im.height - (i + 1) * h
+        return im.crop((0, y, im.width, y + h))
+
+    top = im.height - floors * h
+    if top < 0 or (mode == "floors" and top >= h):
+        raise ValueError(f"{name}: expected {floors} floors of {h}px plus optional cornice")
+    out = {"g": strip(0)}
+    if mode == "floors":
+        out["f"] = strip(floors // 2)
+        if top:
+            out["t"] = im.crop((0, 0, im.width, top))
+    return out
+
+
 def facade(name, floors, mode):
+    if PX:
+        return pixel_facade(name, floors, mode)
     im = Image.open(GEN / f"raw_fac_{name}.jpg").convert("RGB")
     a = np.asarray(im).astype(np.float32)
     t0, t1 = trim_rows(a)
@@ -121,13 +150,31 @@ def facade(name, floors, mode):
     return out
 
 
-def lit_mask(img):
+def lit_mask(img, name=None):
     """Window glass of a facade module turned into warm light (everything else transparent): the night layer."""
     a = np.asarray(img.convert("RGB")).astype(np.int16)
-    med = np.median(a.reshape(-1, 3), axis=0)
-    d = np.abs(a - med).sum(-1)
     L = a[..., 0] * 0.3 + a[..., 1] * 0.59 + a[..., 2] * 0.11
-    glass = (d > 70) & (a[..., 2] >= a[..., 0] - 8) & (L < 205) & (L > 25)
+    if PX:
+        # Separate blue glass from violet shadows and remove thin frame highlights.
+        r, g, b = a.transpose(2, 0, 1)
+        glass = (b - r > 49) & (g - r > 13) & (b - g > 15) & (g > 49) & (g < 175)
+        if name == "shops":
+            glass = (r > 194) & (g > 128) & (r - b > 50)
+        elif name == "atb_blue":
+            glass[:img.height // 3] = False  # blue fascia
+        elif name == "house_white":
+            glass[:10] = False  # painted cornice
+            glass[:, 66:88] = False  # painted front door
+        elif name == "garages":
+            glass[:6] = glass[16:] = False  # strip windows above the gates
+        if name != "garages":  # retain the narrow garage panes
+            mask = Image.fromarray(glass.astype(np.uint8))
+            glass = np.asarray(mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3)))
+        L = (L // 16) * 16
+    else:
+        med = np.median(a.reshape(-1, 3), axis=0)
+        d = np.abs(a - med).sum(-1)
+        glass = (d > 70) & (a[..., 2] >= a[..., 0] - 8) & (L < 205) & (L > 25)
     out = np.zeros(a.shape[:2] + (4,), np.uint8)
     warm = np.stack([255 - (L * 0.1), 205 + L * 0.15, 120 + L * 0.25], -1).clip(0, 255)
     out[..., :3] = warm.astype(np.uint8)
@@ -152,6 +199,8 @@ TONE = {"gr_snow": ("#e6ecf2", 0.55), "gr_trodden": ("#dce3ea", 0.45), "gr_aspha
 
 
 def surface(name):
+    if PX:
+        return Image.open(GEN / f"raw_{name}.png").convert("RGB").resize((256, 256), Image.Resampling.NEAREST)
     im = Image.open(GEN / f"raw_{name}.jpg").convert("RGB")
     s = min(im.size)
     im = im.crop((0, 0, s, s)).resize((256, 256), Image.LANCZOS)
@@ -169,7 +218,7 @@ def main():
     pieces = {}
     meta = {"ppm": PPM, "floor": FLOOR, "fac": {}, "sur": {}}
     for name, (floors, mode, _crop) in FACADES.items():
-        if not (GEN / f"raw_fac_{name}.jpg").exists():
+        if not PX and not (GEN / f"raw_fac_{name}.jpg").exists():
             print("missing", name)
             continue
         mods = facade(name, floors, mode)
@@ -177,20 +226,20 @@ def main():
         for k, img in list(mods.items()):
             pieces[f"fac:{name}:{k}"] = img.convert("RGBA")
             if k in ("g", "f", "s"):
-                pieces[f"fac:{name}:{k}L"] = lit_mask(img)
+                pieces[f"fac:{name}:{k}L"] = lit_mask(img, name)
         a = np.asarray((mods.get("f") or mods.get("s") or mods.get("g")).convert("RGB")).reshape(-1, 3)
         meta["fac"][name]["col"] = "#%02x%02x%02x" % tuple(int(v) for v in np.median(a, axis=0))
     for name in ("atb_dark", "atb_blue"):  # whole shopfronts, drawn once across the main wall
-        f = GEN / "v2" / f"{name}_c.png"
-        if not f.exists():
+        f = GEN / f"raw_fac_{name}.png" if PX else GEN / "v2" / f"{name}_c.png"
+        if not PX and not f.exists():
             continue
-        img = quantize(Image.open(f), 64)
+        img = Image.open(f).convert("RGB") if PX else quantize(Image.open(f), 64)
         pieces[f"fac:{name}:w"] = img.convert("RGBA")
-        pieces[f"fac:{name}:wL"] = lit_mask(img)
+        pieces[f"fac:{name}:wL"] = lit_mask(img, name)
         a = np.asarray(img).reshape(-1, 3)
         meta["fac"][name] = {"col": "#%02x%02x%02x" % tuple(int(v) for v in np.median(a, axis=0))}
     for name in SURFACES:
-        if (GEN / f"raw_{name}.jpg").exists():
+        if PX or (GEN / f"raw_{name}.jpg").exists():
             pieces[f"sur:{name}"] = surface(name)
     # shelf packing
     W = 2048
