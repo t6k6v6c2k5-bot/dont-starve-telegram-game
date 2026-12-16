@@ -164,17 +164,52 @@ def pose(rig, p):
     elif kind == 'wave':
         arms_down(rig); k = p[1]
         rot(rig, 'upperarm_r', Y, -(95 + 20 * k)); rot(rig, 'lowerarm_r', Y, -(35 + 18 * (k % 2)))
-    elif kind == 'sit':  # on a seat 0.45 m high, the hips over the origin
+    elif kind == 'sit':  # on a seat 0.45 m high, the hips over the origin; p[1]: what the sitter does
+        v = p[1] if len(p) > 1 else ''
         arms_down(rig)
+        half = v == 'sd'  # halfway down (sitting down, getting up)
         for side in 'lr':
-            rot(rig, 'thigh_' + side, X, -88); rot(rig, 'calf_' + side, X, 86); rot(rig, 'foot_' + side, X, 4)
+            rot(rig, 'thigh_' + side, X, -44 if half else -88); rot(rig, 'calf_' + side, X, 50 if half else 86); rot(rig, 'foot_' + side, X, 4)
             rot(rig, 'upperarm_' + side, X, -18); rot(rig, 'lowerarm_' + side, X, -50)
-        rot(rig, 'spine_01', X, 4)
+        rot(rig, 'spine_01', X, 22 if half else 4)
+        if v == 's1':  # leaning back, at ease, the hands on the belly
+            rot(rig, 'spine_01', X, -14); rot(rig, 'spine_03', X, -4); rot(rig, 'neck_01', X, 10)
+            for side, sg in (('l', 1), ('r', -1)): rot(rig, 'lowerarm_' + side, X, -18); rot(rig, 'lowerarm_' + side, Z, -18 * sg)
+            for side in 'lr': rot(rig, 'thigh_' + side, X, 10); rot(rig, 'calf_' + side, X, -14)
+        elif v == 's2':  # the left leg over the right knee
+            rot(rig, 'thigh_l', X, -14); rot(rig, 'thigh_l', Z, -18); move(rig, 'thigh_l', (0, 0, 0.04)); rot(rig, 'calf_l', X, 12)
+            rot(rig, 'lowerarm_l', X, -10)
+        elif v == 's3' or v == 'i2':  # the phone in both hands, looking down at it
+            for side, sg in (('l', 1), ('r', -1)):
+                rot(rig, 'upperarm_' + side, X, -12); rot(rig, 'lowerarm_' + side, X, -45); rot(rig, 'lowerarm_' + side, Z, -22 * sg)
+            rot(rig, 'neck_01', X, 22); rot(rig, 'head', X, 10)
+        elif v == 's4':  # a sip: the right hand to the mouth
+            rot(rig, 'upperarm_r', X, -22); rot(rig, 'lowerarm_r', X, -72); rot(rig, 'lowerarm_r', Z, 30); rot(rig, 'head', X, -6)
+        elif v == 's5':  # talking: the right hand up, the head turned
+            rot(rig, 'upperarm_r', X, -12); rot(rig, 'lowerarm_r', X, -38); rot(rig, 'lowerarm_r', Z, -30); rot(rig, 'hand_r', X, -25)
+            rot(rig, 'neck_01', Z, -14); rot(rig, 'head', Z, -14)
+        elif v == 's6':  # looking round
+            rot(rig, 'spine_03', Z, 10); rot(rig, 'neck_01', Z, 22); rot(rig, 'head', Z, 18)
         hip = rig.pose.bones['pelvis'].head.copy()
-        rig.location = (0, -0.0, 0.47 - hip.z + 0.06)
+        rig.location = (0, -0.0, (0.47 + 0.2 if half else 0.47) - hip.z + 0.06)
+    elif kind == 'stand':  # standing about: p[1] what for
+        v = p[1]; arms_down(rig)
+        if v == 'i1': rot(rig, 'spine_03', Z, 8); rot(rig, 'neck_01', Z, 24); rot(rig, 'head', Z, 20)
+        elif v == 'i2':
+            for side, sg in (('l', 1), ('r', -1)):
+                rot(rig, 'upperarm_' + side, X, -22); rot(rig, 'lowerarm_' + side, X, -70); rot(rig, 'lowerarm_' + side, Z, -24 * sg)
+            rot(rig, 'neck_01', X, 22); rot(rig, 'head', X, 10)
+        elif v == 'i3':  # a stretch, the arms over the head
+            rot(rig, 'upperarm_l', Y, -128); rot(rig, 'upperarm_r', Y, 128); rot(rig, 'lowerarm_l', Y, -30); rot(rig, 'lowerarm_r', Y, 30)
+            rot(rig, 'spine_02', X, -6); rot(rig, 'head', X, -12)
+        elif v == 'i4':  # the arms folded
+            for side, sg in (('l', 1), ('r', -1)):
+                rot(rig, 'upperarm_' + side, X, -18); rot(rig, 'upperarm_' + side, Y, 8 * sg); rot(rig, 'lowerarm_' + side, X, -80); rot(rig, 'lowerarm_' + side, Z, -62 * sg)
     elif kind == 'lie':  # on the back, the hips over the origin, the back on the origin plane
         arms_down(rig)
         rot(rig, 'upperarm_l', Y, 8); rot(rig, 'upperarm_r', Y, -8)
+        if len(p) > 2 and p[2]:  # one knee up
+            rot(rig, 'thigh_r', X, -42); rot(rig, 'calf_r', X, 84); rot(rig, 'foot_r', X, -40)
         rig.rotation_euler = Euler((math.radians(-90), 0, math.radians([0, 90, -90, 180][p[1]])), 'XYZ')
         bpy.context.view_layer.update()
         hip = rig.matrix_world @ rig.pose.bones['pelvis'].head

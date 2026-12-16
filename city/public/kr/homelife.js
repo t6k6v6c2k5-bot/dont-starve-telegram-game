@@ -64,27 +64,52 @@ export function drawFigure(g, f, look, t, opt = {}) {
     g.fillStyle = '#8a96a3'; g.fillRect(Math.round(x - 18), Math.round(y - 53), 36, 1);
     for (let i = 0; i < 3; i++) { const k = (t * 0.4 + i / 3) % 1; g.globalAlpha = 0.5 * (1 - k); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x - 8 + i * 8, y - 50 - k * 14, 3 + k * 5, 0, 7); g.fill(); g.globalAlpha = 1; }
   } else drawAvatar(g, x, y, look, f.dir, f.step, 12.5);
-  if (f.carry && pose !== 'lie' && pose !== 'shower') holding(g, f.carry, x + (f.dir === 'left' ? -6 : 6), y - (pose === 'sit' ? 9 : 19), t);
+  if (f.carry && pose !== 'lie' && pose !== 'shower') {
+    const sip = f._fr === 's4', side = f.dir === 'left' ? -1 : f.dir === 'right' ? 1 : f.dir === 'up' ? -1 : 1;
+    holding(g, f.carry, x + side * (sip ? 3 : 6), y - (sip ? 21 : pose === 'sit' ? (f._fr ? 7 : 9) : f._fr ? 16 : 19), t);
+  }
 }
 // the figure pre-rendered from the 3D human (kr/avatar3d.js); false while its parts load (the old figure stands in)
+// what a figure does while it sits or stands about: a new pose every few seconds, by what it holds and who is around
+const SIT_IDLE = ['sit', 's1', 's2', 's6', 'sit', 's1', 's3', 's2', 's6', 's1'], SIT_TV = ['s1', 's1', 's2', 's1', 'sit', 's1', 's2', 's6', 's1', 's2'];
+const SIT_TALK = ['s5', 'sit', 's6', 's5', 's1', 's5', 's2', 'sit', 's6', 's5'], STAND = ['stand', 'i1', 'stand', 'i4', 'stand', 'i2', 'i1', 'stand', 'i4', 'i3'];
+const pick = (L, f, t, sec) => { const k = Math.floor((t + f._sd) / sec); return L[((k * 7919) ^ (f._sd * 31 | 0)) % L.length]; };
+function animOf(f, pose, t, opt) {
+  if (f._sd == null) f._sd = Math.random() * 97;
+  if (f._p !== pose) { f._p = pose; f._pt = t; }
+  if (f.step > 0) f._mv = t;
+  if (pose === 'sit') {
+    if (t - f._pt < 0.28) return 'sd'; // sitting down
+    const act = f.act || '';
+    if (f.carry === 'cup') { const k = (t + f._sd) % 7.5; return k < 1.4 ? 's4' : k < 4.5 ? 's1' : 'sit'; }
+    if (f.carry === 'book' || f.carry === 'pad' || /компьют|Читаю/.test(act)) return 's3';
+    if (f.carry) return 'sit';
+    if (opt.company) return pick(SIT_TALK, f, t, 3.2);
+    if (/телевиз|📺/i.test(act)) return pick(SIT_TV, f, t, 7);
+    return pick(SIT_IDLE, f, t, 6);
+  }
+  if (f.carry || t - (f._mv ?? -9) < 2.5) return 'stand';
+  return pick(STAND, f, t, 4.5);
+}
 function fig3d(g, f, look, x, y, pose, t, opt) {
   if (pose === 'sit') {
-    return drawHomeAvatar(g, x, y + 0.5 * ZK, look, f.dir, 'sit', 0, UPM);
+    const an = f._fr = animOf(f, pose, t, opt); // the hips just behind the seat's point, a seat 0.45 m high
+    return drawHomeAvatar(g, x, y - 1, look, f.dir, an, 0, UPM);
   }
   if (pose === 'lie') {
     // on the mattress: the hips a metre from the pillow, the blanket from the chest down
-    const hx = f.side ? x - 6 : x, hy = f.side ? y - 4 : y - 14;
+    const hx = f.side ? x - 17 : x, hy = f.side ? y - 4 : y - 20;
     if (!drawHomeAvatar(g, hx, hy, look, f.side ? 'left' : 'down', 'lie', 0, UPM)) return false;
-    g.fillStyle = f.blanket || '#688bb3';
-    const B = f.side ? [hx - 9, hy - 13, 33, 15] : [hx - 13, hy - 13, 26, 27];
+    g.fillStyle = f.blanket || '#688bb3'; // to the foot of the bed
+    const B = f.side ? [hx - 8, hy - 13, x + 2 - (hx - 8), 15] : [hx - 13, hy - 11, 26, y + 2 - (hy - 11)];
     g.fillRect(Math.round(B[0]), Math.round(B[1]), B[2], B[3]);
     g.fillStyle = 'rgba(255,255,255,.35)'; f.side ? g.fillRect(Math.round(B[0]), Math.round(B[1]), 3, B[3]) : g.fillRect(Math.round(B[0]), Math.round(B[1]), B[2], 3);
     const zx = f.side ? x - 30 : x + 6, zy = f.side ? y - 10 : y - 40;
     if (opt.zzz) for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; g.globalAlpha = 1 - k; g.fillStyle = '#e9f0ff'; g.font = `bold ${7 + i * 2}px system-ui`; g.fillText('z', zx + k * 10 + i * 3, zy - k * 18 - i * 4); g.globalAlpha = 1; }
     return true;
   }
-  const walk = f.step > 0;
-  return drawHomeAvatar(g, x, y, look, f.dir, walk ? 'walk' : 'stand', f.walked != null ? f.walked / 3 : t * 1.4, UPM);
+  const walk = f.step > 0, an = f._fr = walk ? 'walk' : animOf(f, pose, t, opt);
+  return drawHomeAvatar(g, x, y, look, f.dir, an, f.walked != null ? f.walked / 3 : t * 1.4, UPM);
 }
 function holding(g, what, x, y, t) {
   x = Math.round(x); y = Math.round(y);

@@ -253,7 +253,8 @@ export function indoorAvatar(look, scale) {
   const M = S.meta.m, k = M.disp / M.ppm * scale / 0.85;
   return (ctx, x, y, dir, step) => drawFrame(ctx, x, y, sh, M, ROW[dir] || 0, step ? 1 + Math.floor((step - 1) * 2) % 8 : 0, k, true);
 }
-// At home: twice the detail. pose 'stand' | 'walk' (phase 0..1) | 'sit' | 'lie' (row: 0 head away, 1 left, 2 right).
+// At home: twice the detail. pose 'stand' | 'walk' (phase 0..1) | 'sit' | 'lie' (row: 0 head away, 1 left, 2 right), or
+// one of the extra frames (meta h.hx): s1..s6 and sd sitting (sd: halfway down), i1..i4 standing, l1 lying.
 // (x, y): the feet (standing), the hips over the seat's floor point (sitting) or on the bed (lying), in the caller's units
 // of upm per metre. false while loading.
 export function drawHomeAvatar(ctx, x, y, look, dir, pose, phase, upm) {
@@ -261,9 +262,11 @@ export function drawHomeAvatar(ctx, x, y, look, dir, pose, phase, upm) {
   const av = avOfLook(look); if (!av) return false;
   const M = S.meta.h; if (!M) return false;
   const sh = sheetOf(av, 'h'); if (!sh) return false;
-  const fi = pose === 'walk' ? 1 + (Math.floor(phase * 8) % 8 + 8) % 8 : pose === 'sit' ? 9 : pose === 'lie' ? 10 : 0;
-  const row = pose === 'lie' ? (dir === 'left' ? 1 : dir === 'right' ? 2 : 0) : ROW[dir] || 0;
-  return drawFrame(ctx, x, y, sh, M, row, fi, upm / M.ppm, pose === 'stand' || pose === 'walk');
+  const x0 = M.hx ? M.hx.indexOf(pose) : -1;
+  const fi = x0 >= 0 ? 11 + x0 : pose === 'walk' ? 1 + (Math.floor(phase * 8) % 8 + 8) % 8 : pose === 'sit' ? 9 : pose === 'lie' ? 10 : 0;
+  const lying = pose === 'lie' || pose === 'l1';
+  const row = lying ? (dir === 'left' ? 1 : dir === 'right' ? 2 : 0) : ROW[dir] || 0;
+  return drawFrame(ctx, x, y, sh, M, row, fi, upm / M.ppm, pose === 'stand' || pose === 'walk' || pose[0] === 'i');
 }
 export const homeAvatarReady = look => { const av = S.meta && avOfLook(look); return !!(av && S.meta.h && partsIn(av, 'h')); };
 // a small standing figure (the bottom-left button, lists): the home frame cropped to the figure, drawn into cv

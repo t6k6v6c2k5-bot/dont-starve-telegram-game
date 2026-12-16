@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 const root = new URL('../public/', import.meta.url).pathname;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.css': 'text/css', '.txt': 'text/plain; charset=utf-8' };
 const files = {};
-const BIG = /^assets\/.*\.(webp|png)$/; // large atlases are uploaded separately so the Worker bundle stays small
+const BIG = /^assets\/.*\.(webp|png)$/, AVATAR = /^assets\/avatar\/[pmh]\//; // big atlases and all the character sheets live in the map store (tools/upload-assets.sh), not in the bundle
 const etagOf = buf => '"' + createHash('sha1').update(buf).digest('hex').slice(0, 16) + '"';
 (function walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -22,7 +22,7 @@ const etagOf = buf => '"' + createHash('sha1').update(buf).digest('hex').slice(0
     if (statSync(p).isDirectory()) { walk(p); continue; }
     const type = TYPES[extname(name)];
     if (!type) continue;
-    if (BIG.test(relative(root, p)) && statSync(p).size > 100000) continue; // served from the map store, see tools/upload-assets.sh
+    if (BIG.test(relative(root, p)) && (statSync(p).size > 100000 || AVATAR.test(relative(root, p)))) continue; // served from the map store, see tools/upload-assets.sh
     const buf = readFileSync(p);
     const etag = etagOf(buf);
     const text = type.startsWith('text/') || type === 'application/json';

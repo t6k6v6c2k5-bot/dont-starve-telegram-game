@@ -343,7 +343,7 @@ export class HomeScene {
     let together = false;
     for (const f of items) {
       const x = (f.x + 0.5) * S, y = (f.y + 0.8) * S;
-      drawFigure(g, f, f === a ? this.look : f.look, t, { zzz: f.pose === 'lie' && night > 0.4 });
+      drawFigure(g, f, f === a ? this.look : f.look, t, { zzz: f.pose === 'lie' && night > 0.4, company: items.length > 1 });
       if (f === a) continue;
       if (f.pose === 'sit' && a.pose === 'sit') together = true;
       g.font = '600 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,38,.75)';

@@ -88,16 +88,24 @@ def frames(cam, key):
             if cam == 'h':
                 out.append(('sit', ('sit',), di, hd))
                 out.append(('lie', ('lie', di), di, 0.0))  # lying: on the back, the head to the top (down), left, right; face down (up)
+                for v in HX:
+                    out.append((v, ('lie', di, 1) if v == 'l1' else ('sit', v) if v[0] == 's' else ('stand', v), di, 0.0 if v == 'l1' else hd))
     return out
 
 
+# the home's extra frames: sitting (leaning back, legs crossed, phone, a sip, talking, looking round, halfway down),
+# standing (looking round, phone, a stretch, arms folded), lying with a knee up
+HX = ['s1', 's2', 's3', 's4', 's5', 's6', 'sd', 'i1', 'i2', 'i3', 'i4', 'l1']
+
+
 def nframes(cam):
-    return 1 + WAVE if cam == 'p' else 1 + WALK + (2 if cam == 'h' else 0)
+    return 1 + WAVE if cam == 'p' else 1 + WALK + (2 + len(HX) if cam == 'h' else 0)
 
 
 def frame_index(cam, name):
     if name == 'idle': return 0
     if name[0] in 'vw': return 1 + int(name[1:])
+    if name in HX: return 3 + WALK + HX.index(name)
     return 1 + WALK + (0 if name == 'sit' else 1)
 
 

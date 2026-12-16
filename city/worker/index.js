@@ -462,7 +462,7 @@ async function socialCleanup(env) {
 
 // ---------------------------------------------------------------- map files in D1
 const MAP_TYPES = { json: 'application/json; charset=utf-8', webp: 'image/webp', png: 'image/png' };
-const MAP_PATH = /^[a-z0-9_\/.@-]{1,80}$/;
+const MAP_PATH = /^[a-z0-9_\/.@~-]{1,80}$/;
 async function serveMap(request, url, env, ctx) {
   const path = url.pathname.slice(5);
   if (!MAP_PATH.test(path) || path.includes('..')) return new Response('Not found', { status: 404 });

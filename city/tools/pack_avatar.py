@@ -43,8 +43,8 @@ def pack_part(cam, key, width=1024):
             b = os.path.join(CACHE, f'{key}.{cam}{t}.{fi}')
             if not os.path.exists(b + '.png'): fl.append(0); continue
             img = np.asarray(Image.open(b + '.png').convert('RGBA')).copy(); dep = np.asarray(Image.open(b + '_d.png').convert('RGB'))
-            t = (img[..., 3] == AC.CODES['c']) | (img[..., 3] == AC.CODES['hair'])
-            if gain != 1.0: img[t, :3] = np.clip(img[t, :3].astype(float) * gain, 0, 255).astype(np.uint8)
+            tint = (img[..., 3] == AC.CODES['c']) | (img[..., 3] == AC.CODES['hair'])
+            if gain != 1.0: img[tint, :3] = np.clip(img[tint, :3].astype(float) * gain, 0, 255).astype(np.uint8)
             ys, xs = np.nonzero(img[..., 3])
             if not len(ys): fl.append(0); continue
             y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
@@ -97,6 +97,7 @@ def pack():
         if cam != 'p': meta[cam]['dirs'] = [d for d, _ in AC.DIRS]
         print(cam, len(frames), 'parts', sz // 1024, 'KB')
     meta['m']['disp'] = 1.5
+    meta['h']['hx'] = AC.HX  # the home's extra frames, after idle, the walk, sit and lie
     json.dump(meta, open(os.path.join(OUT, 'avatar.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
     allow = {k: len(items) for c, (k, ck, n, items) in AC.CAT.items()}
     allow.update({ck: len(AC.PAL[ck]) for c, (k, ck, n, items) in AC.CAT.items() if ck}); allow['sk'] = len(AC.PAL['sk'])
