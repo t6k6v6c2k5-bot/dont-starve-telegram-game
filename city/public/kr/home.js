@@ -219,6 +219,15 @@ export class HomeScene {
     return null;
   }
   face(it) { const a = this.av, [cx, cy] = centre(it); a.dir = dirTo(cx - (a.x + 0.5) * S, cy - (a.y + 0.8) * S); }
+  seatPose(F) { // the reported spot of a seated or lying figure: take the seat's facing, side and colours from this flat
+    F.sk = F.x + ',' + F.y;
+    for (const it of this.p.items) for (const st of seatsOf(it)) {
+      const v = toAv(st.px, st.py); if (Math.hypot(F.x - v.x, F.y - v.y) > 0.3) continue;
+      const col = CATALOG[it[0]].color; F.dir = st.dir; F.side = st.side || 0;
+      F.seatCol = st.pose === 'sit' && it[0] !== 'stool' ? col : st.pose === 'sit' ? '#ba7148' : null; F.blanket = it[0] === 'bed' ? col : null;
+      return;
+    }
+  }
   seatFree(it) { // a seat on it nobody else takes
     const taken = [...this.figs.values()];
     return seatsOf(it).find(st => { const v = toAv(st.px, st.py); return !taken.some(f => Math.hypot(f.x - v.x, f.y - v.y) < 0.8); });
@@ -364,7 +373,7 @@ export class HomeScene {
       let F = this.figs.get(o.n); if (!F) this.figs.set(o.n, F = { x: o.x, y: o.y, dir: 'down', step: 0 });
       const dx = o.x - F.x, dy = o.y - F.y, d = Math.hypot(dx, dy), v = Math.min(d, dt * 2.6);
       if (d > 0.02) { F.x += dx / d * v; F.y += dy / d * v; F.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); F.step = 1 + Math.floor(t * 8) % 4; } else F.step = 0;
-      F.n = o.n; F.look = o.look; F.pose = o.pose || 'stand'; F.carry = o.carry || null; if (F.pose !== 'stand') { F.x = o.x; F.y = o.y; F.step = 0; } items.push(F);
+      F.n = o.n; F.look = o.look; F.pose = o.pose || 'stand'; F.carry = o.carry || null; if (F.pose !== 'stand') { F.x = o.x; F.y = o.y; F.step = 0; if (F.sk !== o.x + ',' + o.y) this.seatPose(F); } else F.side = F.blanket = F.seatCol = null, F.sk = ''; items.push(F);
     }
     if (this.figs.size > items.length - 1) {
       for (const [name, f] of this.figs) if (!items.includes(f)) this.figs.delete(name);
