@@ -13,6 +13,7 @@ import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, 
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { yardReady } from './kr/yard.js';
 import { drawFlat, flatLabelAt, drawLitWindow } from './kr/flatmark.js';
+import { flatThumb } from './kr/flatthumb.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
@@ -852,7 +853,7 @@ function frame(now) {
       if (b._cat && z >= 4) drawCat(ctx, b._cat, time);
       if (b._flag && z >= 3) drawFlag(ctx, b._flag, time);
       const list = homesByBld.get(b.id);
-      if (list && z >= 4) for (const { r, h } of list) { if (r === selected) drawFlat(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); else drawLitWindow(ctx, h, b, 0); cutaways.push({ r, h, b }); } // an edge-on or hidden wall: the room moves where it is seen (kr/flatmark.js)
+      if (list && z >= 4) for (const { r, h } of list) { if (r === selected) drawFlat(ctx, roomPic(r, night, 96, 48) || roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); else drawLitWindow(ctx, h, b, 0); cutaways.push({ r, h, b }); } // an edge-on or hidden wall: the room moves where it is seen (kr/flatmark.js)
       if (night > 0) winLights.push(b);
     } else if (it.p) {
       const p = it.p;
@@ -941,7 +942,7 @@ function frame(now) {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    for (const { r, h, b } of cutaways) { ctx.globalAlpha = 0.85 * night; if (r === selected) drawFlat(ctx, roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); else drawLitWindow(ctx, h, b, night); }
+    for (const { r, h, b } of cutaways) { ctx.globalAlpha = 0.85 * night; if (r === selected) drawFlat(ctx, roomPic(r, night, 96, 48) || roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); else drawLitWindow(ctx, h, b, night); }
     ctx.globalAlpha = 1;
     if (s < 4 && z >= VEC_MIN) farLights(tilesV, v, z, night);
   }
@@ -977,7 +978,7 @@ function frame(now) {
   flushBubbles(ctx, dpr, W, H); // every speech bubble of the frame, laid out together over the labels (kr/bubbles.js)
   if (selected && !$('card').hidden) { // a big animated portrait of the flat inside the card
     const cr = $('card-room'), g = cr.getContext('2d');
-    g.imageSmoothingEnabled = false; g.drawImage(roomImage(hash(selected.u), time, night, null, selected.look && roomColours(selected.look)), 0, 0, cr.width, cr.height);
+    g.imageSmoothingEnabled = false; g.drawImage(roomPic(selected, night, cr.width, cr.height) || roomImage(hash(selected.u), time, night, null, selected.look && roomColours(selected.look)), 0, 0, cr.width, cr.height);
   }
   lastCam = { x: cam.x, y: cam.y, z: cam.z };
   scheduleFrame();
@@ -1272,6 +1273,8 @@ function intercom(B) { // the context menu's "🔔 Домофон": the players 
   visit.intercom(short(B.st) || 'Подъезд', L);
 }
 function myHome() { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); return (r && r.home) || (me.player && me.player.home) || null; }
+// a resident's real flat (the pixel one they walk about in) for the card and the picked flat on the map
+function roomPic(r, night, w, h) { const home = r.home || (r.tg ? r.h : homeFor(r.p)); return home ? flatThumb(r.u + '|' + (r.tg ? r.n : ''), home, r.tg ? r.n : '@' + r.u, r.look, night, w, h) : null; }
 function canEnter(auto) {
   return !athome && !shopScene.isOpen() && !visit.cur && !visit.answering && !visit.hosting.size && !visit.panel &&
     !picking && !avatarEditorOpen() && $('join').hidden && $('card').hidden && $('hcard').hidden &&

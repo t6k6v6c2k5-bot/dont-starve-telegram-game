@@ -145,7 +145,42 @@ export function pathIn(p,from,to) {
   return []
 }
 
-const FACING=new Set(['sofa','tv','stove','sink','fridge','closet','unit','books','desk','washer','chair'])
+const FACING=new Set(['sofa','tv','stove','sink','fridge','closet','unit','books','desk','washer','chair','china'])
+// the cells right in front of a piece with a front: kept clear (a TV is watched, a wardrobe opened, a stove cooked at)
+function frontCells(item) {
+  const [,x,y,rot]=item, [a,b]=size(item), out=[]
+  if(rot===0) for(let u=x;u<x+a;u++) out.push([u,y+b])
+  else if(rot===1) for(let v=y;v<y+b;v++) out.push([x+a,v])
+  else if(rot===3) for(let v=y;v<y+b;v++) out.push([x-1,v])
+  return out
+}
+// a living room as people set one up: the sofa along one side wall facing the TV on the other, the way between them
+// clear, the armchair beside the sofa looking the same way. Returns the codes placed
+function livingRoom(p,g,r,rng) {
+  if(r.w<5 || r.h<4) return []
+  const reserve=(cells,v)=>{ for(const [u,w] of cells) if(inside(r,u,w)) g.reserved[w*p.w+u]=v }
+  const ys=[]; for(let y=r.y;y<=r.y+r.h-4;y++) ys.push(y)
+  ys.sort((a,b)=>Math.abs(a-(r.y+r.h/2-2))-Math.abs(b-(r.y+r.h/2-2)))
+  for(const side of rng(2)?[0,1]:[1,0]) for(const sy of ys) {
+    if(r.y>0 && sy-r.y<1) continue // the low-cut wall behind
+    const sofa=['sofa',side?r.x+r.w-2:r.x,sy,side?3:1], tv=['tv',side?r.x:r.x+r.w-1,sy+1,side?1:3]
+    if(!fits(p,g,sofa) || !fits(p,g,tv)) continue
+    occupy(p,g,sofa,1); occupy(p,g,tv,1)
+    if(!connected(p,g)) { occupy(p,g,sofa,0); occupy(p,g,tv,0); continue }
+    p.items.push(sofa,tv)
+    const way=[], u0=side?r.x+1:r.x+2, u1=side?r.x+r.w-3:r.x+r.w-2 // the floor between the sofa and the TV stays clear
+    for(let u=u0;u<=u1;u++) for(let v=sy+1;v<sy+3;v++) way.push([u,v])
+    reserve(way,1)
+    const placed=['sofa','tv']
+    for(const cy of [sy+4,sy-2]) { // the armchair beside the sofa, the same way round
+      const ch=['chair',side?r.x+r.w-2:r.x,cy,side?3:1]
+      if(!fits(p,g,ch) || r.y>0 && cy-r.y<1) continue
+      occupy(p,g,ch,1); if(connected(p,g)) { p.items.push(ch); placed.push('chair'); break } occupy(p,g,ch,0)
+    }
+    return placed
+  }
+  return []
+}
 function furnish(p,rng,month) {
   const g=topology(p)
   const choices={
@@ -157,7 +192,10 @@ function furnish(p,rng,month) {
   }
   for(const r of p.rooms) {
     if(r.kind==='corridor') continue
+    const done=r.kind==='living'?livingRoom(p,g,r,rng):[]
     for(const code of choices[r.kind].split(' ')) {
+      if(done.includes(code)) continue
+      if(r.kind==='living' && code==='chair' && done.length) continue // no armchair beside the sofa: none stood in the middle
       const f=CATALOG[code], candidates=[]
       const turn=f.w!==f.h && !['sofa','tv','desk','stove'].includes(code)
       for(let rot=0;rot<(turn?2:1);rot++) {
@@ -165,6 +203,7 @@ function furnish(p,rng,month) {
         for(let y=r.y;y<=r.y+r.h-b;y++) for(let x=r.x;x<=r.x+r.w-a;x++) {
           const side=x===r.x || x+a===r.x+r.w, end=y===r.y || y+b===r.y+r.h
           if(f.place!=='center' && !(side || end)) continue
+          if(f.place==='wall' && a!==b && !(a>b?end:side)) continue // a long piece stands with its back to a wall, not its end
           // the walls between rooms are cut low: a tall piece against one would stand up into the room behind it
           // (a coat rack in front of the sofa), so tall things go to the back wall or a side wall
           if(r.y>0 && f.height>.55 && f.height*1.6>y-r.y+.6) continue
@@ -172,8 +211,13 @@ function furnish(p,rng,month) {
           if(code==='chair' && p.items.some(o=>(o[0]==='sofa'||o[0]==='bed') && (()=>{const [oa,ob]=size(o); return o[2]+ob>=y-1 && o[2]<y+b && o[1]<x+a+1 && o[1]+oa>x-1})())) continue
           // a piece with a front (drawn facing us) does not stand at the near wall: it would turn its back on the room
           if(rot===0 && FACING.has(code) && y+b===r.y+r.h && y!==r.y && r.h>2) continue
+          // a rug hangs on a papered wall: the back wall of the flat, never on a low-cut one or the floor
+          if((code==='rug' || code==='curtain') && !(rot===0 && y===r.y && r.y===0)) continue
           const item=[code,x,y,rot]
           if(!fits(p,g,item)) continue
+          // nothing stands in front of a TV, a wardrobe or a stove, and a piece with a front needs room before it
+          if(p.items.some(o=>FACING.has(o[0]) && frontCells(o).some(([u,v])=>u>=x && u<x+a && v>=y && v<y+b))) continue
+          if(FACING.has(code) && frontCells(item).some(([u,v])=>!inside(r,u,v) || g.used[v*p.w+u])) continue
           if(p.windows.some(([u,v])=>x<u+2 && x+a>u && y-v+0.8<f.height*1.6)) continue
           const bonus=f.place==='corner' && side && end ? 100 : f.place==='center' && !side && !end ? 75 : 0
           const rear=f.height>1 && y===r.y?55:0
