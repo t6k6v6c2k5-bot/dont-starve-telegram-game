@@ -1,7 +1,7 @@
 // "Я дома": my own flat as a scene of its own. While it is open the city does not draw at all.
 import { flatBase } from './flatbase.js';
 import { hashStr as hash } from './schedule.js';
-import { applyPatch, flatPlan, drawFlat, stairPlan, walkGrid, CATALOG } from './interior.js';
+import { applyPatch, flatPlan, drawFlat, stairPlan, walkGrid, itemSprite, CATALOG } from './interior.js';
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], DIAG = [[0, 1], [2, 1], [2, 3], [0, 3]]; // NE SE SW NW as two straight steps
 import { seatsOf, tableOf, drawFigure, tvScreen, deskScreen, panOn, mug, centre, dirTo, toAv, sizeOf, CHANNELS } from './homelife.js';
 
@@ -194,13 +194,15 @@ export class HomeScene {
   stand() {
     const a = this.av; if (!a) return;
     if (a.back) { a.x = a.back[0]; a.y = a.back[1]; a.back = null; }
-    a.pose = 'stand'; a.seatCol = a.blanket = null; a.side = 0; a.carry = null; this.goal = null; this.tvOn = this.deskOn = this.panOn = null;
+    a.pose = 'stand'; a.seatCol = a.blanket = null; a.chair = 0; a.side = 0; a.carry = null; this.goal = null; this.tvOn = this.deskOn = this.panOn = null;
   }
   walk(to) { const tok = this.job; return new Promise(r => { this.go(to, null); const done = () => r(this.job === tok && !!this.p); if (this.path) this.arrived = done; else done(); }); }
   wait(ms) { const tok = this.job; return new Promise(r => setTimeout(() => r(this.job === tok && !!this.p), ms)); }
-  approach(it) { // the nearest reachable cell next to a piece
+  approach(it, front) { // the nearest reachable cell next to a piece (front: in front of it if any is)
     const [w, h] = sizeOf(it), at = [Math.round(this.av.x), Math.round(this.av.y)];
     let best = null, bl = 1e9; const D = this.dists(at); if (!D) return null;
+    if (front) for (let i = it[1]; i < it[1] + w; i++) { const j = it[2] + h; if (this.free(i, j)) { const L = D.cost[j * this.p.w + i]; if (L < bl) { bl = L; best = [i, j]; } } }
+    if (best) return best;
     for (let j = it[2] - 1; j <= it[2] + h; j++) for (let i = it[1] - 1; i <= it[1] + w; i++) if (this.free(i, j)) { const L = D.cost[j * this.p.w + i]; if (L < bl) { bl = L; best = [i, j]; } }
     return best;
   }
@@ -221,7 +223,7 @@ export class HomeScene {
     const a = this.av, v = toAv(st.px, st.py);
     a.back = [Math.round(a.x), Math.round(a.y)]; a.x = v.x; a.y = v.y; a.pose = st.pose; a.dir = st.dir; a.side = st.side || 0;
     const col = CATALOG[it[0]].color; a.seatCol = st.pose === 'sit' && it[0] !== 'stool' ? col : st.pose === 'sit' ? '#ba7148' : null; a.blanket = it[0] === 'bed' ? col : null;
-    if (look) { const [cx, cy] = centre(look); a.dir = dirTo(cx - st.px, cy - st.py); }
+    if (look && it[0] === 'stool') { const [cx, cy] = centre(look); a.dir = dirTo(cx - st.px, cy - st.py); } // a sofa or an armchair faces its own way
     return st;
   }
   timed(kind, sec, done) { if (kind) this.goal = { kind, at: performance.now() + sec * 1000, tok: this.job, done }; }
@@ -272,12 +274,32 @@ export class HomeScene {
       if (seat && !(await this.sitOn(seat, null))) return;
       if (!ok()) return; a.carry = 'book'; this.status('Читаю 📖'); this.timed('read', 20);
     } else if (code === 'desk') {
-      const to = this.approach(it); if (!to || !(await this.walk(to))) return; this.face(it);
-      a.back = [a.x, a.y]; a.pose = 'sit'; a.seatCol = '#3a3f48'; a.y += 0.15; this.deskOn = it; this.status('Играю на компьютере 🎮'); this.timed('game', 25);
+      const to = this.approach(it, true); if (!to || !(await this.walk(to))) return; this.face(it);
+      a.back = [a.x, a.y]; a.pose = 'sit'; a.seatCol = '#3a3f48'; a.chair = 1; if (a.dir === 'up') a.y -= 0.15; else if (a.dir === 'left') a.x += 0.35; else if (a.dir === 'right') a.x -= 0.35; // at its side: the chair pulled out a little this.deskOn = it; this.status('Играю на компьютере 🎮'); this.timed('game', 25);
     } else {
       const to = this.approach(it); if (!to || !(await this.walk(to))) return; this.face(it);
       const t = DO[code], txt = typeof t === 'function' ? t(night) : t || CATALOG[code].name; this.status(txt);
       const k = KIND[code]; if (k && k[1]) this.timed(k[0], k[1]);
+    }
+  }
+  drawCup(g, now, t) {
+    const c = this.cup, fresh = Math.max(0, 1 - (now - c.t) / 120000);
+    if (c.what === 'plate') { g.fillStyle = '#f3f1ea'; g.fillRect(Math.round(c.x - 4), Math.round(c.y), 8, 2); g.fillStyle = fresh > 0.3 ? '#e8a33c' : '#d9d3c4'; g.fillRect(Math.round(c.x - 2), Math.round(c.y - 1), 4, 2); } else mug(g, c.x, c.y, t, fresh);
+  }
+  // the furniture in front of a figure, drawn again over it (the flat is one baked picture under the figures),
+  // with what shows on it; not the seat, bed or bath the figure is on
+  cover(g, f, night, now, t) {
+    const fx = (f.x + 0.5) * S, fy = (f.y + 0.8) * S, on = f.pose && f.pose !== 'stand', p = this.p;
+    for (const it of p.items) {
+      const sp = itemSprite(p, it);
+      if (sp.front <= fy + 1 || fx + 14 < sp.x0 || fx - 14 > sp.x0 + sp.w || fy - 50 > sp.y0 + sp.h || fy + 6 < sp.y0) continue;
+      if (on) { const [w, h] = sizeOf(it); if (f.x + 0.5 > it[1] - 0.2 && f.x + 0.5 < it[1] + w + 0.2 && f.y + 0.8 > it[2] - 0.3 && f.y + 0.8 < it[2] + h + 0.4) continue; }
+      if (night < 1) g.drawImage(sp.day, sp.x0, sp.y0);
+      if (night > 0) { const al = g.globalAlpha; if (night < 1) g.globalAlpha = al * night; g.drawImage(sp.dusk, sp.x0, sp.y0); g.globalAlpha = al; }
+      if (it === this.tvOn) tvScreen(g, it, this.ch, t);
+      if (it === this.deskOn) deskScreen(g, it, t);
+      if (it === this.panOn) panOn(g, it, t);
+      if (this.cup && this.cup.x > sp.x0 && this.cup.x < sp.x0 + sp.w && this.cup.y > sp.y0 && this.cup.y < sp.front) this.drawCup(g, now, t);
     }
   }
   busy(it) { this.status(CATALOG[it[0]].name + ': место занято'); }
@@ -339,11 +361,12 @@ export class HomeScene {
     if (this.tvOn) tvScreen(g, this.tvOn, this.ch, t);
     if (this.deskOn) deskScreen(g, this.deskOn, t);
     if (this.panOn) panOn(g, this.panOn, t);
-    if (this.cup) { const c = this.cup, fresh = Math.max(0, 1 - (now - c.t) / 120000); if (c.what === 'plate') { g.fillStyle = '#f3f1ea'; g.fillRect(Math.round(c.x - 4), Math.round(c.y), 8, 2); g.fillStyle = fresh > 0.3 ? '#e8a33c' : '#d9d3c4'; g.fillRect(Math.round(c.x - 2), Math.round(c.y - 1), 4, 2); } else mug(g, c.x, c.y, t, fresh); }
+    if (this.cup) this.drawCup(g, now, t);
     let together = false;
     for (const f of items) {
       const x = (f.x + 0.5) * S, y = (f.y + 0.8) * S;
       drawFigure(g, f, f === a ? this.look : f.look, t, { zzz: f.pose === 'lie' && night > 0.4, company: items.length > 1, under: tableOf(f, this.p.items) });
+      this.cover(g, f, night, now, t);
       if (f === a) continue;
       if (f.pose === 'sit' && a.pose === 'sit') together = true;
       g.font = '600 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,38,.75)';

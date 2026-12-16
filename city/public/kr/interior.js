@@ -525,6 +525,23 @@ function bake(p) {
   return result
 }
 
+// One piece of furniture alone (day and dusk), to draw again over a figure standing behind it: the flat is baked
+// into one picture and the figures come after it. Its box in the flat's units (cell (0,0) at the origin).
+export function itemSprite(p,item) {
+  const scene=cache.get(p) || bake(p)
+  let sp=(scene.spr ||= new Map()).get(item)
+  if(sp) return sp
+  const [a,b]=size(item), z=Math.round(CATALOG[item[0]].height*S*2*.8)
+  const x0=item[1]*S-8, y0=item[2]*S-z-48, w=a*S+16, h=b*S+z+56
+  const day=surface(w,h), c=day.getContext('2d')
+  c.translate(-x0,-y0); furniture(c,item,[])
+  const dusk=surface(w,h), d=dusk.getContext('2d')
+  d.drawImage(day,0,0); d.globalCompositeOperation='source-atop'; rect(d,0,0,w,h,'#131535ad')
+  sp={day,dusk,x0,y0,w,h,front:(item[2]+b)*S,x1:(item[1]+a)*S}
+  scene.spr.set(item,sp)
+  return sp
+}
+
 // scale is pixels per metre, ox/oy locate cell (0,0). Time in seconds.
 // Treat plans as immutable. applyPatch returns a new cache key.
 const defaults={}

@@ -90,7 +90,7 @@ export function drawFigure(g, f, look, t, opt = {}) {
 // the figure pre-rendered from the 3D human (kr/avatar3d.js); false while its parts load (the old figure stands in)
 // what a figure does while it sits or stands about: a new pose every few seconds, by what it holds and who is around
 const SIT_IDLE = ['sit', 's1', 's2', 's6', 'sit', 's1', 's3', 's2', 's6', 's1'], SIT_TV = ['s1', 's1', 's2', 's1', 'sit', 's1', 's2', 's6', 's1', 's2'];
-const SIT_TALK = ['s5', 'sit', 's6', 's5', 's1', 's5', 's2', 'sit', 's6', 's5'], STAND = ['stand', 'i1', 'stand', 'i4', 'stand', 'i2', 'i1', 'stand', 'i4', 'i3'];
+const SIT_TALK = ['s5', 'sit', 's6', 's5', 's1', 's5', 's2', 'sit', 's6', 's5'], STAND = ['stand', 'i1', 'stand', 'i4', 'stand', 'i2', 'i1', 'stand', 'i4', 'stand', 'i2', 'stand', 'i1', 'i3'];
 const pick = (L, f, t, sec) => { const k = Math.floor((t + f._sd) / sec); return L[((k * 7919) ^ (f._sd * 31 | 0)) % L.length]; };
 function animOf(f, pose, t, opt) {
   if (f._sd == null) f._sd = Math.random() * 97;
@@ -112,7 +112,13 @@ function animOf(f, pose, t, opt) {
 function fig3d(g, f, look, x, y, pose, t, opt) {
   if (pose === 'sit') {
     const an = f._fr = animOf(f, pose, t, opt); // the hips just behind the seat's point, a seat 0.45 m high
-    return drawHomeAvatar(g, x, y - 1, look, f.dir, an, 0, UPM);
+    if (f.chair) { // the desk chair: the seat and its post under the sitter, the back over it when it shows
+      g.fillStyle = '#25282e'; g.fillRect(Math.round(x - 6), Math.round(y), 12, 2); g.fillRect(Math.round(x - 1), Math.round(y - 9), 2, 9);
+      g.fillStyle = f.seatCol || '#3a3f48'; g.fillRect(Math.round(x - 7), Math.round(y - 12), 14, 4);
+    }
+    if (!drawHomeAvatar(g, x, y - 1, look, f.dir, an, 0, UPM)) return false;
+    if (f.chair && f.dir === 'up') { g.fillStyle = f.seatCol || '#3a3f48'; g.fillRect(Math.round(x - 5), Math.round(y - 17), 10, 7); g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(Math.round(x - 5), Math.round(y - 17), 10, 1); }
+    return true;
   }
   if (pose === 'lie') {
     // on the mattress: the hips a metre from the pillow, the blanket from the chest down
