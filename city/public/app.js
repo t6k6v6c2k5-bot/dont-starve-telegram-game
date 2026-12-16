@@ -105,6 +105,7 @@ function nightAmount() {
 const cam = { x: CX, y: CY, z: 3 };
 const MAXZ = 12; // 24 device px per metre: the Sculta sprites' own resolution; every pixel closer would only be a blown-up one
 let dpr = 1;
+const PIX = +params.get('pix') || 0;
 // Telegram for Android puts the phone's performance class in the User-Agent (LOW / AVERAGE / HIGH, Bot API 8): a LOW
 // phone draws at most 1.5 device px per css px from the start instead of finding out by dropping frames
 const LOW_END = !params.has('hq') && /Telegram-Android\/\S+ \([^)]*;\s*LOW\)/.test(navigator.userAgent);
@@ -128,9 +129,10 @@ function adaptDpr(dt) { // a phone that cannot hold the frame rate drops to fewe
 }
 function resize() {
   dpr = Math.min(dprCap, window.devicePixelRatio || 1);
+  if (PIX) dpr = (window.devicePixelRatio || 1) / PIX; // a test: one canvas pixel = PIX device pixels, drawn blocky
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px';
-  canvas.style.imageRendering = 'auto'; // soft pixels: the city is meant to look cosy, not razor-sharp
+  canvas.style.imageRendering = PIX ? 'pixelated' : 'auto'; // soft pixels: the city is meant to look cosy, not razor-sharp
 }
 addEventListener('resize', resize); resize();
 const minZoom = () => Math.min(innerWidth / MW, innerHeight / MH) * 0.95;

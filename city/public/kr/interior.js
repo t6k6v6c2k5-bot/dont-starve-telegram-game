@@ -396,8 +396,46 @@ function partition(c,p) {
   }
 }
 
+// Drawn furniture (assets/px/furn/, 14 px a cell, see .ai/tasks/px-furniture.md): <code>.png faces us, <code>_r1.png
+// stands at a left wall (rot 3: mirrored); the procedural drawing below stays for anything without a picture
+const FURN={meta:null,img:new Map(),v:0,p:null}
+export function loadFurn(v='',base='assets/px/furn/') {
+  if(FURN.p) return FURN.p
+  FURN.p=fetch(base+'meta.json'+v).then(r=>r.ok?r.json():null).then(m=>{
+    if(!m) return false
+    const one=f=>new Promise(res=>{const i=new Image(); i.onload=()=>{FURN.img.set(f,i); res()}; i.onerror=()=>res(); i.src=base+f+'.png'+v})
+    return Promise.all(Object.keys(m.items||{}).flatMap(k=>[one(k),one(k+'_r1')])).then(()=>{FURN.meta=m; FURN.v++; return true})
+  }).catch(()=>false)
+  return FURN.p
+}
+export const furnVersion=()=>FURN.v
+// a spot of a drawn piece (meta spots: tv screen, desk screen, stove burner, table top, bed blanket, light), in the
+// flat's units, or null
+export function furnSpot(item,name) {
+  const m=FURN.meta&&FURN.meta.items[item[0]], sp=m&&m.spots&&m.spots[name]
+  if(!sp||(item[3]||0)%2) return null
+  const Z=m.Z??Math.round(CATALOG[item[0]].height*S*2*.8), X=item[1]*S, Y=item[2]*S-Z
+  return sp.length===4?[X+sp[0],Y+sp[1],sp[2],sp[3]]:[X+sp[0],Y+sp[1]]
+}
+function drawnPiece(c,item) {
+  if(!FURN.meta) return false
+  const [code,x,y,rot=0]=item, odd=rot%2, [a,b]=size(item), f=CATALOG[code]
+  const pic=FURN.img.get(odd?code+'_r1':code)||(odd&&f.w===f.h?FURN.img.get(code):null) // a square piece turns as it is
+  if(!pic) return false
+  const Z=pic.height-b*S
+  c.save(); c.imageSmoothingEnabled=false
+  if(rot===3) { c.translate(x*S*2+a*S,0); c.scale(-1,1) }
+  c.drawImage(pic,x*S,y*S-Z)
+  c.restore()
+  return true
+}
 function furniture(c,item,fx) {
   const [code,x,y]=item,[a,b]=size(item), f=CATALOG[code]
+  if(drawnPiece(c,item)) {
+    rect(c,x*S+2,y*S+3,a*S-2,b*S-2,'#38213440') // its shadow, under the picture's own
+    if(code==='light'||code==='lamp') { const L=furnSpot(item,'light'); if(L) fx.push({kind:'lamp',x:L[0],y:L[1]}) }
+    return
+  }
   const w=a*S-2,h=b*S-2,z=Math.round(f.height*S*2*.8),m=w>>1,n=h>>1
   const color=f.color, dark=shade(color,.67), pale=shade(color,1.24)
   const X=x*S+1,Y=y*S+1
@@ -520,7 +558,7 @@ function bake(p) {
     glow.addColorStop(1,'#ff993300')
     rect(d,e.x-64,e.y-64,128,128,glow)
   }
-  const result={base,dusk,fx}
+  const result={base,dusk,fx,fv:FURN.v}
   cache.set(p,result)
   return result
 }
@@ -528,7 +566,7 @@ function bake(p) {
 // One piece of furniture alone (day and dusk), to draw again over a figure standing behind it: the flat is baked
 // into one picture and the figures come after it. Its box in the flat's units (cell (0,0) at the origin).
 export function itemSprite(p,item) {
-  const scene=cache.get(p) || bake(p)
+  let scene=cache.get(p); if(!scene||scene.fv!==FURN.v) scene=bake(p)
   let sp=(scene.spr ||= new Map()).get(item)
   if(sp) return sp
   const [a,b]=size(item), z=Math.round(CATALOG[item[0]].height*S*2*.8)
@@ -546,7 +584,8 @@ export function itemSprite(p,item) {
 // Treat plans as immutable. applyPatch returns a new cache key.
 const defaults={}
 export function drawFlat(ctx,p,view=defaults,t=view.time??0) {
-  const scene=cache.get(p) || bake(p), base=scene.base
+  let scene=cache.get(p); if(!scene||scene.fv!==FURN.v) scene=bake(p)
+  const base=scene.base
   const s=view.scale>0?view.scale/(2*S):Math.min(ctx.canvas.width/base.width,ctx.canvas.height/base.height)
   const night=Math.max(0,Math.min(1,view.night||0))
   ctx.save()

@@ -1,7 +1,8 @@
 // "Я дома": my own flat as a scene of its own. While it is open the city does not draw at all.
 import { flatBase } from './flatbase.js';
 import { hashStr as hash } from './schedule.js';
-import { applyPatch, flatPlan, drawFlat, stairPlan, walkGrid, itemSprite, CATALOG } from './interior.js';
+import { applyPatch, flatPlan, drawFlat, stairPlan, walkGrid, itemSprite, loadFurn, CATALOG } from './interior.js';
+import { ASSET_V } from './assetv.js';
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], DIAG = [[0, 1], [2, 1], [2, 3], [0, 3]]; // NE SE SW NW as two straight steps
 import { seatsOf, tableOf, drawFigure, tvScreen, deskScreen, panOn, mug, centre, dirTo, toAv, sizeOf, CHANNELS } from './homelife.js';
 
@@ -51,6 +52,7 @@ export class HomeScene {
   // home: { ti, tj, bi, floor, levels, street, district }
   // opt: { owner: whose flat (its look), title, outLabel, onOut, others: () => [{ n, x, y, look, a }], stairs: { door, then } }
   open(home, opt = {}) {
+    loadFurn('?v=' + ASSET_V); // the drawn furniture (the flat bakes again once it is in)
     if (!home || this.isOpen()) return false;
     this.build(); this.opt = opt; this.home = home; this.figs = new Map(); this.items = []; this.view = {}; this.nextInfo = 0;
     const id = home.ti + '_' + home.tj + ':' + home.bi, f = (home.floor | 0) + 1, lv = home.levels | 0, owner = opt.owner || (this.o.who ? this.o.who() : '');
