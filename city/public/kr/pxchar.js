@@ -55,7 +55,7 @@ export function pxSheet(px) {
   let sh = X.sheets.get(key); if (sh) return sh;
   const home = px.home && X.meta.looks.find(l => l.id === px.id)?.home;
   const indoor = home && source(home);
-  if (indoor === 'wait') return null;
+  if (indoor === 'wait') return pxSheet(Object.assign({}, px, { home: false })); // the street sheet until the indoor one comes
   const s = indoor?.mask ? indoor : source(px.id); if (typeof s === 'string') return null;
   const img = new ImageData(new Uint8ClampedArray(s.data.data), s.w, s.h), o = img.data, M = s.mask;
   if (M && px.col) for (const [name, hex] of Object.entries(px.col)) {

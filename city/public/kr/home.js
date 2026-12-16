@@ -371,8 +371,10 @@ export class HomeScene {
     items.length = 1; items[0] = a;
     if (figs) for (const o of figs) { // the others in the flat: they glide to their reported cell
       if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) continue;
-      let F = this.figs.get(o.n); if (!F) this.figs.set(o.n, F = { x: o.x, y: o.y, dir: 'down', step: 0 });
-      const dx = o.x - F.x, dy = o.y - F.y, d = Math.hypot(dx, dy), v = Math.min(d, dt * 2.6);
+      let ox = o.x, oy = o.y; // standing where my flat has furniture (their copy differs, a December tree): the nearest free cell
+      if ((o.pose || 'stand') === 'stand' && this.grid && !this.free(Math.round(ox), Math.round(oy))) { const c = this.near(ox, oy); if (c) [ox, oy] = c; }
+      let F = this.figs.get(o.n); if (!F) this.figs.set(o.n, F = { x: ox, y: oy, dir: 'down', step: 0 });
+      const dx = ox - F.x, dy = oy - F.y, d = Math.hypot(dx, dy), v = Math.min(d, dt * 2.6);
       if (d > 0.02) { F.x += dx / d * v; F.y += dy / d * v; F.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); F.step = 1 + Math.floor(t * 8) % 4; } else F.step = 0;
       F.n = o.n; F.look = o.look; F.pose = o.pose || 'stand'; F.carry = o.carry || null; if (F.pose !== 'stand') { F.x = o.x; F.y = o.y; F.step = 0; if (F.sk !== o.x + ',' + o.y) this.seatPose(F); } else F.side = F.blanket = F.seatCol = null, F.sk = ''; items.push(F);
     }
