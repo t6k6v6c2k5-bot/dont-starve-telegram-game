@@ -83,7 +83,7 @@ export class Car {
       this.v = want > this.v ? Math.min(want, this.v + acc * dt) : Math.max(want, this.v - acc * dt);
       const rate = Math.min(1.9, Math.max(this.stuck > 0 ? 1 : 0, Math.abs(this.v) * 0.5)) * dt;
       this.h += Math.max(-rate, Math.min(rate, turn)); if (this.stuck > 0) this.stuck -= dt;
-      return this.move(dt, others, joy.onRoute ? 'free' : true);
+      return this.jamCheck(this.move(dt, others, joy.onRoute ? 'free' : true), dt, want > 0.5);
     }
     if (m > 0.15) {
       const ja = Math.atan2(joy.y, joy.x); let d = ja - this.h; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -99,7 +99,21 @@ export class Car {
     const rate = Math.min(1.9, Math.max(this.stuck > 0 && m > 0.15 ? 1 : 0, Math.abs(this.v) * 0.42)) * dt; // stuck against a kerb: you can still work the wheel round
     if (this.stuck > 0) this.stuck -= dt;
     if (turn) this.h += Math.max(-rate, Math.min(rate, turn));
-    return this.move(dt, others);
+    return this.jamCheck(this.move(dt, others), dt, m > 0.15);
+  }
+  jamCheck(ok, dt, pushing) { // pushed for seconds and not one metre gained (wedged in a dead end off the map's roads): back onto the nearest road
+    if (ok || !pushing) { if (ok) this.jam = 0; return ok; }
+    if ((this.jam = (this.jam || 0) + dt) < 2.5) return ok;
+    this.jam = 0;
+    for (let r = 2; r <= 45; r += 1.5) for (let a = 0; a < 16; a++) {
+      const px = this.x + Math.cos(a / 16 * 6.283) * r, py = this.y + Math.sin(a / 16 * 6.283) * r;
+      if (!drivable(px, py)) continue;
+      for (const h of [this.h, this.h + Math.PI, this.h + Math.PI / 2, this.h - Math.PI / 2]) {
+        const dx = Math.cos(h), dy = Math.sin(h);
+        if (drivable(px + dx * 2.6, py + dy * 2.6) && drivable(px - dx * 2.6, py - dy * 2.6)) { this.x = px; this.y = py; this.h = h; this.v = 0; this.sync(); this.rescued = true; return true; }
+      }
+    }
+    return ok;
   }
   move(dt, others, route = false) { // route: on the autopilot's way (it knows the gaps the map leaves between two drives): only the houses stop it
     this.sync();

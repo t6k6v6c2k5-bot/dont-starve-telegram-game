@@ -85,7 +85,7 @@ body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,bod
 .ctl-opt .ico{font-size:22px;width:30px;text-align:center}.ctl-opt .to b{font-size:15px}.ctl-opt .to small{display:block;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ctl-opt .eta{font-weight:800;color:var(--ink);font-size:15px}.ctl-opt.best .eta{color:#1f8a4c}.ctl-opt .tag{font-size:10px;font-weight:800;color:#1f8a4c;display:block;text-align:right}
 .ctl-hint{font-size:12px;color:var(--ink2);background:rgba(36,86,166,.08);border-radius:10px;padding:7px 10px;margin:4px 0 6px}
-#ctl-bar button{height:34px;border-radius:999px;padding:0 12px;font-size:13px}
+#ctl-bar button{height:34px;border-radius:999px;padding:0 11px;font-size:13px;white-space:nowrap;flex:none}#ctl-bar button[data-k=home],#ctl-bar button[data-k=phone]{padding:0;width:34px}
 #ctl-bar button.sec{background:rgba(22,26,48,.07);color:var(--ink)}
 #ctl-bar button.on{background:var(--acc);color:var(--ink)}
 #ctl-bar button.car{background:var(--ink);color:#fff}
@@ -141,7 +141,7 @@ export class Control {
     this.ui = {
       go: el('button', 'ctl-go', '', '🚶 Гулять'),
       home: el('button', 'ctl-home', '', '🏠 Домой'),
-      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="home" aria-label="Домой">🏠</button><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="end">Закончить</button>'),
+      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="home" aria-label="Домой">🏠</button><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="end">Выйти</button>'),
       nav: el('div', 'ctl-nav', 'panel', ''),
       sheet: el('div', 'ctl-sheet', 'panel', ''),
       joy: el('div', 'ctl-joy', '', '<i></i>'),
@@ -737,7 +737,7 @@ export class Control {
   carUi() { // the car button of the bar: "К машине" / "В машину" / "Припарковаться"
     const b = this.ui.bar.querySelector('[data-k=car]'), c = this.myCar();
     let t = '';
-    if (this.mode === 'drive') t = '🅿️ Припарковаться';
+    if (this.mode === 'drive') t = '🅿️ Парковка';
     else if (c && (this.mode === 'walk' || this.mode === 'wait')) { const d = Math.hypot(c.x - this.av.x, c.y - this.av.y); t = d < 7 ? '🚗 В машину' : d < 1500 ? '🚗 К машине' : ''; }
     b.hidden = !t; if (t && b.textContent !== t) b.textContent = t;
     const ab = this.ui.bar.querySelector('[data-k=auto]'), at = this.mode === 'drive' && (this.auto || this.nav) ? (this.auto ? '✋ Сам' : '🤖 Авто') : '';
@@ -778,7 +778,7 @@ export class Control {
       }
       else J = r;
     }
-    C.step(dt, J, near);
+    C.step(dt, J, near); if (C.rescued) { C.rescued = false; this.o.toast('🚗 Выехали из тупика на дорогу'); }
     if (C.bump > 0 && !was) this.o.buzz('err');
     a.x = C.x; a.y = C.y; a.dir = dirOf(C.dx, C.dy); a.moving = false; a.alpha = 0;
     if (Math.abs(C.v) > 0.3) this.idleT = 0;
