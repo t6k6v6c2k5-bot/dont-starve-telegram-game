@@ -37,7 +37,7 @@ export class Transit {
         let x = 0, y = 0;
         for (let i = 0; i < n; i++) { x += l.pts[2 * i]; y += l.pts[2 * i + 1]; X[i] = x / 2; Y[i] = y / 2; if (i) S[i] = S[i - 1] + Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]); }
         const L = { id: l.id, t: l.t, ref: l.ref || '?', to: cleanName(l.to || (l.stops[l.stops.length - 1] || [])[1]), X, Y, S, n, stops: [] };
-        for (const [s, nm] of l.stops) { const k = this.idxAt(L, s); L.stops.push({ s, i: k, x: X[k], y: Y[k], name: cleanName(nm) }); if (nm) this.stopNames.push({ x: X[k], y: Y[k], name: cleanName(nm) }); }
+        for (const [s, nm] of l.stops) { const k = this.idxAt(L, s), k1 = Math.min(n - 1, k + 1), u = S[k1] > S[k] ? Math.max(0, Math.min(1, (s - S[k]) / (S[k1] - S[k]))) : 0, sx = X[k] + (X[k1] - X[k]) * u, sy = Y[k] + (Y[k1] - Y[k]) * u; L.stops.push({ s, i: k, x: sx, y: sy, name: cleanName(nm) }); if (nm) this.stopNames.push({ x: sx, y: sy, name: cleanName(nm) }); } // the stop lies between two points of the line
         const li = this.lines.length; this.lines.push(L);
         for (let i = 0; i < n; i += 4) { const k = Math.floor(X[i] / GC) * 65536 + Math.floor(Y[i] / GC), a = this.grid.get(k); if (a) a.push(li, i); else this.grid.set(k, [li, i]); }
       }

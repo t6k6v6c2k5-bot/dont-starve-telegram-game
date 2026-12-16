@@ -14,12 +14,56 @@ export function onAppVisibility(fn) {
   if (tg && tg.onEvent) { tg.onEvent('activated', fn); tg.onEvent('deactivated', fn); }
 }
 
+// the named stops of the transit lines (transit.json): a point on the line and the way it runs there. Where OSM has no
+// stop pole near one, the tile gets a pole (a shelter) on the kerb to the line's right, where its vehicles pull in
+function lineStops(d) {
+  const out = [];
+  for (const l of d?.lines || []) {
+    const n = l.pts.length / 2, X = new Float64Array(n), Y = new Float64Array(n); let x = 0, y = 0;
+    for (let i = 0; i < n; i++) { x += l.pts[2 * i]; y += l.pts[2 * i + 1]; X[i] = x / 2; Y[i] = y / 2; }
+    let i = 1, acc = 0;
+    for (const [st, nm] of l.stops) {
+      if (!nm) continue;
+      while (i < n - 1 && acc + Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]) < st) { acc += Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]); i++; }
+      const L = Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]) || 1, k = Math.max(0, Math.min(1, (st - acc) / L));
+      out.push({ x: X[i - 1] + (X[i] - X[i - 1]) * k, y: Y[i - 1] + (Y[i] - Y[i - 1]) * k, tx: (X[i] - X[i - 1]) / L, ty: (Y[i] - Y[i - 1]) / L, tram: l.t === 'tram', name: nm });
+    }
+  }
+  return out;
+}
+function addLineStops(t) {
+  const ts = META.ts, x0 = t.i * ts, y0 = t.j * ts, made = [];
+  for (const s of META.tstops || []) {
+    if (s.x < x0 || s.x >= x0 + ts || s.y < y0 || s.y >= y0 + ts) continue;
+    // the carriageway the line runs on here
+    let best = null, bd = 12;
+    for (const r of t.roads) {
+      if (!CAR_ROAD.has(r.cls) && r.cls !== 'bus') continue;
+      const p = r.pts;
+      for (let i = 2; i < p.length; i += 2) {
+        const ax = p[i - 2], ay = p[i - 1], dx = p[i] - ax, dy = p[i + 1] - ay, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((s.x - ax) * dx + (s.y - ay) * dy) / L2));
+        const d = Math.hypot(ax + dx * u - s.x, ay + dy * u - s.y); if (d < bd) { bd = d; best = { r, x: ax + dx * u, y: ay + dy * u }; }
+      }
+    }
+    if (!best) continue;
+    const nx = -s.ty, ny = s.tx, off = best.r.w / 2 + 1.5; // its right-hand kerb, along it clear of trees and poles
+    let px = best.x + nx * off, py = best.y + ny * off;
+    for (const k of [0, 4, -4, 8, -8, 12]) { const qx = px + s.tx * k, qy = py + s.ty * k; if (!t.pts.some(q => TALLP.has(q.kind) && q.kind !== 'bench' && Math.abs(q.x - qx) < 3.4 && Math.abs(q.y - qy) < 2.2)) { px = qx; py = qy; break; } }
+    // a pole already there on that side (OSM's own, or one made for another line)
+    const near = q => (q.kind === 'bus_stop' || q.kind === 'tram_stop') && Math.hypot(q.x - px, q.y - py) < 35 && ((q.x - best.x) * nx + (q.y - best.y) * ny) > 0.5;
+    if (t.pts.some(near) || made.some(near)) continue;
+    made.push({ kind: s.tram ? 'tram_stop' : 'bus_stop', x: px, y: py, n: hash(s.name) >>> 0, name: s.name, syn: 1 });
+  }
+  for (const p of made) t.pts.push(p);
+}
 export async function loadMeta() {
   const r = await fetch(MAP_BASE + 'meta.json', { cache: 'no-cache' });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   META = await r.json();
   META.tileSet = new Set(META.tiles.map(t => t[0] + '_' + t[1]));
-  const big = await fetch(MAP_BASE + 'big.json' + (META.v ? '?v=' + META.v : '')).then(r => r.ok ? r.json() : []).catch(() => []);
+  const [big, tr] = await Promise.all([fetch(MAP_BASE + 'big.json' + (META.v ? '?v=' + META.v : '')).then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch(MAP_BASE + 'transit.json').then(r => r.ok ? r.json() : null).catch(() => null)]);
+  META.tstops = lineStops(tr);
   META.big = big.map(a => {
     const rings = a.slice(2).map(r => ringOf(r, 0, 0, META.q));
     return { cls: META.areas[a[0]], area: a[1], rings, path: pathOf(rings, true), bb: bboxOf(rings[0]), big: true };
@@ -189,6 +233,7 @@ function decodeTile(i, j, raw) {
     }
   }
   t.plots = (raw.g || []).map(g => { const ring = ringOf(g[2], ox, oy, q); return { type: g[0], n: g[1], ring, path: pathOf([ring], true), bb: bboxOf(ring) }; });
+  addLineStops(t);
   yardify(t);
   clearPaved(t);
   // the real car showrooms (kr/dealers.js): their own dress and clean cars on the forecourt

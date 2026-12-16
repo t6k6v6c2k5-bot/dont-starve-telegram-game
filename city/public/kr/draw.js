@@ -1301,10 +1301,12 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
     ctx.strokeStyle = '#f2c230'; ctx.setLineDash([0.5, 0.5]); ctx.lineWidth = 0.5; ctx.stroke(); ctx.setLineDash([]);
     ctx.lineCap = 'round';
   }
-  if (s >= 2) for (const r of roads) if (r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter') {
-    // wheel tracks: dark wet asphalt between lighter slush
-    ctx.strokeStyle = '#686e76'; ctx.lineWidth = r.w * 0.62; ctx.stroke(r.path);
-    ctx.strokeStyle = '#8d939a'; ctx.lineWidth = r.w * 0.14; ctx.stroke(r.path);
+  const main = r => r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter';
+  // wheel tracks: dark wet asphalt between lighter slush. All pieces first: a piece's round end must not paint over
+  // the markings of the piece it continues (OSM splits a street into pieces, the tiles cut it too)
+  if (s >= 2) for (const r of roads) if (main(r)) { ctx.strokeStyle = '#686e76'; ctx.lineWidth = r.w * 0.62; ctx.stroke(r.path); }
+  if (s >= 2) for (const r of roads) if (main(r)) { ctx.strokeStyle = '#8d939a'; ctx.lineWidth = r.w * 0.14; ctx.stroke(r.path); }
+  if (s >= 2) for (const r of roads) if (main(r)) {
     roadMarkings(ctx, r, s);
     if (s >= 4) { // the darkest strips are where the wheels run in each lane; slush ridges stay between them
       ctx.lineCap = 'butt'; ctx.lineWidth = 0.45; ctx.strokeStyle = 'rgba(78,84,92,.45)';
@@ -1352,6 +1354,18 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   // generated plot overran it and the paving covers the fence)
   for (const p of pts) if ((p.kind === 'gate' || p.kind === 'doghouse') && p.ga === undefined)
     p.ga = onPavement(ts, p.x, p.y) ? null : p.kind === 'gate' ? gateAlong(ts, p) : ts.some(t => (t.plots || []).some(g => !g.type && pointInRing(g.ring, p.x, p.y))) ? 0 : null;
+  // a zebra runs kerb to kerb, its stripes along the carriageway it crosses
+  for (const p of pts) if ((p.kind === 'crossing' || p.kind === 'crossing_sig') && p.zw === undefined) {
+    let bd = 6; p.zw = null;
+    for (const t of ts) for (const r of t.roads || []) {
+      if (!(r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter' || r.cls === 'res' || r.cls === 'svc')) continue;
+      const P = r.pts;
+      for (let i = 2; i < P.length; i += 2) {
+        const ax = P[i - 2], ay = P[i - 1], dx = P[i] - ax, dy = P[i + 1] - ay, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / L2));
+        const d = Math.hypot(ax + dx * u - p.x, ay + dy * u - p.y); if (d < bd) { bd = d; p.zw = r.w; p.za = Math.atan2(dy, dx); p.zx = ax + dx * u; p.zy = ay + dy * u; }
+      }
+    }
+  }
   if (s >= 2) for (const p of pts) groundProp(ctx, p, s);
   // building shadows
   const blds = [];
@@ -1638,10 +1652,11 @@ export function groundProp(ctx, p, s, asItem = false) {
   if (p.kind === 'lamp' && asItem) return;
   if (p.kind === 'signal') return; // drawn live by traffic.js on the kerbs
   if (p.kind === 'crossing' || p.kind === 'crossing_sig') { // zebra across the road
-    const a = n / 256 * Math.PI, ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux;
+    const a = p.zw ? p.za : n / 256 * Math.PI, ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux;
+    const ox = p.zw ? p.zx : x, oy = p.zw ? p.zy : y, m = p.zw ? Math.max(1, Math.floor(p.zw / 2 - 0.6)) : 4;
     ctx.fillStyle = 'rgba(244,247,250,.92)';
-    for (let k = -4; k <= 4; k++) {
-      const cx = x + vx * k * 1.0, cy = y + vy * k * 1.0;
+    for (let k = -m; k <= m; k++) {
+      const cx = ox + vx * k * 1.0, cy = oy + vy * k * 1.0;
       ctx.beginPath(); ctx.moveTo(cx - ux * 1.5 - vx * 0.25, cy - uy * 1.5 - vy * 0.25); ctx.lineTo(cx + ux * 1.5 - vx * 0.25, cy + uy * 1.5 - vy * 0.25);
       ctx.lineTo(cx + ux * 1.5 + vx * 0.25, cy + uy * 1.5 + vy * 0.25); ctx.lineTo(cx - ux * 1.5 + vx * 0.25, cy - uy * 1.5 + vy * 0.25); ctx.closePath(); ctx.fill();
     }
