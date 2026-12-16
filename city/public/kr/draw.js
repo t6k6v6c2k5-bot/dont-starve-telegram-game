@@ -4,7 +4,7 @@ import { META, hash, rand2, tilesIn, getTile, pointAt, liftAt, quarryBands } fro
 import { drawLandmark, drawLandmarkOverlay, LM_HEIGHT } from './landmarks.js';
 import { bakeCemeteries } from './scenery.js';
 import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrances } from './facade.js';
-import { drawChurch, drawAtb, schoolExtras, marketVault, drawSobor, drawPavilion, mallFacade, stationFacade, stationGables } from './civic.js';
+import { drawChurch, drawAtb, schoolExtras, marketVault, drawSobor, drawPavilion, mallFacade, stationFacade, stationGables, poiBuilding, poiFront } from './civic.js';
 import { drawDealer } from './dealers.js';
 import { bumpsOf } from './traffic.js';
 import { ASSET_V } from './assetv.js';
@@ -354,6 +354,7 @@ export function orientedRect(r) { // minimum-ish rectangle along the longest edg
 // lit windows: deterministic per window, a fraction depends on the evening hour
 export function windowLit(seed, i, f, frac) { return rand2(seed + i * 7919, f * 104729 + 13) < frac; }
 
+const POI_OWN = new Set(['com', 'svc', 'kiosk', 'roof', 'garage', 'shed', 'ind', 'house']);
 // Draw one building into ctx (world transform already set). mode: 'day' | 'emi'(lit windows only)
 export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   if (b.circus && !b._circIn) { b._circIn = 1; try { drawBuilding(ctx, b, s, mode, litFrac); } finally { b._circIn = 0; } drawCircus(ctx, b.circus, mode === 'emi'); return; } // the circus: its drum on the low wing
@@ -385,6 +386,7 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
     if (b.look === 'station') { stationFacade(ctx, b, walls, s, emi, wallH); if (!emi) { roof(); stationGables(ctx, b, walls, s, wallH); } return; }
     if (b.look === 'mall') { mallFacade(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
   }
+  if (b.poi && s >= 1 && !b.lm && !b.atb && !b.dealer && b.lv <= 2 && POI_OWN.has(b.kind) && (b.bb[2] - b.bb[0]) * (b.bb[3] - b.bb[1]) < 1600) { b._poiOwn = 1; const tall = b.poi.c === 'wash' || b.poi.c === 'sto'; if (tall && wallH < 4.6) { b._wh = 4.6; return drawBuilding(ctx, b, s, mode, litFrac); } poiBuilding(ctx, b, walls, s, emi, wallH); if (!emi) roof(); return; } // a car wash, a garage, a cafe on its own
   if (b.kind === 'church' && s >= 1) { drawChurch(ctx, b, walls, s, emi, wallH, roof); return; }
   if (b.dealer && s >= 1) { drawDealer(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
   if (b.atb && s >= 1) { if (!atbFacade(ctx, b, walls, s, emi, wallH)) drawAtb(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
@@ -421,6 +423,7 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
     }
   }
   if (b.lm) drawLandmarkOverlay(ctx, b, walls, s, emi);
+  if (b.poi && !b._poiOwn && !b.atb && !b.lm) poiFront(ctx, b, walls, s, emi);
   if (emi) return;
   if (b.signs && s >= 4) drawSigns(ctx, b, walls);
   if (b.kind === 'school') schoolExtras(ctx, b, walls, s, wallH);

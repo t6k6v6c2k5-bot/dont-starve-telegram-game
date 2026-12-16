@@ -85,8 +85,10 @@ export async function loadMeta() {
   if (!r.ok) throw new Error('HTTP ' + r.status);
   META = await r.json();
   META.tileSet = new Set(META.tiles.map(t => t[0] + '_' + t[1]));
-  const [big, tr] = await Promise.all([fetch(MAP_BASE + 'big.json' + (META.v ? '?v=' + META.v : '')).then(r => r.ok ? r.json() : []).catch(() => []),
-    fetch(MAP_BASE + 'transit.json').then(r => r.ok ? r.json() : null).catch(() => null)]);
+  const [big, tr, poi] = await Promise.all([fetch(MAP_BASE + 'big.json' + (META.v ? '?v=' + META.v : '')).then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch(MAP_BASE + 'transit.json').then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(MAP_BASE + 'poi.json' + (META.v ? '?v=' + META.v : '')).then(r => r.ok ? r.json() : null).catch(() => null)]);
+  META.poi = poi ? poi.p.map(([x, y, c, n, b]) => ({ x, y, c, n, b })) : [];
   META.tstops = lineStops(tr);
   META.big = big.map(a => {
     const rings = a.slice(2).map(r => ringOf(r, 0, 0, META.q));
@@ -252,6 +254,18 @@ function decodeTile(i, j, raw) {
   for (const b of t.blds) if (b.kind === 'school' && b.lv < 2) { // the shadow guess said one storey; the satellite shows the big school blocks at two or three
     const r = b.rings[0]; let A = 0; for (let i = 0, n = r.length / 2; i < n; i++) { const j = (i + 1) % n; A += r[2 * i] * r[2 * j + 1] - r[2 * j] * r[2 * i + 1]; }
     A = Math.abs(A / 2); if (A > 700) { b.lv = A > 1500 ? 3 : 2; b.h = b.lv * 3.4 + 0.8; }
+  }
+  // car washes, garages, cafes (poi.json from OSM): what the place is, so it can look like one (kr/civic.js)
+  if (META.poi) for (const p of META.poi) {
+    if (p.x < ox - 20 || p.x > ox + ts + 20 || p.y < oy - 20 || p.y > oy + ts + 20) continue;
+    let best = null, bd = p.b ? 0.5 : 7;
+    for (const b of t.blds) {
+      if (p.x < b.bb[0] - bd || p.x > b.bb[2] + bd || p.y < b.bb[1] - bd || p.y > b.bb[3] + bd) continue;
+      if (inRing(b.rings[0], p.x, p.y)) { best = b; break; }
+      const d = Math.max(b.bb[0] - p.x, p.x - b.bb[2], 0) + Math.max(b.bb[1] - p.y, p.y - b.bb[3], 0);
+      if (d < bd) { best = b; bd = d; }
+    }
+    if (best && !best.poi) best.poi = p;
   }
   // SPOTS; the cathedral's footprint becomes the Greek cross seen on the satellite, not the churchyard ring
   for (const b of t.blds) { const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2; for (const p of SPOTS) if (Math.abs(cx - p.x) < 6 && Math.abs(cy - p.y) < 6) { b.look = p.look; if (p.lv) b.lv = p.lv; if (p.look === 'sobor') { const a = 6, e = 14.5, X = [-a, -e, -e, -a, -a, a, a, e, e, a, a, -a], Y = [-a, -a, a, a, e, e, a, a, -a, -a, -e, -e]; b.rings = [X.flatMap((x, i) => [cx + x, cy + Y[i]])]; b.bb = [cx - e, cy - e, cx + e, cy + e]; } if (p.wh) { b._wh = p.wh; b.flags = p.flags ?? 0; } if (p.cone) b.cone = p.cone; } }

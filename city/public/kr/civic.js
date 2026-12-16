@@ -280,6 +280,89 @@ export function stationGables(ctx, b, walls, s, wallH) { // three cross gables r
   });
 }
 
+// ---------------------------------------------------------------- places that must look like what they are (poi.json from OSM)
+const POI_WORD = { cafe: 'КАВ\u2019ЯРНЯ', rest: 'РЕСТОРАН', fast: 'ФАСТФУД', bake: 'ПЕКАРНЯ', flower: 'КВІТИ', wash: 'АВТОМИЙКА', sto: 'СТО' };
+const AWN = { cafe: [['#b8312f', '#f4efe6'], ['#2f6b45', '#f4efe6'], ['#2b4f86', '#f4efe6']], rest: [['#5a1f22', '#5a1f22'], ['#2a3a30', '#2a3a30']], fast: [['#d8312a', '#f2c230']], bake: [['#7a4a2a', '#f2e2c4']], flower: [['#3f8a4a', '#f4efe6']] };
+const FRONT_WALL = { cafe: '#efe3cf', rest: '#7a5a48', fast: '#e2ddd5', bake: '#f1e4cc', flower: '#e6eee4', wash: '#e9eef3', sto: '#b7bbbf' };
+const fwd = w => w && w.x2 < w.x1 ? { ...w, x1: w.x2, y1: w.y2, x2: w.x1, y2: w.y1, rev: true } : w; // run left to right, so the words read
+const mainWall = walls => fwd(walls.filter(w => !w.inner && w.L > 2.5).sort((p, q) => q.L * q.ny - p.L * p.ny)[0]);
+function signBoard(ctx, x, z, text, bg, fg, max) {
+  ctx.font = '800 1px "Trebuchet MS", "DejaVu Sans", sans-serif'; const w = Math.min(max, ctx.measureText(text).width * 0.85 + 0.8);
+  ctx.fillStyle = bg; ctx.fillRect(x - w / 2, -(z + 0.85) * K, w, 0.85 * K);
+  ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textFit(ctx, text, w - 0.5, 0.62, 800); ctx.fillText(text, x, -(z + 0.43) * K);
+}
+// a glass shopfront with a striped awning, the sign over it, string lights at night: the cafe look, on its own wall stretch
+function storefront(ctx, w, t0, t1, c, seed, emi, s, name) {
+  const L = t1 - t0, m = (t0 + t1) / 2, [a1, a2] = AWN[c] ? AWN[c][seed % AWN[c].length] : ['#5d6b7a', '#e8edf2'];
+  onWall(ctx, w, () => {
+    if (emi) { ctx.fillStyle = 'rgba(255,214,150,.9)'; ctx.fillRect(t0 + 0.2, -2.3 * K, L - 0.4, 2.0 * K); if (s >= 3) { ctx.fillStyle = '#ffd88a'; for (let x = t0 + 0.3; x < t1; x += 0.55) ctx.fillRect(x - 0.06, -(2.62 + 0.08 * Math.sin(x * 3)) * K, 0.12, 0.12); } return; }
+    ctx.fillStyle = '#2d3c4a'; ctx.fillRect(t0 + 0.2, -2.3 * K, L - 0.4, 2.0 * K); // the glass
+    ctx.fillStyle = 'rgba(190,215,235,.35)'; for (let x = t0 + 0.5; x < t1 - 0.4; x += 1.3) { ctx.beginPath(); ctx.moveTo(x, -0.3 * K); ctx.lineTo(x + 0.35, -0.3 * K); ctx.lineTo(x + 0.75, -2.3 * K); ctx.lineTo(x + 0.4, -2.3 * K); ctx.fill(); }
+    ctx.fillStyle = '#c9ced4'; for (let x = t0 + 0.2; x <= t1 - 0.19; x += (L - 0.4) / Math.max(1, Math.round((L - 0.4) / 1.4))) ctx.fillRect(x - 0.04, -2.3 * K, 0.08, 2.0 * K);
+    ctx.fillStyle = '#8e99a6'; ctx.fillRect(m - 0.5, -2.1 * K, 1.0, 1.8 * K); // the door
+    if (c === 'cafe' || c === 'rest' || c === 'bake') { ctx.fillStyle = '#ffe3a8'; for (let x = t0 + 0.7; x < t1 - 0.5; x += 1.6) if (Math.abs(x - m) > 0.8) { ctx.beginPath(); ctx.arc(x, -1.25 * K, 0.18, 0, 7); ctx.fill(); } } // lamps over the tables inside
+    // the awning: a slope out from the wall with a scalloped valance
+    const d = 0.75; ctx.fillStyle = a1; ctx.beginPath(); ctx.moveTo(t0, -2.75 * K); ctx.lineTo(t1, -2.75 * K); ctx.lineTo(t1, -2.75 * K + d); ctx.lineTo(t0, -2.75 * K + d); ctx.fill();
+    if (a2 !== a1) { ctx.fillStyle = a2; for (let x = t0 + 0.35; x < t1; x += 0.7) ctx.fillRect(x, -2.75 * K, 0.35, d); }
+    ctx.fillStyle = a1; for (let x = t0; x < t1 - 0.05; x += 0.35) { ctx.beginPath(); ctx.arc(x + 0.175, -2.75 * K + d, 0.175, 0, Math.PI); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(t0, -2.75 * K - 0.08, L, 0.1); // snow on it
+    if (c === 'flower' && s >= 3) for (let i = 0; i < 6; i++) { const x = t0 + 0.4 + i * (L - 0.8) / 5; ctx.fillStyle = '#5d4a3a'; ctx.fillRect(x - 0.16, -0.45 * K, 0.32, 0.4 * K); ctx.fillStyle = ['#e0315a', '#f2c230', '#ff8fb0', '#e8e8f0', '#c0392b', '#9b59b6'][i]; ctx.beginPath(); ctx.arc(x, -0.6 * K, 0.22, 0, 7); ctx.fill(); }
+  });
+}
+export function poiBuilding(ctx, b, walls, s, emi, wallH) { // a small building that is all one place
+  const c = b.poi.c, col = FRONT_WALL[c] || '#e5e2dc', main = mainWall(walls), hk = wallH * K;
+  if (!emi) for (const w of walls) { if (w.inner) continue; ctx.fillStyle = shade(col, lightOf(w)); ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.lineTo(w.x2, w.y2 - hk); ctx.lineTo(w.x1, w.y1 - hk); ctx.closePath(); ctx.fill(); }
+  if (!main) return;
+  const L = main.L, word = b.poi.n && b.poi.n.length > 1 ? b.poi.n.toUpperCase() : POI_WORD[c];
+  if (c === 'wash') { // open bays with the cars inside and the mist of the jets, the blue band round the top
+    const n = Math.max(1, Math.min(6, Math.floor((L - 0.6) / 4.2))), bw = 3.3, g = (L - n * bw) / (n + 1);
+    onWall(ctx, main, () => {
+      for (let i = 0; i < n; i++) {
+        const x = g + i * (bw + g);
+        ctx.fillStyle = emi ? 'rgba(220,240,255,.85)' : '#2a333d'; ctx.fillRect(x, -3.2 * K, bw, 3.2 * K);
+        if (emi) continue;
+        ctx.fillStyle = '#3d4a57'; ctx.fillRect(x, -0.5 * K, bw, 0.5 * K); // the wet floor
+        if ((b.seed >>> i) & 1) { ctx.fillStyle = ['#b8463d', '#dfe3e8', '#3a5f9e', '#2b2f35'][(b.seed >>> (i + 3)) & 3]; ctx.fillRect(x + 0.35, -1.15 * K, bw - 0.7, 0.6 * K); ctx.fillRect(x + 0.8, -1.55 * K, bw - 1.6, 0.45 * K); ctx.fillStyle = '#111'; ctx.fillRect(x + 0.6, -0.6 * K, 0.5, 0.25); ctx.fillRect(x + bw - 1.1, -0.6 * K, 0.5, 0.25); if (i === 0) { ctx.fillStyle = 'rgba(215,238,255,.3)'; ctx.beginPath(); ctx.ellipse(x + bw / 2, -1.9 * K, bw * 0.3, 0.5, 0, 0, 7); ctx.fill(); } }
+      }
+      if (emi) { ctx.fillStyle = 'rgba(150,205,255,.95)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const wd = word.length > 14 ? POI_WORD.wash : word; textFit(ctx, wd, L * 0.8, 0.7, 800); ctx.fillText(wd, L / 2, -(wallH - 0.45) * K); }
+      if (!emi) { ctx.fillStyle = '#1f6fb5'; ctx.fillRect(0, -wallH * K, L, 0.9 * K); ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textFit(ctx, word.length > 14 ? POI_WORD.wash : word, L * 0.8, 0.7, 800); ctx.fillText(word.length > 14 ? POI_WORD.wash : word, L / 2, -(wallH - 0.45) * K); }
+    });
+    return;
+  }
+  if (c === 'sto') { // roller doors, the sign band, a stack of tyres
+    const n = Math.max(1, Math.min(5, Math.floor((L - 0.6) / 4))), dw = 3, g = (L - n * dw) / (n + 1);
+    onWall(ctx, main, () => {
+      if (!emi && s >= 3) { ctx.fillStyle = 'rgba(80,85,90,.18)'; for (let x = 0.3; x < L; x += 0.6) ctx.fillRect(x, -wallH * K, 0.05, wallH * K); }
+      for (let i = 0; i < n; i++) {
+        const x = g + i * (dw + g), open = ((b.seed >>> i) & 3) === 0;
+        if (emi) { if (open) { ctx.fillStyle = 'rgba(255,225,170,.8)'; ctx.fillRect(x, -3 * K, dw, 3 * K); } continue; }
+        ctx.fillStyle = open ? '#2a2f35' : '#d5d8dc'; ctx.fillRect(x, -3 * K, dw, 3 * K);
+        if (!open) { ctx.fillStyle = 'rgba(90,95,100,.35)'; for (let z = 0.25; z < 3; z += 0.25) ctx.fillRect(x, -z * K, dw, 0.04); }
+      }
+      if (!emi) { ctx.fillStyle = '#f2c230'; ctx.fillRect(0, -wallH * K, L, 0.85 * K); ctx.fillStyle = '#1d1f22'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const wd = word.length > 14 ? 'СТО' : word; textFit(ctx, wd, L * 0.8, 0.68, 900); ctx.fillText(wd, L / 2, -(wallH - 0.42) * K);
+        if (s >= 3) for (let k = 0; k < 4; k++) { ctx.fillStyle = '#1b1c1e'; ctx.beginPath(); ctx.ellipse(L - 0.7, -(0.15 + k * 0.22) * K, 0.42, 0.14, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#3a3c40'; ctx.beginPath(); ctx.ellipse(L - 0.7, -(0.15 + k * 0.22) * K - 0.03, 0.2, 0.06, 0, 0, 7); ctx.fill(); } }
+    });
+    return;
+  }
+  const t0 = Math.min(1, L * 0.08), t1 = L - t0;
+  storefront(ctx, main, t0, t1, c, b.seed, emi, s);
+  if (emi) onWall(ctx, main, () => { ctx.fillStyle = 'rgba(255,240,200,.95)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; textFit(ctx, word, Math.max(2, L - 0.4) - 0.5, 0.62, 800); ctx.fillText(word, L / 2, -(Math.min(wallH - 1.0, 2.95) + 0.43) * K); });
+  if (!emi) onWall(ctx, main, () => { const [a1] = AWN[c] ? AWN[c][b.seed % AWN[c].length] : ['#5d6b7a']; signBoard(ctx, L / 2, Math.min(wallH - 1.0, 2.95), word, c === 'fast' ? '#d8312a' : a1, c === 'fast' ? '#f2c230' : '#ffffff', Math.max(2, L - 0.4)); });
+}
+export function poiFront(ctx, b, walls, s, emi) { // a cafe on the ground floor of a block: its own stretch of glass and awning under the sign
+  const p = b.poi; if (!AWN[p.c] || s < 2) return;
+  let best = null, bd = 1e9, bt = 0;
+  for (const w of walls) {
+    if (w.inner || w.L < 5) continue;
+    const ux = (w.x2 - w.x1) / w.L, uy = (w.y2 - w.y1) / w.L; let t = (p.x - w.x1) * ux + (p.y - w.y1) * uy; t = Math.max(2.4, Math.min(w.L - 2.4, t));
+    const px = w.x1 + ux * t, py = w.y1 + uy * t, d = Math.hypot(px - p.x, py - p.y) - w.ny * 2;
+    if (d < bd) { bd = d; best = w; bt = t; }
+  }
+  if (!best || bd > 14) return;
+  best = fwd(best); if (best.rev) bt = best.L - bt;
+  storefront(ctx, best, bt - 2.2, bt + 2.2, p.c, b.seed, emi, s);
+}
+
 // ---------------------------------------------------------------- ATB: the grey shed with the blue band and the red logo
 export function drawAtb(ctx, b, walls, s, emi, wallH) {
   const hk = wallH * K;
