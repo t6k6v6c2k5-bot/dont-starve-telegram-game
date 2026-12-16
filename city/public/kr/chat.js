@@ -282,6 +282,7 @@ export class Chat {
     this.sending = true;
     try {
       const r = await this.api('/api/chat/send', { room: tab === 'dm' ? 'dm' : tab, to: tab === 'dm' ? to : undefined, text });
+      if (r.ok && tab !== 'dm') dispatchEvent(new CustomEvent('kr-quest', { detail: 'chat' }));
       if (!r.ok || r.d.msg?.id == null) { this.o.toast(ERR[r.d.error] || 'Не отправилось, попробуй ещё раз', 3000); this.o.buzz('err'); return; }
       if (tab === 'district' && this.district !== district) return;
       if (this.view === view && this.input.value.trim() === text) this.input.value = '';

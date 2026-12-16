@@ -152,20 +152,18 @@
   #ld-how { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(92vw, 380px); margin-top: 14px; animation: ldpop .35s ease-out; }
   #ld-how[hidden] { display: none; }
   .ld-h { grid-column: 1 / -1; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .6; }
-  .ld-m { height: auto !important; min-height: 0; white-space: normal; align-content: start; display: grid !important; justify-items: start; gap: 4px; padding: 14px 12px; border: 0; border-radius: 18px; background: rgba(28,33,70,.92); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14); color: #fff; font-family: inherit; text-align: left; cursor: pointer; }
-  .ld-m:active { transform: scale(.97); }
+  .ld-m { height: auto !important; min-height: 0; white-space: normal; align-content: start; display: grid !important; justify-items: start; gap: 4px; padding: 14px 12px; border: 0; border-radius: 18px; background: rgba(28,33,70,.92); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14); color: #fff; font-family: inherit; text-align: left; }
   .ld-m i { font-style: normal; font-size: 24px; }
   .ld-m b { font-size: 16px; font-weight: 900; }
   .ld-m span { font-size: 11.5px; line-height: 1.35; opacity: .72; font-weight: 500; }
-  .ld-m[data-m="wait"] { background: var(--acc); color: #161a30; box-shadow: 0 5px 0 #b9821c; }
-  .ld-m[data-m="wait"] span { opacity: .8; }
   .ld-tip { grid-column: 1 / -1; font-size: 11.5px; opacity: .6; font-weight: 600; margin-top: 2px; }
   .ld-osm { position: absolute; bottom: 8px; right: 10px; font-size: 9px; opacity: .5; }
   #dock { position: fixed; left: 50%; bottom: var(--bot); transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 3px; padding: 4px; border-radius: 20px; background: rgba(22,26,48,.9); box-shadow: 0 6px 22px rgba(22,26,48,.28); max-width: calc(100% - 16px); }
   #dock > * { position: static !important; inset: auto !important; transform: none !important; margin: 0 !important; height: 44px !important; min-width: 44px; width: auto !important; padding: 0 12px !important; border-radius: 15px !important; background: transparent !important; color: #fff !important; box-shadow: none !important; font-size: 13.5px !important; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   #dock > *:active { background: rgba(255,255,255,.1) !important; }
   #dock > #ctl-go { background: var(--acc) !important; color: #161a30 !important; }
-  #dock > #mebtn { background: rgba(255,255,255,.12) !important; max-width: 110px; }
+  #dock > #mebtn { background: rgba(255,255,255,.12) !important; max-width: 130px; }
+  #dock > #mebtn canvas { width: 14px !important; height: 27px !important; flex: none; }
   #dock > #mebtn #mebtn-t { overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 370px) { #dock > * { padding: 0 9px !important; font-size: 12.5px !important; } #dock > #snd { display: none !important; } }
   #news:empty { display: none; }
@@ -200,11 +198,11 @@
 <canvas id="c"></canvas>
 <div id="loading"><canvas id="ld-art" width="180" height="110"></canvas>
   <div class="ld-box"><div class="ld-t">Mini <b>KR</b></div><div class="ld-s">Кривой Рог в пикселях</div>
-    <div class="ld-bar"><i id="ld-fill"></i></div><div id="ld-msg">Загружаю игру…</div><button id="ld-go" hidden>Играть</button>
-    <div id="ld-how" hidden><div class="ld-h">Как играть</div>
-      <button class="ld-m" data-m="life"><i>👀</i><b>Наблюдать</b><span>Герой живёт сам: работа, магазин, друзья. Заглядывай и смотри, как он живёт</span></button>
-      <button class="ld-m" data-m="wait"><i>🎮</i><b>Управлять</b><span>Веди его сам: гуляй, езди на троллейбусе, копи на машину и катайся</span></button>
-      <div class="ld-tip">🪙 Монеты приходят каждый час · 📱 всё остальное — в телефоне</div></div></div>
+    <div class="ld-bar"><i id="ld-fill"></i></div><div id="ld-msg">Загружаю игру…</div><div id="ld-how" hidden><div class="ld-h">Как играть</div>
+      <div class="ld-m"><i>👀</i><b>Наблюдай</b><span>Герой живёт сам: работа, магазин, друзья</span></div>
+      <div class="ld-m"><i>🎮</i><b>Или веди сам</b><span>Гуляй, езди, выполняй задания за гривны</span></div>
+      <div class="ld-tip">₴ Зарплата каждый час · задания каждый день · 📱 всё остальное в телефоне</div></div>
+    <button id="ld-go" hidden>Играть</button></div>
   <div class="ld-osm">© OpenStreetMap</div></div>
 <script>
 // the splash: a winter evening in Kryvyi Rih - panel blocks with lit windows, the plant's chimneys, falling snow. Drawn at 180x110 and scaled up
@@ -311,7 +309,7 @@
   <div class="row"><span>Район</span><span id="card-district"></span></div>
   <div class="row" id="card-now-row" hidden><span>Сейчас</span><span id="card-now"></span></div>
   <div class="row" id="card-job-row"><span>Работа</span><span id="card-job"></span></div>
-  <div class="row" id="card-coins-row"><span>Монеты</span><span id="card-coins"></span></div>
+  <div class="row" id="card-coins-row"><span>Гривны</span><span id="card-coins"></span></div>
   <div class="row"><span>В городе</span><span id="card-days"></span></div>
   <div id="card-status"></div>
   <div class="actions"><a id="card-ig" class="btn" target="_blank" rel="noopener">Профиль в Instagram</a><button id="card-in" hidden>🏠 Зайти домой</button><button id="card-edit" hidden>Изменить внешность</button><button id="card-move" hidden>Переехать</button></div>

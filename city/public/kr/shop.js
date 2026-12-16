@@ -241,10 +241,10 @@ export class ShopScene {
   update(msg) {
     if (msg) this.status.textContent = msg;
     const n = this.bag.length, total = this.bag.reduce((sum, g) => sum + g.price, 0);
-    this.cart.textContent = '🛒 ' + n + ' · ' + total + ' 🪙' + (n ? ' ↶' : '');
+    this.cart.textContent = '🛒 ' + n + ' · ' + total + ' ₴' + (n ? ' ↶' : '');
     this.cart.disabled = !n || this.busy;
     this.cart.title = n ? 'Убрать ' + this.bag[n - 1].name : 'Корзина пуста';
-    this.balance.textContent = '🪙 ' + (this.coins ?? '—');
+    this.balance.textContent = '₴ ' + (this.coins ?? '—');
     this.pay.hidden = !this.till || !n; this.pay.disabled = !!this.busy;
   }
   tap(px, py) {
@@ -258,7 +258,7 @@ export class ShopScene {
     const a = this.av, path = pathIn(this.p, [Math.round(a.x), Math.round(a.y)], [x, y]);
     if (!path.length) return;
     this.path = path; this.index = 0; this.target = f; this.till = false;
-    this.update(f?.goods ? f.goods.name + ' · ' + f.goods.price + ' 🪙' : 'Иду…');
+    this.update(f?.goods ? f.goods.name + ' · ' + f.goods.price + ' ₴' : 'Иду…');
   }
   frame(now) {
     const dt = Math.min(90, now - this.last);
@@ -312,14 +312,14 @@ export class ShopScene {
     const r = await this.o.api('/api/shop/buy', { items: this.bag.map(g => g.id) });
     this.busy = false;
     if (!this.p) return;
-    if (r.ok) this.coins = r.d.coins;
+    if (r.ok) { this.coins = r.d.coins; dispatchEvent(new CustomEvent('kr-quest', { detail: 'shop' })); dispatchEvent(new CustomEvent('kr-coins', { detail: r.d.coins })); }
     if (p !== this.p) return this.update();
     if (r.ok) {
       this.bag.length = 0; this.o.buzz('ok'); this.update('Оплачено! Спасибо за покупку');
     } else {
       const d = r.d;
       this.o.buzz('err');
-      this.update(d.error === 'coins' ? 'Не хватает ' + d.need + ' 🪙 · +12 🪙 в час' : d.error === 'daily' ? 'Лимит · 3 покупки за сутки'
+      this.update(d.error === 'coins' ? 'Не хватает ' + d.need + ' ₴ · +12 ₴ в час' : d.error === 'daily' ? 'Лимит · 3 покупки за сутки'
         : r.status === 429 ? 'Повтори через ' + Math.ceil(d.retryAfter / 1000) + ' с'
         : r.status === 401 ? 'Открой игру в Telegram' : r.status === 403 || r.status === 404 ? 'Сначала заселись' : 'Не удалось оплатить');
     }

@@ -117,7 +117,7 @@ export function show(r, mine) {
   chips.appendChild(chip('📍', $('card-home').textContent));
   chips.appendChild(chip('🗺', $('card-district').textContent));
   if (!$('card-job-row').hidden) chips.appendChild(chip('💼', $('card-job').textContent));
-  if (!$('card-coins-row').hidden) chips.appendChild(chip('🪙', $('card-coins').textContent));
+  if (!$('card-coins-row').hidden) chips.appendChild(chip('₴', $('card-coins').textContent));
   const days = $('card-days').textContent; chips.appendChild(chip('🗓', days === 'новосёл' ? 'новосёл' : 'в городе ' + days));
   face.getContext('2d').clearRect(0, 0, 32, 32);
   if (look) portrait();

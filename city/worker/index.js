@@ -7,6 +7,7 @@ import { postPos, postOuting, getPresence, carOf, adminCar, arrivalsCron, ensure
 import { kyivOffset } from '../public/kr/schedule.js';
 import { homeRoute } from './home.js';
 import { shopRoute } from './shop.js';
+import { questRoute } from './quest.js'; // daily tasks paid in hryvnias
 import { flatRoute, salary } from './flat.js';
 import { visitRoute } from './visit.js'; // going to see another player at home
 import { lifeRoute, lifeCallback, lifeCron, ensureLife } from './chat.js'; // chat, hangouts, needs
@@ -644,6 +645,7 @@ export default {
       if (url.pathname === '/api/social/ignore' && request.method === 'POST') return await socialIgnore(request, env);
       if (url.pathname === '/api/social/prefs' && request.method === 'POST') return await socialPrefs(request, env);
       if (url.pathname === '/api/home/act' && request.method === 'POST') { await ensurePlayers(env.DB); return await homeRoute(request, env, LIFE_H); }
+      if (url.pathname === '/api/quest' && request.method === 'POST') { await ensurePlayers(env.DB); return await questRoute(request, env, LIFE_H); }
       if (url.pathname === '/api/shop/buy' && request.method === 'POST') { await ensurePlayers(env.DB); return await shopRoute(request, env, LIFE_H); }
       if ((url.pathname.startsWith('/api/flat/') || url.pathname.startsWith('/api/car/')) && request.method === 'POST') { await ensurePlayers(env.DB); return await flatRoute(request, env, url.pathname, LIFE_H); }
       if (url.pathname.startsWith('/api/visit/') && request.method === 'POST') { await ensurePlayers(env.DB); await ensureSocial(env.DB); await ensurePresence(env.DB); await ensureLife(env.DB); return await visitRoute(request, env, ctx, url.pathname, LIFE_H); }

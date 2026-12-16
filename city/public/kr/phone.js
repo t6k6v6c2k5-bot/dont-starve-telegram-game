@@ -96,16 +96,16 @@ export class Phone {
     const { models, car, coins } = r.d;
     const current = models.find(m => m.model === car?.model);
     const credit = current ? Math.floor(current.price * 0.4) : 0;
-    panel.innerHTML = `<b>🪙 ${coins}</b><div class="note">Зарплата жителя — +12 🪙 каждый час (до 5000).</div><div class="note">${current
-      ? `Примем в зачёт «${esc(current.name)}» за 40% цены — ${credit} 🪙.`
+    panel.innerHTML = `<b>₴ ${coins}</b><div class="note">Зарплата жителя — +12 ₴ каждый час (до 5000).</div><div class="note">${current
+      ? `Примем в зачёт «${esc(current.name)}» за 40% цены — ${credit} ₴.`
       : 'От дешёвых к дорогим. Доставим к подъезду.'}</div>` + models.map(m => {
       const cost = m.price - credit, refund = Math.min(-cost, 5000 - coins);
-      const label = cost > coins ? `Не хватает ${cost - coins} 🪙` : cost > 0 ? `Купить за ${cost} 🪙`
-        : refund ? `Купить · вернём ${refund} 🪙` : 'Купить без доплаты';
+      const label = cost > coins ? `Не хватает ${cost - coins} ₴` : cost > 0 ? `Купить за ${cost} ₴`
+        : refund ? `Купить · вернём ${refund} ₴` : 'Купить без доплаты';
       const color = m === current && m.cols.includes(car.col) ? car.col : m.cols[0];
-      return `<div class="offer"><b>🚗 ${esc(m.name)}${m === current ? ' · твоя' : ''}</b> · ${m.price} 🪙
+      return `<div class="offer"><b>🚗 ${esc(m.name)}${m === current ? ' · твоя' : ''}</b> · ${m.price} ₴
         <div class="paint">${m.cols.map(col => `<button data-col="${col}" style="background:${col}" aria-label="Цвет ${col}" aria-pressed="${col === color}"></button>`).join('')}</div>
-        ${refund < -cost ? '<div class="note">В кошельке поместится до 5000 🪙.</div>' : ''}
+        ${refund < -cost ? '<div class="note">В кошельке поместится до 5000 ₴.</div>' : ''}
         <button class="it on" data-model="${m.model}" ${cost > coins ? 'disabled' : ''}>${label}</button></div>`;
     }).join('');
     panel.onclick = e => {
@@ -132,7 +132,7 @@ export class Phone {
       o.toast('🚗 Машина ждёт у подъезда');
       o.carBought?.(d.coins);
     } else {
-      const messages = { coins: `Не хватает ${d.need} 🪙`, spot: 'Нужна стоянка в пределах 80 м от подъезда',
+      const messages = { coins: `Не хватает ${d.need} ₴`, spot: 'Нужна стоянка в пределах 80 м от подъезда',
         daily: 'Можно купить только 3 машины за 24 часа', 'too often': 'Подожди 10 секунд между покупками',
         stale: 'Машина изменилась. Проверь условия обмена' };
       o.toast(messages[d.error] || 'Не удалось подтвердить покупку. Проверь баланс');

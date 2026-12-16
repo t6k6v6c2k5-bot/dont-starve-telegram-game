@@ -27,7 +27,8 @@ import { Social } from './kr/social.js';
 import { flushBubbles, reserveRect } from './kr/bubbles.js';
 import { Chat } from './kr/chat.js';
 import { Hangouts } from './kr/hangout.js';
-import { Phone, LEAVE_KEY } from './kr/phone.js';
+import { Phone } from './kr/phone.js';
+import { Quests } from './kr/quests.js';
 import { ShopScene } from './kr/shop.js';
 import { HomeScene } from './kr/home.js';
 import { FlatEditor } from './kr/flatedit.js';
@@ -1265,7 +1266,8 @@ function visitPlayer(name) {
 const control = new Control({ life, cam, canvas, toast, buzz, api, phone: () => phone, house: p => houseAt(p), bldInfo: b => { const L = homesByBld.get(b.id) || [], my = me.player && me.player.name; let mine = false, players = 0; for (const { r } of L) if (r.tg) { if (r.n === my) mine = true; else players++; } return { mine, players }; }, enterShop: B => shopScene.open(B), enterHome: () => phone.o.enterHome(), intercom: B => intercom(B), openCars: () => phone.open('cars'), unwatch: () => stopWatch(), syncBack: () => syncBack(), me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
 const phone = new Phone({ syncBack, atHome: () => visit.atHome(), toCity: () => homeScene.close(true), ctl: () => control, chat, mine: openMine, editLook: () => { if (me.player) openEditor(); else openJoin(); }, kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, buzz, toast, home: () => (me.player && me.player.home) || null, flyHome: () => { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); const h = r && r.home; if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 4.5), 1400); }, enterHome: () => goInside(), unread: () => chat.unread || 0, api,
   parkSpot: () => { const h = myHome(); if (!h) return null; const k = parkSpot(h.ex, h.ey, 70, true) || parkSpot(h.ex, h.ey, 70); if (k && Math.hypot(k.x - h.ex, k.y - h.ey) < 78) return { x: k.x, y: k.y, dx: k.dx, dy: k.dy }; const nx = h.nx || 0, ny = h.ny || 1; return { x: h.ex + nx * 7, y: h.ey + ny * 7, dx: -ny, dy: nx }; }, // the yard by my entrance (kr/drive.js); if its streets are not loaded, just out front
-  carBought: async coins => { if (athome && Number.isInteger(homeScene.opt.coins)) homeScene.opt.coins = coins; control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; const h = myHome(); if (h && !athome) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
+  carBought: async coins => { if (athome && Number.isInteger(homeScene.opt.coins)) homeScene.opt.coins = coins; control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; quests.load(); const h = myHome(); if (h && !athome) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
+const quests = new Quests({ api, toast, buzz, ctl: () => control, atHome: () => athome, mine: () => !!(me.player && me.player.home) });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, mine: openMine, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 const flatEditor = new FlatEditor({ api, toast, saved: patch => { const v = me.player && flatInfo.get(me.player.name); if (v && v.d !== 'wait') v.d = { patch, month: v.d.month }; } }); // my card shows the flat as I furnish it
 const shopScene = new ShopScene({ api, buzz, look: control.o.look, night: nightAmount, changed: open => {
@@ -1351,7 +1353,7 @@ async function loadMe() {
   if (me.conf.tg && inTg()) { const r = await api('/api/me'); if (r.ok) { me.member = !!r.d.member; me.player = r.d.player; me.channel = r.d.channel; me.car = r.d.car || null; } }
   me.channel = me.channel || me.conf.channel;
   updateMeBtn(); $('mebtn').hidden = VIDEO || TIMELAPSE; phone.show(!VIDEO && !TIMELAPSE && !BAKE);
-  social.start(); syncPois(); focusMe(); if (!VIDEO && !TIMELAPSE) { chat.start(); hangouts.start(); }
+  social.start(); syncPois(); focusMe(); quests.load(); if (!VIDEO && !TIMELAPSE) { chat.start(); hangouts.start(); }
 }
 // the places near my home (kr/routine.js) go to the server once, so its cron knows where I go and whom I meet
 async function syncPois() {
@@ -1609,23 +1611,18 @@ if (!TIMELAPSE && !BAKE) {
   else if (!params.get('z')) cam.z = 3.2;
   if (!DEMO) setInterval(() => { if (appVisible()) loadState(); }, 60000);
 }
-let playAs = null; // the splash's choice: 'life' (watch the character live) or 'wait' (take it in hand)
 if (!BAKE && !VIDEO && !TIMELAPSE) { // the splash stays up while the city round the first view is baked, so it opens ready
-  const meP = loadMe(); // who I am, while the city bakes: the splash then offers the right start
+  const meP = loadMe(); // who I am, while the city bakes
   LD.set(70, 'Строю город вокруг…'); const tick = setInterval(() => LD.set(Math.min(96, LD.p + 2)), 300);
   await Promise.race([Promise.all([renderReady(7000), vehP, meP]), new Promise(r => setTimeout(r, 9000))]); clearInterval(tick);
   LD.set(100, '');
   if (tg && tg.initData) {
-    $('ld-msg').hidden = true;
-    const mine = me.player && me.player.home, how = $('ld-how'), b = $('ld-go');
-    if (mine) how.hidden = false; else { b.hidden = false; b.textContent = me.player ? 'Выбрать дом' : 'Играть'; }
-    playAs = await new Promise(r => { b.addEventListener('click', () => r(null), { once: true }); how.addEventListener('click', e => { const m = e.target.closest('.ld-m'); if (m) r(m.dataset.m); }); });
+    $('ld-msg').hidden = true; $('ld-how').hidden = false;
+    const b = $('ld-go'); b.hidden = false; b.textContent = me.player && !me.player.home ? 'Выбрать дом' : 'Играть';
+    await new Promise(r => b.addEventListener('click', r, { once: true }));
     try { tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light'); } catch (e) {}
-    if (playAs) try { localStorage.setItem(LEAVE_KEY, playAs); } catch (e) { /* private mode */ }
   }
   const L = $('loading'); L.classList.add('out'); setTimeout(() => L.remove(), 500);
-  if (playAs === 'wait') setTimeout(() => { if (!control.active && me.player && me.player.home) control.start(); }, 350); // straight into the character's shoes
-  else if (playAs === 'life') toast('👀 Герой живёт сам — нажми на него, чтобы узнать, чем он занят', 4500);
 } else $('loading').remove();
 scheduleFrame();
 onAppVisibility(() => { homeScene.visible(appVisible()); if (appVisible()) { last = performance.now(); scheduleFrame(); } });
