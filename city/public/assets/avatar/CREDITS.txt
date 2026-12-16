@@ -1,0 +1,40 @@
+Player characters are built from MakeHuman assets (www.makehumancommunity.org): the base body, skins, eyes,
+eyebrows, eyelashes and hair from the MakeHuman system assets (CC0), clothes from the MakeHuman community asset
+repository. CC0 assets need no attribution; the CC-BY ones are by:
+
+  Elvs Canadian Airforce Jacket Vintage~Male — Elvaerwyn (CC-BY)
+  Elvs Hooded Sweat Jacket1 — Elvaerwyn (CC-BY)
+  Elvs Ladies winter scarf 1 OC — Elvaerwyn (CC-BY)
+  Elvs Male Trench Coat1 — Elvaerwyn (CC-BY)
+  Elvs male flat cap1 — Elvaerwyn (CC-BY)
+  Elvs slouchy beanie1 — Elvaerwyn (CC-BY)
+  Elvs winter puffer jacket ladies1 — Elvaerwyn (CC-BY)
+  Elvs winter puffer pant Ladies1 — Elvaerwyn (CC-BY)
+  ushanka — JALdMIC (CC-BY)
+  F Coat Duffle — Mindfront (CC-BY)
+  F Trousers 01 — Mindfront (CC-BY)
+  Knitted Hat 01 — Mindfront (CC-BY)
+  Knitted Sweater 01 — Mindfront (CC-BY)
+  M Trousers 01 — Mindfront (CC-BY)
+  Sherpa Hat — Mindfront (CC-BY)
+  Fur Boots — Umongus (CC-BY)
+  Snapback Cap — WojackOWL (CC-BY)
+  Sneakers — culturalibre (CC-BY)
+  Denim Jacket — punkduck (CC-BY)
+  Motorcycle Jacket — punkduck (CC-BY)
+  Tight jeans (female) — punkduck (CC-BY)
+  Winter boots — punkduck (CC-BY)
+  Winter coat — punkduck (CC-BY)
+  male classic jeans — punkduck (CC-BY)
+  Cargo Pants — Cortu (CC0)
+  Ankle Boots Female — MargaretToigo (CC0)
+  Ankle Boots Male — MargaretToigo (CC0)
+  Vietnam Military Jacket — MrGreaterThan (CC0)
+  Male boots — culturalibre (CC0)
+  Jacket_T01 — el_toba (CC0)
+  Casual Pants — green_tomato (CC0)
+  Jogging_Pants_2 — joachip (CC0)
+  scarf — jujube (CC0)
+
+Licences: CC-BY 4.0 https://creativecommons.org/licenses/by/4.0/ ; CC0 https://creativecommons.org/publicdomain/zero/1.0/
+The characters were rendered with Blender and the MPFB add-on; neither is included here.

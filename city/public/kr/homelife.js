@@ -4,8 +4,10 @@
 // blanket, behind the shower curtain. Coordinates: cells of 0.5 m; a figure's feet are at ((x+0.5)*S, (y+0.8)*S).
 import { CATALOG } from './interior.js';
 import { drawAvatar } from './avatar.js';
+import { drawHomeAvatar } from './avatar3d.js';
 
 export const S = 12;
+const UPM = 24, ZK = UPM * 0.8;                 // the scene's art px per metre on the floor / per metre up
 const LEG = 11;                                   // hips to feet of the 12.5-scale figure, hidden when it sits
 export const sizeOf = it => { const c = CATALOG[it[0]]; return it[3] % 2 ? [c.h, c.w] : [c.w, c.h]; };
 const centre = it => { const [w, h] = sizeOf(it); return [(it[1] + w / 2) * S, (it[2] + h / 2) * S]; };
@@ -35,7 +37,8 @@ export function seatsOf(it) {
 // a figure: { x, y, dir, step, pose, look, ... } drawn into g (scene art pixels)
 export function drawFigure(g, f, look, t, opt = {}) {
   const x = (f.x + 0.5) * S, y = (f.y + 0.8) * S, pose = f.pose || 'stand';
-  if (pose === 'sit') {
+  if (pose !== 'shower' && fig3d(g, f, look, x, y, pose, t, opt)) { /* the rendered figure */ }
+  else if (pose === 'sit') {
     g.save(); g.beginPath(); g.rect(x - 30, y - 80, 60, 81); g.clip();
     drawAvatar(g, x, y + LEG, look, f.dir, 0, 12.5);
     g.restore();
@@ -52,8 +55,8 @@ export function drawFigure(g, f, look, t, opt = {}) {
     const hx = f.side ? x - 30 : x + 6, hy = f.side ? y - 6 : y - 36; // above the head on the pillow
     if (opt.zzz) for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; g.globalAlpha = 1 - k; g.fillStyle = '#e9f0ff'; g.font = `bold ${7 + i * 2}px system-ui`; g.fillText('z', hx + k * 10 + i * 3, hy - k * 18 - i * 4); g.globalAlpha = 1; }
   } else if (pose === 'shower') {
-    drawAvatar(g, x, y, look, f.dir, 0, 12.5);
-    g.fillStyle = '#def4f3'; g.fillRect(Math.round(x - 17), Math.round(y - 9), 34, 10); g.fillStyle = '#9fc3c6'; g.fillRect(Math.round(x - 17), Math.round(y - 9), 34, 2); // the bath's rim over the legs
+    if (!drawHomeAvatar(g, x, y, look, f.dir, 'stand', 0, UPM)) drawAvatar(g, x, y, look, f.dir, 0, 12.5);
+    g.fillStyle = '#def4f3'; g.fillRect(Math.round(x - 17), Math.round(y - 9), 34, 14); g.fillStyle = '#9fc3c6'; g.fillRect(Math.round(x - 17), Math.round(y - 9), 34, 2); // the bath's rim over the legs
     g.fillStyle = '#5d6b78'; g.fillRect(Math.round(x + 9), Math.round(y - 50), 2, 8); g.fillRect(Math.round(x + 3), Math.round(y - 50), 8, 2); // the shower head
     g.fillStyle = 'rgba(160,215,240,.85)'; for (let i = 0; i < 9; i++) { const k = (t * 2.2 + i * 0.37) % 1; g.fillRect(Math.round(x - 1 + ((i * 5) % 11) - 4), Math.round(y - 46 + k * 34), 1, 3); }
     g.fillStyle = 'rgba(190,225,245,.42)'; g.fillRect(Math.round(x - 17), Math.round(y - 52), 34, 43); // the curtain
@@ -62,6 +65,26 @@ export function drawFigure(g, f, look, t, opt = {}) {
     for (let i = 0; i < 3; i++) { const k = (t * 0.4 + i / 3) % 1; g.globalAlpha = 0.5 * (1 - k); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x - 8 + i * 8, y - 50 - k * 14, 3 + k * 5, 0, 7); g.fill(); g.globalAlpha = 1; }
   } else drawAvatar(g, x, y, look, f.dir, f.step, 12.5);
   if (f.carry && pose !== 'lie' && pose !== 'shower') holding(g, f.carry, x + (f.dir === 'left' ? -6 : 6), y - (pose === 'sit' ? 9 : 19), t);
+}
+// the figure pre-rendered from the 3D human (kr/avatar3d.js); false while its parts load (the old figure stands in)
+function fig3d(g, f, look, x, y, pose, t, opt) {
+  if (pose === 'sit') {
+    return drawHomeAvatar(g, x, y + 0.5 * ZK, look, f.dir, 'sit', 0, UPM);
+  }
+  if (pose === 'lie') {
+    // on the mattress: the hips a metre from the pillow, the blanket from the chest down
+    const hx = f.side ? x - 6 : x, hy = f.side ? y - 4 : y - 14;
+    if (!drawHomeAvatar(g, hx, hy, look, f.side ? 'left' : 'down', 'lie', 0, UPM)) return false;
+    g.fillStyle = f.blanket || '#688bb3';
+    const B = f.side ? [hx - 9, hy - 13, 33, 15] : [hx - 13, hy - 13, 26, 27];
+    g.fillRect(Math.round(B[0]), Math.round(B[1]), B[2], B[3]);
+    g.fillStyle = 'rgba(255,255,255,.35)'; f.side ? g.fillRect(Math.round(B[0]), Math.round(B[1]), 3, B[3]) : g.fillRect(Math.round(B[0]), Math.round(B[1]), B[2], 3);
+    const zx = f.side ? x - 30 : x + 6, zy = f.side ? y - 10 : y - 40;
+    if (opt.zzz) for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; g.globalAlpha = 1 - k; g.fillStyle = '#e9f0ff'; g.font = `bold ${7 + i * 2}px system-ui`; g.fillText('z', zx + k * 10 + i * 3, zy - k * 18 - i * 4); g.globalAlpha = 1; }
+    return true;
+  }
+  const walk = f.step > 0;
+  return drawHomeAvatar(g, x, y, look, f.dir, walk ? 'walk' : 'stand', f.walked != null ? f.walked / 3 : t * 1.4, UPM);
 }
 function holding(g, what, x, y, t) {
   x = Math.round(x); y = Math.round(y);

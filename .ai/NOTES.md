@@ -21,3 +21,7 @@
 - Car dealers: `kr/dealers.js` (real OSM shop=car buildings → `b.dealer`, forecourt cars `kind:'car', clean:1, real:true`); menu "🚗 Выбрать машину" → `phone.open('cars')`; `/api/car/shop|buy`.
 - ATB: `/api/shop/buy` (`worker/shop.js`, catalogue `kr/groceries.js`, server prices); food purchase → needs event in chat.js loadEvents.
 - `tools/deploy.sh` retries `wrangler deploy` 4 times (the API answers 500 now and then).
+- Аватары v2 (look.av.v=2): MakeHuman-тело (м/ж) + одежда из сообщества MakeHuman, рендер в Blender+MPFB (`tools/build_avatar_mh.py`,
+  каталог `tools/avatar_cat.py`, упаковка `tools/pack_avatar.py` → `public/assets/avatar/<p|m|h>/<part>@<sex>.webp` + `_d.png` 16-бит глубина).
+  p — редактор, m — карта, h — квартира (ходьба/сидит/лежит). Blender, MPFB (GPL) и сырые ассеты НЕ коммитим; авторы CC-BY — в `assets/avatar/CREDITS.txt`.
+  Новые вещи: дописать в CAT, отрендерить только их (`blender -b --python tools/build_avatar_mh.py -- m top_x`), затем pack.
