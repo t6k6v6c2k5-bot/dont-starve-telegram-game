@@ -733,7 +733,19 @@ export function drawRoomOnWall(ctx, img, h, camMatrix) {
 
 // ---------------------------------------------------------------- pigeon flocks
 // A flock pecks on the snow, takes off all at once, circles over the yard and lands somewhere else in view.
-export function stepFlocks(life, dt, v, z, night) {
+// open ground for a flock: no house on the spot, none in front of it tall enough to hide it (the facade is drawn over
+// the birds otherwise), and not the carriageway
+function flockSpot(v, bldAt, cx0, cy0) {
+  const clear = (x, y) => { if (bldAt(x, y) || onCarriageway(x, y, 1)) return false;
+    for (let d = 1.5; d < 30; d += 1.5) { const b = bldAt(x, y + d); if (b && (b.h || 9) * K > d - 1) return false; }
+    return true; };
+  for (let k = 0; k < 10; k++) {
+    const x = k || cx0 == null ? v.x0 + (0.12 + Math.random() * 0.76) * (v.x1 - v.x0) : cx0, y = k || cy0 == null ? v.y0 + (0.12 + Math.random() * 0.76) * (v.y1 - v.y0) : cy0;
+    if (clear(x, y) && clear(x - 2, y) && clear(x + 2, y) && clear(x, y + 1.3) && clear(x, y - 1.3)) return [x, y];
+  }
+  return null;
+}
+export function stepFlocks(life, dt, v, z, night, bldAt) {
   const fl = life.flocks || (life.flocks = []);
   const want = z >= 3 && night < 0.5 ? Math.min(3, 1 + Math.floor((v.x1 - v.x0) * (v.y1 - v.y0) / 40000)) : 0;
   const inV = (x, y, m) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
@@ -746,7 +758,8 @@ export function stepFlocks(life, dt, v, z, night) {
     else if (++distant > 3) fl.splice(i, 1);
   }
   while (nearby++ < want) {
-    const cx = v.x0 + Math.random() * (v.x1 - v.x0), cy = v.y0 + Math.random() * (v.y1 - v.y0), n = 7 + (Math.random() * 9 | 0);
+    const sp = flockSpot(v, bldAt); if (!sp) break;
+    const [cx, cy] = sp, n = 7 + (Math.random() * 9 | 0);
     const birds = []; for (let k = 0; k < n; k++) birds.push({ ox: (Math.random() - 0.5) * 4, oy: (Math.random() - 0.5) * 2.5, x: cx, y: cy, z: 0, ph: Math.random() * 6, face: Math.random() < 0.5, peck: Math.random() * 3 });
     for (const b of birds) { b.x = cx + b.ox; b.y = cy + b.oy; }
     fl.push({ cx, cy, st: 'ground', t: 4 + Math.random() * 12, ang: Math.random() * 6.28, R: 10 + Math.random() * 12, H: 7 + Math.random() * 6, birds, tx: cx, ty: cy });
@@ -758,9 +771,8 @@ export function stepFlocks(life, dt, v, z, night) {
     f.t -= elapsed;
     if (f.st === 'ground' && f.t <= 0) { f.st = 'fly'; f.t = 8 + Math.random() * 12; }
     else if (f.st === 'fly' && f.t <= 0) {
-      f.st = 'land';
-      f.tx = far || f.remote ? f.cx : v.x0 + (0.15 + Math.random() * 0.7) * (v.x1 - v.x0);
-      f.ty = far || f.remote ? f.cy : v.y0 + (0.15 + Math.random() * 0.7) * (v.y1 - v.y0);
+      const sp = far || f.remote ? [f.cx, f.cy] : flockSpot(v, bldAt);
+      if (sp) { f.st = 'land'; f.tx = sp[0]; f.ty = sp[1]; } else f.t = 3; // nowhere open in sight: another round
     }
     if (f.st === 'fly') { f.ang += elapsed * 0.55; }
     for (const b of f.birds) {

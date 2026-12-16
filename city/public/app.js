@@ -479,6 +479,7 @@ function drawHouseSide() {
 }
 addEventListener('resize', () => { if (house) drawHouseSide(); });
 swipeClose($('hcard'), () => closeHouse());
+function bldAt(x, y) { for (const [i, j] of tilesIn(x - 40, y - 40, x + 40, y + 40)) { const t = getTile(i, j); if (t) for (const b of t.blds) if (x > b.bb[0] - 0.5 && x < b.bb[2] + 0.5 && y > b.bb[1] - 0.5 && y < b.bb[3] + 0.5 && pointInRing(b.rings[0], x, y)) return b; } return null; } // the house standing on this spot (the loaded view)
 function closeHouse() { cardRequest++; house = null; $('hcard').hidden = true; $('hcard-settle').hidden = true; syncBack(); }
 function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; let open = !$('join').hidden || !$('hcard').hidden || !$('card').hidden; try { const cs = document.getElementById('ctl-sheet'); open = open || (cs && !cs.hidden && control.mode !== 'ride' && control.mode !== 'board') || chat.isOpen() || avatarEditorOpen() || phone.isOpen() || homeScene.isOpen() || shopScene.isOpen() || !!visit.panel || !!visit.ask; } catch (e) { /* before the chat and the walk exist */ } if (open !== tg.BackButton.isVisible) open ? tg.BackButton.show() : tg.BackButton.hide(); }
 function buzz(kind = 'light') { try { const hf = tg && tg.initData && tg.HapticFeedback; if (!hf) return; kind === 'ok' ? hf.notificationOccurred('success') : kind === 'err' ? hf.notificationOccurred('error') : kind === 'sel' ? hf.selectionChanged() : hf.impactOccurred(kind); } catch (e) {} }
@@ -774,7 +775,7 @@ function frame(now) {
   const tilesV = z >= VEC_MIN ? tilesIn(v.x0 - 20, v.y0 - 10, v.x1 + 20, v.y1 + 140).map(([i, j]) => getTile(i, j)).filter(Boolean) : [];
   const inV = (x, y, m = 6) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
   const ctrlSeen = new Set();
-  if (z >= 3) stepDogs(life, dt, v, z, night, (x, y) => tilesV.some(t => t.blds.some(b => x > b.bb[0] - 0.5 && x < b.bb[2] + 0.5 && y > b.bb[1] - 0.5 && y < b.bb[3] + 0.5 && pointInRing(b.rings[0], x, y))));
+  if (z >= 3) stepDogs(life, dt, v, z, night, bldAt);
   if (s >= 4 && z >= VEC_MIN) {
     for (const t of tilesV) {
       for (const b of t.blds) {
@@ -930,7 +931,7 @@ function frame(now) {
     }
     ctx.stroke();
   }
-  stepFlocks(life, dt, v, z, night); drawFlocks(ctx, life, time);
+  stepFlocks(life, dt, v, z, night, bldAt); drawFlocks(ctx, life, time);
   for (const p of life.fx) drawFx(ctx, p);
   for (const [x, y, zz, big] of smokeSrc) life.emitSmoke(x, y, zz, big, dt);
   for (const sm of life.smoke) if (inV(sm.x, sm.y - sm.z * K, 60)) drawSmoke(ctx, sm);
