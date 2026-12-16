@@ -136,8 +136,20 @@
 
   #toast { left: 50%; top: calc(var(--top) + 56px); width: max-content; max-width: min(92vw, 380px); box-sizing: border-box; text-align: center; transform: translateX(-50%); padding: 9px 14px; font-weight: 600; font-size: 13.5px; line-height: 1.35; border-radius: 16px; background: var(--ink); color: #fff; border: 0; }
   #toast.tap { cursor: pointer; pointer-events: auto; box-shadow: 0 0 0 2px #ffd200; }
-  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #161a30; color: #fff; font-weight: 700; font-size: 15px; letter-spacing: .3px; }
-  #loading::before { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 3px; background: var(--acc); box-shadow: 0 0 24px rgba(255,196,70,.9); transform: translateY(-34px); animation: blink 1.6s ease-in-out infinite; }
+  #loading { position: fixed; inset: 0; z-index: 100; background: #141936; color: #fff; overflow: hidden; transition: opacity .45s; }
+  #loading.out { opacity: 0; pointer-events: none; }
+  #ld-art { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 62%; object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; }
+  .ld-box { position: absolute; left: 0; right: 0; top: 16%; display: grid; justify-items: center; gap: 8px; text-align: center; }
+  .ld-t { font-weight: 900; font-size: 44px; letter-spacing: 1px; text-shadow: 0 4px 0 #0a0d20, 0 0 26px rgba(255,196,70,.45); }
+  .ld-t b { color: var(--acc); }
+  .ld-s { font-size: 14px; font-weight: 600; opacity: .75; }
+  .ld-bar { width: min(62vw, 260px); height: 10px; margin-top: 18px; border-radius: 6px; background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 2px rgba(255,255,255,.08); overflow: hidden; }
+  .ld-bar i { display: block; height: 100%; width: 4%; border-radius: 6px; background: linear-gradient(90deg, #ffb52e, #ffd77a); transition: width .35s; }
+  #ld-msg { font-size: 12.5px; font-weight: 600; opacity: .7; min-height: 16px; }
+  #ld-go { margin-top: 14px; padding: 14px 46px; border: 0; border-radius: 18px; background: var(--acc); color: #161a30; font-family: inherit; font-weight: 900; font-size: 19px; line-height: 1; box-shadow: 0 5px 0 #b9821c, 0 0 30px rgba(255,196,70,.4); cursor: pointer; animation: ldpop .35s ease-out; }
+  #ld-go:active { transform: translateY(3px); box-shadow: 0 2px 0 #b9821c; }
+  @keyframes ldpop { from { transform: scale(.7); opacity: 0; } }
+  .ld-osm { position: absolute; bottom: 8px; right: 10px; font-size: 9px; opacity: .5; }
   @keyframes blink { 50% { opacity: .25; } }
   #osm { position: fixed; right: 62px; bottom: calc(var(--bot) + 40px); font-size: 9px; color: rgba(22,26,48,.55); text-decoration: none; }
   body.video #osm { display: none; }
@@ -159,7 +171,43 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="loading">Mini KR</div>
+<div id="loading"><canvas id="ld-art" width="180" height="110"></canvas>
+  <div class="ld-box"><div class="ld-t">Mini <b>KR</b></div><div class="ld-s">Кривой Рог в пикселях</div>
+    <div class="ld-bar"><i id="ld-fill"></i></div><div id="ld-msg">Загружаю игру…</div><button id="ld-go" hidden>Играть</button></div>
+  <div class="ld-osm">© OpenStreetMap</div></div>
+<script>
+// the splash: a winter evening in Kryvyi Rih - panel blocks with lit windows, the plant's chimneys, falling snow. Drawn at 180x110 and scaled up
+(function () {
+  const c = document.getElementById('ld-art'), x = c.getContext('2d'), H = 110, W = Math.max(80, Math.min(240, Math.round(H * innerWidth / (innerHeight * 0.62)))); c.width = W; let s = 9;
+  const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const blds = []; for (let px = -4; px < W;) { const w = 14 + Math.floor(R() * 18), fl = R() < 0.35 ? 9 : 5, h = fl * 5 + 4; blds.push({ px, w, h, fl, far: false }); px += w + 1 + Math.floor(R() * 4); }
+  const far = []; for (let px = -6; px < W;) { const w = 10 + Math.floor(R() * 14), h = 30 + Math.floor(R() * 26); far.push({ px, w, h }); px += w + Math.floor(R() * 3); }
+  const lit = blds.map(b => Array.from({ length: b.fl * 16 }, () => R() < 0.42));
+  const snow = Array.from({ length: 70 }, () => [R() * W, R() * H, 0.3 + R() * 0.5]);
+  let t0 = performance.now();
+  function draw(t) {
+    if (!document.getElementById('ld-art')) return;
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#141936'); g.addColorStop(0.7, '#2c2f63'); g.addColorStop(1, '#5a4a7a');
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#262a55'; for (const b of far) x.fillRect(b.px, H - 16 - b.h, b.w, b.h); // the far blocks
+    const cx = W - 30; x.fillStyle = '#1d2046'; x.fillRect(cx, H - 16 - 62, 4, 62); x.fillRect(cx + 8, H - 16 - 54, 4, 54); // the plant's chimneys
+    x.fillStyle = '#ff4b3e'; if ((t / 700 | 0) % 2) { x.fillRect(cx, H - 79, 4, 1); x.fillRect(cx + 8, H - 71, 4, 1); }
+    x.fillStyle = 'rgba(200,205,230,.25)'; for (let k = 0; k < 6; k++) { const u = ((t / 4000 + k / 6) % 1); x.fillRect(cx + 2 + u * 14 + Math.sin(u * 6 + k) * 2, H - 80 - u * 26, 3 + u * 5, 2 + u * 3); }
+    blds.forEach((b, i) => { const y0 = H - 16 - b.h;
+      x.fillStyle = i % 3 ? '#3a3f6e' : '#44487a'; x.fillRect(b.px, y0, b.w, b.h);
+      x.fillStyle = '#eef3ff'; x.fillRect(b.px - 1, y0 - 1, b.w + 2, 2); // snow on the roof
+      let k = 0; for (let f = 0; f < b.fl; f++) for (let wx = b.px + 2; wx < b.px + b.w - 2; wx += 3) { const on = lit[i][k++ % lit[i].length];
+        x.fillStyle = on ? ((k * 7) % 5 ? '#ffd37a' : '#ffefb8') : '#262a50'; x.fillRect(wx, y0 + 4 + f * 5, 2, 2); } });
+    x.fillStyle = '#e9eef8'; x.fillRect(0, H - 16, W, 16); x.fillStyle = '#f6f8fd'; for (let k = 0; k < W; k += 7) x.fillRect(k, H - 10 + (k * 13 % 5), 3, 1); x.fillStyle = '#c9d2e6'; x.fillRect(0, H - 16, W, 2);
+    x.fillStyle = '#f2d36a'; for (let lx = 8; lx < W; lx += 30) { x.fillRect(lx, H - 27, 1, 11); x.fillRect(lx - 1, H - 28, 3, 1); } // street lamps
+    x.fillStyle = 'rgba(255,220,140,.25)'; for (let lx = 8; lx < W; lx += 30) x.fillRect(lx - 4, H - 16, 9, 2);
+    const dt = (t - t0) / 1000; t0 = t;
+    x.fillStyle = '#ffffff'; for (const f of snow) { f[1] += f[2] * 14 * dt; f[0] += Math.sin(t / 900 + f[2] * 9) * 3 * dt; if (f[1] > H) { f[1] = -1; f[0] = R() * W; } x.fillRect(f[0] | 0, f[1] | 0, 1, 1); }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
 <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
 
 <div id="top" class="panel">

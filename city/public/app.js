@@ -62,20 +62,23 @@ if (tg && tg.initData) { tg.ready(); tg.expand(); try { tg.setHeaderColor && tg.
 const statePre = DEMO || BAKE ? null : fetch('/api/state', { cache: 'no-store' }).catch(() => null);
 const manifestP = fetch('assets/manifest.json').then(r => r.ok ? r.json() : null).catch(() => null);
 const peopleP = manifestP.then(m => !m?.resident?.image ? null : new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = m.resident.image; }));
+const LD = { p: 4, set(p, msg) { this.p = Math.max(this.p, p); const f = $('ld-fill'), m = $('ld-msg'); if (f) f.style.width = this.p + '%'; if (m && msg) m.textContent = msg; } };
+const ldStep = (pr, p, msg) => pr.then(v => { LD.set(LD.p + p, msg); return v; });
+LD.set(8, 'Загружаю карту…');
 async function bootMap() {
   for (;;) {
     try { return await loadMeta(); }
     catch (e) {
       console.warn('map', e);
       const el = $('loading');
-      el.textContent = 'Карта не загрузилась. Нажми, чтобы повторить';
+      LD.set(LD.p, 'Карта не загрузилась. Нажми, чтобы повторить');
       await new Promise(resolve => el.addEventListener('click', resolve, { once: true }));
-      el.textContent = 'Mini KR';
+      LD.set(LD.p, 'Загружаю карту…');
     }
   }
 }
-const [meta] = await Promise.all([bootMap(), loadTextures(MAP_BASE), loadSprites(MAP_BASE)]);
-loadVehicles(MAP_BASE); // the Sculta vehicle atlas arrives a moment later: until then the coded models drive
+const [meta] = await Promise.all([ldStep(bootMap(), 18, 'Рисую дома и улицы…'), ldStep(loadTextures(MAP_BASE), 14, 'Леплю снег на крыши…'), ldStep(loadSprites(MAP_BASE), 14, 'Зову жителей…')]);
+const vehP = Promise.resolve(loadVehicles(MAP_BASE)).catch(() => null); // the Sculta vehicle atlas arrives a moment later: until then the coded models drive
 const MW = meta.w, MH = meta.h, [CX, CY] = meta.center;
 const manifest = await manifestP;
 const peopleImg = await peopleP;
@@ -1586,6 +1589,7 @@ function focusMe() {
   setTimeout(look, 1600);
 }
 if (TIMELAPSE) shownN = 0;
+LD.set(60, 'Узнаю, кто где живёт…');
 await loadState(statePre);
 if (!TIMELAPSE && !BAKE) {
   const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.username;
@@ -1601,7 +1605,13 @@ if (!TIMELAPSE && !BAKE) {
   else if (!params.get('z')) cam.z = 3.2;
   if (!DEMO) setInterval(() => { if (appVisible()) loadState(); }, 60000);
 }
-$('loading').remove();
+if (!BAKE && !VIDEO && !TIMELAPSE) { // the splash stays up while the city round the first view is baked, so it opens ready
+  LD.set(70, 'Строю город вокруг…'); const tick = setInterval(() => LD.set(Math.min(96, LD.p + 2)), 300);
+  await Promise.race([Promise.all([renderReady(7000), vehP]), new Promise(r => setTimeout(r, 9000))]); clearInterval(tick);
+  LD.set(100, '');
+  if (tg && tg.initData) { const b = $('ld-go'); b.hidden = false; $('ld-msg').hidden = true; await new Promise(r => b.addEventListener('click', r, { once: true })); try { tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light'); } catch (e) {} }
+  const L = $('loading'); L.classList.add('out'); setTimeout(() => L.remove(), 500);
+} else $('loading').remove();
 if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 scheduleFrame();
 onAppVisibility(() => { homeScene.visible(appVisible()); if (appVisible()) { last = performance.now(); scheduleFrame(); } });
