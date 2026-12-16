@@ -10,6 +10,7 @@ import { bumpsOf } from './traffic.js';
 import { ASSET_V } from './assetv.js';
 import { xmasCleared } from './xmas.js';
 import { k95Cleared } from './k95.js';
+import { drawTankMemorial, libClearing } from './squares.js';
 import { yardGround, yardRoads, yardProp, roofSnow, snowGrain, playArea } from './yard.js';
 
 export const K = 0.8;
@@ -1577,7 +1578,7 @@ function bakeTrees(ctx, areas, x0, y0, cm, s, roads = [], ts = []) {
       if (pavedSpot(segs, parks, x, y, 0.7)) continue; // a drive or a car park through the wood keeps clear
       if (nearWall(x, y, treeClear(1.8 + ((h >>> 8) % 4) * 0.6))) continue;
       if (plays.length && inPlay(x, y)) continue;
-      if (xmasCleared(x, y) || k95Cleared(x, y)) continue; // the New Year tree's square and the fair
+      if (xmasCleared(x, y) || k95Cleared(x, y) || libClearing(x, y)) continue; // the New Year tree's square and the fair
       trees.push({ h, x, y, t: a.cls === 'scrub' ? 'oak' : treeType(h >>> 20, a.cls === 'wood' ? 'wood' : 'park'), sz: a.cls === 'scrub' ? 0 : (h >>> 8) % 4 });
     }
   }
@@ -1688,11 +1689,13 @@ function gateAlong(ts, p) {
 // the monuments people know, drawn from their photos instead of a random sprite
 const MONU = [
   { x: 13713, y: 23662, look: 'peremoga' }, // «Перемога»: a red granite column with the winged figure, the black inscription wall (rudana.com.ua)
-  { x: 14597, y: 23724, look: 'kozak' }, // «Козак Кривий Ріг»: the Cossack by his horse on a rough rock (igotoworld)
+  { x: 14597, y: 23724, look: 'kozak' },
+  { x: 10697, y: 23387, look: 'tank' }, // «Танкістам-визволителям» on the old площа Визволення (kr/squares.js) // «Козак Кривий Ріг»: the Cossack by his horse on a rough rock (igotoworld)
 ];
 function monument(ctx, look, x, y) {
   const B = '#3b3530', poly = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.closePath(); ctx.fill(); };
   const L = '#5a5248'; // a lit edge on the bronze
+  if (look === 'tank') return drawTankMemorial(ctx, x, y, 0, prism, rectPts);
   if (look === 'peremoga') { // a square red granite pylon ~14 m, the soldier on top striding with the right arm thrown up, the cloak behind
     ctx.fillStyle = 'rgba(40,50,70,.22)'; ctx.beginPath(); ctx.moveTo(x - 2, y + 1); ctx.lineTo(x + 2, y + 1); ctx.lineTo(x + 13, y - 6); ctx.lineTo(x + 10, y - 7); ctx.fill(); // the long shadow
     prism(ctx, rectPts(x, y + 0.5, 1, 0, 13, 8), 0, 0.45, '#9a948c', '#d9dee4'); // the granite podium with its steps
@@ -1758,6 +1761,15 @@ export function groundProp(ctx, p, s, asItem = false) {
       ctx.beginPath(); ctx.moveTo(cx - ux * 1.5 - vx * 0.25, cy - uy * 1.5 - vy * 0.25); ctx.lineTo(cx + ux * 1.5 - vx * 0.25, cy + uy * 1.5 - vy * 0.25);
       ctx.lineTo(cx + ux * 1.5 + vx * 0.25, cy + uy * 1.5 + vy * 0.25); ctx.lineTo(cx - ux * 1.5 + vx * 0.25, cy - uy * 1.5 + vy * 0.25); ctx.closePath(); ctx.fill();
     }
+    return;
+  }
+  if (p.kind === 'fountain' && Math.abs(x - 10623) < 8 && Math.abs(y - 23763) < 12) { // the theatre square's dry fountains: flush granite circles with a grate ring and nozzles, off for the winter (1kr.ua)
+    ctx.fillStyle = '#8f8789'; ctx.beginPath(); ctx.ellipse(x, y, 5.2, 4.2, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#b3abab'; ctx.beginPath(); ctx.ellipse(x, y, 4.9, 3.9, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#4a4a4e'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.ellipse(x, y, 3.6, 2.85, 0, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#c8c0bf'; ctx.beginPath(); ctx.ellipse(x, y, 3.2, 2.5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(240,244,248,.6)'; ctx.beginPath(); ctx.ellipse(x - 1.2, y + 0.6, 1.6, 0.8, 0.3, 0, 7); ctx.fill(); // a drift
+    ctx.fillStyle = '#5a5a5e'; for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; ctx.fillRect(x + Math.cos(a) * 2.2 - 0.08, y + Math.sin(a) * 1.7 - 0.08, 0.16, 0.16); } ctx.fillRect(x - 0.1, y - 0.1, 0.2, 0.2);
     return;
   }
   if (p.kind === 'fountain') { // frozen fountain bowl
