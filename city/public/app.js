@@ -1252,7 +1252,7 @@ const phone = new Phone({ syncBack, atHome: () => visit.atHome(), toCity: () => 
   parkSpot: () => { const h = myHome(); if (!h) return null; const k = parkSpot(h.ex, h.ey, 70, true) || parkSpot(h.ex, h.ey, 70); if (k && Math.hypot(k.x - h.ex, k.y - h.ey) < 78) return { x: k.x, y: k.y, dx: k.dx, dy: k.dy }; const nx = h.nx || 0, ny = h.ny || 1; return { x: h.ex + nx * 7, y: h.ey + ny * 7, dx: -ny, dy: nx }; }, // the yard by my entrance (kr/drive.js); if its streets are not loaded, just out front
   carBought: async coins => { if (athome && Number.isInteger(homeScene.opt.coins)) homeScene.opt.coins = coins; control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; const h = myHome(); if (h && !athome) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, mine: openMine, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
-const flatEditor = new FlatEditor({ api, toast });
+const flatEditor = new FlatEditor({ api, toast, saved: patch => { const v = me.player && flatInfo.get(me.player.name); if (v && v.d !== 'wait') v.d = { patch, month: v.d.month }; } }); // my card shows the flat as I furnish it
 const shopScene = new ShopScene({ api, buzz, look: control.o.look, night: nightAmount, changed: open => {
   syncBack();
   if (open) { startFocus = true; goInside.pending = null; flight = fling = null; }
@@ -1299,7 +1299,18 @@ function intercom(B) { // the context menu's "🔔 Домофон": the players 
 }
 function myHome() { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); return (r && r.home) || (me.player && me.player.home) || null; }
 // a resident's real flat (the pixel one they walk about in) for the card and the picked flat on the map
-function roomPic(r, night, w, h) { const home = r.home || (r.tg ? r.h : homeFor(r.p)), out = !!(r.tg && r.now && !/^дома/.test(r.now)); return home ? flatThumb(r.u + '|' + (r.tg ? r.n : '') + (out ? '|out' : ''), home, r.tg ? r.n : '@' + r.u, out ? null : r.look, night, w, h) : null; } // nobody on the sofa while they are out
+// a player's flat as they furnished it (their saved patch and month, the same the guests see), fetched once a minute
+const flatInfo = new Map();
+function flatOf(r) {
+  if (!r.tg || !me.player || !inTg()) return null;
+  const v = flatInfo.get(r.n), now = Date.now();
+  if (!v || (v.d !== 'wait' && now - v.t > 60000)) {
+    flatInfo.set(r.n, { d: v && v.d !== 'wait' ? v.d : 'wait', t: now });
+    api('/api/flat/get', r.n === me.player.name ? {} : { name: r.n }).then(x => { if (x.ok && x.d) flatInfo.set(r.n, { d: { patch: x.d.patch || {}, month: x.d.month }, t: Date.now() }); });
+  }
+  const d = flatInfo.get(r.n).d; return d === 'wait' ? null : d;
+}
+function roomPic(r, night, w, h) { const home = r.home || (r.tg ? r.h : homeFor(r.p)), out = !!(r.tg && r.now && !/^дома/.test(r.now)), f = r.tg ? flatOf(r) : null; return home ? flatThumb(r.u + '|' + (r.tg ? r.n : '') + (out ? '|out' : ''), home, r.tg ? r.n : '@' + r.u, out ? null : r.look, night, w, h, f ? f.month : 12, f && f.patch) : null; } // nobody on the sofa while they are out
 function canEnter(auto) {
   return !athome && !shopScene.isOpen() && !visit.cur && !visit.answering && !visit.hosting.size && !visit.panel &&
     !picking && !avatarEditorOpen() && $('join').hidden && $('card').hidden && $('hcard').hidden &&
@@ -1313,6 +1324,7 @@ async function goInside(auto = false) {
   const pending = goInside.pending = { player: me.player, active: control.active };
   try {
     const r = await api('/api/flat/get');
+    if (r.ok && r.d && me.player) flatInfo.set(me.player.name, { d: { patch: r.d.patch || {}, month: r.d.month }, t: Date.now() });
     if (pending !== goInside.pending || pending.player !== me.player || pending.active !== control.active ||
         !canEnter(auto) || (auto && Math.hypot(cam.x - h.ex, cam.y - h.ey) >= 60)) return;
     if (homeScene.open(h, r.ok ? r.d : {}) && auto) toast('🏠 Ты дома. «На улицу» — выйти в город', 4000);

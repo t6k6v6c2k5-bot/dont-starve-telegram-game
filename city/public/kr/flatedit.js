@@ -216,7 +216,7 @@ export class FlatEditor {
     this.retried = false;
     if (ok && d.ok && Number.isInteger(d.coins)) {
       this.nextSave = Date.now() + 3000;
-      this.saved = this.opt.patch = patch;
+      this.saved = this.opt.patch = patch; if (this.o.saved) this.o.saved(patch);
       this.coins = this.opt.coins = d.coins;
       if (this.patch !== patch) { this.render(); this.queue(1000); return; }
     } else {
