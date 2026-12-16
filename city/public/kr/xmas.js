@@ -1,9 +1,10 @@
-// The city's main New Year tree: in Park Heroes on Metalurhiv Avenue, beside the flower clock (1kr.ua, Nov 2025).
+// The city's main New Year tree: in Park Heroes on Metalurhiv Avenue, in the middle of the round square north-west
+// of the flower clock (1kr.ua, Nov 2025; the square as players know it).
 // A 22 m spruce with snow on its tiers, a garland of bulbs in spirals, a star on top and a low fence round it;
 // at night the bulbs twinkle and the tree throws a warm glow on the snow. Shown from 1 December to 19 January.
 const K = 0.8; // the oblique projection (kr/draw.js)
 
-export const XMAS = { x: 14292.5, y: 23735, h: 22, r: 5.4 };
+export const XMAS = { x: 14224, y: 23702, h: 22, r: 5.4 };
 export function xmasSeason(d = new Date()) { const m = d.getMonth() + 1, day = d.getDate(); return m === 12 || (m === 1 && day <= 19); }
 
 // "Ялинкове містечко": north of the clock a path runs west from the avenue between two rows of wooden fair stalls
@@ -16,11 +17,14 @@ export const FAIR = [
   ...[14302, 14307, 14312, 14317, 14322, 14327, 14332, 14337].map((x, i) => [x, 23737.6, 3.6, 2.2, i + 3, true]),
 ];
 // the park's own trees give way to it: the plaza round the tree, the path and the stalls either side
-const cleared = p => Math.hypot(p.x - XMAS.x, (p.y - XMAS.y) * 1.1) < 12 || (p.x > 14284 && p.x < 14348 && p.y > 23723 && p.y < 23742);
+const cleared = p => Math.hypot(p.x - XMAS.x, (p.y - XMAS.y) * 1.1) < 13 || (p.x > 14284 && p.x < 14348 && p.y > 23723 && p.y < 23742);
+const SEASON = xmasSeason();
+export const xmasCleared = (x, y) => SEASON && cleared({ x, y }); // for the baked park fill (kr/draw.js)
 export function xmasClear(t) {
   if (!xmasSeason()) return;
   const { x, y } = XMAS;
-  if (t.pts.some(p => Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60)) t.pts = t.pts.filter(p => !((p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'bench' || p.kind === 'lamp') && cleared(p)));
+  if (t.pts.some(p => (Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60) || (Math.abs(p.x - 14316) < 60 && Math.abs(p.y - PATH.y) < 40))) t.pts = t.pts.filter(p => !(((p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'bench' || p.kind === 'lamp') && cleared(p)) || Math.hypot(p.x - x, p.y - y) < 6.5)); // the square's middle is the tree's
+  if (t.lines) t.lines = t.lines.filter(l => !(l.bb[0] > x - 8 && l.bb[2] < x + 8 && l.bb[1] > y - 8 && l.bb[3] < y + 8)); // the flowerbed's little fence in the middle
 }
 
 const PLANK = ['#b5652f', '#9c5428', '#a8693a'], SIGN = ['#b8312f', '#2f6b45', '#b8312f', '#d0a23a', '#2f6b45', '#b8312f', '#3a5a9c', '#2f6b45'];
@@ -173,6 +177,12 @@ export function stepFairWalkers(time, hour) {
     if (w.i >= busy) continue;
     const r = ((w.seed * 2654435761) >>> 0) / 4294967296, v = 0.75 + r * 0.5, P = 6 + r * 10, C = 2 * L / v + 2 * P;
     let u = (time + r * 500) % C, x, dx = 0, dy = 0;
+    if (w.i % 2 === 1) { // a slow turn round the tree on the square's ring, now and then a stop to look up
+      const R = 8 + (w.i % 3) * 1.3, a = (time * v / R * (w.i % 4 === 1 ? 1 : -1) + r * 6.28), stop = Math.sin(time * 0.21 + r * 9) > 0.8;
+      const ca = stop ? Math.round(a * 4) / 4 : a;
+      w.x = XMAS.x + Math.cos(ca) * R; w.y = XMAS.y + Math.sin(ca) * R * 0.9; w.dx = stop ? 0 : -Math.sin(a) * (w.i % 4 === 1 ? 1 : -1); w.dy = stop ? (w.y < XMAS.y ? 1 : -1) : Math.cos(a) * (w.i % 4 === 1 ? 1 : -1); w.idle = stop;
+      out.push(w); continue;
+    }
     const lane = PATH.y + (w.i % 3 - 1) * 0.75;
     if (u < L / v) { x = PATH.x1 - u * v; dx = -1; } // towards the tree
     else if ((u -= L / v) < P) { x = PATH.x0 + 0.2 + (w.i % 4) * 0.5; dy = -1; } // stands and looks up at it

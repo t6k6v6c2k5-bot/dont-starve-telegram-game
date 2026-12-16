@@ -779,7 +779,8 @@ function frame(now) {
   const ctrlSeen = new Set();
   if (z >= 3) stepDogs(life, dt, v, z, night, bldAt);
   if (s >= 4 && z >= VEC_MIN) {
-    if (XMAS_ON && XMAS.x > v.x0 - 50 && XMAS.x < v.x1 + 50 && XMAS.y > v.y0 - 30 && XMAS.y < v.y1 + 14) { items.push({ y: XMAS.y, fn: ctx => drawXmasTree(ctx, time, night) }); items.push({ y: PATH.y - 8, fn: drawPath }); for (const S of FAIR) items.push({ y: S[1], fn: ctx => drawFairStall(ctx, S, time, night) }); if (z >= 3) for (const w of stepFairWalkers(Date.now() / 1000, kyivHourNow())) items.push({ y: w.y, w }); } // the city's New Year tree and its fair (kr/xmas.js)
+    if (XMAS_ON && inV(XMAS.x, XMAS.y, 40)) items.push({ y: XMAS.y, fn: ctx => drawXmasTree(ctx, time, night) });
+    if (XMAS_ON && (inV(XMAS.x, XMAS.y, 40) || inV(14318, PATH.y, 50))) { items.push({ y: PATH.y - 8, fn: drawPath }); for (const S of FAIR) items.push({ y: S[1], fn: ctx => drawFairStall(ctx, S, time, night) }); if (z >= 3) for (const w of stepFairWalkers(Date.now() / 1000, kyivHourNow())) items.push({ y: w.y, w }); } // the city's New Year tree and its fair (kr/xmas.js)
     for (const t of tilesV) {
       for (const b of t.blds) {
         const hk = wallHeight(b) * K + 20;
@@ -968,7 +969,7 @@ function frame(now) {
     if (control.lit) for (const c of control.lit) drawCarLights(ctx, c);
     drawIndustryLights(ctx, life, night, time, inV);
     drawAmbientNight(ctx, life, night, time, inV); ctx.globalCompositeOperation = 'lighter';
-    if (XMAS_ON && inV(XMAS.x, XMAS.y, 50)) drawXmasGlow(ctx, time, night);
+    if (XMAS_ON && (inV(XMAS.x, XMAS.y, 50) || inV(14318, PATH.y, 50))) drawXmasGlow(ctx, time, night);
     // the steelworks at night: floodlit stacks, the plume lit orange from below, red aviation lights blinking on the tall ones
     for (const [x, y, hgt, big] of smokeSrc) { if (!big) continue;
       const top = y - hgt * K, blink = Math.floor(time * 0.9 + x * 0.01) % 2 === 0;

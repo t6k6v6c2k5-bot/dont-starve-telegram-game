@@ -8,6 +8,7 @@ import { drawChurch, drawAtb, schoolExtras, marketVault, drawSobor, drawPavilion
 import { drawDealer } from './dealers.js';
 import { bumpsOf } from './traffic.js';
 import { ASSET_V } from './assetv.js';
+import { xmasCleared } from './xmas.js';
 import { yardGround, yardRoads, yardProp, roofSnow, snowGrain, playArea } from './yard.js';
 
 export const K = 0.8;
@@ -1572,6 +1573,7 @@ function bakeTrees(ctx, areas, x0, y0, cm, s, roads = [], ts = []) {
       if (pavedSpot(segs, parks, x, y, 0.7)) continue; // a drive or a car park through the wood keeps clear
       if (nearWall(x, y, treeClear(1.8 + ((h >>> 8) % 4) * 0.6))) continue;
       if (plays.length && inPlay(x, y)) continue;
+      if (xmasCleared(x, y)) continue; // the New Year tree's square and the fair
       trees.push({ h, x, y, t: a.cls === 'scrub' ? 'oak' : treeType(h >>> 20, a.cls === 'wood' ? 'wood' : 'park'), sz: a.cls === 'scrub' ? 0 : (h >>> 8) % 4 });
     }
   }
