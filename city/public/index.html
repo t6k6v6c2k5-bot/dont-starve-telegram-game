@@ -53,7 +53,7 @@
   #zoom button:active { background: rgba(22,26,48,.08); }
 
   /* news ticker */
-  #news { left: 10px; right: 60px; bottom: var(--bot); padding: 0 14px; height: 36px; line-height: 36px; font-size: 13px; font-weight: 500; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 999px; cursor: pointer; }
+  #news { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100% - 24px); bottom: calc(var(--bot) + 58px); padding: 0 12px; height: 28px; line-height: 28px; font-size: 12px; font-weight: 500; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 999px; cursor: pointer; }
   #news::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #3cc47c; margin-right: 9px; vertical-align: 1px; box-shadow: 0 0 0 3px rgba(60,196,124,.18); }
 
   /* sheets: player card, house card, join */
@@ -149,12 +149,39 @@
   #ld-go { margin-top: 14px; padding: 14px 46px; border: 0; border-radius: 18px; background: var(--acc); color: #161a30; font-family: inherit; font-weight: 900; font-size: 19px; line-height: 1; box-shadow: 0 5px 0 #b9821c, 0 0 30px rgba(255,196,70,.4); cursor: pointer; animation: ldpop .35s ease-out; }
   #ld-go:active { transform: translateY(3px); box-shadow: 0 2px 0 #b9821c; }
   @keyframes ldpop { from { transform: scale(.7); opacity: 0; } }
+  #ld-how { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(92vw, 380px); margin-top: 14px; animation: ldpop .35s ease-out; }
+  #ld-how[hidden] { display: none; }
+  .ld-h { grid-column: 1 / -1; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .6; }
+  .ld-m { height: auto !important; min-height: 0; white-space: normal; align-content: start; display: grid !important; justify-items: start; gap: 4px; padding: 14px 12px; border: 0; border-radius: 18px; background: rgba(28,33,70,.92); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14); color: #fff; font-family: inherit; text-align: left; cursor: pointer; }
+  .ld-m:active { transform: scale(.97); }
+  .ld-m i { font-style: normal; font-size: 24px; }
+  .ld-m b { font-size: 16px; font-weight: 900; }
+  .ld-m span { font-size: 11.5px; line-height: 1.35; opacity: .72; font-weight: 500; }
+  .ld-m[data-m="wait"] { background: var(--acc); color: #161a30; box-shadow: 0 5px 0 #b9821c; }
+  .ld-m[data-m="wait"] span { opacity: .8; }
+  .ld-tip { grid-column: 1 / -1; font-size: 11.5px; opacity: .6; font-weight: 600; margin-top: 2px; }
   .ld-osm { position: absolute; bottom: 8px; right: 10px; font-size: 9px; opacity: .5; }
+  #dock { position: fixed; left: 50%; bottom: var(--bot); transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 3px; padding: 4px; border-radius: 20px; background: rgba(22,26,48,.9); box-shadow: 0 6px 22px rgba(22,26,48,.28); max-width: calc(100% - 16px); }
+  #dock > * { position: static !important; inset: auto !important; transform: none !important; margin: 0 !important; height: 44px !important; min-width: 44px; width: auto !important; padding: 0 12px !important; border-radius: 15px !important; background: transparent !important; color: #fff !important; box-shadow: none !important; font-size: 13.5px !important; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  #dock > *:active { background: rgba(255,255,255,.1) !important; }
+  #dock > #ctl-go { background: var(--acc) !important; color: #161a30 !important; }
+  #dock > #mebtn { background: rgba(255,255,255,.12) !important; max-width: 110px; }
+  #dock > #mebtn #mebtn-t { overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 370px) { #dock > * { padding: 0 9px !important; font-size: 12.5px !important; } #dock > #snd { display: none !important; } }
+  #news:empty { display: none; }
+  #dock > #ctl-home { background: rgba(255,217,138,.16) !important; color: #ffd98a !important; }
+  #dock > #snd { padding: 0 !important; width: 40px !important; min-width: 40px; font-size: 15px !important; opacity: .8; }
+  #dock > #phone-btn, #dock > #chatbtn { padding: 0 !important; width: 46px !important; font-size: 20px !important; }
+  body.ctl #dock { left: auto; right: 10px; transform: none; bottom: calc(var(--bot) + 54px); background: rgba(22,26,48,.75); }
+  body.ctl #dock > #snd { display: none !important; }
+  body.video #dock, body.picking #dock, body:has(#card:not([hidden])) #dock, body:has(#hcard:not([hidden])) #dock, body:has(#join:not([hidden])) #dock, body:has(#chat:not([hidden])) #dock, body:has(#phone:not([hidden])) #dock, body:has(#ctl-sheet:not([hidden])) #dock { display: none !important; }
+  #dock:not(:has(> :not([hidden]):not(#snd))) { display: none; }
   @keyframes blink { 50% { opacity: .25; } }
   #osm { position: fixed; right: 62px; bottom: calc(var(--bot) + 40px); font-size: 9px; color: rgba(22,26,48,.55); text-decoration: none; }
   body.video #osm { display: none; }
 
   @media (max-width: 500px) {
+    #zoom { display: none !important; }
     #top h1 { font-size: 14px; }
     #zin, #zout { display: none !important; }
     #q { font-size: 16px; }
@@ -173,7 +200,11 @@
 <canvas id="c"></canvas>
 <div id="loading"><canvas id="ld-art" width="180" height="110"></canvas>
   <div class="ld-box"><div class="ld-t">Mini <b>KR</b></div><div class="ld-s">Кривой Рог в пикселях</div>
-    <div class="ld-bar"><i id="ld-fill"></i></div><div id="ld-msg">Загружаю игру…</div><button id="ld-go" hidden>Играть</button></div>
+    <div class="ld-bar"><i id="ld-fill"></i></div><div id="ld-msg">Загружаю игру…</div><button id="ld-go" hidden>Играть</button>
+    <div id="ld-how" hidden><div class="ld-h">Как играть</div>
+      <button class="ld-m" data-m="life"><i>👀</i><b>Наблюдать</b><span>Герой живёт сам: работа, магазин, друзья. Заглядывай и смотри, как он живёт</span></button>
+      <button class="ld-m" data-m="wait"><i>🎮</i><b>Управлять</b><span>Веди его сам: гуляй, езди на троллейбусе, копи на машину и катайся</span></button>
+      <div class="ld-tip">🪙 Монеты приходят каждый час · 📱 всё остальное — в телефоне</div></div></div>
   <div class="ld-osm">© OpenStreetMap</div></div>
 <script>
 // the splash: a winter evening in Kryvyi Rih - panel blocks with lit windows, the plant's chimneys, falling snow. Drawn at 180x110 and scaled up

@@ -66,7 +66,7 @@ function measureText(ctx, b) {
 const hit = (a, x, y, w, h, pad = 3) => x < a[0] + a[2] + pad && x + w + pad > a[0] && y < a[1] + a[3] + pad && y + h + pad > a[1];
 
 // lay out and draw everything queued this frame; ctx is reset to css px here. W, H in css px.
-const HUD = ['top', 'zoom', 'mebtn', 'news', 'chatbtn'];
+const HUD = ['top', 'zoom', 'dock', 'news'];
 export function flushBubbles(ctx, dpr, W, H) {
   if (!Q.length) { RES.length = 0; return; }
   const now = performance.now();

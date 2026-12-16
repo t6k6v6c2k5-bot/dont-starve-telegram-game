@@ -27,7 +27,7 @@ import { Social } from './kr/social.js';
 import { flushBubbles, reserveRect } from './kr/bubbles.js';
 import { Chat } from './kr/chat.js';
 import { Hangouts } from './kr/hangout.js';
-import { Phone } from './kr/phone.js';
+import { Phone, LEAVE_KEY } from './kr/phone.js';
 import { ShopScene } from './kr/shop.js';
 import { HomeScene } from './kr/home.js';
 import { FlatEditor } from './kr/flatedit.js';
@@ -1588,6 +1588,10 @@ function focusMe() {
   };
   setTimeout(look, 1600);
 }
+{ // one dock at the bottom instead of buttons scattered round the screen: the modules keep their buttons and rules, the dock lines them up
+  const D = document.createElement('div'); D.id = 'dock'; document.body.appendChild(D);
+  for (const id of ['mebtn', 'ctl-go', 'ctl-home', 'phone-btn', 'chatbtn', 'snd']) { const e = $(id); if (e) D.appendChild(e); }
+}
 if (TIMELAPSE) shownN = 0;
 LD.set(60, 'Узнаю, кто где живёт…');
 await loadState(statePre);
@@ -1605,14 +1609,24 @@ if (!TIMELAPSE && !BAKE) {
   else if (!params.get('z')) cam.z = 3.2;
   if (!DEMO) setInterval(() => { if (appVisible()) loadState(); }, 60000);
 }
+let playAs = null; // the splash's choice: 'life' (watch the character live) or 'wait' (take it in hand)
 if (!BAKE && !VIDEO && !TIMELAPSE) { // the splash stays up while the city round the first view is baked, so it opens ready
+  const meP = loadMe(); // who I am, while the city bakes: the splash then offers the right start
   LD.set(70, 'Строю город вокруг…'); const tick = setInterval(() => LD.set(Math.min(96, LD.p + 2)), 300);
-  await Promise.race([Promise.all([renderReady(7000), vehP]), new Promise(r => setTimeout(r, 9000))]); clearInterval(tick);
+  await Promise.race([Promise.all([renderReady(7000), vehP, meP]), new Promise(r => setTimeout(r, 9000))]); clearInterval(tick);
   LD.set(100, '');
-  if (tg && tg.initData) { const b = $('ld-go'); b.hidden = false; $('ld-msg').hidden = true; await new Promise(r => b.addEventListener('click', r, { once: true })); try { tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light'); } catch (e) {} }
+  if (tg && tg.initData) {
+    $('ld-msg').hidden = true;
+    const mine = me.player && me.player.home, how = $('ld-how'), b = $('ld-go');
+    if (mine) how.hidden = false; else { b.hidden = false; b.textContent = me.player ? 'Выбрать дом' : 'Играть'; }
+    playAs = await new Promise(r => { b.addEventListener('click', () => r(null), { once: true }); how.addEventListener('click', e => { const m = e.target.closest('.ld-m'); if (m) r(m.dataset.m); }); });
+    try { tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light'); } catch (e) {}
+    if (playAs) try { localStorage.setItem(LEAVE_KEY, playAs); } catch (e) { /* private mode */ }
+  }
   const L = $('loading'); L.classList.add('out'); setTimeout(() => L.remove(), 500);
+  if (playAs === 'wait') setTimeout(() => { if (!control.active && me.player && me.player.home) control.start(); }, 350); // straight into the character's shoes
+  else if (playAs === 'life') toast('👀 Герой живёт сам — нажми на него, чтобы узнать, чем он занят', 4500);
 } else $('loading').remove();
-if (!BAKE && !VIDEO && !TIMELAPSE) loadMe();
 scheduleFrame();
 onAppVisibility(() => { homeScene.visible(appVisible()); if (appVisible()) { last = performance.now(); scheduleFrame(); } });
 window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts, control, homeScene, shopScene, visit, phone };
