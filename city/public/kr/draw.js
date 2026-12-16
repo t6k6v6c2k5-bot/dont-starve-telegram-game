@@ -1207,6 +1207,18 @@ export function inPath(path, x, y) {
   return hitCtx.isPointInPath(path, x, y);
 }
 
+// a zebra runs kerb to kerb, its stripes along the carriageway it crosses: the nearest car road within 6 m
+function fitZebra(ts, p) {
+    let bd = 6; p.zw = null;
+    for (const t of ts) for (const r of t.roads || []) {
+      if (!(r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter' || r.cls === 'res' || r.cls === 'svc')) continue;
+      const P = r.pts;
+      for (let i = 2; i < P.length; i += 2) {
+        const ax = P[i - 2], ay = P[i - 1], dx = P[i] - ax, dy = P[i + 1] - ay, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / L2));
+        const d = Math.hypot(ax + dx * u - p.x, ay + dy * u - p.y); if (d < bd) { bd = d; p.zw = r.w; p.za = Math.atan2(dy, dx); p.zx = ax + dx * u; p.zy = ay + dy * u; }
+      }
+    }
+}
 export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   // ctx is a 2d context with identity transform on a (cm*s)^2 canvas
   const P = patterns();
@@ -1306,6 +1318,15 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   // the markings of the piece it continues (OSM splits a street into pieces, the tiles cut it too)
   if (s >= 2) for (const r of roads) if (main(r)) { ctx.strokeStyle = '#686e76'; ctx.lineWidth = r.w * 0.62; ctx.stroke(r.path); }
   if (s >= 2) for (const r of roads) if (main(r)) { ctx.strokeStyle = '#8d939a'; ctx.lineWidth = r.w * 0.14; ctx.stroke(r.path); }
+  let zclip = false; // the lane lines stop at a zebra, as painted ones do
+  if (s >= 2) for (const t of ts) for (const p of t.pts) {
+    if ((p.kind !== 'crossing' && p.kind !== 'crossing_sig') || p.x < x0 - 12 || p.x > x0 + cm + 12 || p.y < y0 - 12 || p.y > y0 + cm + 12) continue;
+    if (p.zw === undefined) fitZebra(ts, p); if (!p.zw) continue;
+    if (!zclip) { zclip = true; ctx.save(); ctx.beginPath(); ctx.rect(x0 - 20, y0 - 20, cm + 40, cm + 40); }
+    const ux = Math.cos(p.za), uy = Math.sin(p.za), vx = -uy, vy = ux, a = 1.9, b = p.zw / 2 + 0.4;
+    ctx.moveTo(p.zx - ux * a - vx * b, p.zy - uy * a - vy * b); ctx.lineTo(p.zx + ux * a - vx * b, p.zy + uy * a - vy * b); ctx.lineTo(p.zx + ux * a + vx * b, p.zy + uy * a + vy * b); ctx.lineTo(p.zx - ux * a + vx * b, p.zy - uy * a + vy * b); ctx.closePath();
+  }
+  if (zclip) ctx.clip('evenodd');
   if (s >= 2) for (const r of roads) if (main(r)) {
     roadMarkings(ctx, r, s);
     if (s >= 4) { // the darkest strips are where the wheels run in each lane; slush ridges stay between them
@@ -1318,6 +1339,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
       ctx.lineCap = 'round';
     }
   }
+  if (zclip) ctx.restore();
   yardRoads(ctx, roads, s, x0, y0, cm); // asphalt grain, kerb stones (close up)
   // rails
   for (const t of ts) for (const r of t.rails) {
@@ -1355,17 +1377,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   for (const p of pts) if ((p.kind === 'gate' || p.kind === 'doghouse') && p.ga === undefined)
     p.ga = onPavement(ts, p.x, p.y) ? null : p.kind === 'gate' ? gateAlong(ts, p) : ts.some(t => (t.plots || []).some(g => !g.type && pointInRing(g.ring, p.x, p.y))) ? 0 : null;
   // a zebra runs kerb to kerb, its stripes along the carriageway it crosses
-  for (const p of pts) if ((p.kind === 'crossing' || p.kind === 'crossing_sig') && p.zw === undefined) {
-    let bd = 6; p.zw = null;
-    for (const t of ts) for (const r of t.roads || []) {
-      if (!(r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter' || r.cls === 'res' || r.cls === 'svc')) continue;
-      const P = r.pts;
-      for (let i = 2; i < P.length; i += 2) {
-        const ax = P[i - 2], ay = P[i - 1], dx = P[i] - ax, dy = P[i + 1] - ay, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / L2));
-        const d = Math.hypot(ax + dx * u - p.x, ay + dy * u - p.y); if (d < bd) { bd = d; p.zw = r.w; p.za = Math.atan2(dy, dx); p.zx = ax + dx * u; p.zy = ay + dy * u; }
-      }
-    }
-  }
+  for (const p of pts) if ((p.kind === 'crossing' || p.kind === 'crossing_sig') && p.zw === undefined) fitZebra(ts, p);
   if (s >= 2) for (const p of pts) groundProp(ctx, p, s);
   // building shadows
   const blds = [];
