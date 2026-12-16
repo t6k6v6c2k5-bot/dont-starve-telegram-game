@@ -1592,7 +1592,8 @@ function focusMe() {
 }
 { // one dock at the bottom instead of buttons scattered round the screen: the modules keep their buttons and rules, the dock lines them up
   const D = document.createElement('div'); D.id = 'dock'; document.body.appendChild(D);
-  for (const id of ['mebtn', 'ctl-go', 'ctl-home', 'phone-btn', 'chatbtn', 'snd']) { const e = $(id); if (e) D.appendChild(e); }
+  for (const id of ['mebtn', 'ctl-go', 'ctl-home', 'phone-btn', 'chatbtn']) { const e = $(id); if (e) D.appendChild(e); }
+  const sn = $('snd'); if (sn) $('top').insertBefore(sn, $('search')); // the sound switch: a small icon in the top bar
 }
 if (TIMELAPSE) shownN = 0;
 LD.set(60, 'Узнаю, кто где живёт…');

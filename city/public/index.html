@@ -162,12 +162,16 @@
   #dock > * { position: static !important; inset: auto !important; transform: none !important; margin: 0 !important; height: 44px !important; min-width: 44px; width: auto !important; padding: 0 12px !important; border-radius: 15px !important; background: transparent !important; color: #fff !important; box-shadow: none !important; font-size: 13.5px !important; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
   #dock > *:active { background: rgba(255,255,255,.1) !important; }
   #dock > #ctl-go { background: var(--acc) !important; color: #161a30 !important; }
-  #dock > #mebtn { background: rgba(255,255,255,.12) !important; max-width: 130px; }
+  #dock > #mebtn { background: rgba(255,255,255,.12) !important; max-width: 150px; }
+  #top > #snd { flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: rgba(22,26,48,.06); color: var(--ink); font-size: 14px !important; box-shadow: none; }
+  body.ctl #top > #snd { display: none; }
   #dock > #mebtn canvas { width: 14px !important; height: 27px !important; flex: none; }
   #dock > #mebtn #mebtn-t { overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 370px) { #dock > * { padding: 0 9px !important; font-size: 12.5px !important; } #dock > #snd { display: none !important; } }
   #news:empty { display: none; }
-  #dock > #ctl-home { background: rgba(255,217,138,.16) !important; color: #ffd98a !important; }
+  #dock > #ctl-home { background: rgba(255,217,138,.16) !important; color: #ffd98a !important; padding: 0 !important; width: 46px !important; font-size: 20px !important; }
+  #dock > * { flex: none; } #dock > #mebtn { flex: 0 1 auto; min-width: 0; }
+  body:has(#card:not([hidden])) #news, body:has(#hcard:not([hidden])) #news, body:has(#phone:not([hidden])) #news, body:has(#chat:not([hidden])) #news, body:has(#quests:not([hidden])) #news { display: none !important; }
   #dock > #snd { padding: 0 !important; width: 40px !important; min-width: 40px; font-size: 15px !important; opacity: .8; }
   #dock > #phone-btn, #dock > #chatbtn { padding: 0 !important; width: 46px !important; font-size: 20px !important; }
   body.ctl #dock { left: auto; right: 10px; transform: none; bottom: calc(var(--bot) + 54px); background: rgba(22,26,48,.75); }
@@ -180,6 +184,7 @@
 
   @media (max-width: 500px) {
     #zoom { display: none !important; }
+    #top h1 { font-size: 0 !important; gap: 0 !important; }
     #top h1 { font-size: 14px; }
     #zin, #zout { display: none !important; }
     #q { font-size: 16px; }

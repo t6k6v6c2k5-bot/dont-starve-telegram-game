@@ -140,7 +140,7 @@ export class Control {
     const el = (tag, id, cls, html, parent = document.body) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent.appendChild(e); return e; };
     this.ui = {
       go: el('button', 'ctl-go', '', '🚶 Гулять'),
-      home: el('button', 'ctl-home', '', '🏠 Домой'),
+      home: el('button', 'ctl-home', '', '🏠'),
       bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="home" aria-label="Домой">🏠</button><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="end">Выйти</button>'),
       nav: el('div', 'ctl-nav', 'panel', ''),
       sheet: el('div', 'ctl-sheet', 'panel', ''),
@@ -155,7 +155,7 @@ export class Control {
     this.away = new Map(); this.A = new Away(); this.met = new Map(); this.clockOff = 0; // players gone home from where they left the game
     this.cars = new Map(); this.car = null; this.nav = null; // players' cars by name; the one I drive; where I am heading
     this.ui.go.onclick = () => { o.buzz(); this.start(); };
-    this.ui.home.onclick = () => { o.buzz(); if (o.enterHome) o.enterHome(); }; // not walking: straight in
+    this.ui.home.setAttribute('aria-label', 'Домой'); this.ui.home.onclick = () => { o.buzz(); if (o.enterHome) o.enterHome(); }; // not walking: straight in
     this.ui.nav.onclick = () => { o.buzz('sel'); if (this.auto) this.stopAuto(); this.nav = null; this.pendingAuto = null; this.ui.nav.hidden = true; }; // ✕: I do not go there after all
     this.ui.me.onclick = () => { this.follow = true; this.ui.me.hidden = true; if (o.unwatch) o.unwatch(); };
     this.ui.bar.onclick = e => {

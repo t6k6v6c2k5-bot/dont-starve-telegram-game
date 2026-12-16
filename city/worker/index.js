@@ -508,7 +508,7 @@ function serveStatic(request, url) {
   }
   if (!f) return new Response('Not found', { status: 404 });
   const hashed = /^\/app\.[0-9a-f]{12}\.js$/.test(path); // the bundle from tools/build-static.mjs: its name changes with its content
-  const headers = { 'content-type': f.type, etag: f.etag, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : path.startsWith('/assets/') ? 'public, max-age=86400' : 'public, max-age=60' };
+  const headers = { 'content-type': f.type, etag: f.etag, 'cache-control': hashed ? 'public, max-age=31536000, immutable' : path.startsWith('/assets/') ? 'public, max-age=86400' : f.type.startsWith('text/html') ? 'no-cache' : 'public, max-age=60' };
   if (sameTag(request, f.etag)) return new Response(null, { status: 304, headers });
   let body = f.text;
   if (body == null) {
