@@ -41,6 +41,19 @@ function inBuilding(x, y) {
   }
   return false;
 }
+// a walker's place in the draw order: blocks sort by their southmost point, so a figure close in front of a wall (at a
+// door, on the pavement along a long or turned block) sorts after that block, or the wall and its porch cover it
+export function walkerY(x, y) {
+  let sy = y;
+  for (const [i, j] of tilesIn(x - 1, y - 3, x + 1, y + 1)) {
+    const t = getTile(i, j); if (!t) continue;
+    for (const b of t.blds) {
+      if (b.bb[3] <= sy || x < b.bb[0] || x > b.bb[2] || y < b.bb[1] - 0.5 || b.lv < 1 || pointInRing(b.rings[0], x, y)) continue;
+      for (const d of [0.6, 1.4, 2.4]) if (pointInRing(b.rings[0], x, y - d)) { sy = b.bb[3] + 0.01; break; }
+    }
+  }
+  return sy;
+}
 // on a street's carriageway (yard roads do not count), and not on a zebra
 function onStreet(x, y) {
   let hit = false;
@@ -926,7 +939,7 @@ export class Control {
     for (const o of this.o.life.solid || []) car(o); // players' cars: parked ones, and mine under way
     if (this.active && this.av && this.mode !== 'ride' && this.mode !== 'drive') {
       const a = this.av, look = this.o.look();
-      if (inV(a.x, a.y, 4)) items.push({ y: a.y, fn: ctx => { if (a.alpha < 1) ctx.globalAlpha = Math.max(0, a.alpha); drawAvatar(ctx, a.x, a.y, look, a.dir, a.step, 0.85); ctx.globalAlpha = 1; } });
+      if (inV(a.x, a.y, 4)) items.push({ y: walkerY(a.x, a.y), fn: ctx => { if (a.alpha < 1) ctx.globalAlpha = Math.max(0, a.alpha); drawAvatar(ctx, a.x, a.y, look, a.dir, a.step, 0.85); ctx.globalAlpha = 1; } });
       const r = me && this.o.find(me); if (r) { social.track(r, a); r.now = this.nowText(this.mode); }
     } else if (this.active && this.mode === 'drive') { const r = me && this.o.find(me); if (r) { r.now = this.nowText('drive'); if (this.car) social.track(r, this.car); }
     }
@@ -939,7 +952,7 @@ export class Control {
       if (!f) { w.done = true; continue; }
       r.now = f.text; if (f.hidden) continue;
       if (!inV(f.x, f.y, 4)) continue;
-      items.push({ y: f.y, fn: ctx => drawAvatar(ctx, f.x, f.y, r.look, f.dir, f.step, 0.85) });
+      items.push({ y: walkerY(f.x, f.y), fn: ctx => drawAvatar(ctx, f.x, f.y, r.look, f.dir, f.step, 0.85) });
       social.track(r, f);
     }
     for (const [k, o] of this.pres) {
@@ -964,7 +977,7 @@ export class Control {
       }
       if (!inV(p.x, p.y, 4)) continue;
       const dir = p.moving ? dirOf(p.dx, p.dy) : 'down', step = p.moving ? Math.floor(time * 6.5) % 4 : 0;
-      items.push({ y: p.y, fn: ctx => drawAvatar(ctx, p.x, p.y, r.look, dir, step, 0.85) });
+      items.push({ y: walkerY(p.x, p.y), fn: ctx => drawAvatar(ctx, p.x, p.y, r.look, dir, step, 0.85) });
       social.track(r, p);
     }
   }
@@ -982,12 +995,12 @@ export class Control {
     ctx.font = '700 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const o of this.riders || []) ui(o.x, o.y - 4, () => { const t = (o.veh && o.veh.t === 'trolley' ? '🚎 ' : o.veh && o.veh.t === 'car' ? '🚗 ' : '🚌 ') + o.r.n; const w = ctx.measureText(t).width + 14; ctx.fillStyle = 'rgba(22,26,48,.88)'; rr(ctx, -w / 2, -24, w, 18, 9); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillText(t, 0, -15); });
     { const c = this.myCar(); // my car, where it stands: a small yellow tag
-      const C = this.car; if (C) { ctx.strokeStyle = 'rgba(255,196,70,.95)'; ctx.lineWidth = Math.max(0.15, 2 / z); ctx.beginPath(); ctx.ellipse(C.x, C.y - 0.7, 2.9, 1.7, 0, 0, 7); ctx.stroke(); ui(C.x, C.y - 3, () => { const t = '▼ Вы'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -22, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -13); }); }
-      if (c && !c.drive && z >= 2 && c.x > v.x0 - 5 && c.x < v.x1 + 5 && c.y > v.y0 - 5 && c.y < v.y1 + 10) ui(c.x, c.y - 2.4, () => { const t = '🚗 Моя'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -22, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -13); }); }
+      const C = this.car; if (C) ui(C.x, C.y - 2.6, () => pin(ctx, time, 1));
+      if (c && !c.drive && z >= 2 && c.x > v.x0 - 5 && c.x < v.x1 + 5 && c.y > v.y0 - 5 && c.y < v.y1 + 10) ui(c.x, c.y - 2.2, () => pin(ctx, time, 0.75)); }
     if (!this.active) return;
     if (this.av && (this.mode === 'walk' || this.mode === 'wait')) { const a = this.av; // me on foot: a ring at the feet and a tag, so I am found at a glance
-      ctx.strokeStyle = 'rgba(255,196,70,.95)'; ctx.lineWidth = Math.max(0.12, 2 / z); ctx.beginPath(); ctx.ellipse(a.x, a.y, 0.9, 0.45, 0, 0, 7); ctx.stroke();
-      ui(a.x, a.y - 3.1, () => { const t = '▼ Вы'; ctx.font = '800 11px Inter, system-ui, sans-serif'; const w = ctx.measureText(t).width + 12; ctx.fillStyle = '#ffc446'; rr(ctx, -w / 2, -20, w, 18, 9); ctx.fill(); ctx.fillStyle = '#161a30'; ctx.fillText(t, 0, -11); }); }
+      ctx.fillStyle = 'rgba(255,196,70,.28)'; ctx.beginPath(); ctx.ellipse(a.x, a.y, 0.55, 0.26, 0, 0, 7); ctx.fill();
+      ui(a.x, a.y - 2.9, () => pin(ctx, time, 1)); }
     if (this.auto && this.auto.pts && this.mode === 'drive') { // the autopilot's way
       const P = this.auto.pts; ctx.strokeStyle = 'rgba(70,150,255,.85)'; ctx.lineWidth = Math.max(0.5, 3.5 / z); ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(this.car.x, this.car.y);
       for (let k = this.auto.i + 1; k < P.length; k++) ctx.lineTo(P[k].x, P[k].y);
@@ -1027,5 +1040,14 @@ export class Control {
     }
     if (this.mark && this.time - this.mark.t < 0.6) { const k = (this.time - this.mark.t) / 0.6; ctx.strokeStyle = `rgba(255,196,70,${1 - k})`; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.ellipse(this.mark.x, this.mark.y, 0.6 + k * 2, (0.6 + k * 2) * 0.5, 0, 0, 7); ctx.stroke(); }
   }
+}
+// the marker over me and my car: a small pixel chevron, bobbing a little, in screen pixels (2 per art pixel)
+function pin(ctx, t, a) {
+  const P = 2, y0 = -4 + Math.round(Math.sin(t * 3) * 1.5);
+  ctx.globalAlpha = a; ctx.fillStyle = '#2a2238'; ctx.fillRect(-5.5 * P, y0 - P, 11 * P, P);
+  for (let r = 0; r < 5; r++) ctx.fillRect((-5.5 + r) * P, y0 + r * P, (11 - 2 * r) * P, P);
+  ctx.fillStyle = '#ffc446'; for (let r = 0; r < 4; r++) ctx.fillRect((-4.5 + r) * P, y0 + r * P, (9 - 2 * r) * P, P);
+  ctx.fillStyle = '#fff1b8'; ctx.fillRect(-4.5 * P, y0, 4 * P, P); ctx.fillStyle = '#d98a1e'; ctx.fillRect(-0.5 * P, y0 + 3 * P, P, P);
+  ctx.globalAlpha = 1;
 }
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }

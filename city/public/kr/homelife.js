@@ -25,9 +25,11 @@ export const CHANNELS = [
 // the places to sit or lie on a piece: [{ px, py, dir, pose }] (feet point of the figure)
 export function seatsOf(it) {
   const [w, h] = sizeOf(it), X = it[1] * S, Y = it[2] * S, code = it[0];
-  if (code === 'sofa') return w >= h ? [0.3, 0.7].map(f => ({ px: X + w * S * f, py: Y + h * S * 0.62, dir: 'down', pose: 'sit' }))
+  // sitting as people do: the hips on the seat, the feet on the floor just in front of the piece (the sit frames lift
+  // the hips seatHeight art pixels over the feet, about the 0.4 m of a real seat)
+  if (code === 'sofa') return w >= h ? [0.3, 0.7].map(f => ({ px: X + w * S * f, py: Y + h * S - 3, dir: 'down', pose: 'sit' }))
     : [0.3, 0.7].map(f => ({ px: X + w * S * 0.55, py: Y + h * S * f + 4, dir: 'down', pose: 'sit' }));
-  if (code === 'chair') return [{ px: X + w * S / 2, py: Y + h * S * 0.62, dir: 'down', pose: 'sit' }];
+  if (code === 'chair') return [{ px: X + w * S / 2, py: Y + h * S - 3, dir: 'down', pose: 'sit' }];
   if (code === 'stool') return [{ px: X + S / 2, py: Y + S * 0.85, dir: 'down', pose: 'sit' }];
   if (code === 'bed') return h >= w ? [{ px: X + w * S / 2, py: Y + 44, dir: 'down', pose: 'lie' }] : [{ px: X + 44, py: Y + h * S / 2, dir: 'down', pose: 'lie', side: 1 }];
   if (code === 'bath') return [{ px: X + w * S / 2, py: Y + h * S * 0.75, dir: 'down', pose: 'shower' }];
