@@ -117,25 +117,9 @@ function plantLights(ctx, P, night, time) {
 // top; the other one stripped to its bare steel lattice, as tall, the sky seen through it
 export const TOWERS = [{ x: 14263, y: 26378, R: 29, H: 66, shell: true }, { x: 14338, y: 26345, R: 28, H: 62, shell: false }];
 const rOf = (T, z) => { const u = z / T.H; return T.R * (1 - 0.36 * u + 0.12 * u * u - 0.1 * Math.max(0, 0.12 - u) / 0.12 * 0); };
-function drawTower(ctx, T, night, snow) {
+function drawTower(ctx, T, night, snow, time) {
   const { x, y, R, H } = T, N = night > 0.5;
   ctx.fillStyle = 'rgba(40,50,70,.18)'; ctx.beginPath(); ctx.ellipse(x + 20, y - 8, R * 1.05, R * 0.9, 0, 0, 7); ctx.fill(); // its shadow
-  if (!T.shell) { // the bare lattice: rings, the criss-cross members, the back half fainter than the front
-    ctx.strokeStyle = '#7d7870'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(x, y, R, R, 0, 0, 7); ctx.stroke(); // the footing
-    const ring = z => rOf(T, z), n = 36, dz = H / 9;
-    for (const front of [false, true]) {
-      ctx.strokeStyle = front ? (N ? '#7c8290' : '#d6d9dc') : (N ? '#4c5260' : '#9ea3a8'); ctx.lineWidth = front ? 0.55 : 0.4; ctx.beginPath();
-      for (let k = 0; k <= 9; k++) { const z = k * dz, r = ring(z); ctx.moveTo(x + r, y - z * K); ctx.ellipse(x, y - z * K, r, r, 0, 0, Math.PI, !front ? true : false); if (!front) { ctx.moveTo(x + r, y - z * K); } }
-      for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) {
-        const a0 = i / n * 6.283, a1 = (i + 1) / n * 6.283, sa = Math.sin((a0 + a1) / 2); if ((sa > 0) !== front) continue;
-        const z0 = k * dz, z1 = z0 + dz, r0 = ring(z0), r1 = ring(z1);
-        ctx.moveTo(x + Math.cos(a0) * r0, y + Math.sin(a0) * r0 - z0 * K); ctx.lineTo(x + Math.cos(a1) * r1, y + Math.sin(a1) * r1 - z1 * K);
-        ctx.moveTo(x + Math.cos(a1) * r0, y + Math.sin(a1) * r0 - z0 * K); ctx.lineTo(x + Math.cos(a0) * r1, y + Math.sin(a0) * r1 - z1 * K);
-      }
-      ctx.stroke();
-    }
-    return;
-  }
   const g = ctx.createLinearGradient(x - R, 0, x + R, 0);
   g.addColorStop(0, N ? '#4a505c' : '#7d8186'); g.addColorStop(0.4, N ? '#3c414c' : '#64686d'); g.addColorStop(1, N ? '#262a32' : '#3d4044');
   ctx.fillStyle = g;
@@ -154,10 +138,15 @@ function drawTower(ctx, T, night, snow) {
   ctx.fillStyle = '#16181c'; ctx.beginPath(); ctx.ellipse(x, zt, rt - 0.9, rt - 0.9, 0, 0, 7); ctx.fill(); // the dark mouth
   if (snow) { ctx.strokeStyle = 'rgba(240,245,250,.85)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.ellipse(x, zt, rt - 0.3, rt - 0.3, 0, 3.4, 6.0); ctx.stroke(); }
   if (night > 0.3) { ctx.fillStyle = `rgba(255,60,40,${night})`; for (const a of [0.5, 2.6]) ctx.fillRect(x + Math.cos(a) * rt - 0.6, zt + Math.sin(a) * rt - 0.6, 1.2, 1.2); }
+  if (T.shell) for (let i = 0; i < 7; i++) { // the steam: a wide soft plume that leaves the whole mouth and leans downwind
+    const f = ((time || 0) * 0.025 + i / 7) % 1, r = rt * (0.7 + f * 0.9), px = x + f * 70, py = zt - f * 55 - 4;
+    const gr = ctx.createRadialGradient(px, py, 0, px, py, r), al = (N ? 0.16 : 0.32) * Math.sin(f * Math.PI);
+    gr.addColorStop(0, `rgba(238,240,243,${al})`); gr.addColorStop(1, 'rgba(238,240,243,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.7, 0, 0, 7); ctx.fill();
+  }
 }
 // items for the frame's y-sorted list (app.js draws { fn }), and the steam sources
 export function plantItems(v, items, smoke, s, night, time, snow) {
-  for (const T of TOWERS) if (!(T.x + T.R < v.x0 || T.x - T.R > v.x1 || T.y + T.R < v.y0 || T.y - T.R - T.H * K > v.y1)) { if (T.shell && smoke) smoke.push([T.x, T.y, T.H, true]); items.push({ y: T.y + T.R * 0.5, fn: ctx => drawTower(ctx, T, night, snow), occ: T.shell ? c => { c.fillStyle = '#000'; for (let z = 0; z <= T.H; z += 3) { const r = rOf(T, z); c.beginPath(); c.ellipse(T.x, T.y - z * K, r, r, 0, 0, 7); c.fill(); } } : null }); }
+  for (const T of TOWERS) if (!(T.x + T.R < v.x0 || T.x - T.R > v.x1 || T.y + T.R < v.y0 || T.y - T.R - T.H * K > v.y1)) { items.push({ y: T.y + T.R * 0.5, fn: ctx => drawTower(ctx, T, night, snow, time), occ: c => { c.fillStyle = '#000'; for (let z = 0; z <= T.H; z += 3) { const r = rOf(T, z); c.beginPath(); c.ellipse(T.x, T.y - z * K, r, r, 0, 0, 7); c.fill(); } } }); }
   for (const P of PLANTS) {
     if (P.x1 < v.x0 || P.x0 > v.x1 || P.y1 < v.y0 || P.y0 - 110 > v.y1) continue;
     items.push({ y: P.y + P.R + 22, fn: ctx => drawPlant(ctx, P, s, night, time, snow), lit: night > 0.2 ? c => plantLights(c, P, night, time) : null });
