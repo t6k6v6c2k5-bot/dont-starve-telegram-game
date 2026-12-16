@@ -249,6 +249,8 @@ function decodeTile(i, j, raw) {
   t.lines = (raw.f || []).map(f => { const pts = decodeRing(f, 2, ox, oy, q); return { kind: META.lines[f[0]], n: f[1], pts, bb: bboxOf(pts) }; });
   attachSigns(t, raw.s || [], ox, oy, q);
   for (const b of t.blds) if (b.signs && b.signs.some(sg => /^цирк$/i.test(sg.name)) && Math.abs(b.bb[0] - 14940) < 30 && Math.abs(b.bb[1] - 23955) < 30) { b.circus = { x: 14985.7, y: 23987.5, R: 31.5 }; b._wh = 7; } // the drum is drawn on its own (kr/draw.js)
+  // SPOTS; the cathedral's footprint becomes the Greek cross seen on the satellite, not the churchyard ring
+  for (const b of t.blds) { const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2; for (const p of SPOTS) if (Math.abs(cx - p.x) < 6 && Math.abs(cy - p.y) < 6) { b.look = p.look; if (p.lv) b.lv = p.lv; if (p.look === 'sobor') { const a = 6, e = 14.5, X = [-a, -e, -e, -a, -a, a, a, e, e, a, a, -a], Y = [-a, -a, a, a, e, e, a, a, -a, -a, -e, -e]; b.rings = [X.flatMap((x, i) => [cx + x, cy + Y[i]])]; b.bb = [cx - e, cy - e, cx + e, cy + e]; } if (p.wh) { b._wh = p.wh; b.flags = 0; } } }
   // shapes people know: the ATB shed, the market hall
   const mk = t.areas.filter(a => a.cls === 'market');
   for (const b of t.blds) {
@@ -385,6 +387,12 @@ export function quarryBands(a) {
 const CIVIC = {
   'проспект Металургів|1': { name: 'Міськвиконком', flags: 0, fs: 'office' }, // the city executive committee: a light stone block, a flat roof
 };
+// landmarks drawn from their photos and the satellite, matched by the centre of the footprint (kr/civic.js)
+const SPOTS = [
+  { x: 17619, y: 19092.5, look: 'sobor' }, // Спасо-Преображенський собор: a turquoise cross, nine gold heads
+  { x: 9914, y: 24560.5, look: 'pavilion', lv: 1, wh: 5 }, // the boat station: a low white colonnade, not a 5-storey block
+  { x: 21057, y: 13130, look: 'mall', lv: 3, wh: 14 }, // ТРК «Терра»: three tall storeys, coral cladding, a flat roof
+];
 // height of a bridge deck at distance d along the piece (0 on the ground and off bridges)
 export function liftAt(r, d) {
   if (!r || !(r.flags & 1) || r.H === undefined) return 0;

@@ -4,7 +4,7 @@ import { META, hash, rand2, tilesIn, getTile, pointAt, liftAt, quarryBands } fro
 import { drawLandmark, drawLandmarkOverlay, LM_HEIGHT } from './landmarks.js';
 import { bakeCemeteries } from './scenery.js';
 import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrances } from './facade.js';
-import { drawChurch, drawAtb, schoolExtras, marketVault } from './civic.js';
+import { drawChurch, drawAtb, schoolExtras, marketVault, drawSobor, drawPavilion, mallFacade } from './civic.js';
 import { drawDealer } from './dealers.js';
 import { bumpsOf } from './traffic.js';
 import { ASSET_V } from './assetv.js';
@@ -377,6 +377,11 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   walls.sort((a, c) => a.my - c.my);
   if (b.lm && drawLandmark(ctx, b, walls, s, emi)) return;
   const roof = () => { if (b.flags & 8 || (b.kind === 'church' && !(b.flags & 1))) polyHipRoof(ctx, b, outer, wallH, s); else if (b.flags & 1) pitchedRoof(ctx, b, outer, wallH, s); else flatRoof(ctx, b, hk, s); };
+  if (b.look && s >= 1) { // the few buildings drawn from their photos (kr/data.js SPOTS)
+    if (b.look === 'sobor') { drawSobor(ctx, b, s, emi); return; }
+    if (b.look === 'pavilion') { drawPavilion(ctx, b, s, emi); return; }
+    if (b.look === 'mall') { mallFacade(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
+  }
   if (b.kind === 'church' && s >= 1) { drawChurch(ctx, b, walls, s, emi, wallH, roof); return; }
   if (b.dealer && s >= 1) { drawDealer(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }
   if (b.atb && s >= 1) { if (!atbFacade(ctx, b, walls, s, emi, wallH)) drawAtb(ctx, b, walls, s, emi, wallH); if (!emi) flatRoof(ctx, b, hk, s); return; }

@@ -72,8 +72,8 @@ function cross(ctx, x, y, z, h) {
   ctx.stroke(); ctx.lineCap = 'butt';
 }
 const DOME_COL = { gold: ['#fff4b0', '#e3b23c', '#8d5c12'], blue: ['#9fc4ec', '#3a6fb0', '#1d3a66'], green: ['#a9d6b3', '#3f8a5a', '#1f4a31'] };
-function dome(ctx, x, y, zBase, rDrum, hDrum, kind, s, bulb = onion) {
-  cylinder(ctx, x, y, rDrum, zBase, zBase + hDrum, '#f3efe6', s, true);
+function dome(ctx, x, y, zBase, rDrum, hDrum, kind, s, bulb = onion, drumCol = '#f3efe6') {
+  cylinder(ctx, x, y, rDrum, zBase, zBase + hDrum, drumCol, s, true);
   const R = rDrum * (bulb === onion ? 1.2 : 1.05), H = R * (bulb === onion ? 2.5 : 0.95);
   revolve(ctx, x, y, zBase + hDrum, H, bulb(R), DOME_COL[kind], s, bulb === onion ? [0.5, 0.68] : [0.45, 0.92]);
   if (kind === 'blue' && s >= 4) { ctx.fillStyle = '#ffe08a'; const r = rng(Math.round(x * 7 + y)); for (let i = 0; i < 6; i++) ctx.fillRect(x - R * 0.6 + r() * R * 1.2, y - (zBase + hDrum + H * (0.2 + r() * 0.4)) * K, 0.12, 0.12); } // gold stars
@@ -140,6 +140,100 @@ export function drawChurch(ctx, b, walls, s, emi, wallH, roof) {
   }
   parts.sort((p, q) => p.y - q.y);
   for (const p of parts) p.f();
+}
+
+// the walls of a convex polygon we see (outward normal facing the viewer), in the shape onWall wants
+function seen(pts) {
+  const n = pts.length / 2, out = []; let A = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; A += pts[2 * i] * pts[2 * j + 1] - pts[2 * j] * pts[2 * i + 1]; }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, x1 = pts[2 * i], y1 = pts[2 * i + 1], x2 = pts[2 * j], y2 = pts[2 * j + 1], L = Math.hypot(x2 - x1, y2 - y1);
+    let nx = (y2 - y1) / L, ny = -(x2 - x1) / L; if (A < 0) { nx = -nx; ny = -ny; }
+    if (ny > 0.02 && L > 0.1) out.push({ x1, y1, x2, y2, L, nx, ny });
+  }
+  return out;
+}
+const box = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1];
+
+// ---------------------------------------------------------------- Spaso-Preobrazhensky cathedral (Соборна): a Greek cross
+// of turquoise walls, a big blue dome on the crossing with four blue ones round it, every one crowned with a gold
+// head, and a gold onion over each arm: nine gold heads in all (photo: ua.igotoworld.com, the satellite: the cross ~30 m)
+export function drawSobor(ctx, b, s, emi) {
+  const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2, a = 6, e = 14.5, T = '#86d2d6';
+  const parts = [ // back to front
+    { p: box(cx - a, cy - e, cx + a, cy - a), h: 9 }, { p: box(cx - e, cy - a, cx - a, cy + a), h: 9 }, { p: box(cx + a, cy - a, cx + e, cy + a), h: 9 },
+    { p: box(cx - a, cy - a, cx + a, cy + a), h: 12.5 }, { p: box(cx - a, cy + a, cx + a, cy + e), h: 9 },
+  ];
+  for (const q of parts) {
+    if (emi && (q === parts[0] || q === parts[3])) continue; // their fronts are behind the crossing and the south arm
+    if (!emi) { prism(ctx, q.p, 0, q.h, T, '#eef3f7'); prism(ctx, q.p, q.h - 0.55, q.h, '#2f5c9e', '#eef3f7'); }
+    for (const w of seen(q.p)) {
+      archedWindows(ctx, w, q.h - 0.6, s, emi, 3.6);
+      if (!emi && w.ny > 0.9 && w.L > 9 && s >= 3) onWall(ctx, w, () => { // a gold cross over the middle window, the blue pediment line
+        ctx.fillStyle = '#e3b23c'; const z = q.h - 1.3; ctx.fillRect(w.L / 2 - 0.08, -(z + 0.9) * K, 0.16, 0.9 * K); ctx.fillRect(w.L / 2 - 0.35, -(z + 0.62) * K, 0.7, 0.14 * K);
+        ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(0, -0.5 * K, w.L, 0.5 * K); // the white plinth
+      });
+    }
+  }
+  if (emi) return;
+  const ds = [{ x: cx, y: cy, f: () => { dome(ctx, cx, cy, 12.5, 3.2, 3.4, 'blue', s, onion, T); dome(ctx, cx, cy - 0.01, 12.5 + 3.4 + 7.4, 0.9, 1.2, 'gold', s, onion, T); } }];
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = cx + dx * 4.2, y = cy + dy * 4.2; ds.push({ x, y, f: () => { dome(ctx, x, y, 12.5, 1.5, 1.8, 'blue', s, onion, T); dome(ctx, x, y - 0.01, 12.5 + 1.8 + 3.5, 0.55, 0.8, 'gold', s, onion, T); } }); }
+  for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) { const x = cx + dx * 11.5, y = cy + dy * 11.5; ds.push({ x, y, f: () => dome(ctx, x, y, 9, 0.9, 1.6, 'gold', s, onion, T) }); }
+  ds.sort((p, q) => p.y - q.y);
+  for (const d of ds) d.f();
+}
+
+// ---------------------------------------------------------------- the boat station in the park: a low white colonnade
+// on a stone deck over the water, a portico with an arch in the middle under a turret and a spire (photo: wikimapia 8624246)
+export function drawPavilion(ctx, b, s, emi) {
+  const or = orientedRect(b.rings[0]), [[ax, ay], [bx, by], , [dx, dy]] = or.c;
+  const ux = (bx - ax) / or.len, uy = (by - ay) / or.len, vx = (dx - ax) / or.wid, vy = (dy - ay) / or.wid;
+  const mx = (ax + or.c[2][0]) / 2, my = (ay + or.c[2][1]) / 2;
+  const L = or.len, D = Math.min(or.wid * 0.5, 7), W = '#f6f4ee';
+  const deck = rectPts(mx, my, ux, uy, L + 3, D + 4), body = rectPts(mx, my, ux, uy, L, D), por = rectPts(mx, my, ux, uy, 4.2, D + 1.2), tur = rectPts(mx, my, ux, uy, 2.2, 2.2);
+  if (emi) { for (const w of seen(por)) if (w.ny > 0.5) onWall(ctx, w, () => { ctx.fillStyle = 'rgba(255,214,150,.7)'; ctx.fillRect(w.L / 2 - 0.8, -4.2 * K, 1.6, 3.6 * K); }); return; }
+  prism(ctx, deck, 0, 0.55, '#b8bcbf', '#eef2f5');
+  for (const sg of [-1, 1]) prism(ctx, rectPts(mx + ux * sg * (L / 2 - 1.6), my + uy * sg * (L / 2 - 1.6), ux, uy, 3.2, D + 0.6), 0.55, 5.6, W, '#f2f5f8'); // the end pavilions
+  prism(ctx, body, 0.55, 4.8, W, '#f2f5f8');
+  for (const w of seen(body)) onWall(ctx, w, () => { // the columns: dark gaps of the open gallery between white shafts
+    if (w.L < 4) return; const n = Math.floor(w.L / 1.5);
+    ctx.fillStyle = '#4b5866';
+    for (let i = 0; i < n; i++) { const x = (w.L - n * 1.5) / 2 + i * 1.5 + 0.45; if (Math.abs(x + 0.3 - w.L / 2) < 2.6 || x < 3.3 || x > w.L - 3.9) continue; ctx.fillRect(x, -4.0 * K, 0.62, 3.3 * K); }
+    ctx.fillStyle = '#d9d6cd'; ctx.fillRect(0, -4.25 * K, w.L, 0.2 * K); // the architrave line
+  });
+  for (const w of seen(body)) if (s >= 3) onWall(ctx, w, () => { ctx.fillStyle = '#ffffff'; for (let x = 0.3; x < w.L; x += 0.5) ctx.fillRect(x, -5.45 * K, 0.14, 0.65 * K); ctx.fillRect(0, -5.5 * K, w.L, 0.12 * K); }); // the balustrade on the roof
+  prism(ctx, por, 0.55, 6.6, W, '#f2f5f8');
+  for (const w of seen(por)) if (w.ny > 0.5) onWall(ctx, w, () => { const r = 0.9; ctx.fillStyle = '#4b5866'; ctx.beginPath(); ctx.moveTo(w.L / 2 - r, -0.6 * K); ctx.lineTo(w.L / 2 - r, -(4.2 - r) * K); ctx.ellipse(w.L / 2, -(4.2 - r) * K, r, r * K, 0, Math.PI, 0); ctx.lineTo(w.L / 2 + r, -0.6 * K); ctx.fill(); ctx.fillStyle = '#e4e1d8'; ctx.fillRect(0, -6.0 * K, w.L, 0.25 * K); });
+  prism(ctx, tur, 6.6, 8.4, W, '#f2f5f8');
+  ctx.strokeStyle = '#d8d4c8'; ctx.lineWidth = 0.16; ctx.beginPath(); ctx.moveTo(mx, my - 8.4 * K); ctx.lineTo(mx, my - 13.5 * K); ctx.stroke(); // the spire
+  ctx.fillStyle = '#f6f4ee'; ctx.beginPath(); ctx.ellipse(mx, my - 8.9 * K, 0.7, 0.45, 0, 0, Math.PI * 2); ctx.fill();
+  if (s >= 3) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.06; ctx.beginPath(); for (const sg of [-1, 1]) { const [px, py] = [mx + vx * (D / 2 + 1.8) + ux * sg * (L / 2 + 1.3), my + vy * (D / 2 + 1.8) + uy * sg * (L / 2 + 1.3)]; ctx.moveTo(px, py - 0.55 * K); ctx.lineTo(px, py - 1.4 * K); } ctx.moveTo(mx + vx * (D / 2 + 1.8) - ux * (L / 2 + 1.3), my + vy * (D / 2 + 1.8) - uy * (L / 2 + 1.3) - 1.3 * K); ctx.lineTo(mx + vx * (D / 2 + 1.8) + ux * (L / 2 + 1.3), my + vy * (D / 2 + 1.8) + uy * (L / 2 + 1.3) - 1.3 * K); ctx.stroke(); } // the chain rail along the deck edge
+}
+
+// ---------------------------------------------------------------- TRK Terra: a grey brick base, coral cladding above,
+// a glazed ribbon at one end and a row of billboards along the street (photo: alef-estate.com/en/retail/terra)
+export function mallFacade(ctx, b, walls, s, emi, wallH) {
+  const z1 = 4.6, hk = wallH * K;
+  const main = walls.filter(w => !w.inner && w.L > 10).sort((p, q) => q.L * q.ny - p.L * p.ny)[0];
+  for (const w of walls) {
+    if (emi) continue;
+    const l = lightOf(w);
+    ctx.fillStyle = shade('#8f897e', l); ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.lineTo(w.x2, w.y2 - z1 * K); ctx.lineTo(w.x1, w.y1 - z1 * K); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = shade('#de6658', l); ctx.beginPath(); ctx.moveTo(w.x1, w.y1 - z1 * K); ctx.lineTo(w.x2, w.y2 - z1 * K); ctx.lineTo(w.x2, w.y2 - hk); ctx.lineTo(w.x1, w.y1 - hk); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(40,30,30,.35)'; ctx.beginPath(); ctx.moveTo(w.x1, w.y1 - z1 * K); ctx.lineTo(w.x2, w.y2 - z1 * K); ctx.lineTo(w.x2, w.y2 - (z1 - 0.5) * K); ctx.lineTo(w.x1, w.y1 - (z1 - 0.5) * K); ctx.closePath(); ctx.fill(); // the shadow under the overhang
+    if (s >= 3) onWall(ctx, w, () => { ctx.fillStyle = 'rgba(60,50,45,.18)'; for (let z = 0.6; z < z1; z += 0.5) ctx.fillRect(0, -z * K, w.L, 0.04); }); // brick courses
+    ctx.fillStyle = '#f4f7fa'; ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.lineTo(w.x2, w.y2 - 0.3 * K); ctx.lineTo(w.x1, w.y1 - 0.3 * K); ctx.closePath(); ctx.fill();
+  }
+  if (!main) return;
+  onWall(ctx, main, () => {
+    const L = main.L, g = Math.min(L * 0.3, 30), bl = L * 0.4;
+    ctx.fillStyle = emi ? 'rgba(255,232,180,.85)' : '#3d5674'; ctx.fillRect(1, -(wallH - 0.8) * K, g, 3.4 * K); // the glazed ribbon
+    if (!emi) { ctx.fillStyle = 'rgba(190,215,240,.45)'; for (let x = 1; x < g + 1; x += 1.5) ctx.fillRect(x, -(wallH - 0.8) * K, 0.08, 3.4 * K); ctx.fillRect(1, -(wallH - 2.5) * K, g, 0.06); }
+    const C = ['#2f9e4f', '#e9e4d2', '#3a6fb0', '#f2c230', '#d9453b', '#7a4fa0'];
+    let x = L - bl - 2; for (let i = 0; x < L - 3; i++) { const bw = 3.5 + (i * 2.3 % 2.5); if (x + bw > L - 2) break; ctx.fillStyle = emi ? 'rgba(255,245,220,.55)' : C[i % C.length]; ctx.fillRect(x, -(z1 + 4.8) * K, bw - 0.25, 4.2 * K); if (!emi && s >= 4) { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(x + 0.4, -(z1 + 3.4) * K, bw - 1.1, 0.5 * K); } x += bw; }
+    ctx.fillStyle = emi ? 'rgba(255,220,150,.9)' : '#2b3138'; for (const t of [L * 0.33, L * 0.62]) ctx.fillRect(t - 1.6, -2.6 * K, 3.2, 2.3 * K); // the entrances
+    if (!emi) { ctx.fillStyle = '#f2c230'; ctx.font = '800 2.4px "DejaVu Sans", sans-serif'; ctx.textBaseline = 'bottom'; ctx.fillText('TERRA', 2, -(wallH + 0.2) * K); }
+  });
 }
 
 // ---------------------------------------------------------------- ATB: the grey shed with the blue band and the red logo
