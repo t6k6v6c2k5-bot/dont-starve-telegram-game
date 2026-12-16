@@ -4,8 +4,8 @@ import { K, P, quad, fq, box, shade } from './facade.js';
 import { kyivOffset } from './schedule.js';
 import { WEATHER } from './weather.js';
 
-export const LM_HEIGHT = { 1: 4.6, 2: 5.2, 3: 3.6 };
-export const LM_PAD = { 1: 9, 2: 6, 3: 14, 4: 4 };
+export const LM_HEIGHT = { 1: 4.6, 2: 5.2, 3: 3.6, 5: 11 };
+export const LM_PAD = { 1: 9, 2: 6, 3: 14, 4: 4, 5: 8 };
 
 const prep = w => Object.assign({}, w, { ux: (w.x2 - w.x1) / w.L, uy: (w.y2 - w.y1) / w.L });
 const lightOf = w => 0.74 + 0.26 * (w.ny * 0.9 - w.nx * 0.45);
@@ -37,6 +37,7 @@ export function drawLandmark(ctx, b, walls, s, emi) {
   if (b.lm === 1) return mcdUniversytetskyi(ctx, b, walls.map(prep), s, emi);
   if (b.lm === 2) return mcdSpaska(ctx, b, walls.map(prep), s, emi);
   if (b.lm === 3) return flowerClock(ctx, b, s, emi);
+  if (b.lm === 5) return theatre(ctx, b, walls.map(prep), s, emi);
   return false;
 }
 export function drawLandmarkOverlay(ctx, b, walls, s, emi) {
@@ -241,4 +242,86 @@ export function drawClockDial(ctx, b, emi) {
     ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 0.2; ring(R + 0.6, 0.05); ctx.stroke();       // red LED strip along the rim
     for (let k = 0; k < 64; k++) { const [x, y] = dial(k / 64 * Math.PI * 2, R - 0.4, 0.15); ctx.fillStyle = ['#7ad0ff', '#ffffff'][k % 2]; ctx.fillRect(x - 0.1, y - 0.1, 0.2, 0.2); } // blue garland lights
   }
+}
+
+// ------------------------------------------------------------------ Театр ім. Т. Шевченка, Поштовий просп. 23
+// After the 2021 renovation photos (informator, Wikimedia) and the satellite: a grey-blue stucco hall under a long
+// gabled roof, its pediment at the east end over the avenue with a two-storey arched loggia under it; round white
+// columns along the front either side of the arch and down the long south side; a white cornice; the low wings
+// behind under flat roofs.
+const THR = { A: [10568, 23766], B: [10622, 23783], C: [10610, 23818], D: [10557, 23800] }; // the hall under the gable
+function theatre(ctx, b, walls, s, emi) {
+  const H = 11, CT = 9.6, D = 2.6;
+  const front = walls.find(w => !w.inner && w.L > 25 && w.ny < 0.6 && w.nx > 0.6); // the east front
+  const side = walls.find(w => !w.inner && w.L > 40 && w.ny > 0.85); // the long south side
+  const midT = front ? front.L / 2 : 0, archW = 4.2;
+  const cols = (t0, t1) => { const n = Math.max(1, Math.round((t1 - t0) / 4.4)), out = []; for (let i = 0; i <= n; i++) out.push(t0 + (t1 - t0) * i / n); return out; };
+  const runs = w => w === side ? [[2, side.L - 2]] : w === front ? [[1.5, midT - archW - 1.6], [midT + archW + 1.6, front.L - 1.5]] : null;
+  if (emi) {
+    for (const w of walls) if (!w.inner) {
+      const rr = runs(w);
+      if (rr) { for (const [t0, t1] of rr) { const c = cols(t0, t1); for (let i = 0; i + 1 < c.length; i++) { const m = (c[i] + c[i + 1]) / 2; fq(ctx, 'rgba(255,214,150,.7)', w, m - 0.6, m + 0.6, 1.4, 7.0); } } continue; }
+      for (let t = 2; t + 1.4 < w.L; t += 4.4) fq(ctx, 'rgba(255,214,150,.75)', w, t, t + 1.4, 1.4, 7.4);
+    }
+    if (front) { ctx.fillStyle = 'rgba(255,214,150,.85)'; arch(ctx, front, midT, archW - 0.6, 0.6, 8.4, 0.05); ctx.fill(); }
+    return true;
+  }
+  for (const w of walls) {
+    const L = lightOf(w);
+    fq(ctx, shade(w.inner ? '#a5acb0' : '#aab3b8', L), w, 0, w.L, 0, H);
+    fq(ctx, shade('#8b8f90', L), w, 0, w.L, 0, 0.8); // the plinth
+    if (!w.inner && runs(w)) { for (const [t0, t1] of runs(w)) { const c = cols(t0, t1); for (let i = 0; i + 1 < c.length; i++) { const m = (c[i] + c[i + 1]) / 2; fq(ctx, '#56606b', w, m - 0.6, m + 0.6, 1.4, 7.0); } } }
+    else if (!w.inner) for (let t = 2; t + 1.4 < w.L; t += 4.4) { // tall windows
+      fq(ctx, '#56606b', w, t, t + 1.4, 1.4, 7.4); fq(ctx, shade('#eeeae2', L), w, t - 0.15, t + 1.55, 7.4, 7.7);
+      if (s >= 4) fq(ctx, '#7c8a96', w, t + 0.15, t + 0.55, 4.4, 7.3);
+    }
+    fq(ctx, shade('#eeeae2', L), w, 0, w.L, CT, H); // the white entablature
+    fq(ctx, '#f2f6f9', w, 0, w.L, H - 0.05, H + 0.15, 0.05);
+  }
+  const colonnade = (w, ranges) => {
+    const L = lightOf(w);
+    for (const [t0, t1] of ranges) {
+      box(ctx, w, t0 - 0.6, t1 + 0.6, 0, 0.75, D + 1.4, shade('#9a9ea0', L), shade('#83878a', L), '#dfe5ea'); // the steps
+      for (const t of cols(t0, t1)) {
+        box(ctx, w, t - 0.45, t + 0.45, 0.75, CT - 0.5, D, shade('#f3f0e8', L), shade('#cfcac0', L), null);
+        if (s >= 4) fq(ctx, shade('#ffffff', L), w, t - 0.3, t - 0.1, 0.8, CT - 0.6, D + 0.01);
+        box(ctx, w, t - 0.6, t + 0.6, CT - 0.5, CT, D + 0.1, shade('#e9e4da', L), shade('#c8c2b6', L), null); // the capital
+      }
+      box(ctx, w, t0 - 0.7, t1 + 0.7, CT, H, D + 0.25, shade('#eeeae2', L), shade('#cbc5ba', L), '#eef2f5'); // the entablature on the columns
+    }
+  };
+  // the gabled hall roof: ridge from the west to the east end, the pediment on the east
+  const z = H * K, R = 4.8 * K, mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  const { A, B, C, D: Dd } = THR, rW = mid(A, Dd), rE = mid(B, C);
+  const tri = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); for (const [x, y, h] of pts) ctx.lineTo(x, y - h); ctx.closePath(); ctx.fill(); };
+  flatRoofTop(ctx, b, H, '#6f7368');
+  tri([[...A, z], [...B, z], [...rE, z + R], [...rW, z + R]], '#7d8276'); // the north slope
+  tri([[...A, z], [...rW, z + R], [...Dd, z]], '#5f6359');
+  tri([[...Dd, z], [...C, z], [...rE, z + R], [...rW, z + R]], '#696e63'); // the south slope
+  ctx.save(); ctx.beginPath(); for (const [x, y, h] of [[...Dd, z], [...C, z], [...rE, z + R], [...rW, z + R]]) ctx.lineTo(x, y - h); ctx.closePath(); ctx.clip();
+  ctx.strokeStyle = 'rgba(238,242,246,.55)'; ctx.lineWidth = 0.35; ctx.beginPath(); // snow caught along the standing seams
+  for (let i = 1; i < 24; i++) { const f = i / 24, x0 = Dd[0] + (C[0] - Dd[0]) * f, y0 = Dd[1] + (C[1] - Dd[1]) * f - z, x1 = rW[0] + (rE[0] - rW[0]) * f, y1 = rW[1] + (rE[1] - rW[1]) * f - z - R; ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); }
+  ctx.stroke(); ctx.fillStyle = 'rgba(238,242,246,.85)'; ctx.beginPath(); for (const [x, y, h] of [[...Dd, z + 0.6], [...C, z + 0.6], [...C, z], [...Dd, z]]) ctx.lineTo(x, y - h); ctx.fill(); ctx.restore(); // and along the eaves
+  if (side) colonnade(side, [[2, side.L - 2]]);
+  if (front) {
+    colonnade(front, [[1.5, midT - archW - 1.6], [midT + archW + 1.6, front.L - 1.5]]);
+    const L = lightOf(front);
+    box(ctx, front, midT - archW - 1.2, midT + archW + 1.2, 0, H + 0.6, 1.2, shade('#b3bbc0', L), shade('#9aa2a7', L), null); // the arch block
+    ctx.fillStyle = '#e9e4da'; arch(ctx, front, midT, archW, 0.6, 9.0, 1.21); ctx.fill();
+    ctx.fillStyle = '#39424c'; arch(ctx, front, midT, archW - 0.5, 0.6, 8.5, 1.22); ctx.fill(); // the deep loggia
+    ctx.fillStyle = '#6c7c8c'; arch(ctx, front, midT, archW - 1.4, 2.6, 7.6, 1.23); ctx.fill(); // its glazing
+    if (s >= 4) { ctx.strokeStyle = 'rgba(30,36,44,.5)'; ctx.lineWidth = 0.1; ctx.beginPath(); for (let k = -2; k <= 2; k++) { const q0 = P(front, midT + k * 1.1, 2.6, 1.24), q1 = P(front, midT + k * 1.1, 6.6 - Math.abs(k) * 0.5, 1.24); ctx.moveTo(...q0); ctx.lineTo(...q1); } ctx.stroke(); }
+    fq(ctx, '#2c3035', front, midT - 1.4, midT + 1.4, 0.6, 3.0, 1.25); // the doors
+    // the pediment: the east gable over the front
+    tri([[...B, z], [...C, z], [...rE, z + R]], shade('#b7bfc4', L));
+    ctx.strokeStyle = '#efebe3'; ctx.lineWidth = 0.35; ctx.beginPath(); for (const [x, y, h] of [[...B, z], [...rE, z + R], [...C, z]]) ctx.lineTo(x, y - h); ctx.closePath(); ctx.stroke();
+    const c = P(front, midT, H + 2.4, 0.1); ctx.fillStyle = '#e9e4da'; ctx.beginPath(); ctx.ellipse(c[0], c[1], 1.0, 0.8, 0, 0, 7); ctx.fill(); // the cartouche
+  }
+  return true;
+}
+function arch(ctx, w, tc, r, z0, z1, d) { // a round-headed opening, spring line at z1 - r
+  ctx.beginPath(); const zs = z1 - r;
+  const a = P(w, tc - r, z0, d); ctx.moveTo(...a);
+  for (let i = 0; i <= 16; i++) { const an = Math.PI - Math.PI * i / 16, q = P(w, tc + Math.cos(an) * r, zs + Math.sin(an) * r, d); ctx.lineTo(...q); }
+  const e = P(w, tc + r, z0, d); ctx.lineTo(...e); ctx.closePath();
 }

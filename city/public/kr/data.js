@@ -252,6 +252,7 @@ function decodeTile(i, j, raw) {
   t.lines = (raw.f || []).map(f => { const pts = decodeRing(f, 2, ox, oy, q); return { kind: META.lines[f[0]], n: f[1], pts, bb: bboxOf(pts) }; });
   attachSigns(t, raw.s || [], ox, oy, q);
   for (const b of t.blds) if (b.signs && b.signs.some(sg => /^цирк$/i.test(sg.name)) && Math.abs(b.bb[0] - 14940) < 30 && Math.abs(b.bb[1] - 23955) < 30) { b.circus = { x: 14985.7, y: 23987.5, R: 31.5 }; b._wh = 7; } // the drum is drawn on its own (kr/draw.js)
+  for (const b of t.blds) if (Math.abs(b.bb[0] - 10520) < 3 && Math.abs(b.bb[1] - 23759) < 3 && Math.abs(b.bb[2] - 10622) < 3) b.lm = 5; // the Shevchenko theatre (kr/landmarks.js)
   for (const b of t.blds) if (b.kind === 'school' && b.lv < 2) { // the shadow guess said one storey; the satellite shows the big school blocks at two or three
     const r = b.rings[0]; let A = 0; for (let i = 0, n = r.length / 2; i < n; i++) { const j = (i + 1) % n; A += r[2 * i] * r[2 * j + 1] - r[2 * j] * r[2 * i + 1]; }
     A = Math.abs(A / 2); if (A > 700) { b.lv = A > 1500 ? 3 : 2; b.h = b.lv * 3.4 + 0.8; }

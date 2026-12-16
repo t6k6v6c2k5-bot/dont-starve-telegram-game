@@ -1692,35 +1692,54 @@ const MONU = [
 ];
 function monument(ctx, look, x, y) {
   const B = '#3b3530', poly = (pts, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.closePath(); ctx.fill(); };
-  if (look === 'peremoga') {
-    ctx.fillStyle = 'rgba(40,50,70,.22)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 0.5, 7, 2.5, 0, 0, 7); ctx.fill();
+  const L = '#5a5248'; // a lit edge on the bronze
+  if (look === 'peremoga') { // a square red granite pylon ~14 m, the soldier on top striding with the right arm thrown up, the cloak behind
+    ctx.fillStyle = 'rgba(40,50,70,.22)'; ctx.beginPath(); ctx.moveTo(x - 2, y + 1); ctx.lineTo(x + 2, y + 1); ctx.lineTo(x + 13, y - 6); ctx.lineTo(x + 10, y - 7); ctx.fill(); // the long shadow
     prism(ctx, rectPts(x, y + 0.5, 1, 0, 13, 8), 0, 0.45, '#9a948c', '#d9dee4'); // the granite podium with its steps
-    prism(ctx, rectPts(x, y - 1, 1, 0, 1.4, 1.4), 0.45, 17, '#7a3b33', '#8c4a40'); // the column
-    prism(ctx, rectPts(x, y - 1, 1, 0, 1.9, 1.9), 0.45, 1.6, '#6e6862', '#d9dee4');
-    const t = y - 1 - 17 * K; // the figure: a cloaked soldier, the right arm raised
-    poly([x - 0.35, t, x + 0.35, t, x + 0.3, t - 2.2, x - 0.3, t - 2.2], B);
-    poly([x + 0.2, t - 2.1, x + 1.9, t - 1.6, x + 1.4, t - 0.4, x + 0.3, t - 1.2], '#2e2925'); // the cloak in the wind
-    ctx.fillStyle = B; ctx.beginPath(); ctx.arc(x, t - 2.55, 0.32, 0, 7); ctx.fill();
-    ctx.strokeStyle = B; ctx.lineWidth = 0.22; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - 0.25, t - 2.0); ctx.lineTo(x - 0.9, t - 3.3); ctx.stroke(); ctx.lineCap = 'butt';
-    prism(ctx, rectPts(x - 1, y + 2.6, 1, 0, 9, 0.6), 0.45, 2.6, '#26282c', '#3a3d42'); // the black wall with the words
-    ctx.fillStyle = 'rgba(220,200,140,.55)'; for (let i = 0; i < 5; i++) ctx.fillRect(x - 5 + 0.6, y + 2.9 - (2.2 - i * 0.32) * K, 7.5 - (i % 2) * 1.5, 0.07);
+    prism(ctx, rectPts(x, y - 0.5, 1, 0, 4, 4), 0.45, 0.9, '#6e6862', '#d9dee4');
+    prism(ctx, rectPts(x, y - 0.5, 1, 0, 2.4, 2.4), 1.35, 14, '#7e4239', '#94544a'); // the pylon
+    ctx.fillStyle = 'rgba(40,20,18,.35)'; for (let k = 1; k < 9; k++) ctx.fillRect(x - 1.2, y + 0.7 - (1.35 + k * 1.4) * K, 2.4, 0.07); // the joints of the slabs
+    ctx.fillRect(x - 0.03, y + 0.7 - 14 * K, 0.06, 12.5 * K);
+    const t = y - 0.5 - 14 * K, B2 = '#2e2925'; // the figure, ~4.5 m
+    poly([x + 0.1, t - 0.2, x + 2.4, t - 0.6, x + 2.0, t - 2.8, x + 1.1, t - 4.3, x + 0.3, t - 4.1], B2); // the cloak blown back
+    poly([x - 0.7, t, x - 0.25, t, x - 0.1, t - 1.6, x + 0.2, t - 1.6, x + 0.45, t - 0.1, x + 0.9, t - 0.1, x + 0.55, t - 2.2, x + 0.6, t - 3.7, x - 0.6, t - 3.7, x - 0.55, t - 2.2], B); // legs in a stride, the coat
+    poly([x - 0.6, t - 3.6, x + 0.6, t - 3.6, x + 0.7, t - 2.3, x - 0.6, t - 2.3], B);
+    ctx.fillStyle = L; ctx.fillRect(x - 0.6, t - 3.6, 0.2, 1.3);
+    ctx.strokeStyle = B; ctx.lineWidth = 0.32; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - 0.45, t - 3.4); ctx.lineTo(x - 1.1, t - 4.5); ctx.lineTo(x - 1.35, t - 5.6); ctx.stroke(); // the raised arm
+    ctx.lineWidth = 0.26; ctx.beginPath(); ctx.moveTo(x + 0.5, t - 3.3); ctx.lineTo(x + 0.75, t - 2.4); ctx.stroke(); // the other arm with the rifle
+    ctx.lineWidth = 0.12; ctx.beginPath(); ctx.moveTo(x + 0.45, t - 1.6); ctx.lineTo(x + 1.0, t - 3.0); ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = B; ctx.beginPath(); ctx.arc(x, t - 4.05, 0.38, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(x, t - 4.2, 0.46, 0.28, 0, Math.PI, 0); ctx.fill(); // the head in its helmet
+    ctx.fillStyle = 'rgba(236,240,245,.8)'; ctx.fillRect(x - 0.5, t - 4.5, 0.8, 0.12); // a little snow on the helmet
+    prism(ctx, rectPts(x - 1, y + 3.4, 1, 0, 7, 0.7), 0.45, 2.2, '#26282c', '#3a3d42'); // the low stele with the relief
+    ctx.fillStyle = 'rgba(220,200,140,.55)'; for (let i = 0; i < 4; i++) ctx.fillRect(x - 4 + 0.5, y + 3.7 - (1.9 - i * 0.36) * K, 6 - (i % 2) * 1.5, 0.07);
     return;
   }
-  if (look === 'kozak') {
-    ctx.fillStyle = 'rgba(40,50,70,.22)'; ctx.beginPath(); ctx.ellipse(x + 1.5, y + 0.4, 4.2, 1.6, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#8f8a83'; ctx.beginPath(); ctx.ellipse(x, y, 5.6, 3, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#e6ebf0'; ctx.beginPath(); ctx.ellipse(x, y - 0.1, 5.2, 2.7, 0, 0, 7); ctx.fill(); // the paved round
-    const h = 2.4 * K;
-    poly([x - 3, y + 0.4, x - 3.2, y - h * 0.6, x - 2.4, y - h, x + 1.5, y - h * 1.05, x + 2.9, y - h * 0.7, x + 3.1, y + 0.3], '#6f6b66'); // the rough rock
-    poly([x - 2.4, y - h, x + 1.5, y - h * 1.05, x + 2.9, y - h * 0.7, x + 2.2, y - h * 1.25, x - 2, y - h * 1.2], '#d8dde3'); // snow on its top
-    ctx.fillStyle = 'rgba(40,35,30,.25)'; ctx.fillRect(x - 2.6, y - h * 0.5, 4.8, 0.1); ctx.fillRect(x - 1.8, y - h * 0.25, 3.6, 0.08);
-    const g = y - h * 1.12; ctx.save(); ctx.translate(x, g); ctx.scale(1.5, 1.5); ctx.translate(-x, -g); // the bronze is 1.3 times life size: the horse (side on, head to the left) and the Cossack at its shoulder
-    poly([x - 0.9, g - 1.2, x + 1.2, g - 1.25, x + 1.45, g - 0.95, x + 1.3, g - 0.6, x - 0.8, g - 0.6], B);
-    for (const lx of [-0.75, -0.45, 0.9, 1.2]) ctx.fillRect(x + lx, g - 0.65, 0.14, 0.65);
-    poly([x - 0.85, g - 1.15, x - 1.35, g - 2.05, x - 1.0, g - 2.2, x - 0.5, g - 1.3], B); // the neck
-    poly([x - 1.35, g - 2.05, x - 1.9, g - 1.75, x - 1.75, g - 1.55, x - 1.15, g - 1.8], B); // the head
-    ctx.strokeStyle = B; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.moveTo(x + 1.4, g - 1.0); ctx.quadraticCurveTo(x + 1.8, g - 0.7, x + 1.6, g - 0.2); ctx.stroke(); // the tail
-    poly([x + 0.05, g - 0.1, x + 0.45, g - 0.1, x + 0.5, g - 1.3, x + 0.4, g - 1.85, x + 0.1, g - 1.85, x, g - 1.3], '#2e2925');
-    ctx.fillStyle = '#2e2925'; ctx.beginPath(); ctx.arc(x + 0.25, g - 2.05, 0.2, 0, 7); ctx.fill(); ctx.restore();
+  if (look === 'kozak') { // a long rough block of iron ore (62 t), the horse on it head to the left, the Cossack at its chest with the bridle
+    ctx.fillStyle = 'rgba(40,50,70,.22)'; ctx.beginPath(); ctx.ellipse(x + 2, y + 0.6, 6, 2, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8f8a83'; ctx.beginPath(); ctx.ellipse(x, y, 7.5, 4, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#c9ced4'; ctx.beginPath(); ctx.ellipse(x, y - 0.1, 7, 3.6, 0, 0, 7); ctx.fill(); // the paved round
+    const h = 2.2 * K;
+    poly([x - 4.2, y + 0.6, x - 4.4, y - h * 0.5, x - 3.6, y - h * 0.95, x - 1, y - h * 1.05, x + 2.6, y - h, x + 4.1, y - h * 0.7, x + 4.3, y + 0.5], '#5e4a44'); // the ore block, brown-red
+    poly([x - 4.4, y - h * 0.5, x - 3.6, y - h * 0.95, x - 1, y - h * 1.05, x - 1.2, y - h * 0.55], '#735a52');
+    poly([x - 3.6, y - h * 0.95, x - 1, y - h * 1.05, x + 2.6, y - h, x + 4.1, y - h * 0.7, x + 3.2, y - h * 1.3, x - 3, y - h * 1.3], '#dde2e8'); // snow on its top
+    ctx.fillStyle = 'rgba(30,20,18,.3)'; ctx.fillRect(x - 3.8, y - h * 0.45, 7.6, 0.1); ctx.fillRect(x - 3, y - h * 0.2, 6, 0.08); ctx.fillRect(x + 1.2, y - h * 0.8, 0.08, h * 0.5);
+    ctx.fillStyle = '#4a3a30'; ctx.fillRect(x - 0.7, y + 0.2 - 0.9 * K, 1.4, 0.9 * K); // the plaque stone in front
+    const g = y - h * 1.15, H2 = 'round'; ctx.save(); ctx.translate(x, g); ctx.scale(1.4, 1.4); ctx.translate(-x, -g); // the bronze is 1.3 times life size
+    // the horse, ~2.4 m at the head
+    poly([x - 1.4, g - 1.7, x + 1.5, g - 1.75, x + 1.9, g - 1.45, x + 1.85, g - 1.0, x + 1.3, g - 0.95, x - 1.2, g - 1.0, x - 1.55, g - 1.3], B); // the barrel
+    ctx.strokeStyle = B; ctx.lineCap = H2; ctx.lineWidth = 0.2;
+    ctx.beginPath(); for (const [a0, a1] of [[-1.05, -1.2], [-0.75, -0.55], [1.25, 1.1], [1.6, 1.75]]) { ctx.moveTo(x + a0, g - 1.1); ctx.lineTo(x + (a0 + a1) / 2, g - 0.55); ctx.lineTo(x + a1, g - 0.05); } ctx.stroke(); // the legs, one fore leg stepping
+    poly([x - 1.1, g - 1.6, x - 1.6, g - 2.4, x - 1.85, g - 2.95, x - 1.35, g - 3.05, x - 0.9, g - 2.35, x - 0.5, g - 1.7], B); // the arched neck
+    poly([x - 1.85, g - 2.95, x - 2.45, g - 2.75, x - 2.5, g - 2.5, x - 2.1, g - 2.5, x - 1.4, g - 2.6], B); // the head, held up
+    ctx.fillStyle = B; ctx.fillRect(x - 1.65, g - 3.25, 0.12, 0.25); // an ear
+    ctx.strokeStyle = '#2a2420'; ctx.lineWidth = 0.14; ctx.beginPath(); ctx.moveTo(x + 1.85, g - 1.4); ctx.quadraticCurveTo(x + 2.3, g - 1.0, x + 2.1, g - 0.3); ctx.stroke(); // the tail
+    ctx.fillStyle = L; ctx.fillRect(x - 1.2, g - 1.72, 2.6, 0.1); ctx.fillRect(x - 1.5, g - 2.9, 0.12, 0.8);
+    // the Cossack at the horse's chest, a long coat, the arm out to the bridle, ~2.3 m
+    const cx = x - 0.75;
+    poly([cx - 0.35, g, cx + 0.45, g, cx + 0.5, g - 1.5, cx + 0.35, g - 2.15, cx - 0.3, g - 2.15, cx - 0.45, g - 1.5], '#2a2420');
+    ctx.fillStyle = L; ctx.fillRect(cx + 0.33, g - 2.1, 0.12, 1.9);
+    ctx.fillStyle = '#2a2420'; ctx.beginPath(); ctx.arc(cx + 0.02, g - 2.38, 0.26, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#2a2420'; ctx.lineWidth = 0.17; ctx.beginPath(); ctx.moveTo(cx - 0.25, g - 1.95); ctx.lineTo(cx - 0.85, g - 2.15); ctx.lineTo(cx - 1.25, g - 2.45); ctx.stroke(); // the arm to the bridle
+    ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(cx - 1.25, g - 2.45); ctx.lineTo(x - 2.2, g - 2.55); ctx.stroke(); ctx.lineCap = 'butt'; ctx.restore();
   }
 }
 export function groundProp(ctx, p, s, asItem = false) {
