@@ -29,6 +29,7 @@ import { Chat } from './kr/chat.js';
 import { Hangouts } from './kr/hangout.js';
 import { Phone } from './kr/phone.js';
 import { Quests } from './kr/quests.js';
+import { K95, drawK95Lawn, drawK95Stele } from './kr/k95.js';
 import { ShopScene } from './kr/shop.js';
 import { HomeScene } from './kr/home.js';
 import { FlatEditor } from './kr/flatedit.js';
@@ -784,6 +785,7 @@ function frame(now) {
   if (z >= 3) stepDogs(life, dt, v, z, night, bldAt);
   if (s >= 4 && z >= VEC_MIN) {
     if (XMAS_ON && inV(XMAS.x, XMAS.y, 40)) items.push({ y: XMAS.y, fn: ctx => drawXmasTree(ctx, time, night) });
+    if (inV(K95.x, K95.y, 40)) items.push({ y: K95.y - K95.R, fn: ctx => drawK95Lawn(ctx, night) }, { y: K95.y - 5.3, fn: ctx => drawK95Stele(ctx, night, 0) }, { y: K95.y + 5.3, fn: ctx => drawK95Stele(ctx, night, 1) }); // 95 Kvartal: the stele (kr/k95.js)
     if (XMAS_ON && (inV(XMAS.x, XMAS.y, 40) || inV(14300, PATH.y, 70))) { items.push({ y: PATH.y1 - 8, fn: drawPath }); for (const S of FAIR) items.push({ y: S[1], fn: ctx => drawFairStall(ctx, S, time, night) }); for (const i of TUNNEL_BAYS) { const xm = TUNNEL.x0 + i * 6 + 3; items.push({ y: pathY(xm) - TUNNEL.hw, fn: ctx => drawTunnel(ctx, 0, i) }, { y: pathY(xm) + TUNNEL.hw, fn: ctx => drawTunnel(ctx, 1, i) }); } items.push({ y: pathY(BAUBLE.x) + 0.1, fn: drawBauble }); for (const L of LEDS) items.push({ y: L[1], fn: ctx => drawLed(ctx, L) }); if (z >= 3) for (const w of stepFairWalkers(Date.now() / 1000, kyivHourNow())) items.push({ y: w.y, w }); } // the city's New Year tree and its fair (kr/xmas.js)
     for (const t of tilesV) {
       for (const b of t.blds) {
