@@ -281,7 +281,7 @@ export function drawHomeAvatar(ctx, x, y, look, dir, pose, phase, upm) {
   if (!S.meta) { loadAvatarMeta().catch(() => {}); return false; }
   const av = avOfLook(look); if (!av) return false;
   const px = pxOf(look);
-  if (px) return pxDraw(ctx, x, y, px, dir, pose, phase, upm / PX_PPM, pose === 'stand' || pose === 'walk' || pose[0] === 'i');
+  if (px) return pxDraw(ctx, x, y, Object.assign({ home: true }, px), dir, pose, phase, upm / PX_PPM, pose === 'stand' || pose === 'walk' || pose[0] === 'i'); // no backpack indoors
   const M = S.meta.h; if (!M) return false;
   const sh = sheetOf(av, 'h'); if (!sh) return false;
   const x0 = M.hx ? M.hx.indexOf(pose) : -1;

@@ -82,9 +82,12 @@ export function drawFigure(g, f, look, t, opt = {}) {
     g.fillStyle = '#def4f3'; g.fillRect(Math.round(x - 17), Math.round(y - 9), 34, 14); g.fillStyle = '#9fc3c6'; g.fillRect(Math.round(x - 17), Math.round(y - 9), 34, 2); // the bath's rim over the legs
     g.fillStyle = '#5d6b78'; g.fillRect(Math.round(x + 9), Math.round(y - 50), 2, 8); g.fillRect(Math.round(x + 3), Math.round(y - 50), 8, 2); // the shower head
     g.fillStyle = 'rgba(160,215,240,.85)'; for (let i = 0; i < 9; i++) { const k = (t * 2.2 + i * 0.37) % 1; g.fillRect(Math.round(x - 1 + ((i * 5) % 11) - 4), Math.round(y - 46 + k * 34), 1, 3); }
-    g.fillStyle = 'rgba(190,225,245,.42)'; g.fillRect(Math.round(x - 17), Math.round(y - 52), 34, 43); // the curtain
-    g.fillStyle = 'rgba(120,170,205,.35)'; for (let i = 0; i < 34; i += 4) g.fillRect(Math.round(x - 17 + i), Math.round(y - 52), 1, 43);
-    g.fillStyle = '#8a96a3'; g.fillRect(Math.round(x - 18), Math.round(y - 53), 36, 1);
+    // a real curtain: nobody showers in a coat, so it hides everything below the chin; only the head shows over the rod
+    const ct = Math.round(y - 30);
+    g.fillStyle = '#d4e9f0'; g.fillRect(Math.round(x - 17), ct, 34, Math.round(y - 9) - ct);
+    g.fillStyle = '#a9cfdc'; for (let i = 2; i < 34; i += 5) g.fillRect(Math.round(x - 17 + i), ct + 1, 2, Math.round(y - 9) - ct - 1); // the folds
+    g.fillStyle = '#e7a6b4'; for (let i = 4; i < 34; i += 10) for (let j = 6; j < 28; j += 9) g.fillRect(Math.round(x - 17 + i + (j % 2) * 3), ct + j, 2, 2); // a print
+    g.fillStyle = '#8a96a3'; g.fillRect(Math.round(x - 18), ct - 1, 36, 2); for (let i = 0; i < 34; i += 5) g.fillRect(Math.round(x - 17 + i), ct - 2, 1, 2); // the rod and rings
     for (let i = 0; i < 3; i++) { const k = (t * 0.4 + i / 3) % 1; g.globalAlpha = 0.5 * (1 - k); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x - 8 + i * 8, y - 50 - k * 14, 3 + k * 5, 0, 7); g.fill(); g.globalAlpha = 1; }
   } else drawAvatar(g, x, y, look, f.dir, f.step, 12.5);
   if (f.carry && pose !== 'lie' && pose !== 'shower') {

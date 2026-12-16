@@ -214,7 +214,7 @@ export class Control {
     this.ui.bar.hidden = false; this.ui.me.hidden = true; this.ui.go.hidden = true;
     if (cam.z < 4) this.zoomTo = 5;
     this.status('Нажми на карту');
-    this.o.toast('👆 Нажми на карту — пойдёшь туда. На дом — к подъезду, на автобус у остановки — сядешь. 📱 — маршрут, сообщения и всё остальное', 6500);
+    this.o.toast('👆 Нажми на карту — пойдёшь туда. На дом — к подъезду, на автобус — сядешь', 6500);
     this.ensureGraph(x, y, 320);
     this.send(false, true);
   }

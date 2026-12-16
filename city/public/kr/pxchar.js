@@ -51,7 +51,7 @@ function tone(c, t) {
 // a look's recoloured sheet (a canvas), or null while it loads. px = { id, col: { hair: '#..', top: '#..', ... } }
 export function pxSheet(px) {
   if (!pxMeta() || !px) return null;
-  const key = px.id + JSON.stringify(px.col || {});
+  const key = px.id + JSON.stringify(px.col || {}) + (px.home ? '|home' : '');
   let sh = X.sheets.get(key); if (sh) return sh;
   const s = source(px.id); if (typeof s === 'string') return null;
   const img = new ImageData(new Uint8ClampedArray(s.data.data), s.w, s.h), o = img.data, M = s.mask;
@@ -65,10 +65,27 @@ export function pxSheet(px) {
     order.forEach(([k], j) => map.set(k, tone(c, n === 1 ? 0.6 : j / (n - 1))));
     for (let i = 0; i < o.length; i += 4) if (M[i] === r && o[i + 3]) { const t = map.get((o[i] << 16) | (o[i + 1] << 8) | o[i + 2]); o[i] = t[0]; o[i + 1] = t[1]; o[i + 2] = t[2]; }
   }
+  if (px.home && M) unbag(o, M, s.w, s.h);
   const cv = document.createElement('canvas'); cv.width = s.w; cv.height = s.h; cv.getContext('2d').putImageData(img, 0, 0);
   if (X.sheets.size > 60) X.sheets.delete(X.sheets.keys().next().value);
   X.sheets.set(key, cv);
   return cv;
+}
+
+// at home the backpack comes off: where it lay over the coat (the coat on both sides along the row) the coat shows,
+// elsewhere (the bag sticking out, the straps over nothing) it is gone
+function unbag(o, M, w, h) {
+  const cw = X.meta.cell[0];
+  for (let y = 0; y < h; y++) for (let c0 = 0; c0 < w; c0 += cw) {
+    const row = y * w;
+    for (let x = c0; x < c0 + cw && x < w; x++) {
+      const i = (row + x) * 4; if (M[i] !== 8 || !o[i + 3]) continue;
+      let l = -1, r = -1;
+      for (let k = x - 1; k >= c0; k--) { const j = (row + k) * 4; if (M[j] === 3 && o[j + 3]) { l = j; break; } }
+      for (let k = x + 1; k < c0 + cw && k < w; k++) { const j = (row + k) * 4; if (M[j] === 3 && o[j + 3]) { r = j; break; } }
+      if (l >= 0 && r >= 0) { o[i] = o[l]; o[i + 1] = o[l + 1]; o[i + 2] = o[l + 2]; } else o[i + 3] = 0;
+    }
+  }
 }
 
 // the cell for a pose: [row, column]. pose: 'stand' | 'walk' (phase 0..1) | 'sit' | 'lie' | the home's extra frames

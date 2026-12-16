@@ -134,7 +134,7 @@
   .soc-mute > span { width: 40px; }
   .soc-dot { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--acc); color: var(--ink); font-size: 11px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff; }
 
-  #toast { left: 50%; top: calc(var(--top) + 56px); max-width: 92vw; text-align: center; transform: translateX(-50%); padding: 10px 16px; font-weight: 600; font-size: 14px; border-radius: 999px; background: var(--ink); color: #fff; border: 0; }
+  #toast { left: 50%; top: calc(var(--top) + 56px); width: max-content; max-width: min(92vw, 380px); box-sizing: border-box; text-align: center; transform: translateX(-50%); padding: 9px 14px; font-weight: 600; font-size: 13.5px; line-height: 1.35; border-radius: 16px; background: var(--ink); color: #fff; border: 0; }
   #toast.tap { cursor: pointer; pointer-events: auto; box-shadow: 0 0 0 2px #ffd200; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #161a30; color: #fff; font-weight: 700; font-size: 15px; letter-spacing: .3px; }
   #loading::before { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 3px; background: var(--acc); box-shadow: 0 0 24px rgba(255,196,70,.9); transform: translateY(-34px); animation: blink 1.6s ease-in-out infinite; }
