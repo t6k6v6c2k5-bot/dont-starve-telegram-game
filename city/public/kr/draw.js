@@ -355,6 +355,7 @@ export function windowLit(seed, i, f, frac) { return rand2(seed + i * 7919, f * 
 
 // Draw one building into ctx (world transform already set). mode: 'day' | 'emi'(lit windows only)
 export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
+  if (b.circus && !b._circIn) { b._circIn = 1; try { drawBuilding(ctx, b, s, mode, litFrac); } finally { b._circIn = 0; } drawCircus(ctx, b.circus, mode === 'emi'); return; } // the circus: its drum on the low wing
   const emi = mode === 'emi';
   if (emi) { b._tv = []; b._off = []; b._lit = []; } // _off / _lit: the dark and the lit rooms, for ambient.js (lights going on and off, a tap on a window)
   const wallH = wallHeight(b), hk = wallH * K;
@@ -424,7 +425,7 @@ export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
 
 // brand colours for the chains people recognise at a glance
 const BRANDS = [
-  [/атб|atb/i, '#e3262d', '#ffffff', '#1f3f93'], [/сільпо|сильпо|silpo/i, '#f28c00', '#ffffff'], [/нова пошта|nova poshta/i, '#da291c', '#ffffff'],
+  [/(^|[^\p{L}])(атб|atb)([^\p{L}]|$)/iu, '#e3262d', '#ffffff', '#1f3f93'], [/сільпо|сильпо|silpo/i, '#f28c00', '#ffffff'], [/нова пошта|nova poshta/i, '#da291c', '#ffffff'],
   [/приват/i, '#5aa531', '#ffffff'], [/ощад/i, '#00684a', '#ffffff'], [/укрпошт/i, '#ffd100', '#1a1a1a'], [/аврора/i, '#e5007d', '#ffffff'],
   [/eva|єва|ева/i, '#c3007a', '#ffffff'], [/варус|varus/i, '#e30613', '#ffffff'], [/фора|fora/i, '#e2001a', '#ffffff'], [/rozetka|розетка/i, '#00a046', '#ffffff'],
   [/mcdonald|макдон/i, '#da291c', '#ffc72c'], [/копійка|копейка/i, '#e4002b', '#ffffff'], [/watsons/i, '#00a19a', '#ffffff'], [/comfy|комфі/i, '#ff4a00', '#ffffff'],
@@ -1922,4 +1923,39 @@ function bench(ctx, x, y, n) {
   ctx.fillStyle = '#6a4b35'; ctx.fillRect(x - 0.9, y - 0.5 * K, 1.8, 0.16); ctx.fillRect(x - 0.9, y - 0.9 * K, 1.8, 0.12);
   ctx.fillStyle = '#f4f7fa'; ctx.fillRect(x - 0.9, y - 0.55 * K, 1.8, 0.07);
   ctx.fillStyle = '#3d3d3d'; ctx.fillRect(x - 0.8, y - 0.45 * K, 0.08, 0.45 * K); ctx.fillRect(x + 0.72, y - 0.45 * K, 0.08, 0.45 * K);
+}
+
+// Kryvyi Rih circus: a glass drum (a dark lower floor, a white band, two storeys of glazing behind thin mullions) under
+// a wide saucer roof, red letters ЦИРК on its front rim. emi: the night layer, the glazing lit from inside
+function drawCircus(ctx, c, emi) {
+  const { x, y, R } = c, Rr = R + 3.2, ZW = 12, ZR = 13, ZT = 14.2;
+  const arc = (r, z, a0, a1, n = 40) => { const o = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push([x + Math.cos(a) * r, y + Math.sin(a) * r - z * K]); } return o; };
+  const band = (r0, z0, r1, z1, a0 = 0, a1 = Math.PI) => { const A = arc(r0, z0, a0, a1), B = arc(r1, z1, a0, a1).reverse(); ctx.beginPath(); ctx.moveTo(A[0][0], A[0][1]); for (const p of A) ctx.lineTo(p[0], p[1]); for (const p of B) ctx.lineTo(p[0], p[1]); ctx.closePath(); };
+  ctx.save();
+  if (emi) {
+    ctx.fillStyle = 'rgba(255,214,150,.55)'; band(R, 0.4, R, 3.6); ctx.fill();
+    ctx.fillStyle = 'rgba(255,224,170,.42)'; band(R, 5.2, R, ZW - 0.3); ctx.fill();
+    ctx.fillStyle = 'rgba(255,70,60,.9)'; letters(ctx, x, y + Rr * 0.8, ZT); ctx.restore(); return;
+  }
+  ctx.fillStyle = '#2f3a44'; band(R, 0, R, 4); ctx.fill(); // the ground floor glazing
+  ctx.fillStyle = '#e8edf1'; band(R, 4, R, 5.2, 0.35, 2.4); ctx.fill(); // the white band over the entrance
+  ctx.fillStyle = '#3e5f78'; band(R, 4, R, 5.2, 0, 0.35); ctx.fill(); band(R, 4, R, 5.2, 2.4, Math.PI); ctx.fill();
+  const g = ctx.createLinearGradient(x - R, 0, x + R, 0); g.addColorStop(0, '#4f7088'); g.addColorStop(0.55, '#8fb0c4'); g.addColorStop(1, '#3d5b72');
+  ctx.fillStyle = g; band(R, 5.2, R, ZW); ctx.fill(); // two storeys of glass
+  ctx.strokeStyle = 'rgba(225,232,238,.75)'; ctx.lineWidth = 0.12; ctx.beginPath();
+  for (let a = 0.06; a < Math.PI; a += 0.085) { const px = x + Math.cos(a) * R, py = y + Math.sin(a) * R; ctx.moveTo(px, py - 0.2 * K); ctx.lineTo(px, py - ZW * K); }
+  for (const z of [2, 8.6]) { const A = arc(R, z, 0, Math.PI); ctx.moveTo(A[0][0], A[0][1]); for (const p of A) ctx.lineTo(p[0], p[1]); }
+  ctx.stroke();
+  ctx.fillStyle = '#3b4046'; band(R, ZW, Rr, ZR); ctx.fill(); // the soffit under the overhang
+  ctx.fillStyle = '#b9c0c7'; band(Rr, ZR, Rr, ZT); ctx.fill(); // the rim
+  ctx.fillStyle = '#eef3f8'; ctx.beginPath(); ctx.arc(x, y - ZT * K, Rr, 0, Math.PI * 2); ctx.fill(); // snow on the saucer
+  const d = ctx.createRadialGradient(x - Rr * 0.2, y - ZT * K - Rr * 0.25, Rr * 0.1, x, y - ZT * K, Rr); d.addColorStop(0, 'rgba(255,255,255,.6)'); d.addColorStop(1, 'rgba(150,165,185,.35)');
+  ctx.fillStyle = d; ctx.beginPath(); ctx.arc(x, y - ZT * K, Rr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c8322f'; letters(ctx, x, y + Rr * 0.8, ZT);
+  ctx.restore();
+}
+function letters(ctx, x, y, z) { // ЦИРК on posts over the front rim
+  ctx.save(); ctx.translate(x, y - z * K - 2.6); ctx.font = '700 3px "DejaVu Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = 15; for (let i = 0; i < 4; i++) { const lx = -w / 2 + (i + 0.5) * w / 4; ctx.fillText('ЦИРК'[i], lx, 0); ctx.fillRect(lx - 0.06, 1.4, 0.12, 1.2); }
+  ctx.restore();
 }

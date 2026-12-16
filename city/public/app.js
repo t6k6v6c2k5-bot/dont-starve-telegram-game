@@ -365,7 +365,7 @@ function buildingSprite(b, s, mode, budget = false) {
     return null;
   }
   spritesThisFrame++; bakedThisFrame++;
-  const h = wallHeight(b) + 6 + (b.kind === 'church' ? 16 : 0);
+  const h = wallHeight(b) + 6 + (b.kind === 'church' ? 16 : 0) + (b.circus ? 14 : 0);
   const pad = LM_PAD[b.lm] || 1.5, X0 = b.bb[0] - pad, X1 = b.bb[2] + pad, Y0 = b.bb[1] - h * K - 1 - (b.lm ? pad : 0), Y1 = b.bb[3] + 1 + (b.lm ? pad : 0);
   const ss = Math.min(s, 2600 / Math.max(X1 - X0, Y1 - Y0));
   const c = mkCanvas((X1 - X0) * ss, (Y1 - Y0) * ss), g = c.getContext('2d');
