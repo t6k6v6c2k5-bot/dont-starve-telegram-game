@@ -305,7 +305,7 @@ function blit(img, x, y, w, h, c = ctx) {
 }
 // night: the lit windows go to their own layer, drawn house by house from the back, each house first wiping out the
 // light of those behind it, so a far block's windows never shine through the roof of a nearer one
-let lightCv = null, lctx = null;
+let lightCv = null, lctx = null, litR = new Float64Array(1024), litN = 0; // litR: the lit houses' rectangles so far
 function needTiles(x0, y0, cm) {
   let ok = true;
   for (const [i, j] of tilesIn(x0 - 80, y0 - 80, x0 + cm + 80, y0 + cm + 120)) {
@@ -852,6 +852,7 @@ function frame(now) {
     if (!lightCv || lightCv.width !== canvas.width || lightCv.height !== canvas.height) { lightCv = mkCanvas(canvas.width, canvas.height); lctx = lightCv.getContext('2d'); }
     lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, lightCv.width, lightCv.height); lctx.setTransform(...M);
   }
+  litN = 0;
   drawAmbientGround(ctx, v, z, time, tilesV, night);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium';
   for (const it of items) {
@@ -866,10 +867,17 @@ function frame(now) {
       if (list && z >= 4) for (const { r, h } of list) { if (r === selected) drawFlat(ctx, roomPic(r, night, 96, 48) || roomImage(hash(r.u), time, night, null, r.look && roomColours(r.look)), h, b); else drawLitWindow(ctx, h, b, 0); cutaways.push({ r, h, b }); } // an edge-on or hidden wall: the room moves where it is seen (kr/flatmark.js)
       if (lit) {
         winLights.push(b);
-        lctx.globalCompositeOperation = 'destination-out'; blit(sp.c, sp.X0, sp.Y0, sp.w, sp.h, lctx); // this house hides the light behind it
+        const X1 = sp.X0 + sp.w, Y1 = sp.Y0 + sp.h;
+        for (let k = 0; k < litN; k += 4) if (litR[k] < X1 && litR[k + 2] > sp.X0 && litR[k + 1] < Y1 && litR[k + 3] > sp.Y0) { // over a lit house: hide its light
+          lctx.globalCompositeOperation = 'destination-out'; blit(sp.c, sp.X0, sp.Y0, sp.w, sp.h, lctx); break;
+        }
         lctx.globalCompositeOperation = 'lighter';
         const se = buildingSprite(b, s, 'emi', !BAKE && !frame.force && !VIDEO);
-        if (se) { blit(se.c, se.X0, se.Y0, se.w, se.h, lctx); if (z >= 2.5) { drawTVs(lctx, b, time, night); drawWinLife(lctx, b, time, night, WIN_TAPS); } }
+        if (se) {
+          blit(se.c, se.X0, se.Y0, se.w, se.h, lctx); if (z >= 2.5) { drawTVs(lctx, b, time, night); drawWinLife(lctx, b, time, night, WIN_TAPS); }
+          if (litN + 4 > litR.length) { const g = new Float64Array(litR.length * 2); g.set(litR); litR = g; }
+          litR[litN++] = se.X0; litR[litN++] = se.Y0; litR[litN++] = se.X0 + se.w; litR[litN++] = se.Y0 + se.h;
+        }
         lctx.globalCompositeOperation = 'source-over';
       }
     } else if (it.p) {
