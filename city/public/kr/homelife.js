@@ -34,7 +34,8 @@ export function seatsOf(it) {
     : [0.3, 0.7].map(f => side(it, X, Y, w, h, f)); // along a side wall: sideways, facing across the room
   if (code === 'chair') return it[3] === 1 || it[3] === 3 ? [side(it, X, Y, w, h, 0.5)] : [{ px: X + w * S / 2, py: Y + h * S - 3, dir: 'down', pose: 'sit' }];
   if (code === 'stool') return [{ px: X + S / 2, py: Y + S * 0.85, dir: 'down', pose: 'sit' }];
-  if (code === 'bed') return h >= w ? [{ px: X + w * S / 2, py: Y + 44, dir: 'down', pose: 'lie' }] : [{ px: X + 44, py: Y + h * S / 2, dir: 'down', pose: 'lie', side: 1 }];
+  if (code === 'bed') return h >= w ? [{ px: X + w * S / 2, py: Y + 44, dir: 'down', pose: 'lie' }] // the head on the pillows: up, left (turned), right (turned the other way, rot 3)
+    : it[3] === 3 ? [{ px: X + w * S - 44, py: Y + h * S / 2, dir: 'down', pose: 'lie', side: -1 }] : [{ px: X + 44, py: Y + h * S / 2, dir: 'down', pose: 'lie', side: 1 }];
   if (code === 'bath') return [{ px: X + w * S / 2, py: Y + h * S * 0.75, dir: 'down', pose: 'shower' }];
   return [];
 }
@@ -128,13 +129,22 @@ function fig3d(g, f, look, x, y, pose, t, opt) {
     if (f.chair && f.dir === 'up') { g.fillStyle = f.seatCol || '#3a3f48'; g.fillRect(Math.round(x - 5), Math.round(y - 17), 10, 7); g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(Math.round(x - 5), Math.round(y - 17), 10, 1); }
     return true;
   }
+  if (pose === 'lie' && f.side === -1) { // the head to the right: the same picture in a mirror (the bed's own picture unmirrored)
+    g.save(); g.translate(2 * Math.round(x), 0); g.scale(-1, 1);
+    const P = opt.bed && furnPic(opt.bed), ok = fig3d(g, Object.assign({}, f, { side: 1 }), look, x, y, pose, t, Object.assign({}, opt, { zzz: false, bedPic: P ? Object.assign({}, P, { flip: !P.flip, x: 2 * Math.round(x) - P.x - P.w }) : null }));
+    g.restore();
+    if (ok && opt.zzz) for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; g.globalAlpha = 1 - k; g.fillStyle = '#e9f0ff'; g.font = `bold ${7 + i * 2}px system-ui`; g.fillText('z', x + 30 + k * 10 + i * 3, y - 10 - k * 18 - i * 4); g.globalAlpha = 1; }
+    return ok;
+  }
   if (pose === 'lie') {
     // on the mattress: the hips a metre from the pillow, the blanket from the chest down
     const hx = f.side ? x - 17 : x, hy = f.side ? y - 4 : y - 20;
     if (!drawHomeAvatar(g, hx, hy, look, f.side ? 'left' : 'down', 'lie', 0, UPM)) return false;
     g.fillStyle = f.blanket || '#688bb3'; // to the foot of the bed
-    const B = f.side ? [hx - 8, hy - 13, x + 2 - (hx - 8), 15] : [hx - 13, hy - 11, 26, y + 2 - (hy - 11)];
-    const P = opt.bed && furnPic(opt.bed);
+    // turned, the figure lies from hx - 16 (the head) to hx + 24 (the feet): the blanket from the chest to the bed's foot
+    const foot = opt.bed ? (opt.bed[1] + sizeOf(opt.bed)[0]) * S - 4 : hx + 30;
+    const B = f.side ? [hx - 2, hy - 11, Math.max(foot, hx + 26) - (hx - 2), 22] : [hx - 13, hy - 11, 26, y + 2 - (hy - 11)];
+    const P = opt.bedPic !== undefined ? opt.bedPic : opt.bed && furnPic(opt.bed);
     if (P) { // the drawn bed's own blanket over the sleeper
       g.save(); g.beginPath(); g.rect(Math.round(B[0]), Math.round(B[1]), B[2], B[3]); g.clip();
       if (P.flip) { g.translate(P.x * 2 + P.w, 0); g.scale(-1, 1); }
