@@ -19,7 +19,12 @@ def trees_in(a):
     S = R + G + B + 1
     nexg = (2 * G - R - B) / S
     green = (nexg > 0.09) & (L < 120) & (sd > 9)       # leafy canopy: clearly green, darker and rougher than grass
-    m = green
+    warm = (R - B) / S
+    autumn = (warm > 0.14) & (R >= G) & (G > B) & (L < 110) & (L > 35) & (sd > 4.5)  # autumn canopy: yellow-brown, darker than dry lawns and paving
+    autumn = ndimage.binary_closing(ndimage.binary_opening(autumn, iterations=1), iterations=1)
+    al, an = ndimage.label(autumn)
+    if an: autumn = np.isin(al, 1 + np.nonzero(ndimage.sum(autumn, al, range(1, an + 1)) * MPP * MPP > 30)[0])  # whole crowns, not red cars
+    m = green | autumn
     m = ndimage.binary_opening(m, iterations=1)
     m = ndimage.binary_closing(m, iterations=2)
     lab, n = ndimage.label(m)

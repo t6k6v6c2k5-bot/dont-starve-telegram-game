@@ -962,7 +962,7 @@ def main(src, out):
         pts_g = shp_points(xy)
         hit_b = set(bld_tree.query(pts_g, predicate="intersects")[0].tolist())
         hit_r = set(road_buf_tree.query(pts_g, predicate="intersects")[0].tolist())
-        woods = [g for g, c in zip(area_geoms, area_cls) if c in ("wood", "park", "cem", "scrub")]
+        woods = [g for g, c in zip(area_geoms, area_cls) if c in ("wood", "scrub")]  # parks and cemeteries keep their real crowns (the client fills them only where none were found)
         hit_w = set(STRtree(woods).query(pts_g, predicate="intersects")[0].tolist()) if woods else set()
         for k in range(len(xy)):
             if k in hit_b or k in hit_r or k in hit_w:

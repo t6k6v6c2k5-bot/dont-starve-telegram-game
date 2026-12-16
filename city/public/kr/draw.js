@@ -1541,9 +1541,19 @@ function bakeTrees(ctx, areas, x0, y0, cm, s, roads = [], ts = []) {
   }
   const plays = areas.filter(a => a.cls === 'play'); // the woods and parks leave a playground open (OSM trees mapped there stay)
   const inPlay = (x, y) => plays.some(q => x > q.bb[0] - 1.5 && x < q.bb[2] + 1.5 && y > q.bb[1] - 1.5 && y < q.bb[3] + 1.5 && (inPath(q.path, x, y) || inPath(q.path, x + 1.5, y) || inPath(q.path, x - 1.5, y) || inPath(q.path, x, y + 1.5) || inPath(q.path, x, y - 1.5)));
+  // parks and cemeteries: the crowns found on the satellite stand there already (real trees); the made-up fill is only
+  // for a cell where the picture showed none (a leafless winter scene), not over the open lawns between real groves
+  let realIn = 0, parkPts = 0;
+  const green = areas.filter(a => (a.cls === 'park' || a.cls === 'cem') && !(a.bb[0] > x0 + cm || a.bb[2] < x0 || a.bb[1] > y0 + cm || a.bb[3] < y0));
+  if (green.length) {
+    const inG = (x, y) => green.some(a => x > a.bb[0] && x < a.bb[2] && y > a.bb[1] && y < a.bb[3] && inPath(a.path, x, y));
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (inG(x0 + (i + 0.5) * cm / 8, y0 + (j + 0.5) * cm / 8)) parkPts++;
+    for (const t of ts) for (const p of t.pts) if (p.real && p.kind === 'tree' && p.x > x0 && p.x < x0 + cm && p.y > y0 && p.y < y0 + cm && inG(p.x, p.y)) realIn++;
+  }
+  const realGreen = parkPts >= 6 && realIn >= parkPts / 64 * cm * cm / 900; // at least a crown per 900 m2 of park here
   for (const a of areas) {
     const dens = a.cls === 'wood' ? 4.2 : a.cls === 'park' ? 7.5 : a.cls === 'scrub' ? 9 : a.cls === 'cem' ? 5.5 : 0;
-    if (!dens) continue;
+    if (!dens || (realGreen && (a.cls === 'park' || a.cls === 'cem'))) continue;
     const gx0 = Math.floor((x0 - 6) / dens), gy0 = Math.floor((y0 - 4) / dens), gx1 = Math.ceil((x0 + cm + 6) / dens), gy1 = Math.ceil((y0 + cm + 16) / dens);
     for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
       const h = (Math.imul(gx, 73856093) ^ Math.imul(gy, 19349663)) >>> 0;
