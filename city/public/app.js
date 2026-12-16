@@ -9,7 +9,7 @@ import { LOOK_OPTS, LOOK_NAMES, OPT_LABEL, randomLook, cleanLook, avatarSprite, 
 import { openAvatarEditor, drawLookPreview, avatarEditorOpen } from './kr/avatar_editor.js';
 import { drawAvatarIcon } from './kr/avatar3d.js';
 import { loadMeta, MAP_BASE, getTile, requestTile, tileState, tilesIn, hash, homeFor, requestHomes, pointAt, appVisible, onAppVisibility } from './kr/data.js';
-import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, treeSortY, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, drawCat, drawFlag, setWind } from './kr/draw.js';
+import { K, mkCanvas, drawGround, drawBuilding, wallHeight, drawTree, treeType, treeSortY, chimneyOf, pointInRing, loadTextures, loadSprites, groundProp, TALL, inPath, animOf, drawAnimProp, drawTVs, drawWinLife, setWindowsAsleep, drawCat, drawFlag, setWind } from './kr/draw.js';
 import { houseSides, drawElevation, sideName, archOf, ARCH, entrances } from './kr/facade.js';
 import { yardReady } from './kr/yard.js';
 import { drawFlat, flatLabelAt, drawLitWindow } from './kr/flatmark.js';
@@ -947,6 +947,7 @@ function frame(now) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = night;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(lightCv, 0, 0); ctx.setTransform(...M); // the windows, hidden where a nearer house stands
+    { const h = kyivHour(), A = params.get('asleep'); setWindowsAsleep(A ? +A : params.get('time') ? 0 : h >= 23 ? (h - 23) * 0.3 : h < 1 ? 0.3 + h * 0.3 : h < 5 ? 0.6 + Math.min(1, h - 1) * 0.3 : h < 8 ? 0.9 - (h - 5) * 0.3 : 0); } // past midnight most rooms go dark, from five the early risers light up
     noteLitBuildings(winLights);
     ctx.globalAlpha = 1;
     for (const l of lampsVis) {

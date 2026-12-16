@@ -585,10 +585,15 @@ function tvKey(key) {
 }
 // a few dark rooms light up for a while and go dark again in the evening; a tapped window lights up (a dark one) or its
 // curtain is drawn across (a lit one). taps: Map of room -> tap time (ambient.js)
+// past midnight the town goes to bed: this share of the lit rooms goes dark (app.js sets it from the hour in Kyiv)
+let ASLEEP = 0;
+export function setWindowsAsleep(f) { ASLEEP = f; }
 export function drawWinLife(ctx, b, time, night, taps) {
   if (!b._off || night < 0.3) return;
   const k = 1 / TEX.ppm, on = Math.min(1, (night - 0.3) * 3);
   ctx.save();
+  if (ASLEEP > 0) { ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = 1; ctx.fillStyle = '#000';
+    for (const o of b._lit) { if (o.k >= ASLEEP) continue; const tt = taps && taps.get(o); if (tt !== undefined && time - tt < 7) continue; ctx.beginPath(); wq(ctx, o.w, o.t0, o.t1, o.f * 3 + 0.4, o.f * 3 + 2.8); ctx.fill(); } }
   for (const o of b._off) {
     let a = 0;
     if (o.k < 0.22) { const per = 50 + o.k * 600, sx = ((time + o.k * 9973) % per), len = per * (0.35 + o.k); a = Math.min(1, sx / 0.4, Math.max(0, (len - sx) / 0.4)); }
