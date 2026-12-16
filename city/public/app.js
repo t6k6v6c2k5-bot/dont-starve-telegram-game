@@ -1253,7 +1253,7 @@ const phone = new Phone({ syncBack, atHome: () => visit.atHome(), toCity: () => 
   carBought: async coins => { if (athome && Number.isInteger(homeScene.opt.coins)) homeScene.opt.coins = coins; control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; const h = myHome(); if (h && !athome) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, mine: openMine, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
 const flatEditor = new FlatEditor({ api, toast });
-const shopScene = new ShopScene({ api, buzz, look: control.o.look, changed: open => {
+const shopScene = new ShopScene({ api, buzz, look: control.o.look, night: nightAmount, changed: open => {
   syncBack();
   if (open) { startFocus = true; goInside.pending = null; flight = fling = null; }
   else { last = performance.now(); scheduleFrame(); }
