@@ -464,7 +464,7 @@ function showHouse(b, mark = 0) {
   const an = archOf(b), A = an && ARCH[an];
   const tgHere = (homesByBld.get(b.id) || []).some(({ r }) => r.tg); // a player lives here: never show the house number
   $('hcard-name').textContent = b.hn && !tgHere ? (b.st ? shortSt(b.st) + ', ' : 'дом ') + b.hn : (A ? A.name[0].toUpperCase() + A.name.slice(1) : 'Здание');
-  $('hcard-type').textContent = (b.kind === 'church' ? 'храм' : b.kind === 'apt' && b.lv <= 2 ? 'малоэтажный дом' : A ? A.name : b.kind === 'com' ? 'нежилое' : 'здание') + (b.lv > 1 && b.kind !== 'church' ? ', ' + b.lv + ' эт.' : '');
+  $('hcard-type').textContent = b.civic ? b.civic : (b.kind === 'church' ? 'храм' : b.kind === 'apt' && b.lv <= 2 ? 'малоэтажный дом' : A ? A.name : b.kind === 'com' ? 'нежилое' : 'здание') + (b.lv > 1 && b.kind !== 'church' ? ', ' + b.lv + ' эт.' : '');
   const n = (b.ents || []).length;
   $('hcard-ents').textContent = n ? n + ' (точно)' : sides[0].ents ? sides[0].ents + ' (примерно)' : '—';
   $('hcard-res').textContent = (homesByBld.get(b.id) || []).length || 'пока никто не заселился';
@@ -1486,7 +1486,7 @@ function renderSettle() {
   if (!picking || !house) { box.hidden = true; return; }
   const b = house.b, sd = house.sides[house.k];
   box.hidden = false;
-  if (!LIVING.has(b.kind)) { $('settle-ent').textContent = ''; $('settle-floor').textContent = ''; $('settle-msg').textContent = 'Это не жилой дом — выбери другой'; $('settle-go').disabled = true; return; }
+  if (!LIVING.has(b.kind) || b.civic) { $('settle-ent').textContent = ''; $('settle-floor').textContent = ''; $('settle-msg').textContent = 'Это не жилой дом — выбери другой'; $('settle-go').disabled = true; return; }
   const en = entrances(b, { x1: sd.x1, y1: sd.y1, x2: sd.x2, y2: sd.y2, L: sd.L, nx: sd.nx, ny: sd.ny, inner: false });
   const doors = en.idx.length ? en.idx.map(k => ({ t: en.off + (k + 0.5) * en.bay, ref: en.refs[k] || 0 })).sort((a, c) => a.ref - c.ref) : [{ t: sd.L / 2, ref: 0 }];
   if (!settle || settle.b !== b || settle.k !== house.k) settle = { b, k: house.k, doors, bay: en.bay, di: 0, floor: Math.min(b.lv - 1, settle && settle.b === b ? settle.floor : Math.min(2, b.lv - 1)) };

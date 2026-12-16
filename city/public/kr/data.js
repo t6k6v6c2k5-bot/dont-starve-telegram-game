@@ -240,6 +240,7 @@ function decodeTile(i, j, raw) {
     t.blds.push(o);
   });
   if (raw.ad) for (const [bi, hn, st] of raw.ad) { const b = t.blds[bi]; if (b) { b.hn = hn; b.st = st; } }
+  for (const b of t.blds) { const c = b.st && CIVIC[b.st + '|' + b.hn]; if (c) { b.civic = c.name; b.flags = c.flags; b._fs = c.fs; if (c.lv) b.lv = c.lv; } } // the real public buildings OSM tags only as 'yes'
   if (raw.bc) for (const [bi, c] of raw.bc) { const b = t.blds[bi]; if (b) b.col = c; }
   if (raw.be) for (const [bi, ex, ey, ref] of raw.be) { const b = t.blds[bi]; if (b) (b.ents || (b.ents = [])).push({ x: ox + ex / q, y: oy + ey / q, ref }); }
   if (raw.lm) for (const [bi, code, lx, ly] of raw.lm) { const b = t.blds[bi]; if (b) { b.lm = code; if (lx !== undefined) b.lmAt = { x: ox + lx / q, y: oy + ly / q }; } }
@@ -379,6 +380,10 @@ export function quarryBands(a) {
   const rin = 2 * a.area / Math.max(1, P), bw = Math.max(9, rin * 0.85 / 44), bands = Math.max(3, Math.min(44, Math.floor(rin * 0.85 / bw)));
   return (a._qb = { bands, bw });
 }
+// buildings OSM leaves as plain 'building=yes' that are not homes: how they really look (street|number -> look)
+const CIVIC = {
+  'проспект Металургів|1': { name: 'Міськвиконком', flags: 0, fs: 'office' }, // the city executive committee: a light stone block, a flat roof
+};
 // height of a bridge deck at distance d along the piece (0 on the ground and off bridges)
 export function liftAt(r, d) {
   if (!r || !(r.flags & 1) || r.H === undefined) return 0;
