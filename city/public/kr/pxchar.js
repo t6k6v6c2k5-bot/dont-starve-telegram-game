@@ -13,7 +13,7 @@ const REG = { skin: 1, hair: 2, top: 3, bottom: 4, shoes: 5, hat: 6, scarf: 7, b
 
 export function pxMeta() {
   if (X.meta) return X.meta;
-  if (!X.metaP && X.failed < 3) X.metaP = fetch(BASE + 'meta.json?v=' + ASSET_V + '-home').then(r => { if (!r.ok) throw 0; return r.json(); })
+  if (!X.metaP && X.failed < 3) X.metaP = fetch(BASE + 'meta.json?v=' + ASSET_V).then(r => { if (!r.ok) throw 0; return r.json(); })
     .then(m => { X.meta = m; arrived(); return m; }).catch(() => { X.metaP = null; X.failed++; });
   return null;
 }
