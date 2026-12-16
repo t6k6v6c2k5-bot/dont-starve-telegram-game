@@ -254,7 +254,7 @@ function decodeTile(i, j, raw) {
     A = Math.abs(A / 2); if (A > 700) { b.lv = A > 1500 ? 3 : 2; b.h = b.lv * 3.4 + 0.8; }
   }
   // SPOTS; the cathedral's footprint becomes the Greek cross seen on the satellite, not the churchyard ring
-  for (const b of t.blds) { const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2; for (const p of SPOTS) if (Math.abs(cx - p.x) < 6 && Math.abs(cy - p.y) < 6) { b.look = p.look; if (p.lv) b.lv = p.lv; if (p.look === 'sobor') { const a = 6, e = 14.5, X = [-a, -e, -e, -a, -a, a, a, e, e, a, a, -a], Y = [-a, -a, a, a, e, e, a, a, -a, -a, -e, -e]; b.rings = [X.flatMap((x, i) => [cx + x, cy + Y[i]])]; b.bb = [cx - e, cy - e, cx + e, cy + e]; } if (p.wh) { b._wh = p.wh; b.flags = 0; } if (p.cone) b.cone = p.cone; } }
+  for (const b of t.blds) { const cx = (b.bb[0] + b.bb[2]) / 2, cy = (b.bb[1] + b.bb[3]) / 2; for (const p of SPOTS) if (Math.abs(cx - p.x) < 6 && Math.abs(cy - p.y) < 6) { b.look = p.look; if (p.lv) b.lv = p.lv; if (p.look === 'sobor') { const a = 6, e = 14.5, X = [-a, -e, -e, -a, -a, a, a, e, e, a, a, -a], Y = [-a, -a, a, a, e, e, a, a, -a, -a, -e, -e]; b.rings = [X.flatMap((x, i) => [cx + x, cy + Y[i]])]; b.bb = [cx - e, cy - e, cx + e, cy + e]; } if (p.wh) { b._wh = p.wh; b.flags = p.flags ?? 0; } if (p.cone) b.cone = p.cone; } }
   // shapes people know: the ATB shed, the market hall
   const mk = t.areas.filter(a => a.cls === 'market');
   for (const b of t.blds) {
@@ -396,6 +396,7 @@ const SPOTS = [
   { x: 17619, y: 19092.5, look: 'sobor' }, // Спасо-Преображенський собор: a turquoise cross, nine gold heads
   { x: 9914, y: 24560.5, look: 'pavilion', lv: 1, wh: 5 }, // the boat station: a low white colonnade, not a 5-storey block
   { x: 21057, y: 13130, look: 'mall', lv: 3, wh: 14 },
+  { x: 18779.5, y: 22955.5, look: 'station', lv: 2, wh: 9, flags: 1 }, // Кривий Ріг-Головний: rubble stone with white surrounds, cross gables
   { x: 14539.25, y: 23646.25, wh: 12, cone: { x: 14541, y: 23638, R: 15.5 } }, // the council session hall: a flat block, the round hall under a low cone // ТРК «Терра»: three tall storeys, coral cladding, a flat roof
 ];
 // height of a bridge deck at distance d along the piece (0 on the ground and off bridges)

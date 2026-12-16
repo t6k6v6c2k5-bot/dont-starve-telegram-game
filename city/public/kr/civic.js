@@ -236,6 +236,50 @@ export function mallFacade(ctx, b, walls, s, emi, wallH) {
   });
 }
 
+// ---------------------------------------------------------------- Kryvyi Rih-Holovnyi station (1884): rubble stone, white surrounds,
+// arched windows below, paired ones above, white pilasters and cross gables over a grey roof (photo: travels.in.ua/ru/object/3770)
+export function stationFacade(ctx, b, walls, s, emi, wallH) {
+  for (const w of walls) {
+    if (w.inner || w.L < 1) continue;
+    onWall(ctx, w, () => {
+      const L = w.L, z1 = 4.7;
+      if (!emi) {
+        ctx.fillStyle = shade('#a8977a', lightOf(w)); ctx.fillRect(0, -wallH * K, L, wallH * K);
+        if (s >= 3) { const r = rng(b.seed ^ Math.round(w.x1 * 3)); for (let i = 0, n = L * wallH * 1.4; i < n; i++) { ctx.fillStyle = r() < 0.5 ? 'rgba(80,60,40,.16)' : 'rgba(255,240,210,.14)'; ctx.fillRect(r() * L, -r() * wallH * K, 0.25 + r() * 0.35, 0.16); } } // the rubble courses
+        ctx.fillStyle = '#6e6055'; ctx.fillRect(0, -0.6 * K, L, 0.6 * K);
+        ctx.fillStyle = '#f2efe6'; ctx.fillRect(0, -(z1 + 0.3) * K, L, 0.3 * K); ctx.fillRect(0, -wallH * K, L, 0.45 * K);
+        for (let x = 0; x <= L + 0.01; x += L / Math.max(1, Math.round(L / 9))) ctx.fillRect(Math.min(L - 0.6, Math.max(0, x - 0.3)), -wallH * K, 0.6, (wallH - 0.6) * K); // pilasters
+      }
+      if (s < 2) return;
+      const n = Math.max(1, Math.round(L / 2.4)), st = L / n;
+      for (let i = 0; i < n; i++) {
+        const x = st * (i + 0.5);
+        if (Math.abs(((x / (L / Math.max(1, Math.round(L / 9)))) % 1) - 0) < 0.08 || Math.abs(((x / (L / Math.max(1, Math.round(L / 9)))) % 1) - 1) < 0.08) continue; // keep off the pilasters
+        const lit = emi && ((b.seed >>> (i % 24)) & 1);
+        if (emi && !lit) continue;
+        // ground floor: a tall arched window in a white surround
+        const ww = 1.25, a0 = 0.9, a1 = 3.9;
+        if (!emi) { ctx.fillStyle = '#f2efe6'; ctx.beginPath(); ctx.moveTo(x - ww / 2 - 0.18, -a0 * K); ctx.lineTo(x - ww / 2 - 0.18, -(a1 - ww / 2) * K); ctx.ellipse(x, -(a1 - ww / 2) * K, ww / 2 + 0.18, (ww / 2 + 0.18) * K, 0, Math.PI, 0); ctx.lineTo(x + ww / 2 + 0.18, -a0 * K); ctx.fill(); }
+        ctx.fillStyle = emi ? 'rgba(255,205,130,.85)' : '#3a3530'; ctx.beginPath(); ctx.moveTo(x - ww / 2, -a0 * K); ctx.lineTo(x - ww / 2, -(a1 - ww / 2) * K); ctx.ellipse(x, -(a1 - ww / 2) * K, ww / 2, ww / 2 * K, 0, Math.PI, 0); ctx.lineTo(x + ww / 2, -a0 * K); ctx.fill();
+        // upper floor: a pair of narrow windows
+        if (wallH > 7) for (const dx of [-0.42, 0.42]) { if (!emi) { ctx.fillStyle = '#f2efe6'; ctx.fillRect(x + dx - 0.42, -(wallH - 1.1) * K, 0.84, (wallH - 1.1 - z1 - 0.8) * K); } ctx.fillStyle = emi ? 'rgba(255,205,130,.75)' : '#3a3530'; ctx.fillRect(x + dx - 0.3, -(wallH - 1.25) * K, 0.6, (wallH - 1.25 - z1 - 0.95) * K); }
+      }
+    });
+  }
+}
+export function stationGables(ctx, b, walls, s, wallH) { // three cross gables rising from the front eave
+  const main = walls.filter(w => !w.inner && w.L > 12).sort((p, q) => q.L * q.ny - p.L * p.ny)[0];
+  if (!main || s < 1) return;
+  onWall(ctx, main, () => {
+    for (const f of [0.17, 0.5, 0.83]) {
+      const x = main.L * f, hw = 2.2, h = 2.8;
+      ctx.fillStyle = shade('#a8977a', lightOf(main)); ctx.beginPath(); ctx.moveTo(x - hw, -wallH * K); ctx.lineTo(x, -(wallH + h) * K); ctx.lineTo(x + hw, -wallH * K); ctx.fill();
+      ctx.strokeStyle = '#f2efe6'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(x - hw - 0.15, -(wallH - 0.1) * K); ctx.lineTo(x, -(wallH + h + 0.15) * K); ctx.lineTo(x + hw + 0.15, -(wallH - 0.1) * K); ctx.stroke();
+      if (s >= 2) { ctx.fillStyle = '#f2efe6'; ctx.beginPath(); ctx.moveTo(x - 0.5, -(wallH + 0.2) * K); ctx.lineTo(x - 0.5, -(wallH + 1.4) * K); ctx.ellipse(x, -(wallH + 1.4) * K, 0.5, 0.5 * K, 0, Math.PI, 0); ctx.lineTo(x + 0.5, -(wallH + 0.2) * K); ctx.fill(); ctx.fillStyle = '#3a3530'; ctx.fillRect(x - 0.32, -(wallH + 1.4) * K, 0.64, 1.1 * K); }
+    }
+  });
+}
+
 // ---------------------------------------------------------------- ATB: the grey shed with the blue band and the red logo
 export function drawAtb(ctx, b, walls, s, emi, wallH) {
   const hk = wallH * K;
