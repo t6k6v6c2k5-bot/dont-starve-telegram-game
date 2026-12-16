@@ -12,7 +12,7 @@ function verify(p) {
   const cell=(x,y)=>x>=0 && y>=0 && x<w && y<h?y*w+x:-1
   const area=new Int16Array(w*h).fill(-1), blocked=new Set(), openings=new Set()
   for(const r of rooms) {
-    if(r.kind==='kitchen') assert.ok(r.w*r.h>=24 && r.w*r.h<=36)
+    if(r.kind==='kitchen') assert.ok(r.w*r.h>=40 && r.w*r.h<=72) // 10-18 m²: room for a table and guests
     for(let y=r.y;y<r.y+r.h;y++) for(let x=r.x;x<r.x+r.w;x++) {
       const i=cell(x,y)
       assert.equal(area[i],-1)

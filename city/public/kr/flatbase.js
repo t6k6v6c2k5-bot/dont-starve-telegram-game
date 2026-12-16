@@ -5,7 +5,7 @@ export function flatBase(home, owner, month) {
   const id = home.ti + '_' + home.tj + ':' + home.bi, floor = (home.floor | 0) + 1, lv = home.levels | 0;
   const h = hashStr(id + ':' + floor + ':' + owner);
   const series = lv <= 2 ? 'private' : lv >= 9 ? 'panel9' : lv <= 4 ? 'stalinka' : 'khrushchevka';
-  return { seed: id + '#' + floor + '#' + h, opts: { rooms: 1 + h % 3, series, floor, levels: Math.max(lv, floor), month } };
+  return { seed: id + '#' + floor + '#' + h, opts: { rooms: 2 + h % 2, series, floor, levels: Math.max(lv, floor), month } };
 }
 
 // Compare complete patches. Identical purchases are interchangeable, even after a move.

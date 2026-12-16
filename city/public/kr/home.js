@@ -2,9 +2,11 @@
 import { flatBase } from './flatbase.js';
 import { hashStr as hash } from './schedule.js';
 import { applyPatch, flatPlan, drawFlat, stairPlan, pathIn, walkGrid, CATALOG } from './interior.js';
-import { drawAvatar } from './avatar.js';
+import { seatsOf, drawFigure, tvScreen, deskScreen, panOn, mug, centre, dirTo, toAv, sizeOf, CHANNELS } from './homelife.js';
 
 const S = 12, TOP = 56; // interior.js: pixels per half-metre cell, wall height above row 0
+const KIND = { fridge: ['eat', 5], weights: ['sport', 15], cat: ['fun', 0], sink: ['', 0] }; // the needs an activity feeds (worker /api/home/act) and after how long
+const SEAT = new Set(['sofa', 'chair', 'stool']);
 const DO = { // what tapping a piece of furniture does
   sofa: 'Отдыхаю на диване 🛋', bed: n => n ? 'Сплю 😴' : 'Валяюсь на кровати', tv: 'Смотрю телевизор 📺', stove: 'Готовлю ужин 🍳', kettle: 'Ставлю чайник ☕',
   fridge: 'Ищу, что поесть 🧀', desk: 'Сижу за компьютером 💻', cat: 'Глажу кота 🐈', bath: 'Набираю ванну 🛁', sink: 'Умываюсь', wc: 'Занято 🚽',
@@ -67,11 +69,11 @@ export class HomeScene {
     if (this.o.changed) this.o.changed(true);
     return true;
   }
-  setPlan(p) { this.p = p; this.grid = walkGrid(p); this.cx = null; this.panT = 0; this.path = null; this.pending = null; this.act = ''; }
+  setPlan(p) { this.p = p; this.grid = walkGrid(p); this.cx = null; this.panT = 0; this.path = null; this.pending = null; this.act = ''; this.job = {}; this.goal = this.tvOn = this.deskOn = this.panOn = this.cup = null; this.togetherT = 0; this.togetherDone = false; }
   enterFlat() {
     this.mode = 'flat'; this.setPlan(this.flat());
     const d = this.p.doors[0]; this.door = [d[0], d[1]];
-    this.av = { x: d[0], y: d[1], dir: 'up', step: 0 };
+    this.av = { x: d[0], y: d[1], dir: 'up', step: 0, pose: 'stand' };
     const inn = this.near(d[0], d[1] - 3); if (inn) this.go(inn, null);
     this.fit(); this.status(this.opt.owner ? 'В гостях. Нажми на мебель — займёшься делом' : 'Дома. Нажми на мебель — займёшься делом');
   }
@@ -106,7 +108,7 @@ export class HomeScene {
     const dpr = Math.min(3, devicePixelRatio || 1), W = innerWidth, H = innerHeight, cv = this.cv;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     const bw = this.bw = this.p.w * S + 8, bh = this.p.h * S + TOP + 8, top = 70, bot = 80;
-    const fit = Math.min(Math.max((W - 16) / bw, Math.min(1.7 * (W - 16) / bw, 2)), (H - top - bot) / bh); // a wide flat may be up to 1.7 screens wide: then it pans
+    const fit = Math.min(Math.max((W - 16) / bw, Math.min(2.6 * (W - 16) / bw, 2.6)), (H - top - bot) / bh); // close enough to feel at home: a wide flat pans, the camera follows me
     this.s = Math.max(1, Math.floor(fit * dpr)) / dpr; // whole device pixels per art pixel: crisp
     this.oy = Math.round(top + (H - top - bot - bh * this.s) / 2 + TOP * this.s);
     this.dpr = dpr; if (this.cx == null) this.cx = (this.av.x + 0.5) * S; this.place();
@@ -135,15 +137,9 @@ export class HomeScene {
   tap(px, py) {
     if (!this.p || this.mode !== 'flat') return;
     const [x, y] = this.cellAt(px, py), it = this.itemAt(x, y);
-    if (it) {
-      const c = CATALOG[it[0]], [w, h] = it[3] % 2 ? [c.h, c.w] : [c.w, c.h], at = [Math.round(this.av.x), Math.round(this.av.y)];
-      let best = null, bl = 1e9; // the nearest reachable cell next to it
-      for (let j = it[2] - 1; j <= it[2] + h; j++) for (let i = it[1] - 1; i <= it[1] + w; i++) if (this.free(i, j)) { const L = pathIn(this.p, at, [i, j]).length; if (L && L < bl) { bl = L; best = [i, j]; } }
-      const a = DO[it[0]], txt = typeof a === 'function' ? a(this.o.night() > 0.5) : a || c.name;
-      if (best) { this.go(best, { txt, x: it[1] + w / 2 - 0.5, y: it[2] + h / 2 - 0.5 }); if (this.o.buzz) this.o.buzz('light'); }
-      return;
-    }
+    if (it) { if (this.o.buzz) this.o.buzz('light'); this.use(it); return; }
     if (y < 0 && this.p.windows.some(w => x >= w[0] && x < w[0] + 2)) { this.status('За окном: ' + (this.o.weather() || 'зима')); return; }
+    this.job = {}; this.stand();
     const to = this.free(x, y) ? [x, y] : this.near(x, y);
     if (to) this.go(to, null);
   }
@@ -154,7 +150,98 @@ export class HomeScene {
     this.path = path; this.pi = 1; this.pending = act; this.act = '';
     if (act) this.status('Иду…');
   }
-  status(t) { this.el.querySelector('.hm-st').textContent = t; }
+  // ---- activities: one job at a time; a new tap cancels the old one (its promises simply never go on)
+  stand() {
+    const a = this.av; if (!a) return;
+    if (a.back) { a.x = a.back[0]; a.y = a.back[1]; a.back = null; }
+    a.pose = 'stand'; a.seatCol = a.blanket = null; a.side = 0; a.carry = null; this.goal = null; this.tvOn = this.deskOn = this.panOn = null;
+  }
+  walk(to) { const tok = this.job; return new Promise(r => { this.go(to, null); const done = () => r(this.job === tok && !!this.p); if (this.path) this.arrived = done; else done(); }); }
+  wait(ms) { const tok = this.job; return new Promise(r => setTimeout(() => r(this.job === tok && !!this.p), ms)); }
+  approach(it) { // the nearest reachable cell next to a piece
+    const [w, h] = sizeOf(it), at = [Math.round(this.av.x), Math.round(this.av.y)];
+    let best = null, bl = 1e9;
+    for (let j = it[2] - 1; j <= it[2] + h; j++) for (let i = it[1] - 1; i <= it[1] + w; i++) if (this.free(i, j)) { const L = pathIn(this.p, at, [i, j]).length; if (L && L < bl) { bl = L; best = [i, j]; } }
+    return best;
+  }
+  face(it) { const a = this.av, [cx, cy] = centre(it); a.dir = dirTo(cx - (a.x + 0.5) * S, cy - (a.y + 0.8) * S); }
+  seatFree(it) { // a seat on it nobody else takes
+    const taken = [...this.figs.values()];
+    return seatsOf(it).find(st => { const v = toAv(st.px, st.py); return !taken.some(f => Math.hypot(f.x - v.x, f.y - v.y) < 0.8); });
+  }
+  nearest(codes, from) { // the closest piece of these kinds with a free seat
+    let best = null, bd = 1e9; const [fx, fy] = from;
+    for (const it of this.p.items) if (codes.includes(it[0]) && this.seatFree(it)) { const [cx, cy] = centre(it), d = Math.hypot(cx - fx, cy - fy); if (d < bd) { bd = d; best = it; } }
+    return best;
+  }
+  async sitOn(it, look) { // walk up, then settle on the seat; look: what to face (a piece) or null
+    const st = this.seatFree(it); if (!st) return false;
+    const to = it[0] === 'stool' || it[0] === 'chair' || it[0] === 'sofa' || it[0] === 'bed' || it[0] === 'bath' ? this.approach(it) : null;
+    if (!to || !(await this.walk(to))) return false;
+    const a = this.av, v = toAv(st.px, st.py);
+    a.back = [Math.round(a.x), Math.round(a.y)]; a.x = v.x; a.y = v.y; a.pose = st.pose; a.dir = st.dir; a.side = st.side || 0;
+    const col = CATALOG[it[0]].color; a.seatCol = st.pose === 'sit' && it[0] !== 'stool' ? col : st.pose === 'sit' ? '#ba7148' : null; a.blanket = it[0] === 'bed' ? col : null;
+    if (look) { const [cx, cy] = centre(look); a.dir = dirTo(cx - st.px, cy - st.py); }
+    return st;
+  }
+  timed(kind, sec, done) { if (kind) this.goal = { kind, at: performance.now() + sec * 1000, tok: this.job, done }; }
+  async use(it) {
+    const tok = this.job = {}, code = it[0], night = this.o.night() > 0.5, a = this.av, h = this.o.kyiv().getUTCHours();
+    const watching = this.tvOn === it && a.pose === 'sit';
+    if (watching) { this.ch = (this.ch + 1) % CHANNELS.length; this.status('📺 ' + CHANNELS[this.ch].n); return; } // tapping the TV again: next channel
+    this.stand();
+    const ok = () => this.job === tok && this.p, guests = this.figs.size > 0;
+    if (code === 'tv') {
+      const seat = this.nearest(['sofa', 'chair'], centre(it));
+      if (seat) { if (!(await this.sitOn(seat, it))) return; } else { const to = this.approach(it); if (!to || !(await this.walk(to))) return; }
+      if (!ok()) return;
+      this.tvOn = it; this.ch = this.ch ?? ((h * 7) % CHANNELS.length); this.status('📺 ' + CHANNELS[this.ch].n + ' · нажми на ТВ — другой канал');
+      this.timed('tv', 20);
+    } else if (SEAT.has(code)) {
+      if (!(await this.sitOn(it, this.p.items.find(q => q[0] === 'table' && code === 'stool' && Math.hypot(centre(q)[0] - centre(it)[0], centre(q)[1] - centre(it)[1]) < 40) || null))) return this.busy(it);
+      this.status(code === 'stool' ? (guests ? 'Сидим на кухне, болтаем ☕' : 'Сижу на кухне') : code === 'chair' ? 'Сижу в кресле 🪑' : guests ? 'Сидим на диване вместе 🛋' : 'Отдыхаю на диване 🛋');
+      if (code === 'sofa') this.timed('nap', 40);
+    } else if (code === 'table') {
+      const st = this.nearest(['stool'], centre(it)); if (!st) return this.status('Все табуретки заняты');
+      if (await this.sitOn(st, it)) this.status(guests ? 'Сидим на кухне, болтаем ☕' : 'Сижу за столом');
+    } else if (code === 'bed') {
+      if (!(await this.sitOn(it, null))) return this.busy(it);
+      this.status(night ? 'Сплю 😴 Спокойной ночи' : 'Прилёг отдохнуть 😌'); this.timed(night ? 'sleep' : 'nap', night ? 15 : 25);
+    } else if (code === 'bath') {
+      if (!(await this.sitOn(it, null))) return this.busy(it);
+      this.status('Принимаю душ 🚿'); this.timed('shower', 10, () => { this.status('Свежий и чистый ✨'); setTimeout(() => { if (this.job === tok) this.stand(); }, 1500); });
+    } else if (code === 'kettle' || code === 'stove') {
+      const to = this.approach(it); if (!to || !(await this.walk(to))) return; this.face(it);
+      const tea = code === 'kettle' && (h >= 21 || h < 6), cook = code === 'stove';
+      this.status(cook ? (h < 11 ? 'Жарю яичницу 🍳' : 'Готовлю ужин 🍳') : tea ? 'Завариваю чай 🍵' : guests ? 'Варю кофе на всех ☕' : 'Варю кофе ☕');
+      if (cook) this.panOn = it;
+      if (!(await this.wait(cook ? 5000 : 3500))) return;
+      this.panOn = null; a.carry = cook ? 'plate' : 'cup'; this.status(cook ? 'Несу тарелку к столу…' : 'Несу чашку…');
+      const seat = this.nearest(['stool'], centre(it)) || this.nearest(['chair', 'sofa'], centre(it));
+      const table = this.p.items.find(q => q[0] === 'table');
+      if (seat) {
+        const st = await this.sitOn(seat, seat[0] === 'stool' ? table : null); if (!st || !ok()) return;
+        if (seat[0] === 'stool' && table) { const [tx, ty] = centre(table); this.cup = { x: st.px + (tx - st.px) * 0.55, y: ty - 10, t: performance.now(), what: a.carry }; a.carry = null; }
+      }
+      this.status(cook ? (guests ? 'Ужинаем вместе 🍽' : 'Ужинаю 🍽') : tea ? 'Пью чай 🍵' : guests ? 'Пьём кофе вместе ☕' : 'Пью кофе на кухне ☕');
+      this.timed(cook ? 'cook' : tea ? 'tea' : 'coffee', cook ? 8 : 10);
+    } else if (code === 'books') {
+      const to = this.approach(it); if (!to || !(await this.walk(to))) return; this.face(it);
+      this.status('Выбираю книгу 📖'); if (!(await this.wait(1500))) return; a.carry = 'book';
+      const seat = this.nearest(['chair', 'sofa'], centre(it)) || this.nearest(['stool'], centre(it));
+      if (seat && !(await this.sitOn(seat, null))) return;
+      if (!ok()) return; a.carry = 'book'; this.status('Читаю 📖'); this.timed('read', 20);
+    } else if (code === 'desk') {
+      const to = this.approach(it); if (!to || !(await this.walk(to))) return; this.face(it);
+      a.back = [a.x, a.y]; a.pose = 'sit'; a.seatCol = '#3a3f48'; a.y += 0.15; this.deskOn = it; this.status('Играю на компьютере 🎮'); this.timed('game', 25);
+    } else {
+      const to = this.approach(it); if (!to || !(await this.walk(to))) return; this.face(it);
+      const t = DO[code], txt = typeof t === 'function' ? t(night) : t || CATALOG[code].name; this.status(txt);
+      const k = KIND[code]; if (k && k[1]) this.timed(k[0], k[1]);
+    }
+  }
+  busy(it) { this.status(CATALOG[it[0]].name + ': место занято'); }
+  status(t) { this.el.querySelector('.hm-st').textContent = t; if (this.av) this.av.act = t; }
   visible(on) {
     if (!this.p) return;
     if (!on) { cancelAnimationFrame(this.raf); this.raf = 0; }
@@ -177,6 +264,7 @@ export class HomeScene {
       if (!this.path && this.pending) { const p = this.pending; this.pending = null; this.act = p.txt; this.status(p.txt); const dx = p.x - a.x, dy = p.y - a.y; a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
     }
     if (now - this.panT > 2500) { const want = (a.x + 0.5) * S, c0 = this.cx; this.cx += (want - this.cx) * (1 - Math.exp(-dt * 3)); this.place(); if (Math.abs(this.cx - c0) < 1e-3) this.cx = c0; } // the camera follows me unless I have just panned
+    if (this.goal && now >= this.goal.at) { const G = this.goal; this.goal = null; if (G.tok === this.job) { if (this.o.acted) this.o.acted(G.kind); if (G.done) G.done(); } }
     const view = this.view;
     if (now >= this.nextInfo) {
       this.nextInfo = now + 1000;
@@ -198,21 +286,30 @@ export class HomeScene {
       let F = this.figs.get(o.n); if (!F) this.figs.set(o.n, F = { x: o.x, y: o.y, dir: 'down', step: 0 });
       const dx = o.x - F.x, dy = o.y - F.y, d = Math.hypot(dx, dy), v = Math.min(d, dt * 2.6);
       if (d > 0.02) { F.x += dx / d * v; F.y += dy / d * v; F.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); F.step = 1 + Math.floor(t * 8) % 4; } else F.step = 0;
-      F.n = o.n; F.look = o.look; items.push(F);
+      F.n = o.n; F.look = o.look; F.pose = o.pose || 'stand'; F.carry = o.carry || null; if (F.pose !== 'stand') { F.x = o.x; F.y = o.y; F.step = 0; } items.push(F);
     }
     if (this.figs.size > items.length - 1) {
       for (const [name, f] of this.figs) if (!items.includes(f)) this.figs.delete(name);
     }
     if (items.length > 1) items.sort(byDepth);
+    if (this.tvOn) tvScreen(g, this.tvOn, this.ch, t);
+    if (this.deskOn) deskScreen(g, this.deskOn, t);
+    if (this.panOn) panOn(g, this.panOn, t);
+    if (this.cup) { const c = this.cup, fresh = Math.max(0, 1 - (now - c.t) / 120000); if (c.what === 'plate') { g.fillStyle = '#f3f1ea'; g.fillRect(Math.round(c.x - 4), Math.round(c.y), 8, 2); g.fillStyle = fresh > 0.3 ? '#e8a33c' : '#d9d3c4'; g.fillRect(Math.round(c.x - 2), Math.round(c.y - 1), 4, 2); } else mug(g, c.x, c.y, t, fresh); }
+    let together = false;
     for (const f of items) {
       const x = (f.x + 0.5) * S, y = (f.y + 0.8) * S;
-      drawAvatar(g, x, y, f === a ? this.look : f.look, f.dir, f.step, 12.5);
+      drawFigure(g, f, f === a ? this.look : f.look, t, { zzz: f.pose === 'lie' && night > 0.4 });
       if (f === a) continue;
+      if (f.pose === 'sit' && a.pose === 'sit') together = true;
       g.font = '600 9px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(40,30,38,.75)';
       const w = f.width ||= g.measureText(f.n).width + 8;
       g.fillRect(x - w / 2, y - 52, w, 12); g.fillStyle = '#ffe9c7'; g.fillText(f.n, x, y - 43);
     }
     g.restore();
+    if (together && !this.togetherDone) { this.togetherT ||= now; if (now - this.togetherT > 20000) { this.togetherDone = true; if (this.o.acted) this.o.acted('guests'); this.status('👥 Хорошо посидели вместе'); } } else if (!together) this.togetherT = 0;
+    if (a.pose === 'lie' && night > 0.5) { g.fillStyle = 'rgba(8,8,24,.38)'; g.fillRect(0, 0, innerWidth, innerHeight); } // lights out
+    if (this.tvOn && night > 0.3) { g.fillStyle = `rgba(110,170,255,${(0.05 + 0.03 * Math.sin(t * 7)).toFixed(3)})`; g.fillRect(0, 0, innerWidth, innerHeight); } // the TV's flicker in the dark
     if (night > 0.3) {
       if (!this.shade || this.shadeNight !== night) {
         this.shadeNight = night;

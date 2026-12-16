@@ -1,0 +1,122 @@
+// Mini KR: life in the flat (kr/home.js). What tapping a piece of furniture does: the character walks over, sits,
+// lies down, stands in the shower, brews coffee and carries the cup to the kitchen table, cooks, reads, plays,
+// watches TV (real-looking channels). Poses are drawn from the standing sprite: clipped at the seat, under a
+// blanket, behind the shower curtain. Coordinates: cells of 0.5 m; a figure's feet are at ((x+0.5)*S, (y+0.8)*S).
+import { CATALOG } from './interior.js';
+import { drawAvatar } from './avatar.js';
+
+export const S = 12;
+const LEG = 11;                                   // hips to feet of the 12.5-scale figure, hidden when it sits
+export const sizeOf = it => { const c = CATALOG[it[0]]; return it[3] % 2 ? [c.h, c.w] : [c.w, c.h]; };
+const centre = it => { const [w, h] = sizeOf(it); return [(it[1] + w / 2) * S, (it[2] + h / 2) * S]; };
+const dirTo = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+const toAv = (px, py) => ({ x: px / S - 0.5, y: py / S - 0.8 });
+
+export const CHANNELS = [
+  { n: 'Футбол: «Кривбас» — «Шахтар» ⚽', k: 'ball' },
+  { n: 'Новини Кривого Рогу 📰', k: 'news' },
+  { n: 'Мультики 🐻', k: 'toon' },
+  { n: 'Погода: Кривий Ріг ❄', k: 'meteo' },
+  { n: 'Вечірній серіал 🎬', k: 'soap' },
+];
+
+// the places to sit or lie on a piece: [{ px, py, dir, pose }] (feet point of the figure)
+export function seatsOf(it) {
+  const [w, h] = sizeOf(it), X = it[1] * S, Y = it[2] * S, code = it[0];
+  if (code === 'sofa') return w >= h ? [0.3, 0.7].map(f => ({ px: X + w * S * f, py: Y + h * S * 0.62, dir: 'down', pose: 'sit' }))
+    : [0.3, 0.7].map(f => ({ px: X + w * S * 0.55, py: Y + h * S * f + 4, dir: 'down', pose: 'sit' }));
+  if (code === 'chair') return [{ px: X + w * S / 2, py: Y + h * S * 0.62, dir: 'down', pose: 'sit' }];
+  if (code === 'stool') return [{ px: X + S / 2, py: Y + S * 0.85, dir: 'down', pose: 'sit' }];
+  if (code === 'bed') return h >= w ? [{ px: X + w * S / 2, py: Y + 44, dir: 'down', pose: 'lie' }] : [{ px: X + 44, py: Y + h * S / 2, dir: 'down', pose: 'lie', side: 1 }];
+  if (code === 'bath') return [{ px: X + w * S / 2, py: Y + h * S * 0.75, dir: 'down', pose: 'shower' }];
+  return [];
+}
+
+// a figure: { x, y, dir, step, pose, look, ... } drawn into g (scene art pixels)
+export function drawFigure(g, f, look, t, opt = {}) {
+  const x = (f.x + 0.5) * S, y = (f.y + 0.8) * S, pose = f.pose || 'stand';
+  if (pose === 'sit') {
+    g.save(); g.beginPath(); g.rect(x - 30, y - 80, 60, 81); g.clip();
+    drawAvatar(g, x, y + LEG, look, f.dir, 0, 12.5);
+    g.restore();
+    if (f.seatCol) { g.fillStyle = f.seatCol; g.fillRect(Math.round(x - 7), Math.round(y - 1), 14, 3); }
+  } else if (pose === 'lie') {
+    g.save();
+    if (f.side) { g.translate(x, y); g.rotate(-Math.PI / 2); g.translate(-x, -y); }
+    drawAvatar(g, x, y, look, 'down', 0, 12.5);
+    const bw = 30, top = y - 27; // the blanket from the chest down
+    g.fillStyle = f.blanket || '#688bb3'; g.fillRect(Math.round(x - bw / 2), Math.round(top), bw, 29);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(Math.round(x - bw / 2), Math.round(top), bw, 3);
+    g.fillStyle = 'rgba(0,0,0,.12)'; for (let i = 8; i < 28; i += 7) g.fillRect(Math.round(x - bw / 2 + 2), Math.round(top + i), bw - 4, 1);
+    g.restore();
+    const hx = f.side ? x - 30 : x + 6, hy = f.side ? y - 6 : y - 36; // above the head on the pillow
+    if (opt.zzz) for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; g.globalAlpha = 1 - k; g.fillStyle = '#e9f0ff'; g.font = `bold ${7 + i * 2}px system-ui`; g.fillText('z', hx + k * 10 + i * 3, hy - k * 18 - i * 4); g.globalAlpha = 1; }
+  } else if (pose === 'shower') {
+    drawAvatar(g, x, y, look, f.dir, 0, 12.5);
+    g.fillStyle = '#def4f3'; g.fillRect(Math.round(x - 17), Math.round(y - 9), 34, 10); g.fillStyle = '#9fc3c6'; g.fillRect(Math.round(x - 17), Math.round(y - 9), 34, 2); // the bath's rim over the legs
+    g.fillStyle = '#5d6b78'; g.fillRect(Math.round(x + 9), Math.round(y - 50), 2, 8); g.fillRect(Math.round(x + 3), Math.round(y - 50), 8, 2); // the shower head
+    g.fillStyle = 'rgba(160,215,240,.85)'; for (let i = 0; i < 9; i++) { const k = (t * 2.2 + i * 0.37) % 1; g.fillRect(Math.round(x - 1 + ((i * 5) % 11) - 4), Math.round(y - 46 + k * 34), 1, 3); }
+    g.fillStyle = 'rgba(190,225,245,.42)'; g.fillRect(Math.round(x - 17), Math.round(y - 52), 34, 43); // the curtain
+    g.fillStyle = 'rgba(120,170,205,.35)'; for (let i = 0; i < 34; i += 4) g.fillRect(Math.round(x - 17 + i), Math.round(y - 52), 1, 43);
+    g.fillStyle = '#8a96a3'; g.fillRect(Math.round(x - 18), Math.round(y - 53), 36, 1);
+    for (let i = 0; i < 3; i++) { const k = (t * 0.4 + i / 3) % 1; g.globalAlpha = 0.5 * (1 - k); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x - 8 + i * 8, y - 50 - k * 14, 3 + k * 5, 0, 7); g.fill(); g.globalAlpha = 1; }
+  } else drawAvatar(g, x, y, look, f.dir, f.step, 12.5);
+  if (f.carry && pose !== 'lie' && pose !== 'shower') holding(g, f.carry, x + (f.dir === 'left' ? -6 : 6), y - (pose === 'sit' ? 9 : 19), t);
+}
+function holding(g, what, x, y, t) {
+  x = Math.round(x); y = Math.round(y);
+  if (what === 'cup') { mug(g, x, y, t, 1); return; }
+  if (what === 'plate') { g.fillStyle = '#f3f1ea'; g.fillRect(x - 4, y, 8, 2); g.fillStyle = '#e8a33c'; g.fillRect(x - 2, y - 1, 4, 2); return; }
+  if (what === 'book') { g.fillStyle = '#9c3d3a'; g.fillRect(x - 3, y - 2, 6, 5); g.fillStyle = '#f3ead2'; g.fillRect(x - 2, y - 1, 4, 3); return; }
+  if (what === 'pad') { g.fillStyle = '#2b2f36'; g.fillRect(x - 4, y - 1, 8, 4); g.fillStyle = '#e24a4a'; g.fillRect(x - 3, y, 1, 1); g.fillStyle = '#4ab0e2'; g.fillRect(x + 2, y, 1, 1); }
+}
+export function mug(g, x, y, t, fresh) {
+  x = Math.round(x); y = Math.round(y);
+  g.fillStyle = '#392e38'; g.fillRect(x - 2, y - 3, 5, 5); g.fillStyle = '#f6f2e8'; g.fillRect(x - 1, y - 2, 3, 3); g.fillStyle = '#6b3d22'; g.fillRect(x - 1, y - 2, 3, 1);
+  g.fillStyle = '#f6f2e8'; g.fillRect(x + 3, y - 2, 1, 2);
+  if (fresh > 0) for (let i = 0; i < 2; i++) { const k = (t * 0.8 + i * 0.5) % 1; g.globalAlpha = fresh * 0.8 * (1 - k); g.fillStyle = '#fff7e3'; g.fillRect(x + Math.round(Math.sin(k * 6 + i) * 1.5), y - 5 - Math.round(k * 9), 1, 2); g.globalAlpha = 1; }
+}
+
+// the TV picture: channel k on the screen of tv item it (the screen rect follows interior.js furniture())
+export function tvScreen(g, it, ch, t) {
+  const [a, b] = sizeOf(it), w = a * S - 2, h = b * S - 2, z = Math.round(CATALOG.tv.height * S * 2 * 0.8);
+  const X = it[1] * S + 3, Y = it[2] * S + 1 + h - z + 2, W = w - 4, H = z - 5;
+  g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip();
+  const k = CHANNELS[ch % CHANNELS.length].k, R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(X + x), Math.round(Y + y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
+  if (k === 'ball') {
+    R(0, 0, W, H, '#3f9a45'); for (let i = 0; i < W; i += 4) R(i, 0, 2, H, '#47a74d'); R(W / 2, 0, 1, H, '#e9f5e3');
+    const bx = W / 2 + Math.sin(t * 1.3) * W * 0.4, by = H / 2 + Math.sin(t * 2.1) * H * 0.3;
+    for (let i = 0; i < 4; i++) R(bx - 5 + i * 3 + Math.sin(t * 3 + i) * 2, by - 3 + (i % 2) * 5, 1, 2, i % 2 ? '#f4d000' : '#e23b3b');
+    R(bx, by, 1, 1, '#ffffff'); R(1, 1, 7, 2, 'rgba(0,0,0,.5)'); R(2, 1, 1, 1, '#f4d000'); R(5, 1, 1, 1, '#ffffff');
+  } else if (k === 'news') {
+    R(0, 0, W, H, '#1d3f7a'); R(W / 2 - 3, 3, 6, 5, '#e7b48e'); R(W / 2 - 3, 2, 6, 2, '#4a2f23'); R(W / 2 - 4, 8, 8, H - 8, '#2b2f3a'); R(W / 2 - 1, 8, 2, 3, '#e0e4ea');
+    R(0, H - 3, W, 3, '#c8222a'); for (let i = 0; i < 6; i++) R((i * 6 - t * 10) % (W + 6) + W - 6 - ((i * 6 - t * 10) % (W + 6) > 0 ? W + 6 : 0), H - 2, 3, 1, '#ffffff');
+  } else if (k === 'toon') {
+    const hue = (t * 40) % 360; g.fillStyle = `hsl(${hue},70%,62%)`; g.fillRect(X, Y, W, H);
+    const bx = W / 2 + Math.sin(t * 2) * 5, by = H - 4 - Math.abs(Math.sin(t * 4)) * 6;
+    R(bx - 3, by - 3, 6, 6, '#a0602a'); R(bx - 3, by - 4, 2, 2, '#a0602a'); R(bx + 1, by - 4, 2, 2, '#a0602a'); R(bx - 1, by - 1, 1, 1, '#000'); R(bx + 1, by - 1, 1, 1, '#000');
+  } else if (k === 'meteo') {
+    R(0, 0, W, H, '#5d93c9'); R(2, 3, 8, 7, '#7fb27a'); R(9, 5, 5, 6, '#7fb27a'); R(4, 5, 4, 1, '#3b6fa8');
+    R(12, 1, 5, 4, '#ffffff'); R(13, 2, 3, 2, '#5d93c9'); if ((t | 0) % 2) R(14, 3, 1, 1, '#ffffff');
+  } else {
+    R(0, 0, W, H, '#5a3b34'); R(0, 0, W, 3, '#3b2723');
+    const sp = (t / 2.5 | 0) % 2; R(3, 4, 5, 5, '#e2b391'); R(3, 3, 5, 2, sp ? '#2b1b16' : '#c9952e'); R(W - 8, 4, 5, 5, '#d9a88a'); R(W - 8, 3, 5, 2, '#5b3a22');
+    R(sp ? 4 : W - 7, 8, 3, 1, '#8b2c2c'); R(2, 10, 7, H, '#6a5bb0'); R(W - 9, 10, 7, H, '#3f6d6a');
+  }
+  g.globalAlpha = 0.12 + 0.06 * Math.sin(t * 9); R(0, 0, W, H, '#ffffff'); g.globalAlpha = 1;
+  g.restore();
+}
+// the computer screen while playing, and the pan on the stove
+export function deskScreen(g, it, t) {
+  const [a] = sizeOf(it), w = a * S - 2, z = Math.round(CATALOG.desk.height * S * 2 * 0.8), m = w >> 1;
+  const X = it[1] * S + 1 + m - 4, Y = it[2] * S + 1 - z - 4;
+  g.fillStyle = `hsl(${(t * 60) % 360},60%,45%)`; g.fillRect(X, Y, 9, 6);
+  g.fillStyle = '#ffe14a'; g.fillRect(X + 1 + Math.round((Math.sin(t * 3) + 1) * 3), Y + 3, 1, 1);
+}
+export function panOn(g, it, t) {
+  const [a, b] = sizeOf(it), z = Math.round(CATALOG.stove.height * S * 2 * 0.8), X = it[1] * S + 1 + (a * S - 2) / 4, Y = it[2] * S + 1 + (b * S - 2) / 4 - z;
+  g.fillStyle = '#2d2a2a'; g.fillRect(Math.round(X - 4), Math.round(Y - 2), 8, 4); g.fillRect(Math.round(X + 4), Math.round(Y - 1), 5, 1);
+  g.fillStyle = '#f6e7b0'; g.fillRect(Math.round(X - 2), Math.round(Y - 1), 4, 2); g.fillStyle = '#f2a33a'; g.fillRect(Math.round(X - 1), Math.round(Y - 1), 2, 1);
+  for (let i = 0; i < 3; i++) { const k = (t * 0.9 + i / 3) % 1; g.globalAlpha = 0.6 * (1 - k); g.fillStyle = '#ffffff'; g.fillRect(Math.round(X - 3 + i * 3), Math.round(Y - 4 - k * 12), 1, 2); g.globalAlpha = 1; }
+}
+export { centre, dirTo, toAv };

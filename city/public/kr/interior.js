@@ -148,10 +148,10 @@ export function pathIn(p,from,to) {
 function furnish(p,rng,month) {
   const g=topology(p)
   const choices={
-    hall:'shoes hooks mirror', kitchen:'fridge stove kettle table stool stool sink',
+    hall:'shoes hooks mirror', kitchen:'fridge stove kettle sink table',
     bath:'bath sink '+(p.rooms.some(a=>a.kind==='toilet')?'washer':'wc washer'),
-    toilet:'wc', living:'sofa tv lamp unit '+(rng(2)?'chair':'china')+' cat '+(month===12?'tree':'ficus'),
-    bedroom:'bed closet desk light '+(rng(2)?'books':'weights'),
+    toilet:'wc', living:'sofa tv chair lamp unit rug books cat '+(month===12?'tree':'ficus')+' plant',
+    bedroom:'bed closet desk lamp '+(rng(2)?'books':'weights')+' plant',
     balcony:'cactus '+(rng(2)?'plant':'bench')
   }
   for(const r of p.rooms) {
@@ -181,6 +181,20 @@ function furnish(p,rng,month) {
       }
     }
   }
+  stools(p,g)
+}
+// stools on the free sides of the kitchen table, so two or three can sit over a cup of coffee
+function stools(p,g) {
+  const t=p.items.find(a=>a[0]==='table'); if(!t) return
+  const [a,b]=size(t), spots=[[t[1]-1,t[2]],[t[1]+a,t[2]+b-1],[t[1],t[2]+b],[t[1]+a-1,t[2]+b],[t[1],t[2]-1],[t[1]+a,t[2]]]
+  let n=0
+  for(const [x,y] of spots) {
+    if(n>=3) break
+    const item=['stool',x,y,0]
+    if(!fits(p,g,item)) continue
+    occupy(p,g,item,1)
+    if(connected(p,g)) { p.items.push(item); n++ } else occupy(p,g,item,0)
+  }
 }
 function room(p,kind,x,y,w,h,floor,wall) {
   p.rooms.push({id:p.rooms.length,kind,x,y,w,h,floor,wall})
@@ -189,9 +203,10 @@ export function flatPlan(seed,{rooms=1,series='khrushchevka',floor=1,levels=floo
   const rng=random(seed), n=Math.max(1,Math.min(3,rooms|0))
   const small=series==='khrushchevka', grand=series==='stalinka'
   const split=series==='panel9' || grand || (!small && rng(2))
-  const k=split?7:small?5:6, depth=grand?10:9, kitchen=small || split?5:6
+  // roomy enough to live in: a 3.5-4 m kitchen with a table for guests, 5 m deep rooms, a 5 m living room
+  const k=split?9:8, depth=grand?12:10, kitchen=small?6:7
   const balcony=series!=='private' || Math.min(floor,levels)>1
-  const widths=[grand?9:8,grand?7:6,grand?7:6].slice(0,n)
+  const widths=[grand?12:10,grand?9:8,grand?9:8].slice(0,n)
   const w=k+widths.reduce((a,b)=>a+b), h=depth+2, last=widths[n-1], hall=w-last
   const p={w,h:h+(balcony?2:0),rooms:[],doors:[[k-1,h-1,'S']],windows:[],items:[]}
   room(p,'hall',0,depth,hall,2,1,rng(6))
