@@ -1986,7 +1986,9 @@ function drawCircus(ctx, c, emi) {
   if (emi) {
     ctx.fillStyle = 'rgba(255,214,150,.55)'; band(R, 0.4, R, 3.6); ctx.fill();
     ctx.fillStyle = 'rgba(255,224,170,.42)'; band(R, 5.2, R, ZW - 0.3); ctx.fill();
-    ctx.fillStyle = 'rgba(255,70,60,.9)'; letters(ctx, x, y + Rr * 0.8, ZT); ctx.restore(); return;
+    const h = ctx.createRadialGradient(x, y - Rr * 0.8 - ZT * K - 2.6, 1, x, y - Rr * 0.8 - ZT * K - 2.6, 10); h.addColorStop(0, 'rgba(255,60,50,.35)'); h.addColorStop(1, 'rgba(255,60,50,0)');
+    ctx.fillStyle = h; ctx.fillRect(x - 10, y - Rr * 0.8 - ZT * K - 12.6, 20, 20); // the lit letters face the avenue: only their red glow shows this side
+    ctx.restore(); return;
   }
   ctx.fillStyle = '#2f3a44'; band(R, 0, R, 4); ctx.fill(); // the ground floor glazing
   ctx.fillStyle = '#e8edf1'; band(R, 4, R, 5.2, 0.35, 2.4); ctx.fill(); // the white band over the entrance
@@ -2002,7 +2004,7 @@ function drawCircus(ctx, c, emi) {
   ctx.fillStyle = '#eef3f8'; ctx.beginPath(); ctx.arc(x, y - ZT * K, Rr, 0, Math.PI * 2); ctx.fill(); // snow on the saucer
   const d = ctx.createRadialGradient(x - Rr * 0.2, y - ZT * K - Rr * 0.25, Rr * 0.1, x, y - ZT * K, Rr); d.addColorStop(0, 'rgba(255,255,255,.6)'); d.addColorStop(1, 'rgba(150,165,185,.35)');
   ctx.fillStyle = d; ctx.beginPath(); ctx.arc(x, y - ZT * K, Rr, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#c8322f'; letters(ctx, x, y + Rr * 0.8, ZT);
+  ctx.fillStyle = '#7a2a28'; letters(ctx, x, y - Rr * 0.8, ZT, true); // on the north rim, turned to the avenue
   ctx.restore();
 }
 function drawCone(ctx, c, z0) { // a shallow round roof: snow rings rising to a lantern
@@ -2010,8 +2012,9 @@ function drawCone(ctx, c, z0) { // a shallow round roof: snow rings rising to a 
   for (let i = 0; i <= n; i++) { const t = i / n, r = c.R * (1 - t * 0.92), z = z0 + h * t; ctx.fillStyle = i % 4 === 0 && i < n ? '#e3e9ef' : '#f2f5f8'; ctx.beginPath(); ctx.ellipse(c.x, c.y - z * K, r, r, 0, 0, Math.PI * 2); ctx.fill(); }
   ctx.fillStyle = '#9aa6b2'; ctx.beginPath(); ctx.ellipse(c.x, c.y - (z0 + h) * K, c.R * 0.08, c.R * 0.08, 0, 0, Math.PI * 2); ctx.fill();
 }
-function letters(ctx, x, y, z) { // ЦИРК on posts over the front rim
+function letters(ctx, x, y, z, back) { // ЦИРК on posts over the rim; back: they face the avenue to the north, so we see them from behind
   ctx.save(); ctx.translate(x, y - z * K - 2.6); ctx.font = '700 3px "DejaVu Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const w = 15; for (let i = 0; i < 4; i++) { const lx = -w / 2 + (i + 0.5) * w / 4; ctx.fillText('ЦИРК'[i], lx, 0); ctx.fillRect(lx - 0.06, 1.4, 0.12, 1.2); }
+  const w = 15; for (let i = 0; i < 4; i++) { const lx = -w / 2 + (i + 0.5) * w / 4; ctx.fillRect(lx - 0.06, 1.4, 0.12, 1.2);
+    if (back) { ctx.save(); ctx.translate(lx, 0); ctx.scale(-1, 1); ctx.fillText('КРИЦ'[i], 0, 0); ctx.restore(); } else ctx.fillText('ЦИРК'[i], lx, 0); }
   ctx.restore();
 }
