@@ -3,20 +3,20 @@
 // at night the bulbs twinkle and the tree throws a warm glow on the snow. Shown from 1 December to 19 January.
 const K = 0.8; // the oblique projection (kr/draw.js)
 
-export const XMAS = { x: 14344, y: 23735, h: 22, r: 5.4 };
+export const XMAS = { x: 14292.5, y: 23735, h: 22, r: 5.4 };
 export function xmasSeason(d = new Date()) { const m = d.getMonth() + 1, day = d.getDate(); return m === 12 || (m === 1 && day <= 19); }
 
-// "Ялинкове містечко": north of the clock a path runs east between two rows of wooden fair stalls (crafts, mulled
-// wine, sweets) to the big tree at its end; St Nicholas' house opens the row. [x of the middle, y of the front edge,
+// "Ялинкове містечко": north of the clock a path runs west from the avenue between two rows of wooden fair stalls
+// (crafts, mulled wine, sweets) to the big tree at its end; St Nicholas' house opens the row by the avenue. [x of the middle, y of the front edge,
 // width, depth, kind] - kind < 0: the house; back: the south row, which faces the path and shows us its back.
-export const PATH = { x0: 14292, x1: 14339, y: 23733, w: 3 };
+export const PATH = { x0: 14297, x1: 14345, y: 23733, w: 3 };
 export const FAIR = [
-  [14297, 23730.8, 6.5, 4.2, -1],
-  ...[14304, 14309, 14314, 14319, 14324, 14329, 14334].map((x, i) => [x, 23730.8, 3.6, 2.2, i]),
-  ...[14298, 14303, 14308, 14313, 14318, 14323, 14328, 14333].map((x, i) => [x, 23737.6, 3.6, 2.2, i + 3, true]),
+  [14340, 23730.8, 6.5, 4.2, -1],
+  ...[14303, 14308, 14313, 14318, 14323, 14328, 14333].map((x, i) => [x, 23730.8, 3.6, 2.2, i]),
+  ...[14302, 14307, 14312, 14317, 14322, 14327, 14332, 14337].map((x, i) => [x, 23737.6, 3.6, 2.2, i + 3, true]),
 ];
 // the park's own trees give way to it: the plaza round the tree, the path and the stalls either side
-const cleared = p => Math.hypot(p.x - XMAS.x, (p.y - XMAS.y) * 1.1) < 12 || (p.x > 14289 && p.x < 14345 && p.y > 23723 && p.y < 23742);
+const cleared = p => Math.hypot(p.x - XMAS.x, (p.y - XMAS.y) * 1.1) < 12 || (p.x > 14284 && p.x < 14348 && p.y > 23723 && p.y < 23742);
 export function xmasClear(t) {
   if (!xmasSeason()) return;
   const { x, y } = XMAS;
@@ -160,4 +160,26 @@ export function drawXmasGlow(ctx, time, night) {
     if (back) eaveBulbs(ctx, cx - w / 2 - 0.3, cx + w / 2 + 0.3, y0 - d - wall + 0.1, time, k, i);
     else if (i >= 0) { ctx.fillStyle = `rgba(255,200,120,${0.45 * k})`; ctx.fillRect(cx - w / 2 + 0.35, sy - 2 * K, w - 0.7, 1.05 * K); eaveBulbs(ctx, cx - w / 2 - 0.3, cx + w / 2 + 0.3, sy - wall + 0.05, time, k, i); }
   }
+}
+
+// people strolling the fair: down the path to the tree, a while looking up at it, back to the avenue.
+// Driven by the clock alone, so every player sees the same crowd in the same places.
+export const FAIR_WALK = Array.from({ length: 11 }, (_, i) => ({ seed: 90001 + i * 7919, i, x: PATH.x1, y: PATH.y }));
+export function stepFairWalkers(time, hour) {
+  const L = PATH.x1 - PATH.x0 - 1.5, out = [];
+  if (hour >= 1 && hour < 7) return out; // the fair is shut, the square empty
+  const busy = hour >= 16 && hour < 21 ? 11 : hour >= 10 ? 7 : 4;
+  for (const w of FAIR_WALK) {
+    if (w.i >= busy) continue;
+    const r = ((w.seed * 2654435761) >>> 0) / 4294967296, v = 0.75 + r * 0.5, P = 6 + r * 10, C = 2 * L / v + 2 * P;
+    let u = (time + r * 500) % C, x, dx = 0, dy = 0;
+    const lane = PATH.y + (w.i % 3 - 1) * 0.75;
+    if (u < L / v) { x = PATH.x1 - u * v; dx = -1; } // towards the tree
+    else if ((u -= L / v) < P) { x = PATH.x0 + 0.2 + (w.i % 4) * 0.5; dy = -1; } // stands and looks up at it
+    else if ((u -= P) < L / v) { x = PATH.x0 + u * v; dx = 1; } // back past the stalls
+    else { x = PATH.x1 - (w.i % 3) * 0.4; dy = 1; } // at the gate on the avenue
+    w.x = x; w.y = lane; w.dx = dx; w.dy = dy; w.idle = !dx;
+    out.push(w);
+  }
+  return out;
 }

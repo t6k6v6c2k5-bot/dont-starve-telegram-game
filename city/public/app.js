@@ -16,7 +16,7 @@ import { drawFlat, flatLabelAt, drawLitWindow } from './kr/flatmark.js';
 import { flatThumb } from './kr/flatthumb.js';
 import * as cardA from './kr/card_a.js';
 import { swipeClose } from './kr/swipe.js';
-import { XMAS, FAIR, PATH, xmasSeason, drawXmasTree, drawXmasGlow, drawFairStall, drawPath } from './kr/xmas.js';
+import { XMAS, FAIR, PATH, xmasSeason, drawXmasTree, drawXmasGlow, drawFairStall, drawPath, stepFairWalkers } from './kr/xmas.js';
 const XMAS_ON = xmasSeason();
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
@@ -779,7 +779,7 @@ function frame(now) {
   const ctrlSeen = new Set();
   if (z >= 3) stepDogs(life, dt, v, z, night, bldAt);
   if (s >= 4 && z >= VEC_MIN) {
-    if (XMAS_ON && XMAS.x > v.x0 - 50 && XMAS.x < v.x1 + 50 && XMAS.y > v.y0 - 30 && XMAS.y < v.y1 + 14) { items.push({ y: XMAS.y, fn: ctx => drawXmasTree(ctx, time, night) }); items.push({ y: PATH.y - 8, fn: drawPath }); for (const S of FAIR) items.push({ y: S[1], fn: ctx => drawFairStall(ctx, S, time, night) }); } // the city's New Year tree and its fair (kr/xmas.js)
+    if (XMAS_ON && XMAS.x > v.x0 - 50 && XMAS.x < v.x1 + 50 && XMAS.y > v.y0 - 30 && XMAS.y < v.y1 + 14) { items.push({ y: XMAS.y, fn: ctx => drawXmasTree(ctx, time, night) }); items.push({ y: PATH.y - 8, fn: drawPath }); for (const S of FAIR) items.push({ y: S[1], fn: ctx => drawFairStall(ctx, S, time, night) }); if (z >= 3) for (const w of stepFairWalkers(Date.now() / 1000, kyivHourNow())) items.push({ y: w.y, w }); } // the city's New Year tree and its fair (kr/xmas.js)
     for (const t of tilesV) {
       for (const b of t.blds) {
         const hk = wallHeight(b) * K + 20;
