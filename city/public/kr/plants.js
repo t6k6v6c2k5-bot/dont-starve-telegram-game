@@ -10,7 +10,7 @@ const LON0 = 33.2, LAT0 = 48.12, KX = 74588.6334365998, KY = 110574; // build/ma
 const at = (lat, lon) => ({ x: (lon - LON0) * KX, y: (LAT0 - lat) * KY });
 // one complex: the furnace, where its stoves stand, which way the conveyor climbs to it (from the stock house)
 export const PLANTS = [
-  { name: 'Доменна піч №9', ...at(47.8424812, 33.4078145), R: 10.5, H: 66, top: 104, stoves: { dx: -44, dy: -30, step: [15, -6] }, conv: { dx: -95, dy: 200 }, dust: { dx: 34, dy: -18 } },
+  { name: 'Доменна піч №9', ...at(47.8424812, 33.4078145), R: 10.5, H: 66, top: 104, stoves: { dx: -44, dy: -30, step: [15, -6] }, conv: { dx: -95, dy: 200 }, dust: { dx: 34, dy: -18 }, stack: [-70, 30, 120] },
   { name: 'Доменна піч №8', ...at(47.8807294, 33.4003157), R: 8.5, H: 56, top: 86, stoves: { dx: 30, dy: -34, step: [13, 6] }, conv: { dx: -120, dy: 70 }, dust: { dx: -30, dy: -16 } },
 ];
 for (const P of PLANTS) { // the footprint, for culling: everything is within ~250 m of the furnace
@@ -73,6 +73,11 @@ function drawPlant(ctx, P, s, night, time, snow) {
   for (const ox of [-4.5, -1.5, 1.5, 4.5]) { line(ctx, x + ox, y - 2, H, x + ox * 0.5, y - 2, top - 8, 1.6, '#6f5d52'); }
   line(ctx, x, y - 2, top - 8, dx, dy, 34, 2.4, '#6f5d52'); // the downcomer to the dust catcher
   for (const ox of [-2.5, 2.5]) line(ctx, x + ox, y - 2, top - 8, x + ox, y - 2, top, 0.9, '#57504c'); // bleeder stacks
+  if (P.stack) { // the red-and-white chimney beside it (photo)
+    const cx = x + P.stack[0], cy = y + P.stack[1], hh = P.stack[2];
+    for (let k = 0; k < 8; k++) cyl(ctx, cx, cy, 3.2 - k * 0.15, 3.2 - (k + 1) * 0.15, k * hh / 8, (k + 1) * hh / 8, k % 2 ? ['#f2f2f0', '#d9d9d6', '#a9a9a6'] : ['#d4473c', '#b8342b', '#80231c'], k === 7 ? '#2a2626' : null);
+    if (night > 0.2) { ctx.fillStyle = `rgba(255,60,40,${night})`; for (const z of [hh * 0.5, hh]) ctx.fillRect(cx - 0.7, cy - z * K - 0.7, 1.4, 1.4); }
+  }
   // the cast house round the foot, the conveyor gallery on its trestles in front
   box(ctx, x - 34, y + R - 2, x + 30, y + R + 22, 0, 20, '#6e655e', snow ? '#e6ebf0' : '#7d746d');
   const g0 = [sx + 10, sy - 14, 16], g1 = [x - 2, y + 2, H + 2], L = Math.hypot(g1[0] - g0[0], g1[1] - g0[1]);
@@ -80,19 +85,29 @@ function drawPlant(ctx, P, s, night, time, snow) {
   ctx.strokeStyle = '#8a8178'; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(g0[0], g0[1] - g0[2] * K); ctx.lineTo(g1[0], g1[1] - g1[2] * K); ctx.stroke();
   ctx.strokeStyle = 'rgba(40,35,35,.6)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(g0[0], g0[1] - g0[2] * K + 1.3); ctx.lineTo(g1[0], g1[1] - g1[2] * K + 1.3); ctx.stroke();
   if (L < 1) return;
+}
+
+// the night lights, drawn on the light layer (app.js, additive) so the dark of the night does not swallow them
+function plantLights(ctx, P, night, time) {
+  const { x, y, R, H, top } = P, st = P.stoves, f = R + 4;
+  const stoves = [0, 1, 2, 3].map(i => [x + st.dx + st.step[0] * i, y + st.dy + st.step[1] * i]);
   // night: the cast house windows and the tapping glow (the iron runs for a while every half hour or so)
-  if (night > 0.2) {
+  {
     const tap = 0.5 + 0.5 * Math.sin(time / 300 + P.x), a = night * (0.35 + 0.65 * Math.max(0, tap)) * (0.85 + 0.15 * Math.sin(time * 7));
     const g = ctx.createRadialGradient(x - 4, y + R + 10, 1, x - 4, y + R + 10, 46);
     g.addColorStop(0, `rgba(255,190,90,${a})`); g.addColorStop(0.4, `rgba(255,120,40,${a * 0.5})`); g.addColorStop(1, 'rgba(255,90,20,0)');
     ctx.fillStyle = g; ctx.fillRect(x - 50, y + R - 36, 92, 92);
     ctx.fillStyle = `rgba(255,200,120,${0.75 * night})`; for (let i = 0; i < 9; i++) ctx.fillRect(x - 31 + i * 6.6, y + R + 22 - 12 * K, 3.2, 3 * K);
     ctx.fillStyle = `rgba(255,70,50,${night})`; ctx.fillRect(x - 0.6, y - 2 - (top + 1) * K, 1.2, 1.2); // the aviation light
-    // the furnace is lit all over at night (photo: orange lamps up the frame and the top, a few cold white ones)
-    for (let z = 20; z < top; z += 7) for (let k = -1; k <= 1; k++) {
-      const w = z < H ? f : 6, px = x + k * w, h = Math.sin(z * 7.1 + k * 3 + P.x) * 0.5 + 0.5;
-      ctx.fillStyle = h > 0.8 ? `rgba(225,240,255,${0.9 * night})` : `rgba(255,${170 + (h * 50 | 0)},90,${0.9 * night})`; ctx.fillRect(px - 0.5, y - f - z * K, 1, 1);
+    // the furnace is lit all over at night (photo): rows of orange lamps along every platform, a warm haze round it
+    const hz = ctx.createRadialGradient(x, y - H * 0.55 * K, 4, x, y - H * 0.55 * K, H * 0.8);
+    hz.addColorStop(0, `rgba(255,170,90,${0.28 * night})`); hz.addColorStop(1, 'rgba(255,150,80,0)'); ctx.fillStyle = hz; ctx.fillRect(x - H, y - H * 1.4 * K - 20, H * 2, H * 1.6);
+    for (let z = 18; z < top - 4; z += 6.5) {
+      const w = z < H ? f + 3 : 7;
+      for (let px = x - w; px <= x + w; px += 2.2) { const h = Math.sin(px * 3.7 + z * 1.3) * 0.5 + 0.5; if (h < 0.25) continue;
+        ctx.fillStyle = h > 0.9 ? `rgba(235,245,255,${night})` : `rgba(255,${160 + (h * 60 | 0)},80,${night})`; ctx.fillRect(px - 0.45, y + (z < H ? f : 3) - z * K, 0.9, 0.9); }
     }
+    for (const [cx, cy] of stoves) for (let z = 8; z < 46; z += 9) { ctx.fillStyle = `rgba(255,190,100,${0.85 * night})`; ctx.fillRect(cx - 5.2, cy + 5 - z * K, 0.8, 0.8); ctx.fillRect(cx + 4.4, cy + 5 - z * K, 0.8, 0.8); }
     for (const [cx, cy] of stoves) { ctx.fillStyle = `rgba(255,70,50,${night})`; ctx.fillRect(cx - 0.5, cy - 47 * K - 6, 1, 1); }
   }
 }
@@ -133,7 +148,7 @@ export function plantItems(v, items, smoke, s, night, time, snow) {
   for (const T of TOWERS) if (!(T.x + T.R < v.x0 || T.x - T.R > v.x1 || T.y + T.R < v.y0 || T.y - T.R - T.H * K > v.y1)) items.push({ y: T.y + T.R * 0.5, fn: ctx => drawTower(ctx, T, night, snow), occ: T.shell ? c => { c.fillStyle = '#000'; for (let z = 0; z <= T.H; z += 3) { const r = rOf(T, z); c.beginPath(); c.ellipse(T.x, T.y - z * K, r, r, 0, 0, 7); c.fill(); } } : null });
   for (const P of PLANTS) {
     if (P.x1 < v.x0 || P.x0 > v.x1 || P.y1 < v.y0 || P.y0 - 110 > v.y1) continue;
-    items.push({ y: P.y + P.R + 22, fn: ctx => drawPlant(ctx, P, s, night, time, snow) });
+    items.push({ y: P.y + P.R + 22, fn: ctx => drawPlant(ctx, P, s, night, time, snow), lit: night > 0.2 ? c => plantLights(c, P, night, time) : null });
     if (smoke) { smoke.push([P.x, P.y - 2, P.top, true]); smoke.push([P.x - 4, P.y + P.R + 10, 22, true]); }
   }
 }
