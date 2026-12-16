@@ -528,10 +528,11 @@ function showCard(r) {
   $('card-ig').href = 'https://instagram.com/' + encodeURIComponent(r.u);
   $('card-now-row').hidden = !r.tg; if (r.tg) $('card-now').textContent = r.now || '…';
   social.card(r); hangouts.card(r); chat.close(); // hangout invites, "Написать", my needs (kr/hangout.js)
-  $('card').hidden = false; syncBack(); buzz();
+  $('card').hidden = false; if (cardSkin) cardSkin.show(r, mine); syncBack(); buzz();
 }
 function districtAt(x, y) { let best = '', bd = 4e3; for (const [lx, ly, name] of meta.labels || []) { const d = Math.hypot(lx - x, ly - y); if (d < bd) { bd = d; best = name; } } return best; } // the nearest place name on the map
 function shortSt(s) { return String(s).replace(/^вулиця\s/i, 'вул. ').replace(/^проспект\s/i, 'пр. ').replace(/\sпроспект$/i, ' пр.').replace(/^провулок\s/i, 'пров. ').replace(/^бульвар\s/i, 'бул. ').replace(/^площа\s/i, 'пл. '); }
+let cardSkin = null; { const v = new URLSearchParams(location.search).get('card'); if (v === 'a' || v === 'b') import('./kr/card_' + v + '.js').then(m => { cardSkin = m; }); } // card design trials
 function closeCard() { cardRequest++; selected = null; $('card').hidden = true; syncBack(); }
 $('card-close').onclick = closeCard;
 // ---------------------------------------------------------------- address search: "Металургів 15 п.3", "пр. Миру 7а"
@@ -1274,7 +1275,7 @@ function intercom(B) { // the context menu's "🔔 Домофон": the players 
 }
 function myHome() { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); return (r && r.home) || (me.player && me.player.home) || null; }
 // a resident's real flat (the pixel one they walk about in) for the card and the picked flat on the map
-function roomPic(r, night, w, h) { const home = r.home || (r.tg ? r.h : homeFor(r.p)); return home ? flatThumb(r.u + '|' + (r.tg ? r.n : ''), home, r.tg ? r.n : '@' + r.u, r.look, night, w, h) : null; }
+function roomPic(r, night, w, h) { const home = r.home || (r.tg ? r.h : homeFor(r.p)), out = !!(r.tg && r.now && !/^дома/.test(r.now)); return home ? flatThumb(r.u + '|' + (r.tg ? r.n : '') + (out ? '|out' : ''), home, r.tg ? r.n : '@' + r.u, out ? null : r.look, night, w, h) : null; } // nobody on the sofa while they are out
 function canEnter(auto) {
   return !athome && !shopScene.isOpen() && !visit.cur && !visit.answering && !visit.hosting.size && !visit.panel &&
     !picking && !avatarEditorOpen() && $('join').hidden && $('card').hidden && $('hcard').hidden &&
