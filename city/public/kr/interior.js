@@ -145,6 +145,7 @@ export function pathIn(p,from,to) {
   return []
 }
 
+const FACING=new Set(['sofa','tv','stove','sink','fridge','closet','unit','books','desk','washer','chair'])
 function furnish(p,rng,month) {
   const g=topology(p)
   const choices={
@@ -164,6 +165,13 @@ function furnish(p,rng,month) {
         for(let y=r.y;y<=r.y+r.h-b;y++) for(let x=r.x;x<=r.x+r.w-a;x++) {
           const side=x===r.x || x+a===r.x+r.w, end=y===r.y || y+b===r.y+r.h
           if(f.place!=='center' && !(side || end)) continue
+          // the walls between rooms are cut low: a tall piece against one would stand up into the room behind it
+          // (a coat rack in front of the sofa), so tall things go to the back wall or a side wall
+          if(r.y>0 && f.height>.55 && f.height*1.6>y-r.y+.6) continue
+          // an armchair keeps a step clear of the sofa or bed behind it, as people leave room to get by
+          if(code==='chair' && p.items.some(o=>(o[0]==='sofa'||o[0]==='bed') && (()=>{const [oa,ob]=size(o); return o[2]+ob>=y-1 && o[2]<y+b && o[1]<x+a+1 && o[1]+oa>x-1})())) continue
+          // a piece with a front (drawn facing us) does not stand at the near wall: it would turn its back on the room
+          if(rot===0 && FACING.has(code) && y+b===r.y+r.h && y!==r.y && r.h>2) continue
           const item=[code,x,y,rot]
           if(!fits(p,g,item)) continue
           if(p.windows.some(([u,v])=>x<u+2 && x+a>u && y-v+0.8<f.height*1.6)) continue
@@ -319,7 +327,9 @@ function architecture(c,p) {
   for(const r of p.rooms) {
     const X=r.x*S,Y=r.y*S,W=r.w*S,H=r.h*S
     rect(c,X,Y,W,H+5,ink)
-    for(let y=0;y<H;y+=6) for(let x=0;x<W;x+=6) {
+    const fl=roomPic('floor'+r.floor)
+    if(fl && r.kind!=='stairs') { c.fillStyle=c.createPattern(fl,'repeat'); c.fillRect(X,Y,W,H) } // drawn boards, linoleum, tiles (assets/px/room)
+    else for(let y=0;y<H;y+=6) for(let x=0;x<W;x+=6) {
       const base=['#bf8658','#cfab77','#a1bdba'][r.floor]
       rect(c,X+x,Y+y,6,6,shade(base,.96+rng(10)/100))
       if(r.floor===0) {
@@ -336,7 +346,12 @@ function architecture(c,p) {
       rect(c,X,Y+y+4,W,2,'#6b6666')
     }
     if(!Y || r.kind==='entry') {
-      const a=Y-(Y?29:52), color=papers[r.wall]
+      const a=Y-(Y?29:52), color=papers[r.wall], pp=roomPic('paper'+r.wall)
+      if(pp) { // drawn wallpaper with its skirting board, repeated along the wall; the short entry wall takes its bottom
+        for(let x=X;x<X+W;x+=56) { const w=Math.min(56,X+W-x); c.drawImage(pp,0,52-(Y-a),w,Y-a,x,a,w,Y-a) }
+        rect(c,X,Y,W,4,'#48292135')
+        continue
+      }
       rect(c,X,a,W,Y-a,ink)
       rect(c,X+1,a+2,W-2,Y-a-5,color)
       for(let x=X+4;x<X+W-2;x+=8) {
@@ -351,7 +366,8 @@ function architecture(c,p) {
     }
   }
   for(const [x,y] of p.windows) {
-    const X=x*S,Y=y*S-43
+    const X=x*S,Y=y*S-43, wp=roomPic('window')
+    if(wp) { c.drawImage(wp,X-3,Y-2); continue }
     rect(c,X-3,Y-2,30,35,ink)
     rect(c,X-2,Y-1,28,33,'#ffefd0')
     rect(c,X,Y+1,24,28,'#8cd8ed')
@@ -383,9 +399,12 @@ function partition(c,p) {
       if(!d && (!y || r.kind==='entry' && !other)) continue
       if(other && (d===1 || d===2)) continue
       const X=(x+(d===1?1:0))*S,Y=(y+(d===2?1:0))*S
+      const pic=n=>roomPic(n+(vertical?'_v':'_h'))
       if(p.doors.some(([a,b,s])=>a===x && b===y && s===dirs[d] || a===u && b===v && s===dirs[d^2])) {
+        if(pic('door')) { c.drawImage(pic('door'),X-(vertical?2:0),Y-2); continue }
         rect(c,X-(vertical?2:0),Y-2,vertical?4:S,vertical?S:3,'#f2ce86')
-      } else if(vertical) {
+      } else if(pic('wall')) c.drawImage(pic('wall'),X-(vertical?2:0),Y-(vertical?4:5))
+      else if(vertical) {
         rect(c,X-2,Y-4,4,S+4,ink)
         rect(c,X-1,Y-4,2,S,papers[r.wall])
       } else {
@@ -398,13 +417,16 @@ function partition(c,p) {
 
 // Drawn furniture (assets/px/furn/, 14 px a cell, see .ai/tasks/px-furniture.md): <code>.png faces us, <code>_r1.png
 // stands at a left wall (rot 3: mirrored); the procedural drawing below stays for anything without a picture
-const FURN={meta:null,img:new Map(),v:0,p:null}
+const FURN={meta:null,img:new Map(),room:new Map(),v:0,p:null}
+const roomPic=n=>FURN.room.get(n)
 export function loadFurn(v='',base='assets/px/furn/') {
   if(FURN.p) return FURN.p
+  const rb=base.replace(/furn\/$/,'room/') // the floors, wallpapers, windows and wall cuts (assets/px/room)
+  const rooms=fetch(rb+'meta.json'+v).then(r=>r.ok?r.json():null).then(m=>m?Promise.all(Object.keys(m.files||{}).map(f=>new Promise(res=>{const i=new Image(); i.onload=()=>{FURN.room.set(f.replace(/\.png$/,''),i); res()}; i.onerror=()=>res(); i.src=rb+f+v}))):null).catch(()=>null)
   FURN.p=fetch(base+'meta.json'+v).then(r=>r.ok?r.json():null).then(m=>{
     if(!m) return false
     const one=f=>new Promise(res=>{const i=new Image(); i.onload=()=>{FURN.img.set(f,i); res()}; i.onerror=()=>res(); i.src=base+f+'.png'+v})
-    return Promise.all(Object.keys(m.items||{}).flatMap(k=>[one(k),one(k+'_r1')])).then(()=>{FURN.meta=m; FURN.v++; return true})
+    return Promise.all([rooms,...Object.keys(m.items||{}).flatMap(k=>[one(k),one(k+'_r1')])]).then(()=>{FURN.meta=m; FURN.v++; return true})
   }).catch(()=>false)
   return FURN.p
 }
@@ -550,7 +572,9 @@ function bake(p) {
   d.globalCompositeOperation='source-atop'
   rect(d,0,0,w,h,'#131535ad')
   d.translate(4,top)
-  for(const [x,y] of p.windows) {
+  const wn=roomPic('window_n')
+  if(wn) { d.globalCompositeOperation='source-over'; for(const [x,y] of p.windows) d.drawImage(wn,x*S-3,y*S-45); d.globalCompositeOperation='source-atop' }
+  else for(const [x,y] of p.windows) {
     rect(d,x*S,y*S-42,24,28,'#16244f99')
     for(let i=1;i<23;i+=4) rect(d,x*S+i,y*S-19-i%3,2,2,'#ffd78b')
   }
