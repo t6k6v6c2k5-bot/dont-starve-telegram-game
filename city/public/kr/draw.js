@@ -356,6 +356,7 @@ export function windowLit(seed, i, f, frac) { return rand2(seed + i * 7919, f * 
 // Draw one building into ctx (world transform already set). mode: 'day' | 'emi'(lit windows only)
 export function drawBuilding(ctx, b, s, mode = 'day', litFrac = 0.5) {
   if (b.circus && !b._circIn) { b._circIn = 1; try { drawBuilding(ctx, b, s, mode, litFrac); } finally { b._circIn = 0; } drawCircus(ctx, b.circus, mode === 'emi'); return; } // the circus: its drum on the low wing
+  if (b.cone && !b._circIn) { b._circIn = 1; try { drawBuilding(ctx, b, s, mode, litFrac); } finally { b._circIn = 0; } if (mode !== 'emi') drawCone(ctx, b.cone, wallHeight(b)); return; } // a round hall's low cone over the flat roof
   const emi = mode === 'emi';
   if (emi) { b._tv = []; b._off = []; b._lit = []; } // _off / _lit: the dark and the lit rooms, for ambient.js (lights going on and off, a tap on a window)
   const wallH = wallHeight(b), hk = wallH * K;
@@ -1958,6 +1959,11 @@ function drawCircus(ctx, c, emi) {
   ctx.fillStyle = d; ctx.beginPath(); ctx.arc(x, y - ZT * K, Rr, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#c8322f'; letters(ctx, x, y + Rr * 0.8, ZT);
   ctx.restore();
+}
+function drawCone(ctx, c, z0) { // a shallow round roof: snow rings rising to a lantern
+  const h = 2.6, n = 14;
+  for (let i = 0; i <= n; i++) { const t = i / n, r = c.R * (1 - t * 0.92), z = z0 + h * t; ctx.fillStyle = i % 4 === 0 && i < n ? '#e3e9ef' : '#f2f5f8'; ctx.beginPath(); ctx.ellipse(c.x, c.y - z * K, r, r, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#9aa6b2'; ctx.beginPath(); ctx.ellipse(c.x, c.y - (z0 + h) * K, c.R * 0.08, c.R * 0.08, 0, 0, Math.PI * 2); ctx.fill();
 }
 function letters(ctx, x, y, z) { // ЦИРК on posts over the front rim
   ctx.save(); ctx.translate(x, y - z * K - 2.6); ctx.font = '700 3px "DejaVu Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
