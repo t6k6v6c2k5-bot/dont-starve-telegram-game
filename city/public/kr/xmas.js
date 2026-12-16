@@ -7,33 +7,36 @@ const K = 0.8; // the oblique projection (kr/draw.js)
 export const XMAS = { x: 14224, y: 23702, h: 22, r: 5.4 };
 export function xmasSeason(d = new Date()) { const m = d.getMonth() + 1, day = d.getDate(); return m === 12 || (m === 1 && day <= 19); }
 
-// "Ялинкове містечко": north of the clock a path runs west from the avenue between two rows of wooden fair stalls
-// (crafts, mulled wine, sweets) to the big tree at its end; St Nicholas' house opens the row by the avenue. [x of the middle, y of the front edge,
+// "Ялинкове містечко": the stalls stand both sides of the park path that runs east from the tree's square to
+// Metalurhiv Avenue (OSM footway); St Nicholas' house opens the row by the avenue. [x of the middle, y of the front edge,
 // width, depth, kind] - kind < 0: the house; back: the south row, which faces the path and shows us its back.
-export const PATH = { x0: 14297, x1: 14345, y: 23733, w: 3 };
+const PP = [[14238, 23702], [14245, 23703], [14273, 23700], [14332, 23691], [14356, 23690]]; // the path as mapped
+export const pathY = x => { for (let k = 1; k < PP.length; k++) if (x <= PP[k][0] || k === PP.length - 1) { const [ax, ay] = PP[k - 1], [bx, by] = PP[k]; return ay + (by - ay) * Math.max(0, Math.min(1, (x - ax) / (bx - ax))); } };
+export const PATH = { x0: 14247, x1: 14355, y: 23697, y1: 23690, w: 2 };
+const row = (xs, dy, back, k0) => xs.map((x, i) => back ? [x, Math.round((pathY(x) + dy) * 10) / 10, 3.6, 2.2, i + k0, true] : [x, Math.round((pathY(x) + dy) * 10) / 10, 3.6, 2.2, i + k0]);
+const step = (a, b) => Array.from({ length: Math.floor((b - a) / 5) + 1 }, (_, i) => a + i * 5);
 export const FAIR = [
-  [14340, 23730.8, 6.5, 4.2, -1],
-  ...[14303, 14308, 14313, 14318, 14323, 14328, 14333].map((x, i) => [x, 23730.8, 3.6, 2.2, i]),
-  ...[14302, 14307, 14312, 14317, 14322, 14327, 14332, 14337].map((x, i) => [x, 23737.6, 3.6, 2.2, i + 3, true]),
+  [14348, Math.round((pathY(14348) - 1.6) * 10) / 10, 6.5, 4.2, -1],
+  ...row(step(14258, 14333), -1.6, false, 0), // north row, a gap at 14339 where the path from the north joins
+  ...row(step(14257, 14347).filter(x => x < 14276 || x > 14321), 3.8, true, 3), // the south row leaves room for the two shop pavilions there
 ];
 // the park's own trees give way to it: the plaza round the tree, the path and the stalls either side
-const cleared = p => Math.hypot(p.x - XMAS.x, (p.y - XMAS.y) * 1.1) < 13 || (p.x > 14284 && p.x < 14348 && p.y > 23723 && p.y < 23742);
+const cleared = p => Math.hypot(p.x - XMAS.x, (p.y - XMAS.y) * 1.1) < 13 || (p.x > 14243 && p.x < 14358 && p.y - pathY(p.x) > -6 && p.y - pathY(p.x) < 14);
 const SEASON = xmasSeason();
 export const xmasCleared = (x, y) => SEASON && cleared({ x, y }); // for the baked park fill (kr/draw.js)
 export function xmasClear(t) {
   if (!xmasSeason()) return;
   const { x, y } = XMAS;
-  if (t.pts.some(p => (Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60) || (Math.abs(p.x - 14316) < 60 && Math.abs(p.y - PATH.y) < 40))) t.pts = t.pts.filter(p => !(((p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'bench' || p.kind === 'lamp') && cleared(p)) || Math.hypot(p.x - x, p.y - y) < 6.5)); // the square's middle is the tree's
+  if (t.pts.some(p => (Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60) || (Math.abs(p.x - 14300) < 75 && Math.abs(p.y - PATH.y) < 40))) t.pts = t.pts.filter(p => !(((p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'bench' || p.kind === 'lamp') && cleared(p)) || Math.hypot(p.x - x, p.y - y) < 6.5)); // the square's middle is the tree's
   if (t.lines) t.lines = t.lines.filter(l => !(l.bb[0] > x - 8 && l.bb[2] < x + 8 && l.bb[1] > y - 8 && l.bb[3] < y + 8)); // the flowerbed's little fence in the middle
 }
 
 const PLANK = ['#b5652f', '#9c5428', '#a8693a'], SIGN = ['#b8312f', '#2f6b45', '#b8312f', '#d0a23a', '#2f6b45', '#b8312f', '#3a5a9c', '#2f6b45'];
 const GOODS = [['#e8c36a', '#c7343a', '#f2efe6'], ['#7a3a22', '#c98a4a', '#f0d9a8'], ['#d8dde6', '#3a6fc7', '#c7343a'], ['#6b2a2a', '#e7a43a', '#fff1d0']];
 // one stall, its front on y (the counter faces the path to the south), drawn in world metres
-export function drawPath(ctx) { // trodden, swept paving between the rows
-  const { x0, x1, y, w } = PATH;
-  ctx.fillStyle = 'rgba(150,160,176,.75)'; ctx.fillRect(x0, y - w / 2, x1 - x0, w);
-  ctx.fillStyle = 'rgba(120,130,148,.5)'; for (let x = x0; x < x1; x += 1.2) ctx.fillRect(x, y - w / 2, 0.06, w);
+export function drawPath(ctx) { // trodden, swept paving along the mapped path between the rows
+  ctx.strokeStyle = 'rgba(150,160,176,.75)'; ctx.lineWidth = PATH.w + 0.6; ctx.lineJoin = 'round';
+  ctx.beginPath(); for (let x = PATH.x0 - 6; x <= PATH.x1; x += 4) ctx.lineTo(x, pathY(x)); ctx.stroke();
 }
 export function drawFairStall(ctx, S, time, night) {
   const [cx, y, w, d, i, back] = S, x0 = cx - w / 2, x1 = cx + w / 2;
@@ -183,12 +186,13 @@ export function stepFairWalkers(time, hour) {
       w.x = XMAS.x + Math.cos(ca) * R; w.y = XMAS.y + Math.sin(ca) * R * 0.9; w.dx = stop ? 0 : -Math.sin(a) * (w.i % 4 === 1 ? 1 : -1); w.dy = stop ? (w.y < XMAS.y ? 1 : -1) : Math.cos(a) * (w.i % 4 === 1 ? 1 : -1); w.idle = stop;
       out.push(w); continue;
     }
-    const lane = PATH.y + (w.i % 3 - 1) * 0.75;
+    const lane = (w.i % 3 - 1) * 0.6; let idle = false;
     if (u < L / v) { x = PATH.x1 - u * v; dx = -1; } // towards the tree
-    else if ((u -= L / v) < P) { x = PATH.x0 + 0.2 + (w.i % 4) * 0.5; dy = -1; } // stands and looks up at it
+    else if ((u -= L / v) < P) { x = PATH.x0 + 0.2 + (w.i % 4) * 0.5; dx = -1; idle = true; } // stands and looks up at it
     else if ((u -= P) < L / v) { x = PATH.x0 + u * v; dx = 1; } // back past the stalls
-    else { x = PATH.x1 - (w.i % 3) * 0.4; dy = 1; } // at the gate on the avenue
-    w.x = x; w.y = lane; w.dx = dx; w.dy = dy; w.idle = !dx;
+    else { x = PATH.x1 - (w.i % 3) * 0.4; dx = 1; idle = true; } // at the gate on the avenue
+    const sl = (pathY(x + 1) - pathY(x - 1)) / 2;
+    w.x = x; w.y = pathY(x) + lane; w.dx = dx; w.dy = dx * sl; w.idle = idle;
     out.push(w);
   }
   return out;
