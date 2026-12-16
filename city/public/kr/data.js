@@ -31,6 +31,29 @@ function lineStops(d) {
   }
   return out;
 }
+// OSM stop positions sit on the tram track itself: the stop goes to the platform beside it (the side clear of the
+// other track), and twin nodes of one stop that end up together become one
+function stopsOffTrack(t) {
+  const near = (x, y) => { let best = null, bd = 1e9;
+    for (const r of t.rails) { if (r.flags & 2) continue; const P = r.pts;
+      for (let i = 2; i < P.length; i += 2) { const ax = P[i - 2], ay = P[i - 1], dx = P[i] - ax, dy = P[i + 1] - ay, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)), qx = ax + dx * u, qy = ay + dy * u, d = Math.hypot(x - qx, y - qy);
+        if (d < bd) { bd = d; const L = Math.sqrt(L2); best = { d, qx, qy, nx: -dy / L, ny: dx / L }; } } }
+    return best; };
+  const out = [];
+  for (const p of t.pts) {
+    if (p.kind === 'tram_stop' || p.kind === 'bus_stop') {
+      const n = near(p.x, p.y);
+      if (n && n.d < 2.6) {
+        let best = null, bd = -1;
+        for (const sg of [1, -1]) { const x = n.qx + n.nx * sg * 3, y = n.qy + n.ny * sg * 3, m = near(x, y), c = m ? m.d : 9; if (c > bd) { bd = c; best = [x, y]; } }
+        if (best && bd >= 2.6) { p.x = best[0]; p.y = best[1]; }
+      }
+      if (out.some(q => q.kind === p.kind && Math.hypot(q.x - p.x, q.y - p.y) < 3.5)) continue;
+    }
+    out.push(p);
+  }
+  t.pts = out;
+}
 function addLineStops(t) {
   const ts = META.ts, x0 = t.i * ts, y0 = t.j * ts, made = [];
   for (const s of META.tstops || []) {
@@ -233,6 +256,7 @@ function decodeTile(i, j, raw) {
     }
   }
   t.plots = (raw.g || []).map(g => { const ring = ringOf(g[2], ox, oy, q); return { type: g[0], n: g[1], ring, path: pathOf([ring], true), bb: bboxOf(ring) }; });
+  stopsOffTrack(t);
   addLineStops(t);
   yardify(t);
   clearPaved(t);
@@ -245,9 +269,9 @@ function decodeTile(i, j, raw) {
 const PAVED_KINDS = new Set(['tree', 'yard_tree', 'bins', 'bench', 'play', 'swing', 'slide', 'rack', 'woodpile', 'snowman', 'grannies', 'garden']);
 const CAR_ROAD = new Set(['pri', 'sec', 'ter', 'res', 'svc']);
 function pavedAt(t, x, y, m) {
-  for (const r of t.roads) {
-    if (!CAR_ROAD.has(r.cls) || r.flags & 2) continue;
-    const p = r.pts, lim = r.w / 2 + m;
+  for (const r of [...t.roads, ...t.rails]) { // the rails too: a tram or a train needs its gauge clear (about 1.7 m each side of the track)
+    if (r.w ? !CAR_ROAD.has(r.cls) || r.flags & 2 : r.flags & 2) continue;
+    const p = r.pts, lim = (r.w ? r.w / 2 : 1.7) + m;
     for (let i = 2; i < p.length; i += 2) {
       const ax = p[i - 2], ay = p[i - 1], dx = p[i] - ax, dy = p[i + 1] - ay;
       if (Math.min(ax, p[i]) - lim > x || Math.max(ax, p[i]) + lim < x || Math.min(ay, p[i + 1]) - lim > y || Math.max(ay, p[i + 1]) + lim < y) continue;
