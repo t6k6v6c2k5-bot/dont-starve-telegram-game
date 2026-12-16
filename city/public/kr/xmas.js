@@ -3,14 +3,83 @@
 // at night the bulbs twinkle and the tree throws a warm glow on the snow. Shown from 1 December to 19 January.
 const K = 0.8; // the oblique projection (kr/draw.js)
 
-export const XMAS = { x: 14343, y: 23775, h: 22, r: 5.4 };
+export const XMAS = { x: 14344, y: 23735, h: 22, r: 5.4 };
 export function xmasSeason(d = new Date()) { const m = d.getMonth() + 1, day = d.getDate(); return m === 12 || (m === 1 && day <= 19); }
 
-// the park's own trees give way to it (a ring 7 m round is the plaza people stand on)
+// "Ялинкове містечко": north of the clock a path runs east between two rows of wooden fair stalls (crafts, mulled
+// wine, sweets) to the big tree at its end; St Nicholas' house opens the row. [x of the middle, y of the front edge,
+// width, depth, kind] - kind < 0: the house; back: the south row, which faces the path and shows us its back.
+export const PATH = { x0: 14292, x1: 14339, y: 23733, w: 3 };
+export const FAIR = [
+  [14297, 23730.8, 6.5, 4.2, -1],
+  ...[14304, 14309, 14314, 14319, 14324, 14329, 14334].map((x, i) => [x, 23730.8, 3.6, 2.2, i]),
+  ...[14298, 14303, 14308, 14313, 14318, 14323, 14328, 14333].map((x, i) => [x, 23737.6, 3.6, 2.2, i + 3, true]),
+];
+// the park's own trees give way to it: the plaza round the tree, the path and the stalls either side
+const cleared = p => Math.hypot(p.x - XMAS.x, (p.y - XMAS.y) * 1.1) < 12 || (p.x > 14289 && p.x < 14345 && p.y > 23723 && p.y < 23742);
 export function xmasClear(t) {
   if (!xmasSeason()) return;
   const { x, y } = XMAS;
-  if (t.pts.some(p => Math.abs(p.x - x) < 40 && Math.abs(p.y - y) < 40)) t.pts = t.pts.filter(p => !((p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'bench' || p.kind === 'lamp') && Math.hypot(p.x - x, (p.y - y) * 1.1) < 13));
+  if (t.pts.some(p => Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60)) t.pts = t.pts.filter(p => !((p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'bench' || p.kind === 'lamp') && cleared(p)));
+}
+
+const PLANK = ['#b5652f', '#9c5428', '#a8693a'], SIGN = ['#b8312f', '#2f6b45', '#b8312f', '#d0a23a', '#2f6b45', '#b8312f', '#3a5a9c', '#2f6b45'];
+const GOODS = [['#e8c36a', '#c7343a', '#f2efe6'], ['#7a3a22', '#c98a4a', '#f0d9a8'], ['#d8dde6', '#3a6fc7', '#c7343a'], ['#6b2a2a', '#e7a43a', '#fff1d0']];
+// one stall, its front on y (the counter faces the path to the south), drawn in world metres
+export function drawPath(ctx) { // trodden, swept paving between the rows
+  const { x0, x1, y, w } = PATH;
+  ctx.fillStyle = 'rgba(150,160,176,.75)'; ctx.fillRect(x0, y - w / 2, x1 - x0, w);
+  ctx.fillStyle = 'rgba(120,130,148,.5)'; for (let x = x0; x < x1; x += 1.2) ctx.fillRect(x, y - w / 2, 0.06, w);
+}
+export function drawFairStall(ctx, S, time, night) {
+  const [cx, y, w, d, i, back] = S, x0 = cx - w / 2, x1 = cx + w / 2;
+  if (i < 0) return house(ctx, S, night);
+  if (back) return backOf(ctx, S, time);
+  const wall = 2.3 * K, ridge = y - d / 2 - 3.2 * K;
+  ctx.fillStyle = 'rgba(150,160,175,.35)'; ctx.fillRect(x0 - 0.3, y - 0.2, w + 0.6, 0.7); // trodden snow in front
+  ctx.fillStyle = PLANK[i % 3]; ctx.fillRect(x0, y - wall, w, wall); // the front wall
+  ctx.fillStyle = 'rgba(60,30,15,.35)'; for (let k = 1; k < 5; k++) ctx.fillRect(x0, y - wall + k * wall / 5, w, 0.05); // planks
+  // the counter window: lit inside at night, goods on the shelf, the seller behind
+  const wx0 = x0 + 0.35, wx1 = x1 - 0.35, wy0 = y - 2.0 * K, wy1 = y - 0.95 * K;
+  ctx.fillStyle = night > 0.3 ? '#5a3a1e' : '#2a1d14'; ctx.fillRect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+  ctx.fillStyle = ['#d8b48a', '#c99a72', '#e0c09a'][i % 3]; ctx.beginPath(); ctx.arc(cx + ((i * 0.37) % 1 - 0.5) * 1.2, wy1 - 0.62, 0.2, 0, 7); ctx.fill(); // the seller's head
+  ctx.fillStyle = ['#7a2a2a', '#2a3f6a', '#3a5a3a'][i % 3]; ctx.fillRect(cx + ((i * 0.37) % 1 - 0.5) * 1.2 - 0.25, wy1 - 0.42, 0.5, 0.42);
+  ctx.fillStyle = '#6d4524'; ctx.fillRect(wx0 - 0.1, wy1, wx1 - wx0 + 0.2, 0.16); // the counter board
+  const G = GOODS[i % 4]; for (let k = 0; k < 7; k++) { ctx.fillStyle = G[k % 3]; ctx.fillRect(wx0 + 0.15 + k * (wx1 - wx0 - 0.3) / 6.5, wy1 - 0.2, 0.26, 0.2); }
+  ctx.fillStyle = SIGN[i % SIGN.length]; ctx.fillRect(x0 + 0.5, y - 2.3 * K - 0.02, w - 1, 0.3); // the name plank under the eave
+  // the gable roof seen from the front: one slope up to the ridge, snow on it
+  ctx.fillStyle = '#5b3b26'; ctx.beginPath(); ctx.moveTo(x0 - 0.35, y - wall + 0.15); ctx.lineTo(x1 + 0.35, y - wall + 0.15); ctx.lineTo(x1 + 0.2, ridge); ctx.lineTo(x0 - 0.2, ridge); ctx.fill();
+  ctx.fillStyle = '#eef3f9'; ctx.beginPath(); ctx.moveTo(x0 - 0.3, y - wall); ctx.lineTo(x1 + 0.3, y - wall); ctx.lineTo(x1 + 0.2, ridge); ctx.lineTo(x0 - 0.2, ridge); ctx.fill();
+  ctx.fillStyle = '#cfd9e6'; ctx.fillRect(x0 - 0.3, y - wall - 0.12, w + 0.6, 0.14);
+  eaveBulbs(ctx, x0 - 0.3, x1 + 0.3, y - wall + 0.05, time, 0, i);
+}
+function backOf(ctx, S, time) { // the south row seen from behind: a plank wall, the roof's back slope, the garland on the far eave
+  const [cx, y, w, d, i] = S, x0 = cx - w / 2, x1 = cx + w / 2, wall = 2.3 * K, ridge = y - d / 2 - 3.2 * K;
+  ctx.fillStyle = '#eef3f9'; ctx.beginPath(); ctx.moveTo(x0 - 0.2, ridge); ctx.lineTo(x1 + 0.2, ridge); ctx.lineTo(x1 + 0.3, y - d - wall + 0.1); ctx.lineTo(x0 - 0.3, y - d - wall + 0.1); ctx.fill(); // the far slope's top edge
+  eaveBulbs(ctx, x0 - 0.3, x1 + 0.3, y - d - wall + 0.1, time, 0, i);
+  ctx.fillStyle = PLANK[(i + 1) % 3]; ctx.fillRect(x0, y - wall, w, wall);
+  ctx.fillStyle = 'rgba(60,30,15,.35)'; for (let k = 1; k < 5; k++) ctx.fillRect(x0, y - wall + k * wall / 5, w, 0.05);
+  ctx.fillStyle = '#5b3b26'; ctx.beginPath(); ctx.moveTo(x0 - 0.35, y - wall + 0.15); ctx.lineTo(x1 + 0.35, y - wall + 0.15); ctx.lineTo(x1 + 0.2, ridge); ctx.lineTo(x0 - 0.2, ridge); ctx.fill();
+  ctx.fillStyle = '#eef3f9'; ctx.beginPath(); ctx.moveTo(x0 - 0.3, y - wall); ctx.lineTo(x1 + 0.3, y - wall); ctx.lineTo(x1 + 0.2, ridge); ctx.lineTo(x0 - 0.2, ridge); ctx.fill();
+}
+function house(ctx, S, night) { // St Nicholas' log house: a door, two warm windows, a chimney, the red sign
+  const [cx, y, w, d] = S, x0 = cx - w / 2, x1 = cx + w / 2, wall = 3 * K, ridge = y - d / 2 - 5 * K;
+  ctx.fillStyle = 'rgba(150,160,175,.35)'; ctx.fillRect(x0 - 0.5, y - 0.2, w + 1, 1);
+  ctx.fillStyle = '#8a4f2a'; ctx.fillRect(x0, y - wall, w, wall);
+  ctx.fillStyle = 'rgba(50,25,10,.4)'; for (let k = 1; k < 7; k++) ctx.fillRect(x0, y - wall + k * wall / 7, w, 0.06); // logs
+  ctx.fillStyle = '#3a2416'; ctx.fillRect(cx - 0.5, y - 2.1 * K, 1, 2.1 * K); ctx.fillStyle = '#d8b04a'; ctx.fillRect(cx + 0.25, y - 1.1 * K, 0.1, 0.1);
+  for (const wx of [x0 + 1.1, x1 - 2.1]) { ctx.fillStyle = night > 0.3 ? '#ffcf7a' : '#3b5874'; ctx.fillRect(wx, y - 2.2 * K, 1, 0.9); ctx.fillStyle = '#f2efe6'; ctx.fillRect(wx + 0.46, y - 2.2 * K, 0.08, 0.9); ctx.fillRect(wx, y - 2.2 * K + 0.42, 1, 0.07); }
+  ctx.fillStyle = '#5a2e1c'; ctx.fillRect(x1 - 1.6, ridge - 0.2, 0.6, 1.6); // chimney
+  ctx.fillStyle = '#4a2c1c'; ctx.beginPath(); ctx.moveTo(x0 - 0.5, y - wall + 0.2); ctx.lineTo(x1 + 0.5, y - wall + 0.2); ctx.lineTo(x1 + 0.3, ridge); ctx.lineTo(x0 - 0.3, ridge); ctx.fill();
+  ctx.fillStyle = '#eef3f9'; ctx.beginPath(); ctx.moveTo(x0 - 0.45, y - wall); ctx.lineTo(x1 + 0.45, y - wall); ctx.lineTo(x1 + 0.3, ridge); ctx.lineTo(x0 - 0.3, ridge); ctx.fill();
+  ctx.fillStyle = '#b8312f'; ctx.fillRect(cx - 1.6, y - wall - 0.55, 3.2, 0.5); ctx.fillStyle = '#f2d36a'; for (let k = 0; k < 6; k++) ctx.fillRect(cx - 1.3 + k * 0.5, y - wall - 0.36, 0.25, 0.1); // the sign, its letters a gold dash
+}
+function eaveBulbs(ctx, x0, x1, y, time, lit, i) { // a sagging string of bulbs along the eave
+  const n = Math.round((x1 - x0) / 0.45), cols = ['#ffd75a', '#ff5a4f', '#6fd0ff', '#b7ff7a'];
+  for (let k = 0; k <= n; k++) { const u = k / n, bx = x0 + u * (x1 - x0), by = y + Math.sin(u * Math.PI * 2 % Math.PI) * 0.18;
+    const tw = 0.5 + 0.5 * Math.sin(time * 2.4 + k * 1.3 + i * 2.1);
+    ctx.globalAlpha = lit ? lit * (0.4 + 0.6 * tw) : 0.85; ctx.fillStyle = lit ? cols[(k + i) % 4] : '#c9b27a'; const q = lit ? 0.13 : 0.09; ctx.fillRect(bx - q, by - q, 2 * q, 2 * q); }
+  ctx.globalAlpha = 1;
 }
 
 const BULBS = (() => { // garland bulbs along spirals: [height share, angle, colour]
@@ -24,9 +93,9 @@ export function drawXmasTree(ctx, time, night) {
   ctx.save();
   // the trodden plaza and the low fence
   ctx.fillStyle = 'rgba(176,188,204,.55)'; ctx.beginPath(); ctx.ellipse(x, y, 7.5, 4, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#3c4a5a'; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.ellipse(x, y - 0.35, r + 0.9, (r + 0.9) * 0.5, 0, 0, 7); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(x, y - 0.05, r + 0.9, (r + 0.9) * 0.5, 0, 0, 7); ctx.stroke();
-  for (let a = 0; a < 6.28; a += 0.45) { const px = x + Math.cos(a) * (r + 0.9), py = y + Math.sin(a) * (r + 0.9) * 0.5; if (Math.sin(a) > -0.2) { ctx.fillStyle = '#3c4a5a'; ctx.fillRect(px - 0.06, py - 0.45, 0.12, 0.45); } }
+  ctx.strokeStyle = '#3c4a5a'; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.ellipse(x, y - 0.35, r + 0.5, (r + 0.5) * 0.5, 0, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(x, y - 0.05, r + 0.5, (r + 0.5) * 0.5, 0, 0, 7); ctx.stroke();
+  for (let a = 0; a < 6.28; a += 0.45) { const px = x + Math.cos(a) * (r + 0.5), py = y + Math.sin(a) * (r + 0.5) * 0.5; if (Math.sin(a) > -0.2) { ctx.fillStyle = '#3c4a5a'; ctx.fillRect(px - 0.06, py - 0.45, 0.12, 0.45); } }
   // trunk
   ctx.fillStyle = '#4a3324'; ctx.fillRect(x - 0.3, y - 1.3 * K, 0.6, 1.3 * K);
   // tiers: from the bottom up, each a dark cone with a lighter lit side and snow on the tips
@@ -84,4 +153,11 @@ export function drawXmasGlow(ctx, time, night) {
   const s = ctx.createRadialGradient(x, y - h * K - 0.4, 0.2, x, y - h * K - 0.4, 3.5);
   s.addColorStop(0, `rgba(255,240,170,${0.55 * k})`); s.addColorStop(1, 'rgba(255,240,170,0)');
   ctx.fillStyle = s; ctx.beginPath(); ctx.arc(x, y - h * K - 0.4, 3.5, 0, 7); ctx.fill();
+  for (const S of FAIR) { // the stalls: lit counters, their garlands, warm light spilling on the snow
+    const [cx, y0, w, d, i, back] = S, wall = (i < 0 ? 3 : 2.3) * K, sy = back ? y0 - d - 0.5 : y0;
+    const g2 = ctx.createRadialGradient(cx, sy, 0.3, cx, sy, w * 1.2); g2.addColorStop(0, `rgba(255,190,110,${0.4 * k})`); g2.addColorStop(1, 'rgba(255,190,110,0)');
+    ctx.fillStyle = g2; ctx.fillRect(cx - w, sy - w, 2 * w, 2 * w);
+    if (back) eaveBulbs(ctx, cx - w / 2 - 0.3, cx + w / 2 + 0.3, y0 - d - wall + 0.1, time, k, i);
+    else if (i >= 0) { ctx.fillStyle = `rgba(255,200,120,${0.45 * k})`; ctx.fillRect(cx - w / 2 + 0.35, sy - 2 * K, w - 0.7, 1.05 * K); eaveBulbs(ctx, cx - w / 2 - 0.3, cx + w / 2 + 0.3, sy - wall + 0.05, time, k, i); }
+  }
 }
