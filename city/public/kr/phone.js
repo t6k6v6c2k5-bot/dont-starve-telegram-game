@@ -19,7 +19,9 @@ body.video #phone-btn,body.picking #phone-btn,body.ctl #phone-btn,body:has(#card
 #phone .app b{position:absolute;margin:-6px 0 0 40px;min-width:18px;height:18px;border-radius:9px;background:#ff3b30;font-size:11px;line-height:18px;text-align:center;padding:0 4px}
 #phone .clock{text-align:center;font-size:46px;font-weight:300;margin:10px 0 0;letter-spacing:.02em}
 #phone .date{text-align:center;font-size:13px;opacity:.85}
-#phone .hb{display:block;width:110px;height:5px;margin:4px auto 6px;border-radius:3px;background:rgba(255,255,255,.75);padding:0}
+#phone .hb{display:block;width:140px;height:22px;margin:0 auto;border:0;background:linear-gradient(rgba(255,255,255,.8),rgba(255,255,255,.8)) center/110px 5px no-repeat;padding:0;cursor:pointer}
+#phone-bg{position:fixed;inset:0;z-index:29;background:rgba(10,12,24,.35)}
+#phone .px{position:absolute;top:-10px;right:-10px;width:36px;height:36px;border-radius:50%;border:2px solid #2c3038;background:#15171c;color:#fff;font:700 16px/1 system-ui,sans-serif;z-index:2;padding:0;cursor:pointer}
 #phone .hd{display:flex;align-items:center;gap:8px;padding:4px 0 10px}
 #phone .hd button{width:32px;height:32px;padding:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:16px}
 #phone .hd h4{margin:0;font-size:17px}
@@ -49,20 +51,26 @@ export class Phone {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const b = document.createElement('button'); b.id = 'phone-btn'; b.type = 'button'; b.setAttribute('aria-label', 'Телефон'); b.textContent = '📱'; b.hidden = true;
     b.onclick = () => { o.buzz('sel'); this.open(); }; document.body.appendChild(b); this.btn = b;
+    // a dim backdrop: a tap anywhere off the phone puts it away
+    const bg = document.createElement('div'); bg.id = 'phone-bg'; bg.hidden = true; bg.onclick = () => this.close(); document.body.appendChild(bg); this.bg = bg;
     const p = document.createElement('div'); p.id = 'phone'; p.hidden = true; document.body.appendChild(p); this.el = p;
     p.onclick = e => this.click(e);
+    // a swipe down on the phone (from its top, or anywhere while the screen is not scrolled) puts it away too
+    let ty = null, tx = 0;
+    p.addEventListener('touchstart', e => { const b = e.target.closest('.body'); ty = b && b.scrollTop > 0 ? null : e.touches[0].clientY; tx = e.touches[0].clientX; }, { passive: true });
+    p.addEventListener('touchend', e => { if (ty == null) return; const t = e.changedTouches[0], dy = t.clientY - ty; ty = null; if (dy > 90 && Math.abs(t.clientX - tx) < dy * 0.6) this.close(); }, { passive: true });
     this.screen = 'home'; this.tick = null;
   }
   show(on) { this.btn.hidden = !on; }
   isOpen() { return !this.el.hidden; }
   open(screen = 'home') {
-    this.screen = screen; this.el.hidden = false; this.render(); this.o.syncBack?.();
+    this.screen = screen; this.el.hidden = false; this.bg.hidden = false; this.render(); this.o.syncBack?.();
     const c = this.o.ctl(); if (c && c.av) c.av.phone = true;
     clearInterval(this.tick); this.tick = setInterval(() => { if (this.screen === 'home') this.render(); }, 15000);
   }
   close() {
     if (this.el.hidden) return false;
-    this.el.hidden = true; clearInterval(this.tick); this.o.syncBack?.();
+    this.el.hidden = true; this.bg.hidden = true; clearInterval(this.tick); this.o.syncBack?.();
     const c = this.o.ctl(); if (c && c.av) c.av.phone = false;
     return true;
   }
@@ -73,7 +81,7 @@ export class Phone {
   }
   frame(body) {
     const d = this.o.kyiv(), tm = pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
-    return `<div class="scr" style="background:${this.wall()}"><div class="notch"></div><div class="sb"><span>${tm}</span><span>▂▄▆ 4G 🔋</span></div><div class="body">${body}</div><button class="hb" data-a="close" aria-label="Убрать телефон"></button></div>`;
+    return `<div class="scr" style="background:${this.wall()}"><div class="notch"></div><div class="sb"><span>${tm}</span><span>▂▄▆ 4G 🔋</span></div><div class="body">${body}</div><button class="hb" data-a="close" aria-label="Убрать телефон"></button></div><button class="px" data-a="close" aria-label="Закрыть телефон">✕</button>`;
   }
   head(t) { return `<div class="hd"><button data-a="back" aria-label="Назад">‹</button><h4>${t}</h4></div>`; }
   async loadCars(panel) {
