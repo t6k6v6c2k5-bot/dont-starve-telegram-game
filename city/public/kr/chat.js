@@ -6,6 +6,7 @@
 import { avatarSprite, cleanLook, randomLook } from './avatar.js';
 import { queueBubble } from './bubbles.js';
 import { appVisible, onAppVisibility } from './data.js';
+import { swipeClose } from './swipe.js';
 
 const ERR = {
   'too fast': 'Не так быстро — подожди пару секунд', 'day limit': 'На сегодня хватит сообщений', repeat: 'Это уже отправлено',
@@ -55,7 +56,7 @@ export class Chat {
     b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round"><path d="M4 5.5h16v10H10l-4.5 3.5V15.5H4z"/></svg>'; // a static icon, no user text
     b.onclick = () => this.open();
     document.body.appendChild(b); this.btn = b;
-    const s = el('div', 'panel'); s.id = 'chat'; s.hidden = true;
+    const s = el('div', 'panel'); s.id = 'chat'; s.hidden = true; swipeClose(s, () => this.close(), 60);
     const x = btn('x', '✕', 'Закрыть'); x.onclick = () => this.close();
     const head = el('div', 'ch-head');
     this.backB = btn('ch-back', '←', 'Назад'); this.backB.onclick = () => this.openTab('dms');

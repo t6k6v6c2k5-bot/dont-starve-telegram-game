@@ -15,6 +15,7 @@ import { yardReady } from './kr/yard.js';
 import { drawFlat, flatLabelAt, drawLitWindow } from './kr/flatmark.js';
 import { flatThumb } from './kr/flatthumb.js';
 import * as cardA from './kr/card_a.js';
+import { swipeClose } from './kr/swipe.js';
 import { drawAircraft, drawStand, drawStall, marketStalls } from './kr/scenery.js';
 import {
   Life, Snowfall, setPeopleSheet, drawCar, drawCarLights, drawTram, drawParkedCar, drawSnowman, drawLamp, drawStack, drawWalker,
@@ -404,6 +405,8 @@ const flatY = h => h.y - (h.floor * 3 + 1.5) * K;
 function onTap(sx, sy) {
   const p = toWorld(sx, sy);
   if (picking) return pickHouseAt(p, sy);
+  if (visit.panel) { visit.back(); return; } // a tap past the intercom or the chat closes it, and does nothing else
+  if (chat.isOpen()) { chat.close(); return; }
   if (control.tap(p, cam.z)) return; // in control mode a tap walks there
   const sr = social.hit(p, cam.z); if (sr) { select(sr.u, false); return; } // a tap on a player's character
   let best = null, bd = 26 / cam.z + 2; // a resident's own window wins over the ambient taps
@@ -475,6 +478,7 @@ function drawHouseSide() {
   if (picking && (!settle || settle.k !== house.k || settle.b !== house.b)) renderSettle();
 }
 addEventListener('resize', () => { if (house) drawHouseSide(); });
+swipeClose($('hcard'), () => closeHouse());
 function closeHouse() { cardRequest++; house = null; $('hcard').hidden = true; $('hcard-settle').hidden = true; syncBack(); }
 function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; let open = !$('join').hidden || !$('hcard').hidden || !$('card').hidden; try { const cs = document.getElementById('ctl-sheet'); open = open || (cs && !cs.hidden && control.mode !== 'ride' && control.mode !== 'board') || chat.isOpen() || avatarEditorOpen() || phone.isOpen() || homeScene.isOpen() || shopScene.isOpen() || !!visit.panel || !!visit.ask; } catch (e) { /* before the chat and the walk exist */ } if (open !== tg.BackButton.isVisible) open ? tg.BackButton.show() : tg.BackButton.hide(); }
 function buzz(kind = 'light') { try { const hf = tg && tg.initData && tg.HapticFeedback; if (!hf) return; kind === 'ok' ? hf.notificationOccurred('success') : kind === 'err' ? hf.notificationOccurred('error') : kind === 'sel' ? hf.selectionChanged() : hf.impactOccurred(kind); } catch (e) {} }

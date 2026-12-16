@@ -1,6 +1,7 @@
 // Mini KR: going to see a neighbour (worker/visit.js). The intercom lists the players living in the house (name and
 // floor, never the flat number); a ring reaches the host through the chat poll; let in, the guest climbs the
 // stairwell (kr/home.js) and knocks, then both stand in the host's flat and see each other move (a poll every 1.5 s).
+import { swipeClose } from './swipe.js';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CSS = `#icom{position:fixed;left:50%;bottom:calc(var(--bot, 0px) + 12px);transform:translateX(-50%);width:min(380px,calc(100% - 20px));z-index:9;padding:14px;border-radius:22px;background:#2e2a36;color:#f1ead8;font:600 14px system-ui;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 #icom h3{margin:0 0 4px;font-size:17px}#icom .sub{opacity:.7;font-weight:500;font-size:12px;margin-bottom:10px}
@@ -24,6 +25,7 @@ export class Visit {
     const el = this.panel = document.createElement('div'); el.id = 'icom';
     el.innerHTML = `<h3>🔔 Домофон</h3><div class="sub">${esc(title)} · кому позвонить?</div><div class="ls">${L.map((r, i) => `<button data-i="${i}">👤 ${esc(r.n)}<small>${r.floor != null ? r.floor + 1 + '-й этаж' : ''}</small></button>`).join('')}</div><button class="ic-x" data-k="x">Отмена</button>`;
     el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k === 'x') return this.cancel(); const r = L[+b.dataset.i]; if (r) this.ring(r.n); };
+    swipeClose(el, () => this.back(), 56);
     document.body.appendChild(el); this.o.syncBack?.();
   }
   closePanel() { if (this.panel) { this.panel.remove(); this.panel = null; this.o.syncBack?.(); } }
