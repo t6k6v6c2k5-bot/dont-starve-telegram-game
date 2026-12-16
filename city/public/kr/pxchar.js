@@ -65,7 +65,7 @@ export function pxSheet(px) {
     order.forEach(([k], j) => map.set(k, tone(c, n === 1 ? 0.6 : j / (n - 1))));
     for (let i = 0; i < o.length; i += 4) if (M[i] === r && o[i + 3]) { const t = map.get((o[i] << 16) | (o[i + 1] << 8) | o[i + 2]); o[i] = t[0]; o[i + 1] = t[1]; o[i + 2] = t[2]; }
   }
-  if (px.home && M) unbag(o, M, s.w, s.h);
+  if (px.home && M) { unbag(o, M, s.w, s.h); unwrap(o, M, s.w, s.h); }
   const cv = document.createElement('canvas'); cv.width = s.w; cv.height = s.h; cv.getContext('2d').putImageData(img, 0, 0);
   if (X.sheets.size > 60) X.sheets.delete(X.sheets.keys().next().value);
   X.sheets.set(key, cv);
@@ -88,6 +88,45 @@ function unbag(o, M, w, h) {
   }
 }
 
+// at home the hat and the scarf come off too: the scarf shows the coat (or the neck) it lay on; the hat's crown goes
+// and the rest of it is hair, its tones taken from the hair, its new top edge the hair's darkest tone as an outline
+function unwrap(o, M, w, h) {
+  const cw = X.meta.cell[0], hair = new Map();
+  for (let i = 0; i < o.length; i += 4) if (M[i] === 2 && o[i + 3]) { const k = (o[i] << 16) | (o[i + 1] << 8) | o[i + 2]; if (!hair.has(k)) hair.set(k, lum(o[i], o[i + 1], o[i + 2])); }
+  const ht = [...hair].sort((a, b) => a[1] - b[1]).map(([k]) => [k >> 16, (k >> 8) & 255, k & 255]);
+  const hatL = []; for (let i = 0; i < o.length; i += 4) if (M[i] === 6 && o[i + 3]) hatL.push(lum(o[i], o[i + 1], o[i + 2]));
+  hatL.sort((a, b) => a - b);
+  const put = (i, c) => { o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = 255; };
+  let topC = null; { const cnt = new Map(); for (let i = 0; i < o.length; i += 4) if (M[i] === 3 && o[i + 3]) { const k = (o[i] << 16) | (o[i + 1] << 8) | o[i + 2]; cnt.set(k, (cnt.get(k) || 0) + 1); } let b = 0; for (const [k, n] of cnt) if (n > b) { b = n; topC = [k >> 16, (k >> 8) & 255, k & 255]; } }
+  const pref = j => j < 0 ? 9 : M[j] === 3 ? 0 : M[j] === 1 ? 1 : M[j] === 9 ? 8 : 2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // the scarf: what is beside it along the row, the coat first
+    const i = (y * w + x) * 4; if (M[i] !== 7 || !o[i + 3]) continue;
+    const c0 = x - x % cw; let l = -1, r = -1;
+    for (let k = x - 1; k >= c0; k--) { const j = (y * w + k) * 4; if (!o[j + 3]) break; if (M[j] !== 7) { l = j; break; } }
+    for (let k = x + 1; k < c0 + cw && k < w; k++) { const j = (y * w + k) * 4; if (!o[j + 3]) break; if (M[j] !== 7) { r = j; break; } }
+    const j = pref(l) <= pref(r) ? l : r;
+    if (j >= 0 && pref(j) < 8) { o[i] = o[j]; o[i + 1] = o[j + 1]; o[i + 2] = o[j + 2]; } else if (topC) put(i, topC);
+  }
+  if (!ht.length || !hatL.length) return;
+  for (let x = 0; x < w; x++) { // the hat, column by column
+    let y = 0;
+    while (y < h) {
+      const i0 = (y * w + x) * 4;
+      const isHat = j => (M[j] === 6 || M[j] === 9 && (j + w * 4 < o.length) && M[j + w * 4] === 6) && o[j + 3];
+      if (!isHat(i0)) { y++; continue; }
+      let y1 = y; while (y1 < h && isHat((y1 * w + x) * 4)) y1++;
+      const cut = Math.min(2, y1 - y - 1); // the crown
+      for (let k = y; k < y1; k++) {
+        const i = (k * w + x) * 4;
+        if (k < y + cut) { o[i + 3] = 0; continue; }
+        if (k === y + cut) { put(i, ht[0]); continue; }
+        const L = lum(o[i], o[i + 1], o[i + 2]); let rk = 0; while (rk < hatL.length - 1 && hatL[rk] < L) rk++;
+        put(i, ht[Math.min(ht.length - 1, Math.round(rk / Math.max(1, hatL.length - 1) * (ht.length - 1)))]);
+      }
+      y = y1;
+    }
+  }
+}
 // the cell for a pose: [row, column]. pose: 'stand' | 'walk' (phase 0..1) | 'sit' | 'lie' | the home's extra frames
 // (s1 leaning back, s2 legs crossed, s3 phone, s4 a sip, s5 talking, s6 looking round, sd halfway down; i1 looking
 // round, i2 phone, i3 stretch, i4 arms folded; l1 lying, a knee up)
