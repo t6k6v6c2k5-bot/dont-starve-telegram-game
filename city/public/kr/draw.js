@@ -1157,7 +1157,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   const ts = tilesIn(x0 - 80, y0 - 80, x0 + cm + 80, y0 + cm + 120).map(([i, j]) => getTile(i, j)).filter(Boolean);
   ctx.save();
   ctx.setTransform(s, 0, 0, s, -x0 * s, -y0 * s);
-  ctx.imageSmoothingEnabled = s > 8; // closer than the 8 px/m ground textures: they are smoothed and the sharp grain goes on top (kr/yard.js)
+  ctx.imageSmoothingEnabled = s > (TEX?.ppm || 8); // closer than the ground texture resolution: they are smoothed and the sharp grain goes on top (kr/yard.js)
   const pat = k => usePattern(ctx, k, x0, y0, s);
   ctx.fillStyle = pat('snow'); ctx.fillRect(x0, y0, cm, cm);
   ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgb(226,233,242)'; ctx.fillRect(x0, y0, cm, cm); ctx.globalCompositeOperation = 'source-over'; // open snow a shade cooler and darker than the roofs
