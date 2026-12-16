@@ -246,6 +246,7 @@ function stools(p,g) {
     if(n>=3) break
     const item=['stool',x,y,0]
     if(!fits(p,g,item)) continue
+    if(p.items.some(o=>FACING.has(o[0]) && frontCells(o).some(([u,v])=>u===x && v===y))) continue // the stove, fridge and sink keep room to stand at
     occupy(p,g,item,1)
     if(connected(p,g)) { p.items.push(item); n++ } else occupy(p,g,item,0)
   }
@@ -504,7 +505,7 @@ function furniture(c,item,fx) {
   const [code,x,y]=item,[a,b]=size(item), f=CATALOG[code]
   if(drawnPiece(c,item)) {
     rect(c,x*S+2,y*S+3,a*S-2,b*S-2,'#38213440') // its shadow, under the picture's own
-    if(code==='light'||code==='lamp') { const L=furnSpot(item,'light'); if(L) fx.push({kind:'lamp',x:L.x,y:L.y}) }
+    if(code==='light'||code==='lamp') { const L=furnSpot(item,'light'); if(L) fx.push({kind:'lamp',x:L.x,y:L.y,cx:x,cy:y}) }
     return
   }
   const w=a*S-2,h=b*S-2,z=Math.round(f.height*S*2*.8),m=w>>1,n=h>>1
@@ -629,7 +630,11 @@ function bake(p) {
     glow.addColorStop(0,'#fff5b3')
     glow.addColorStop(.15,'#ffbf6299')
     glow.addColorStop(1,'#ff993300')
+    const R=e.cx!=null && p.rooms.find(r=>e.cx>=r.x && e.cx<r.x+r.w && e.cy>=r.y && e.cy<r.y+r.h)
+    d.save()
+    if(R) { d.beginPath(); d.rect(R.x*S,R.y*S-top,R.w*S,R.h*S+top); d.clip() } // the light stays in its room
     rect(d,e.x-64,e.y-64,128,128,glow)
+    d.restore()
   }
   const result={base,dusk,fx,fv:FURN.v}
   cache.set(p,result)

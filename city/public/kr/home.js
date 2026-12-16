@@ -203,10 +203,20 @@ export class HomeScene {
   approach(it, front) { // the nearest reachable cell next to a piece (front: in front of it if any is)
     const [w, h] = sizeOf(it), at = [Math.round(this.av.x), Math.round(this.av.y)];
     let best = null, bl = 1e9; const D = this.dists(at); if (!D) return null;
-    if (front) for (let i = it[1]; i < it[1] + w; i++) { const j = it[2] + h; if (this.free(i, j)) { const L = D.cost[j * this.p.w + i]; if (L < bl) { bl = L; best = [i, j]; } } }
+    const R = this.p.rooms.find(r => it[1] >= r.x && it[1] < r.x + r.w && it[2] >= r.y && it[2] < r.y + r.h);
+    const inR = (i, j) => !R || i >= R.x && i < R.x + R.w && j >= R.y && j < R.y + R.h;
+    if (front) for (let i = it[1]; i < it[1] + w; i++) { const j = it[2] + h; if (this.free(i, j) && inR(i, j)) { const L = D.cost[j * this.p.w + i]; if (L < bl) { bl = L; best = [i, j]; } } }
     if (best) return best;
-    for (let j = it[2] - 1; j <= it[2] + h; j++) for (let i = it[1] - 1; i <= it[1] + w; i++) if (this.free(i, j)) { const L = D.cost[j * this.p.w + i]; if (L < bl) { bl = L; best = [i, j]; } }
-    return best;
+    // beside it, in its own room (never across a wall), along a side rather than at a corner
+    for (const corner of [false, true]) {
+      for (let j = it[2] - 1; j <= it[2] + h; j++) for (let i = it[1] - 1; i <= it[1] + w; i++) {
+        const sideX = i >= it[1] && i < it[1] + w, sideY = j >= it[2] && j < it[2] + h;
+        if (sideX === sideY && !corner || !this.free(i, j) || !inR(i, j)) continue;
+        const L = D.cost[j * this.p.w + i]; if (L < bl) { bl = L; best = [i, j]; }
+      }
+      if (best) return best;
+    }
+    return null;
   }
   face(it) { const a = this.av, [cx, cy] = centre(it); a.dir = dirTo(cx - (a.x + 0.5) * S, cy - (a.y + 0.8) * S); }
   seatFree(it) { // a seat on it nobody else takes
@@ -277,7 +287,8 @@ export class HomeScene {
       if (!ok()) return; a.carry = 'book'; this.status('Читаю 📖'); this.timed('read', 20);
     } else if (code === 'desk') {
       const to = this.approach(it, true); if (!to || !(await this.walk(to))) return; this.face(it);
-      a.back = [a.x, a.y]; a.pose = 'sit'; a.seatCol = '#3a3f48'; a.chair = 1; if (a.dir === 'up') a.y -= 0.15; else if (a.dir === 'left') a.x += 0.35; else if (a.dir === 'right') a.x -= 0.35; // at its side: the chair pulled out a little this.deskOn = it; this.status('Играю на компьютере 🎮'); this.timed('game', 25);
+      a.back = [a.x, a.y]; a.pose = 'sit'; a.seatCol = '#3a3f48'; a.chair = 1; if (a.dir === 'up') a.y -= 0.15; else if (a.dir === 'left') a.x += 0.35; else if (a.dir === 'right') a.x -= 0.35; // at its side: the chair pulled out a little
+      this.deskOn = it; this.status('Играю на компьютере 🎮'); this.timed('game', 25);
     } else {
       const to = this.approach(it); if (!to || !(await this.walk(to))) return; this.face(it);
       const t = DO[code], txt = typeof t === 'function' ? t(night) : t || CATALOG[code].name; this.status(txt);

@@ -83,7 +83,7 @@ export class FlatEditor {
     }
     this.mark.hidden = !box;
     if (!box) return;
-    const k = 12 * s.s;
+    const k = 14 * s.s; // the scene's cell (interior.js S): the frame sits on the piece
     this.mark.style.cssText = `left:${s.ox + box.x*k}px;top:${s.oy + box.y*k}px;width:${box.w*k}px;height:${box.h*k}px`;
   }
   tap(x, y) {
@@ -132,6 +132,10 @@ export class FlatEditor {
   change(p, index, room) {
     const plan = applyPatch(this.plan, p);
     if (!plan) return this.o.toast('Сюда не встанет');
+    { // a rug or a curtain hangs on the papered back wall, not in mid-air over the floor
+      const was = new Set((applyPatch(this.plan, this.patch) || this.plan).items.map(i => i.join()));
+      if (plan.items.some(i => (i[0] === 'rug' || i[0] === 'curtain') && !was.has(i.join()) && !(i[3] === 0 && i[2] === 0))) return this.o.toast('Это вешают на стену, к верхнему краю комнаты');
+    }
     if (new TextEncoder().encode(JSON.stringify(p)).length > 8192) return this.o.toast('Слишком много изменений');
     const cost = flatCost(this.plan, this.saved, p);
     if (cost > this.coins) return this.o.toast('Не хватает 🪙 ' + (cost - this.coins));

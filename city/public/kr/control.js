@@ -361,7 +361,7 @@ export class Control {
   }
   tapVehicle(c) {
     const lab = this.T.label(c), name = lab.text + (lab.to ? ' → ' + lab.to : '');
-    if (this.mode === 'wait' && this.stop && c.dwell > 0 && (this.T.dwellingAt(c, this.stop) || Math.hypot(c.x - this.stop.px, c.y - this.stop.py) < 25)) { this.o.buzz('sel'); this.homePlan = null; return this.board(c); }
+    if (this.mode === 'wait' && this.stop && c.dwell > 0 && this.T.dwellingAt(c, this.stop)) { this.o.buzz('sel'); this.homePlan = null; return this.board(c); }
     if (this.mode === 'wait') { this.o.buzz('light'); this.o.toast(c.dwell > 0 ? name + ' стоит не у этой остановки' : name + ' — сядешь, когда остановится и откроет двери', 3000); return; }
     if (this.mode !== 'walk') return;
     let S = null; // stopped at a stop near me: walk there and get on if it still waits
