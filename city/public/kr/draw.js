@@ -1775,10 +1775,18 @@ function drawBarrier(ctx, l, s) {
       ctx.fillStyle = col; for (let t = 0; t < L; t += 0.5) ctx.fillRect(x1 + ux * t - 0.03, y1 + uy * t - h * K, 0.06, h * K);
       quad(h - 0.08, h, col); continue;
     }
-    if (l.kind === 'hedge') {
-      quad(0, h, shade(col, lit));
-      if (s >= 4) { ctx.fillStyle = '#2f4633'; for (let t = 0.3; t < L; t += 0.7) ctx.fillRect(x1 + ux * t, y1 + uy * t - h * K * (0.3 + rand2(l.n, t * 10 | 0) * 0.5), 0.3, 0.2); }
-      quad(h - 0.25, h + 0.05, '#eef3f7'); continue;
+    if (l.kind === 'hedge') { // a clipped bush 0.7 m thick: the side facing us, snow lying on its flat top
+      let nx = -uy * 0.35, ny = ux * 0.35; if (ny < 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }
+      const poly = (pts, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let k = 2; k < pts.length; k += 2) ctx.lineTo(pts[k], pts[k + 1]); ctx.closePath(); ctx.fill(); };
+      const zt = h * K, ax = x1 + nx, ay = y1 + ny, bx = x2 + nx, by = y2 + ny;
+      poly([ax, ay + 0.25, bx, by + 0.25, bx, by, ax, ay], 'rgba(60,70,100,.18)'); // its shadow on the snow
+      poly([ax, ay, bx, by, bx, by - zt, ax, ay - zt], shade(col, lit * 0.9));
+      poly([ax, ay, bx, by, bx, by - zt * 0.35, ax, ay - zt * 0.35], shade(col, lit * 0.7)); // darker low down
+      for (let t = 0.15; t < L; t += 0.3) { const q = rand2(l.n, t * 13 | 0), q2 = rand2(l.n + 7, t * 13 | 0); ctx.fillStyle = q > 0.5 ? '#5a7d5c' : '#24382a'; ctx.fillRect(ax + ux * t - 0.1, ay + uy * t - zt * (0.2 + q2 * 0.7), 0.2, 0.14); }
+      poly([x1 - nx, y1 - ny - zt, x2 - nx, y2 - ny - zt, bx, by - zt, ax, ay - zt], '#dce5ec'); // the top, under snow
+      ctx.fillStyle = '#f6f9fb'; for (let t = 0.1; t < L; t += 0.55) { const q = rand2(l.n + 3, t * 9 | 0); ctx.fillRect(x1 + ux * t - nx * 0.5, y1 + uy * t - ny * 0.5 - zt, 0.3 + q * 0.3, 0.16); }
+      ctx.fillStyle = '#eef3f6'; for (let t = 0.2; t < L; t += 0.7) ctx.fillRect(ax + ux * t - 0.12, ay + uy * t - zt, 0.24 + rand2(l.n + 5, t * 7 | 0) * 0.2, 0.12 + rand2(l.n + 9, t * 7 | 0) * 0.18); // snow hanging over the edge
+      continue;
     }
     quad(0, h, shade(col, lit));
     if (l.kind === 'concrete' && s >= 4) { // soviet panel fence: posts every 4 m and a diamond relief

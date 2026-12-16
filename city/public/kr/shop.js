@@ -1,5 +1,6 @@
 import { hashStr } from './schedule.js';
 import { indoorAvatar } from './avatar3d.js';
+import { onPx } from './pxchar.js';
 import { drawAvatar } from './avatar.js';
 import { pathIn } from './interior.js';
 import { GOODS, MAX_ITEMS } from './groceries.js';
@@ -52,8 +53,8 @@ function plan(id) {
 function paint(p, floor, stock) {
   let g = floor.getContext('2d');
   const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, TOP + y, w, h); };
-  const label = (x, y, s, size, c) => {
-    g.fillStyle = c; g.font = 'bold ' + size + 'px sans-serif'; g.textAlign = 'center'; g.fillText(s, x, TOP + y, size < 9 ? 29 : 100);
+  const label = (x, y, s, size, c, mw) => {
+    g.fillStyle = c; g.font = 'bold ' + size + 'px sans-serif'; g.textAlign = 'center'; g.fillText(s, x, TOP + y, mw || (size < 9 ? 29 : 100));
   };
   box(0, -TOP, 264, TOP, '#a4bbd3');
   box(0, -54, 264, 21, BLUE); box(0, -33, 264, 4, RED);
@@ -112,7 +113,7 @@ function paint(p, floor, stock) {
       }
       if (cold) { r(3, 7, 2, 35, '#efffff'); r(w - 5, 7, 2, 35, '#efffff'); r(10, 7, 5, 35, '#ffffff42'); }
       r(1, h - 10, w - 2, 9, BLUE); r(w - 19, h - 10, 17, 9, '#ffda65');
-      label(x + (w - 18) / 2, y + h - 2, tags[n], tags[n].length > 6 ? 7 : 8, 'white');
+      label(x + (w - 19) / 2, y + h - 2, tags[n], tags[n].length > 5 ? 7 : 8, 'white', w - 23); // squeezed to fit before the price
       label(x + w - 11, y + h - 2, f.goods.price, 10, '#352741');
     }
   }
@@ -172,7 +173,7 @@ export class ShopScene {
   fit() {
     const main = this.cv.parentNode, dpr = devicePixelRatio || 1;
     const fit = Math.min(main.clientWidth / this.cv.width, main.clientHeight / this.cv.height);
-    const s = Math.floor(fit * dpr) / dpr || fit;
+    const s = Math.floor(fit * dpr + 0.06) / dpr || fit; // whole device pixels; a hair over the edge beats a much smaller scene
     this.cv.style.width = this.cv.width * s + 'px'; this.cv.style.height = this.cv.height * s + 'px';
     this.draw(0);
   }
@@ -220,7 +221,7 @@ export class ShopScene {
   draw(step) {
     const a = this.av, g = this.g, feet = TOP + Math.round((a.y + 0.5) * S);
     g.drawImage(this.floor, 0, 0); g.drawImage(this.stock, 0, 0);
-    this.avatar(g, Math.round((a.x + 0.5) * S), feet, a.dir, step);
+    if (this.avatar(g, Math.round((a.x + 0.5) * S), feet, a.dir, step) === false && !this.waitPx) { this.waitPx = true; onPx(() => { this.waitPx = false; if (this.p) this.draw(0); }); } // the figure's sheet still loading
     for (let i = 0; i < this.p.fixtures.length; i++) {
       const f = this.p.fixtures[i], bottom = TOP + (f.y + f.h) * S;
       if (bottom <= feet || bottom - f.rise - f.h * S >= feet) continue;
