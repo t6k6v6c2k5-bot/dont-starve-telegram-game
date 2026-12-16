@@ -762,6 +762,7 @@ export class Control {
     const C = this.car, a = this.av;
     const near = []; for (const o of this.o.life.cars) { const ex = o.x - C.x, ey = o.y - C.y; if (ex * ex + ey * ey < 400) near.push(o); }
     for (const o of this.cars.values()) if (o !== C.rec && o.obj) near.push(o.obj);
+    for (const w of this.o.life.walkers) { const ex = w.x - C.x, ey = w.y - C.y; if (ex * ex + ey * ey < 225 && (w.a ?? 1) > 0.5) near.push(w); } // people crossing: the car stops for them
     const was = C.bump > 0;
     let J = this.joy;
     if (this.auto && this.auto.pts && !J) {

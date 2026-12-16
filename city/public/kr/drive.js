@@ -108,7 +108,7 @@ export class Car {
     const fx = nx + this.dx * 1.8 * sg, fy = ny + this.dy * 1.8 * sg;
     const wall = (x, y) => inHouse(x, y) && !roadAt(x, y, 2.5);
     let hit = route === 'free' ? false : route ? wall(nx, ny) || wall(fx, fy) : !drivable(nx, ny) || !drivable(fx, fy); // right on the route line (an arch the map has no road through): on it goes
-    if (!hit && others) for (const o of others) { const ex = o.x - fx, ey = o.y - fy; if (ex * ex + ey * ey < 4.4 && (o.x - this.x) * this.dx * sg + (o.y - this.y) * this.dy * sg > 0) { hit = true; break; } }
+    if (!hit && others) for (const o of others) { const ex = o.x - fx, ey = o.y - fy; if (ex * ex + ey * ey < (o.type ? 4.4 : 1.4) && (o.x - this.x) * this.dx * sg + (o.y - this.y) * this.dy * sg > 0) { hit = true; break; } }
     if (hit) { if (Math.abs(this.v) > 3) this.bump = 0.35; this.v = 0; this.sp = 0; this.stuck = 0.6; return false; }
     this.x = nx; this.y = ny; this.sp = Math.max(0, this.v);
     if (this.bump > 0) this.bump -= dt;
@@ -278,7 +278,7 @@ export function pilot(C, R, others) {
   }
   for (const o of others || []) {
     const ex = o.x - C.x, ey = o.y - C.y, along = ex * C.dx + ey * C.dy, lat = Math.abs(ex * C.dy - ey * C.dx);
-    if (along > 0 && along < 7 + Math.abs(C.v) * 1.2 && lat < 1.9) want = Math.min(want, Math.max(0, (along - 5.5) * 1.2));
+    if (along > 0 && along < 7 + Math.abs(C.v) * 1.2 && lat < (o.type ? 1.9 : 1.3)) want = Math.min(want, Math.max(0, (along - 5.5) * 1.2));
   }
   return { ang: Math.atan2(ty - C.y, tx - C.x), want, onRoute: sd < 2.5 };
 }
