@@ -413,19 +413,22 @@ export const furnVersion=()=>FURN.v
 // flat's units, or null
 export function furnSpot(item,name) {
   const m=FURN.meta&&FURN.meta.items[item[0]], sp=m&&m.spots&&m.spots[name]
-  if(!sp||(item[3]||0)%2) return null
-  const Z=m.Z??Math.round(CATALOG[item[0]].height*S*2*.8), X=item[1]*S, Y=item[2]*S-Z
-  return sp.length===4?[X+sp[0],Y+sp[1],sp[2],sp[3]]:[X+sp[0],Y+sp[1]]
+  if(!sp||(item[3]||0)%2||!FURN.img.get(item[0])) return null
+  const Z=FURN.img.get(item[0]).height-CATALOG[item[0]].h*S, X=item[1]*S, Y=item[2]*S-Z
+  return {x:X+sp.x,y:Y+sp.y,w:sp.w||0,h:sp.h||0}
+}
+// the drawn picture of a piece and where it goes, or null (for redrawing a part of it: the blanket over a sleeper)
+export function furnPic(item) {
+  if(!FURN.meta) return null
+  const [code,x,y,rot=0]=item, odd=rot%2, [a,b]=size(item), f=CATALOG[code]
+  const pic=FURN.img.get(odd?code+'_r1':code)||(odd&&f.w===f.h?FURN.img.get(code):null)
+  return pic?{pic,x:x*S,y:y*S-(pic.height-b*S),flip:rot===3,w:a*S}:null
 }
 function drawnPiece(c,item) {
-  if(!FURN.meta) return false
-  const [code,x,y,rot=0]=item, odd=rot%2, [a,b]=size(item), f=CATALOG[code]
-  const pic=FURN.img.get(odd?code+'_r1':code)||(odd&&f.w===f.h?FURN.img.get(code):null) // a square piece turns as it is
-  if(!pic) return false
-  const Z=pic.height-b*S
+  const P=furnPic(item); if(!P) return false
   c.save(); c.imageSmoothingEnabled=false
-  if(rot===3) { c.translate(x*S*2+a*S,0); c.scale(-1,1) }
-  c.drawImage(pic,x*S,y*S-Z)
+  if(P.flip) { c.translate(P.x*2+P.w,0); c.scale(-1,1) }
+  c.drawImage(P.pic,P.x,P.y)
   c.restore()
   return true
 }
@@ -433,7 +436,7 @@ function furniture(c,item,fx) {
   const [code,x,y]=item,[a,b]=size(item), f=CATALOG[code]
   if(drawnPiece(c,item)) {
     rect(c,x*S+2,y*S+3,a*S-2,b*S-2,'#38213440') // its shadow, under the picture's own
-    if(code==='light'||code==='lamp') { const L=furnSpot(item,'light'); if(L) fx.push({kind:'lamp',x:L[0],y:L[1]}) }
+    if(code==='light'||code==='lamp') { const L=furnSpot(item,'light'); if(L) fx.push({kind:'lamp',x:L.x,y:L.y}) }
     return
   }
   const w=a*S-2,h=b*S-2,z=Math.round(f.height*S*2*.8),m=w>>1,n=h>>1

@@ -367,7 +367,7 @@ export class HomeScene {
     let together = false;
     for (const f of items) {
       const x = (f.x + 0.5) * S, y = (f.y + 0.8) * S;
-      drawFigure(g, f, f === a ? this.look : f.look, t, { zzz: f.pose === 'lie' && night > 0.4, company: items.length > 1, under: tableOf(f, this.p.items) });
+      drawFigure(g, f, f === a ? this.look : f.look, t, { zzz: f.pose === 'lie' && night > 0.4, company: items.length > 1, under: tableOf(f, this.p.items), bed: f.pose === 'lie' ? this.p.items.find(i => i[0] === 'bed' && f.x + 0.5 > i[1] && f.x + 0.5 < i[1] + sizeOf(i)[0] && f.y + 0.8 > i[2] && f.y + 0.8 < i[2] + sizeOf(i)[1] + 0.5) : null });
       this.cover(g, f, night, now, t);
       if (f === a) continue;
       if (f.pose === 'sit' && a.pose === 'sit') together = true;

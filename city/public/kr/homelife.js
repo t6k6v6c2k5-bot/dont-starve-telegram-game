@@ -2,7 +2,7 @@
 // lies down, stands in the shower, brews coffee and carries the cup to the kitchen table, cooks, reads, plays,
 // watches TV (real-looking channels). Poses are drawn from the standing sprite: clipped at the seat, under a
 // blanket, behind the shower curtain. Coordinates: cells of 0.5 m; a figure's feet are at ((x+0.5)*S, (y+0.8)*S).
-import { CATALOG } from './interior.js';
+import { CATALOG, furnSpot, furnPic } from './interior.js';
 import { drawAvatar } from './avatar.js';
 import { drawHomeAvatar } from './avatar3d.js';
 
@@ -126,8 +126,16 @@ function fig3d(g, f, look, x, y, pose, t, opt) {
     if (!drawHomeAvatar(g, hx, hy, look, f.side ? 'left' : 'down', 'lie', 0, UPM)) return false;
     g.fillStyle = f.blanket || '#688bb3'; // to the foot of the bed
     const B = f.side ? [hx - 8, hy - 13, x + 2 - (hx - 8), 15] : [hx - 13, hy - 11, 26, y + 2 - (hy - 11)];
-    g.fillRect(Math.round(B[0]), Math.round(B[1]), B[2], B[3]);
-    g.fillStyle = 'rgba(255,255,255,.35)'; f.side ? g.fillRect(Math.round(B[0]), Math.round(B[1]), 3, B[3]) : g.fillRect(Math.round(B[0]), Math.round(B[1]), B[2], 3);
+    const P = opt.bed && furnPic(opt.bed);
+    if (P) { // the drawn bed's own blanket over the sleeper
+      g.save(); g.beginPath(); g.rect(Math.round(B[0]), Math.round(B[1]), B[2], B[3]); g.clip();
+      if (P.flip) { g.translate(P.x * 2 + P.w, 0); g.scale(-1, 1); }
+      g.drawImage(P.pic, P.x, P.y); g.restore();
+      g.fillStyle = 'rgba(255,255,255,.25)'; f.side ? g.fillRect(Math.round(B[0]), Math.round(B[1]), 1, B[3]) : g.fillRect(Math.round(B[0]), Math.round(B[1]), B[2], 1);
+    } else {
+      g.fillRect(Math.round(B[0]), Math.round(B[1]), B[2], B[3]);
+      g.fillStyle = 'rgba(255,255,255,.35)'; f.side ? g.fillRect(Math.round(B[0]), Math.round(B[1]), 3, B[3]) : g.fillRect(Math.round(B[0]), Math.round(B[1]), B[2], 3);
+    }
     const zx = f.side ? x - 30 : x + 6, zy = f.side ? y - 10 : y - 40;
     if (opt.zzz) for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; g.globalAlpha = 1 - k; g.fillStyle = '#e9f0ff'; g.font = `bold ${7 + i * 2}px system-ui`; g.fillText('z', zx + k * 10 + i * 3, zy - k * 18 - i * 4); g.globalAlpha = 1; }
     return true;
@@ -152,7 +160,8 @@ export function mug(g, x, y, t, fresh) {
 // the TV picture: channel k on the screen of tv item it (the screen rect follows interior.js furniture())
 export function tvScreen(g, it, ch, t) {
   const [a, b] = sizeOf(it), w = a * S - 2, h = b * S - 2, z = Math.round(CATALOG.tv.height * S * 2 * 0.8);
-  const X = it[1] * S + 3, Y = it[2] * S + 1 + h - z + 2, W = w - 4, H = z - 5;
+  const sp = furnSpot(it, 'screen');
+  const X = sp ? sp.x : it[1] * S + 3, Y = sp ? sp.y : it[2] * S + 1 + h - z + 2, W = sp ? sp.w : w - 4, H = sp ? sp.h : z - 5;
   g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip();
   const k = CHANNELS[ch % CHANNELS.length].k, R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(X + x), Math.round(Y + y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
   if (k === 'ball') {
@@ -181,12 +190,14 @@ export function tvScreen(g, it, ch, t) {
 // the computer screen while playing, and the pan on the stove
 export function deskScreen(g, it, t) {
   const [a] = sizeOf(it), w = a * S - 2, z = Math.round(CATALOG.desk.height * S * 2 * 0.8), m = w >> 1;
-  const X = it[1] * S + 1 + m - 4, Y = it[2] * S + 1 - z - 4;
-  g.fillStyle = `hsl(${(t * 60) % 360},60%,45%)`; g.fillRect(X, Y, 9, 6);
+  const sp = furnSpot(it, 'screen');
+  const X = sp ? sp.x + 1 : it[1] * S + 1 + m - 4, Y = sp ? sp.y + 1 : it[2] * S + 1 - z - 4;
+  g.fillStyle = `hsl(${(t * 60) % 360},60%,45%)`; g.fillRect(X, Y, sp ? sp.w - 2 : 9, sp ? sp.h - 2 : 6);
   g.fillStyle = '#ffe14a'; g.fillRect(X + 1 + Math.round((Math.sin(t * 3) + 1) * 3), Y + 3, 1, 1);
 }
 export function panOn(g, it, t) {
-  const [a, b] = sizeOf(it), z = Math.round(CATALOG.stove.height * S * 2 * 0.8), X = it[1] * S + 1 + (a * S - 2) / 4, Y = it[2] * S + 1 + (b * S - 2) / 4 - z;
+  const [a, b] = sizeOf(it), z = Math.round(CATALOG.stove.height * S * 2 * 0.8), sp = furnSpot(it, 'burner');
+  const X = sp ? sp.x : it[1] * S + 1 + (a * S - 2) / 4, Y = sp ? sp.y : it[2] * S + 1 + (b * S - 2) / 4 - z;
   g.fillStyle = '#2d2a2a'; g.fillRect(Math.round(X - 4), Math.round(Y - 2), 8, 4); g.fillRect(Math.round(X + 4), Math.round(Y - 1), 5, 1);
   g.fillStyle = '#f6e7b0'; g.fillRect(Math.round(X - 2), Math.round(Y - 1), 4, 2); g.fillStyle = '#f2a33a'; g.fillRect(Math.round(X - 1), Math.round(Y - 1), 2, 1);
   for (let i = 0; i < 3; i++) { const k = (t * 0.9 + i / 3) % 1; g.globalAlpha = 0.6 * (1 - k); g.fillStyle = '#ffffff'; g.fillRect(Math.round(X - 3 + i * 3), Math.round(Y - 4 - k * 12), 1, 2); g.globalAlpha = 1; }
