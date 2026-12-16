@@ -933,9 +933,11 @@ export class Control {
     const w = this.away.get(k); return !!(w && !w.done);
   }
   items(items, inV, time, z, social) {
+    if (this.lit) this.lit.length = 0;
     if (!this.on) return;
     const now = performance.now(), me = this.myName(), night = this.o.night ? this.o.night() : 0;
-    const car = c => { if (inV(c.x, c.y, 6)) items.push({ y: c.y + 0.4, fn: ctx => drawVehicle(ctx, c, night) }); };
+    const lit = this.lit || (this.lit = []); // cars under way keep their lights on at night (app.js draws them with the traffic's)
+    const car = c => { if (inV(c.x, c.y, 6)) { items.push({ y: c.y + 0.4, fn: ctx => drawVehicle(ctx, c, night) }); if (!c.still) lit.push(c); } };
     for (const o of this.o.life.solid || []) car(o); // players' cars: parked ones, and mine under way
     if (this.active && this.av && this.mode !== 'ride' && this.mode !== 'drive') {
       const a = this.av, look = this.o.look();

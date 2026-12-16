@@ -956,6 +956,7 @@ function frame(now) {
       ctx.globalAlpha = 1;
     }
     for (const c of life.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
+    if (control.lit) for (const c of control.lit) drawCarLights(ctx, c);
     drawIndustryLights(ctx, life, night, time, inV);
     drawAmbientNight(ctx, life, night, time, inV); ctx.globalCompositeOperation = 'lighter';
     // the steelworks at night: floodlit stacks, the plume lit orange from below, red aviation lights blinking on the tall ones
