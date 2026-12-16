@@ -63,8 +63,9 @@ function nearestNode(G, x, y, maxD) {
 
 const CSS = `
 #ctl-go{position:fixed;left:10px;bottom:calc(var(--bot) + 98px);height:40px;border-radius:999px;padding:0 15px 0 12px;box-shadow:var(--sh)}
-body.ctl #mebtn,body.ctl #news,body.ctl #ctl-go{display:none!important}
-body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,body:has(#join:not([hidden])) #ctl-go,body:has(#chat:not([hidden])) #ctl-go{display:none!important}
+#ctl-home{position:fixed;left:10px;bottom:calc(var(--bot) + 146px);height:40px;border-radius:999px;padding:0 15px 0 12px;box-shadow:var(--sh);background:#ffd98a;color:#3a2a10;font-weight:700}
+body.ctl #mebtn,body.ctl #news,body.ctl #ctl-go,body.ctl #ctl-home,body.athome #ctl-home{display:none!important}
+body:has(#card:not([hidden])) #ctl-go,body:has(#hcard:not([hidden])) #ctl-go,body:has(#join:not([hidden])) #ctl-go,body:has(#chat:not([hidden])) #ctl-go,body:has(#card:not([hidden])) #ctl-home,body:has(#hcard:not([hidden])) #ctl-home,body:has(#join:not([hidden])) #ctl-home,body:has(#chat:not([hidden])) #ctl-home,body:has(#phone:not([hidden])) #ctl-home{display:none!important}
 #ctl-bar{left:10px;right:10px;bottom:var(--bot);height:46px;padding:0 6px 0 14px;display:flex;align-items:center;gap:6px;border-radius:999px}
 #ctl-bar .st{flex:1;min-width:0;font-size:12px;line-height:1.2;font-weight:600;color:var(--ink2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ctl-opt{cursor:pointer;padding:9px 4px;border-radius:12px}.ctl-opt:active{background:rgba(22,26,48,.06)}
@@ -125,7 +126,8 @@ export class Control {
     const el = (tag, id, cls, html, parent = document.body) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent.appendChild(e); return e; };
     this.ui = {
       go: el('button', 'ctl-go', '', '🚶 Гулять'),
-      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="end">Закончить</button>'),
+      home: el('button', 'ctl-home', '', '🏠 Домой'),
+      bar: el('div', 'ctl-bar', 'panel', '<span class="st"></span><button class="car" data-k="car" hidden>🚗 В машину</button><button class="sec" data-k="auto" hidden>🤖 Автопилот</button><button class="sec" data-k="home" aria-label="Домой">🏠</button><button class="sec" data-k="phone" aria-label="Телефон">📱</button><button data-k="end">Закончить</button>'),
       nav: el('div', 'ctl-nav', 'panel', ''),
       sheet: el('div', 'ctl-sheet', 'panel', ''),
       joy: el('div', 'ctl-joy', '', '<i></i>'),
@@ -133,12 +135,13 @@ export class Control {
       cards: el('button', 'ctl-cards', 'panel', ''),
       ctx: el('div', 'ctl-ctx', 'panel', ''),
     };
-    for (const k of ['go', 'bar', 'sheet', 'joy', 'me', 'nav', 'cards', 'ctx']) this.ui[k].hidden = true;
+    for (const k of ['go', 'home', 'bar', 'sheet', 'joy', 'me', 'nav', 'cards', 'ctx']) this.ui[k].hidden = true;
     this.ui.ctx.onclick = e => { const t = e.target.closest('button'); if (!t || !this.ctxAct) return; o.buzz('sel'); const f = this.ctxAct[t.dataset.i]; this.hideCtx(); if (f) f(); };
     this.ui.cards.onclick = () => { o.buzz('sel'); this.showCards(); };
     this.away = new Map(); this.A = new Away(); this.met = new Map(); this.clockOff = 0; // players gone home from where they left the game
     this.cars = new Map(); this.car = null; this.nav = null; // players' cars by name; the one I drive; where I am heading
     this.ui.go.onclick = () => { o.buzz(); this.start(); };
+    this.ui.home.onclick = () => { o.buzz(); if (o.enterHome) o.enterHome(); }; // not walking: straight in
     this.ui.nav.onclick = () => { o.buzz('sel'); if (this.auto) this.stopAuto(); this.nav = null; this.pendingAuto = null; this.ui.nav.hidden = true; }; // ✕: I do not go there after all
     this.ui.me.onclick = () => { this.follow = true; this.ui.me.hidden = true; if (o.unwatch) o.unwatch(); };
     this.ui.bar.onclick = e => {
@@ -395,6 +398,7 @@ export class Control {
   // ------------------------------------------------------------ home: on foot, or by a line that passes near home
   goHome() {
     const h = this.home; if (!this.av || !h) return;
+    if (this.mode === 'walk' && Math.hypot(h.x - this.av.x, h.y - this.av.y) < 40) { this.end('Вы дома 🏠'); if (this.o.enterHome) setTimeout(() => this.o.enterHome(), 300); return; } // at the door already
     if (this.mode === 'ride') { this.exitReq = true; this.homePlan = null; this.afterAlight = { dest: { x: h.x + h.nx * 2.2, y: h.y + h.ny * 2.2 }, then: { home: true } }; this.o.toast('🔔 Выхожу на следующей — потом домой', 3000); this.renderRide(true); return; }
     this.offerWays(h.x + h.nx * 2.2, h.y + h.ny * 2.2, { home: true }, 'Домой');
   }
@@ -517,7 +521,7 @@ export class Control {
   update(dt, time, v, z) {
     if (!this.on) return;
     this.time = time;
-    if ((this.uiT -= dt) <= 0) { this.uiT = 1; this.ui.go.hidden = this.active || !this.canStart() || !!this.o.hidden(); if (this.o.syncBack) this.o.syncBack(); } // Telegram's Back follows the walk's sheet too
+    if ((this.uiT -= dt) <= 0) { this.uiT = 1; this.ui.go.hidden = this.active || !this.canStart() || !!this.o.hidden(); this.ui.home.hidden = this.active || !this.player() || !!this.o.hidden(); if (this.o.syncBack) this.o.syncBack(); } // Telegram's Back follows the walk's sheet too
     this.T.step(this.o.life, dt);
     if (this.dbg && !this.autoT && this.T.ready && (this.waitT = (this.waitT || 0) + dt) > 1.5 && !tilesIn(this.o.cam.x - 30, this.o.cam.y - 30, this.o.cam.x + 30, this.o.cam.y + 30).some(([i, j]) => !getTile(i, j))) { this.autoT = 1; this.start(); } // ?ctl=1: start walking at the camera (tests)
     this.presence(dt);

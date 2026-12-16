@@ -1,7 +1,8 @@
 // "Я дома": my own flat as a scene of its own. While it is open the city does not draw at all.
 import { flatBase } from './flatbase.js';
 import { hashStr as hash } from './schedule.js';
-import { applyPatch, flatPlan, drawFlat, stairPlan, pathIn, walkGrid, CATALOG } from './interior.js';
+import { applyPatch, flatPlan, drawFlat, stairPlan, walkGrid, CATALOG } from './interior.js';
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], DIAG = [[0, 1], [2, 1], [2, 3], [0, 3]]; // NE SE SW NW as two straight steps
 import { seatsOf, drawFigure, tvScreen, deskScreen, panOn, mug, centre, dirTo, toAv, sizeOf, CHANNELS } from './homelife.js';
 
 const S = 12, TOP = 56; // interior.js: pixels per half-metre cell, wall height above row 0
@@ -143,11 +144,50 @@ export class HomeScene {
     const to = this.free(x, y) ? [x, y] : this.near(x, y);
     if (to) this.go(to, null);
   }
+  // walking: Dijkstra over 8 directions (a diagonal step only where both of its corners are open), then the corners
+  // nobody would take are pulled straight, so I walk lines across a room instead of a staircase of cells
+  step(i, d) { // the cell one step from i in direction d (0..7: N E S W NE SE SW NW), or -1
+    const g = this.grid, w = this.p.w;
+    if (d < 4) return g[i] & (1 << d) ? i + DX[d] + DY[d] * w : -1;
+    const a = DIAG[d - 4][0], b = DIAG[d - 4][1], ia = g[i] & (1 << a) ? i + DX[a] + DY[a] * w : -1, ib = g[i] & (1 << b) ? i + DX[b] + DY[b] * w : -1;
+    return ia >= 0 && ib >= 0 && g[ia] & (1 << b) && g[ib] & (1 << a) ? ia + DX[b] + DY[b] * w : -1;
+  }
+  dists(from) { // cost (cells) and the previous cell of every cell reachable from 'from'
+    const n = this.p.w * this.p.h, w = this.p.w, cost = new Float32Array(n).fill(1e9), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+    const s0 = from[1] * w + from[0]; if (!this.grid[s0]) return null; cost[s0] = 0;
+    for (;;) {
+      let i = -1, bc = 1e9; for (let k = 0; k < n; k++) if (!done[k] && cost[k] < bc) { bc = cost[k]; i = k; }
+      if (i < 0) break; done[i] = 1;
+      for (let d = 0; d < 8; d++) { const j = this.step(i, d); if (j >= 0) { const c = bc + (d < 4 ? 1 : 1.4142); if (c < cost[j]) { cost[j] = c; prev[j] = i; } } }
+    }
+    return { cost, prev };
+  }
+  clear(x0, y0, x1, y1) { // can I walk straight from cell to cell? every crossing on the way must be a legal step
+    const w = this.p.w, n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 4);
+    let ci = Math.round(y0) * w + Math.round(x0);
+    for (let k = 1; k <= n; k++) {
+      const x = Math.round(x0 + (x1 - x0) * k / n), y = Math.round(y0 + (y1 - y0) * k / n), j = y * w + x;
+      if (j === ci) continue;
+      let ok = false; for (let d = 0; d < 8 && !ok; d++) ok = this.step(ci, d) === j;
+      if (!ok) return false; ci = j;
+    }
+    return true;
+  }
+  route(from, to) {
+    const w = this.p.w, D = this.dists(from); if (!D) return [];
+    let i = to[1] * w + to[0]; if (D.cost[i] >= 1e9) return [];
+    const cells = []; for (; i >= 0; i = D.prev[i]) cells.push([i % w, Math.floor(i / w)]); cells.reverse();
+    const out = [cells[0]]; let k = 0;
+    while (k < cells.length - 1) { let m = cells.length - 1; while (m > k + 1 && !this.clear(cells[k][0], cells[k][1], cells[m][0], cells[m][1])) m--; out.push(cells[m]); k = m; }
+    return out;
+  }
   go(to, act) {
-    const at = [Math.round(this.av.x), Math.round(this.av.y)], path = pathIn(this.p, at, to);
+    const at = [Math.round(this.av.x), Math.round(this.av.y)], path = this.route(at, to);
     if (!path.length) return;
-    if (path.length === 1) { this.path = this.pending = null; this.act = act ? act.txt : ''; if (act) this.status(act.txt); return; }
+    if (path.length === 1 && Math.hypot(this.av.x - to[0], this.av.y - to[1]) < 0.05) { this.path = this.pending = null; this.act = act ? act.txt : ''; if (act) this.status(act.txt); return; }
+    if (path.length === 1) path.push(path[0]);
     this.path = path; this.pi = 1; this.pending = act; this.act = '';
+    this.mark = { x: to[0], y: to[1], t: performance.now() };
     if (act) this.status('Иду…');
   }
   // ---- activities: one job at a time; a new tap cancels the old one (its promises simply never go on)
@@ -160,8 +200,8 @@ export class HomeScene {
   wait(ms) { const tok = this.job; return new Promise(r => setTimeout(() => r(this.job === tok && !!this.p), ms)); }
   approach(it) { // the nearest reachable cell next to a piece
     const [w, h] = sizeOf(it), at = [Math.round(this.av.x), Math.round(this.av.y)];
-    let best = null, bl = 1e9;
-    for (let j = it[2] - 1; j <= it[2] + h; j++) for (let i = it[1] - 1; i <= it[1] + w; i++) if (this.free(i, j)) { const L = pathIn(this.p, at, [i, j]).length; if (L && L < bl) { bl = L; best = [i, j]; } }
+    let best = null, bl = 1e9; const D = this.dists(at); if (!D) return null;
+    for (let j = it[2] - 1; j <= it[2] + h; j++) for (let i = it[1] - 1; i <= it[1] + w; i++) if (this.free(i, j)) { const L = D.cost[j * this.p.w + i]; if (L < bl) { bl = L; best = [i, j]; } }
     return best;
   }
   face(it) { const a = this.av, [cx, cy] = centre(it); a.dir = dirTo(cx - (a.x + 0.5) * S, cy - (a.y + 0.8) * S); }
@@ -252,15 +292,18 @@ export class HomeScene {
     if (!this.p) return;
     const dt = Math.min(0.1, (now - this.last) / 1000), t = now / 1000; this.last = now;
     const a = this.av;
-    if (this.path) { // 2.6 cells (1.3 m) a second
-      let left = dt * (this.mode === "stairs" ? 4.2 : 2.6);
+    if (this.path) { // up to 4.4 cells (2.2 m) a second: speeds up from a stand, slows down for the last steps
+      let rest = 0; for (let k = this.pi, px = a.x, py = a.y; k < this.path.length; k++) { rest += Math.hypot(this.path[k][0] - px, this.path[k][1] - py); px = this.path[k][0]; py = this.path[k][1]; }
+      const top = this.mode === 'stairs' ? 4.4 : 4.4; a.v = Math.min(top, (a.v || 0) + dt * 14, Math.max(1.2, rest * 4));
+      let left = dt * a.v;
       while (left > 0 && this.path) {
         const [tx, ty] = this.path[this.pi], dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy);
-        if (d > 1e-4) a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-        if (d <= left) { a.x = tx; a.y = ty; left -= d; if (++this.pi >= this.path.length) { this.path = null; if (this.arrived) { const r = this.arrived; this.arrived = null; r(); } } }
+        if (d > 1e-4) { const ax = Math.abs(dx), ay = Math.abs(dy), hz = a.dir === 'left' || a.dir === 'right'; if (hz ? ay > ax * 1.3 : ax > ay * 1.3) a.dir = ax > ay ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); else if (hz) a.dir = dx > 0 ? 'right' : 'left'; else a.dir = dy > 0 ? 'down' : 'up'; }
+        const m = Math.min(d, left); a.walked = (a.walked || 0) + m;
+        if (d <= left) { a.x = tx; a.y = ty; left -= d; if (++this.pi >= this.path.length) { this.path = null; a.v = 0; if (this.arrived) { const r = this.arrived; this.arrived = null; r(); } } }
         else { a.x += dx / d * left; a.y += dy / d * left; left = 0; }
       }
-      a.step = this.path ? 1 + Math.floor(t * 8) % 4 : 0;
+      a.step = this.path ? 1 + Math.floor(a.walked * 1.5) % 4 : 0;
       if (!this.path && this.pending) { const p = this.pending; this.pending = null; this.act = p.txt; this.status(p.txt); const dx = p.x - a.x, dy = p.y - a.y; a.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
     }
     if (now - this.panT > 2500) { const want = (a.x + 0.5) * S, c0 = this.cx; this.cx += (want - this.cx) * (1 - Math.exp(-dt * 3)); this.place(); if (Math.abs(this.cx - c0) < 1e-3) this.cx = c0; } // the camera follows me unless I have just panned
@@ -292,6 +335,7 @@ export class HomeScene {
       for (const [name, f] of this.figs) if (!items.includes(f)) this.figs.delete(name);
     }
     if (items.length > 1) items.sort(byDepth);
+    if (this.mark) { const M = this.mark, k = (now - M.t) / 700; if (k >= 1 || !this.path) this.mark = null; else { const r = 3 + 5 * k; g.strokeStyle = `rgba(255,233,170,${(1 - k).toFixed(2)})`; g.lineWidth = 1.5; g.beginPath(); g.ellipse((M.x + 0.5) * S, (M.y + 0.75) * S, r, r * 0.55, 0, 0, Math.PI * 2); g.stroke(); } }
     if (this.tvOn) tvScreen(g, this.tvOn, this.ch, t);
     if (this.deskOn) deskScreen(g, this.deskOn, t);
     if (this.panOn) panOn(g, this.panOn, t);

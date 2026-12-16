@@ -516,7 +516,7 @@ function showCard(r) {
   $('card-home').textContent = r.tg ? shortSt(h.street || hb?.st || 'двор') + (h.levels > 1 ? ' · ' + (h.floor + 1) + ' этаж' : '')
     : shortSt(hb?.st || h.street || 'двор') + (hb?.hn ? ', ' + hb.hn : '') + (h.levels > 1 ? ' · ' + (h.floor + 1) + ' этаж' : ' · частный дом');
   $('card-job-row').hidden = $('card-coins-row').hidden = !!r.tg; $('card-ig').hidden = !!r.tg;
-  const mine = !!(r.tg && me.player && me.player.name === r.n); $('card-edit').hidden = $('card-move').hidden = !mine;
+  const mine = !!(r.tg && me.player && me.player.name === r.n); $('card-edit').hidden = $('card-move').hidden = $('card-in').hidden = !mine;
   $('card-district').textContent = h.district || districtAt(h.x, h.y) || '—';
   $('card-job').textContent = (state.jobs && state.jobs[r.j]) || JOBS[r.j] || r.j || '—';
   $('card-coins').textContent = (r.c || 0).toLocaleString('ru');
@@ -1404,6 +1404,7 @@ $('join-save').onclick = async () => {
 };
 $('join-next').onclick = () => { if (!checkName()) return; closeJoin(); startPick(); };
 $('card-edit').onclick = () => { closeCard(); editMyLook(); };
+$('card-in').onclick = () => { closeCard(); goInside(); };
 // the 3D character editor (kr/avatar_editor.js): from the join sheet it changes the draft, from my card it saves at once
 $('join-look').onclick = () => openAvatarEditor({ look: draft.look, onDone: lk => { draft.look = lk; updateMeBtn(); } });
 function editMyLook() {
