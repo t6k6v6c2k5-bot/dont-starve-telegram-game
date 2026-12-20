@@ -57,7 +57,8 @@ export class Phone {
     p.onclick = e => this.click(e);
     // a swipe down on the phone (from its top, or anywhere while the screen is not scrolled) puts it away too
     let ty = null, tx = 0;
-    p.addEventListener('touchstart', e => { const b = e.target.closest('.body'); ty = b && b.scrollTop > 0 ? null : e.touches[0].clientY; tx = e.touches[0].clientX; }, { passive: true });
+    p.addEventListener('touchstart', e => { const b = e.target.closest('.body'); ty = e.touches.length !== 1 || b && b.scrollTop > 0 ? null : e.touches[0].clientY; tx = e.touches[0].clientX; }, { passive: true });
+    p.addEventListener('touchcancel', () => { ty = null; });
     p.addEventListener('touchend', e => { if (ty == null) return; const t = e.changedTouches[0], dy = t.clientY - ty; ty = null; if (dy > 90 && Math.abs(t.clientX - tx) < dy * 0.6) this.close(); }, { passive: true });
     this.screen = 'home'; this.tick = null;
     // an admin opened the game from Telegram: the phone gets the admin panel (worker/admin.js checks the signed initData)
@@ -77,7 +78,7 @@ export class Phone {
     const c = this.o.ctl(); if (c && c.av) c.av.phone = false;
     return true;
   }
-  back() { if (this.el.hidden) return false; if (this.screen !== 'home') { this.screen = 'home'; this.render(); return true; } return this.close(); }
+  back() { if (this.el.hidden) return false; if (this.screen !== 'home') { this.screen = this.screen === 'invite' ? 'flat' : 'home'; this.render(); return true; } return this.close(); }
   wall() { // the wallpaper follows the real sky over Kryvyi Rih
     const n = this.o.night();
     return n > 0.6 ? 'linear-gradient(170deg,#0e1a3a,#2b2350 55%,#5b2e3a)' : n > 0.2 ? 'linear-gradient(170deg,#3a4f8f,#c0687a 60%,#f2a65a)' : 'linear-gradient(170deg,#3f8fd8,#86c3ef 55%,#e9f3fb)';
@@ -99,7 +100,7 @@ export class Phone {
     const { models, car, coins } = r.d;
     const current = models.find(m => m.model === car?.model);
     const credit = current ? Math.floor(current.price * 0.4) : 0;
-    panel.innerHTML = `<b>₴ ${coins}</b><div class="note">Зарплата жителя — +12 ₴ каждый час (до 5000).</div><div class="note">${current
+    panel.innerHTML = `<b>${coins} ₴</b><div class="note">Зарплата +12 ₴ в час · в кошельке до 5 000 ₴</div><div class="note">${current
       ? `Примем в зачёт «${esc(current.name)}» за 40% цены — ${credit} ₴.`
       : 'От дешёвых к дорогим. Доставим к подъезду.'}</div>` + models.map(m => {
       const cost = m.price - credit, refund = Math.min(-cost, 5000 - coins);
@@ -151,7 +152,7 @@ export class Phone {
       const apps = [['route', '🧭', 'Маршрут', '#2f7cf6'], ['msg', '💬', 'Сообщения', '#34c759', un], ['meet', '☕', 'Встречи', '#b0703a'], ['cards', '📮', 'Открытки', '#ff9f0a', 0, nc], ['flat', '🏠', 'Мой дом', '#ff6b6b'], ['cars', '🚗', 'Автосалон', '#5856d6'], ['look', '👕', 'Внешность', '#af52de'], ['joy', '🕹', 'Джойстик', '#636366'], ['set', '⚙️', 'Настройки', '#8e8e93'], ...(this.admin ? [['adm', '🛠', 'Админка', '#1c1c1e']] : [])];
       body = `<div class="clock">${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}</div><div class="date">${W[d.getUTCDay()]}, ${d.getUTCDate()} ${M[d.getUTCMonth()]} · ${esc(this.o.weather())}</div><div class="grid">${apps.map(([k, ico, t, col, badge]) => `<button class="app" data-app="${k}"><i style="background:${col}">${ico}</i>${badge ? `<b>${badge}</b>` : ''}${t}</button>`).join('')}</div>`;
     } else if (s === 'route') {
-      body = this.head('Маршрут') + `<button class="it" data-a="home">🏠<span>Домой<small>Пешком, на транспорте или на машине</small></span></button><button class="it" data-a="stop">🚏<span>Ближайшая остановка<small>Там выберешь номер</small></span></button><button class="it" data-a="pick">📍<span>Выбрать на карте<small>Нажми на любое место — подскажу, как добраться</small></span></button>` + (walking ? '' : '<div class="note">Маршрут начнёт прогулку.</div>');
+      body = this.head('Маршрут') + `<button class="it" data-a="home">🏠<span>Домой<small>Пешком, на транспорте или на машине</small></span></button><button class="it" data-a="stop">🚏<span>Ближайшая остановка<small>На остановке выберешь маршрут</small></span></button><button class="it" data-a="pick">📍<span>Выбрать на карте<small>Нажми на любое место — подскажу, как добраться</small></span></button>` + (walking ? '' : '<div class="note">Выбери цель, чтобы начать прогулку.</div>');
     } else if (s === 'cards') {
       const L = cards().slice().reverse();
       body = this.head('Открытки · ' + L.length) + (L.length ? L.slice(0, 80).map(c => `<div class="card"><i>${esc(c.ico || '📮')}</i><span><b>${esc(c.n || '')}</b><br><small>${esc(c.kind || '')}${c.st ? ' · ' + esc(c.st) : ''}</small></span></div>`).join('') : '<div class="note">Подходи к кафе, аптекам, почте и памятникам — каждое новое место попадёт сюда открыткой.</div>');
@@ -176,8 +177,8 @@ export class Phone {
   }
   async inviteList(panel) {
     const r = await this.o.api('/api/chat/threads');
-    if (!panel.isConnected) return;
-    if (!r.ok) { panel.textContent = 'Не удалось загрузить собеседников'; return; }
+    if (!panel.isConnected || !this.isOpen() || this.screen !== 'invite') return;
+    if (!r.ok || !Array.isArray(r.d?.threads)) { panel.textContent = 'Не удалось загрузить собеседников'; return; }
     panel.innerHTML = r.d.threads.map(({ n }) => `<button class="it" data-invite="${esc(n)}">👋 <span>${esc(n)}</span></button>`).join('') ||
       '<div class="note">Сначала напиши кому-нибудь в личные сообщения.</div>';
   }
@@ -193,6 +194,8 @@ export class Phone {
     const t = e.target.closest('button'); if (!t) return;
     const o = this.o, c = o.ctl(); o.buzz('sel');
     const app = t.dataset.app, a = t.dataset.a;
+    if ((a === 'home' || app === 'meet') && !o.home()) return o.toast('Сначала заселись — выбери дом на карте');
+    if (a === 'stop' && c?.active && c.mode !== 'walk' && c.mode !== 'wait') return o.toast('Сначала выйди из транспорта');
     if (app === 'joy' || app === 'meet' || a === 'flyhome' || a === 'home' || a === 'stop' || a === 'pick') o.toCity?.();
     if (a === 'close') return this.close();
     if (a === 'back') return this.back();
@@ -206,9 +209,12 @@ export class Phone {
     const walk = () => { if (c && !c.active) c.start(); return c && c.active; };
     if (a === 'home') { this.close(); if (walk()) c.goHome(); return; }
     if (a === 'stop') { this.close(); if (walk()) c.nearestStop(); return; }
-    if (a === 'pick') { this.close(); walk(); o.toast('📍 Нажми на карте, куда хочешь попасть', 3500); return; }
+    if (a === 'pick') { this.close(); if (walk()) o.toast('📍 Нажми на карте, куда хочешь попасть', 3500); else o.toast('Сначала выбери дом'); return; }
     if (a === 'gohome') { this.close(); o.enterHome(); return; }
     if (a === 'flyhome') { this.close(); o.flyHome(); return; }
-    if (a === 'leave-life' || a === 'leave-wait') { try { localStorage.setItem(LEAVE_KEY, a.slice(6)); } catch (err) { /* private mode */ } o.toast(a === 'leave-wait' ? '🏁 Персонаж будет ждать тебя там, где ты вышел' : '🏠 Персонаж будет жить своей жизнью'); this.render(); }
+    if (a === 'leave-life' || a === 'leave-wait') {
+      try { localStorage.setItem(LEAVE_KEY, a.slice(6)); } catch (err) { return o.toast('Не удалось сохранить настройку на этом устройстве'); }
+      o.toast(a === 'leave-wait' ? '🏁 Персонаж подождёт тебя до 3 часов' : '🏠 Персонаж будет жить своей жизнью'); this.render();
+    }
   }
 }

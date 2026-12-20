@@ -24,8 +24,7 @@ const CSS = `#home{position:fixed;inset:0;z-index:4;background:#1d1a28;touch-act
 #home .hm-st{flex:1;min-width:0;padding:7px 14px;border-radius:18px;background:rgba(40,30,38,.78);color:#ffe9c7;font:600 13px/1.25 system-ui;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;align-self:center}
 #home button{min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#ffd27a;color:#3a2a20;font:700 15px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #home button.sec{width:44px;padding:0;background:rgba(255,233,199,.92);font-size:20px}
-#home .hm-fl{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:14px 22px;border-radius:18px;background:rgba(40,30,38,.85);color:#ffe9c7;font:700 22px system-ui;pointer-events:none}
-#toast{z-index:40}`;
+#home .hm-fl{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:14px 22px;border-radius:18px;background:rgba(40,30,38,.85);color:#ffe9c7;font:700 22px system-ui;pointer-events:none}`;
 
 const byDepth = (a, b) => a.y - b.y;
 export class HomeScene {

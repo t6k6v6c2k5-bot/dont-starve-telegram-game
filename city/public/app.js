@@ -414,10 +414,13 @@ initSound();
 const flatY = h => h.y - (h.floor * 3 + 1.5) * K;
 function onTap(sx, sy) {
   const p = toWorld(sx, sy);
+  if (visit.ask) { visit.dismiss(); return; }
+  if (phone.isOpen() || quests.isOpen() || athome || shopScene.isOpen()) return;
   if (picking) return pickHouseAt(p, sy);
   if (visit.panel) { visit.back(); return; } // a tap past the intercom or the chat closes it, and does nothing else
   if (chat.isOpen()) { chat.close(); return; }
   if (!$('join').hidden) { closeJoin(); return; } // a tap past the join sheet closes it instead of opening a house card under it
+  if (!$('card').hidden || !$('hcard').hidden) { closeCards(); return; }
   if (control.tap(p, cam.z)) return; // in control mode a tap walks there
   const sr = social.hit(p, cam.z); if (sr) { select(sr.u, false); return; } // a tap on a player's character
   let best = null, bd = 26 / cam.z + 2; // a resident's own window wins over the ambient taps
@@ -486,21 +489,33 @@ function drawHouseSide() {
   const sd = house.sides[house.k];
   $('hcard-sidename').textContent = 'Сторона: ' + sideName(sd) + (sd.ents ? ' · ' + sd.ents + ' ' + plural(sd.ents, 'подъезд', 'подъезда', 'подъездов') : '') + ' (' + (house.k + 1) + '/' + house.sides.length + ')';
   drawElevation($('hcard-view'), house.b, sd, wallHeight(house.b), nightAmount(), house.mark);
-  if (picking && (!settle || settle.k !== house.k || settle.b !== house.b)) renderSettle();
+  if (picking && ($('hcard-settle').hidden || !settle || settle.k !== house.k || settle.b !== house.b)) renderSettle();
 }
 addEventListener('resize', () => { if (house) drawHouseSide(); });
 swipeClose($('hcard'), () => closeHouse());
 function bldAt(x, y) { for (const [i, j] of tilesIn(x - 40, y - 40, x + 40, y + 40)) { const t = getTile(i, j); if (t) for (const b of t.blds) if (x > b.bb[0] - 0.5 && x < b.bb[2] + 0.5 && y > b.bb[1] - 0.5 && y < b.bb[3] + 0.5 && pointInRing(b.rings[0], x, y)) return b; } return null; } // the house standing on this spot (the loaded view)
 function closeHouse() { cardRequest++; house = null; $('hcard').hidden = true; $('hcard-settle').hidden = true; syncBack(); }
-function syncBack() { if (!tg || !tg.initData || !tg.BackButton) return; let open = !$('join').hidden || !$('hcard').hidden || !$('card').hidden; try { const cs = document.getElementById('ctl-sheet'); open = open || (cs && !cs.hidden && control.mode !== 'ride' && control.mode !== 'board') || chat.isOpen() || avatarEditorOpen() || phone.isOpen() || homeScene.isOpen() || shopScene.isOpen() || !!visit.panel || !!visit.ask; } catch (e) { /* before the chat and the walk exist */ } if (open !== tg.BackButton.isVisible) open ? tg.BackButton.show() : tg.BackButton.hide(); }
+function syncBack() {
+  if (!tg?.initData || !tg.BackButton) return;
+  let open = !$('join').hidden || !$('hcard').hidden || !$('card').hidden;
+  try {
+    const ui = control.ui;
+    open ||= picking || !!(ui && (!ui.ctx.hidden || (!ui.sheet.hidden && control.mode !== 'ride' && control.mode !== 'board'))) ||
+      chat.isOpen() || avatarEditorOpen() || phone.isOpen() || quests.isOpen() || homeScene.isOpen() || shopScene.isOpen() || !!visit.panel || !!visit.ask;
+  } catch (e) { /* before the chat and the walk exist */ }
+  if (open !== tg.BackButton.isVisible) open ? tg.BackButton.show() : tg.BackButton.hide();
+}
 function buzz(kind = 'light') { try { const hf = tg && tg.initData && tg.HapticFeedback; if (!hf) return; kind === 'ok' ? hf.notificationOccurred('success') : kind === 'err' ? hf.notificationOccurred('error') : kind === 'sel' ? hf.selectionChanged() : hf.impactOccurred(kind); } catch (e) {} }
 function closeCards() { closeHouse(); closeCard(); }
 function backLayer() { // The avatar editor owns its Back handler.
   if (avatarEditorOpen()) return;
   if (visit.ask) { visit.dismiss(); return; }
-  if (phone.back() || visit.back()) return;
+  if (phone.back()) return;
+  if (quests.isOpen()) { quests.close(); return; }
+  if (visit.back()) return;
   if (chat.isOpen()) { if (chat.dm) chat.openTab('dms'); else chat.close(); return; }
   if (!$('join').hidden) { closeJoin(); return; }
+  if (picking) { if (!$('hcard').hidden) closeHouse(); else endPick(); return; }
   if (flatEditor.isOpen()) { flatEditor.close(); return; }
   if (shopScene.isOpen()) { shopScene.close(); return; }
   if (homeScene.isOpen()) { homeScene.close(true); return; }
@@ -688,7 +703,7 @@ $('search').addEventListener('submit', async e => {
 });
 $('zin').onclick = () => flyTo(cam.x, cam.y, cam.z * 1.7, 350);
 $('zout').onclick = () => flyTo(cam.x, cam.y, cam.z / 1.7, 350);
-$('home').onclick = () => flyTo(CX, CY, minZoom() * 1.3, 1200);
+$('map-center').onclick = () => flyTo(CX, CY, minZoom() * 1.3, 1200);
 function toast(t, ms = 3200, fn = null) { const el = $('toast'); el.textContent = t; el.hidden = false; el.onclick = fn ? () => { el.hidden = true; fn(); } : null; el.classList.toggle('tap', !!fn); clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, ms); }
 function openMine() { if (me.player && byName.get(('tg:' + me.player.name).toLowerCase())) select('tg:' + me.player.name, true); } // a toast about your invites opens your own card
 function updateHud() {
@@ -859,7 +874,10 @@ function frame(now) {
       let a = routine.at(r, h, time, life.cars); if (a && a.fallback) a = night < 0.55 && z >= 3 ? strollAt(r, h, time) : null;
       if (a && inV(a.x, a.y, 4)) { items.push({ y: a.y, av: a }); social.track(r, a); seen.push({ r, a }); }
     }
-    if (selected && selected.tg && selected.home && !$('card').hidden) { if (!seen.some(o => o.r === selected) && !hangouts.busy(selected) && !control.busy(selected)) routine.at(selected, selected.home, time, null); $('card-now').textContent = selected.now || '…'; }
+    if (selected && selected.tg && selected.home && !$('card').hidden) {
+      if (!seen.some(o => o.r === selected) && !hangouts.busy(selected) && !control.busy(selected)) routine.at(selected, selected.home, time, null);
+      cardSkin.updateStatus(selected.now || '…');
+    }
     routine.frame(seen, social);
   }
   if (!BAKE && !frame.force && !VIDEO) { // spend this frame's sprite budget on the houses nearest the middle of the screen first
@@ -1251,7 +1269,7 @@ const routine = new Routine();
 const convoy = new Convoy({ cam, fly: (x, y, z) => flyTo(x, y, z, 1600) });
 const social = new Social({ api, me: () => me, inTg, mine: openMine, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 const DEMO_LIFE = params.has('demo_life'); // canned chat + two hangouts near the camera, for screenshots outside Telegram
-const chat = new Chat({ syncBack, api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
+const chat = new Chat({ syncBack, closeCards, api, me: () => me, inTg, toast, buzz, select: n => { homeScene.close(true); select('tg:' + n, true); }, demo: DEMO_LIFE });
 // "Следить" from a player's card: the camera follows them; a drag or ✕ stops it
 let watching = null, watchSeen = 0, watchUi = 0;
 { const w = document.createElement('div'); w.id = 'watch'; w.className = 'panel'; w.hidden = true; w.innerHTML = '<span></span><button aria-label="Не следить">✕</button>'; document.body.appendChild(w);
@@ -1276,10 +1294,10 @@ function visitPlayer(name) {
 const control = new Control({ life, cam, canvas, toast, buzz, api, phone: () => phone, house: p => houseAt(p), bldInfo: b => { const L = homesByBld.get(b.id) || [], my = me.player && me.player.name; let mine = false, players = 0; for (const { r } of L) if (r.tg) { if (r.n === my) mine = true; else players++; } return { mine, players }; }, enterShop: B => shopScene.open(B), enterHome: () => phone.o.enterHome(), intercom: B => intercom(B), openCars: () => phone.open('cars'), unwatch: () => stopWatch(), syncBack: () => syncBack(), me: () => me, inTg, conf: () => me.conf, find: n => byName.get(('tg:' + n).toLowerCase()), hit: p => social.hit(p, cam.z), look: () => me.player ? cleanLook(me.player.look) : draft.look, night: nightAmount, hidden: () => picking || VIDEO || TIMELAPSE || BAKE || !$('join').hidden });
 const phone = new Phone({ syncBack, atHome: () => visit.atHome(), toCity: () => homeScene.close(true), ctl: () => control, chat, mine: openMine, editLook: () => { if (me.player) openEditor(); else openJoin(); }, kyiv: () => { const ms = Date.now(); return new Date(ms + kyivOffset(ms) * 60000); }, weather: () => weatherLabel('ru'), night: nightAmount, buzz, toast, home: () => (me.player && me.player.home) || null, flyHome: () => { const r = me.player && byName.get(('tg:' + me.player.name).toLowerCase()); const h = r && r.home; if (h) flyTo(h.ex, h.ey, Math.max(cam.z, 4.5), 1400); }, enterHome: () => goInside(), unread: () => chat.unread || 0, api,
   parkSpot: () => { const h = myHome(); if (!h) return null; const k = parkSpot(h.ex, h.ey, 70, true) || parkSpot(h.ex, h.ey, 70); if (k && Math.hypot(k.x - h.ex, k.y - h.ey) < 78) return { x: k.x, y: k.y, dx: k.dx, dy: k.dy }; const nx = h.nx || 0, ny = h.ny || 1; return { x: h.ex + nx * 7, y: h.ey + ny * 7, dx: -ny, dy: nx }; }, // the yard by my entrance (kr/drive.js); if its streets are not loaded, just out front
-  carBought: async coins => { if (athome && Number.isInteger(homeScene.opt.coins)) homeScene.opt.coins = coins; control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; quests.load(); const h = myHome(); if (h && !athome) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
-const quests = new Quests({ api, toast, buzz, ctl: () => control, atHome: () => athome, mine: () => !!(me.player && me.player.home) });
+  carBought: async coins => { quests.setCoins(coins); if (athome && Number.isInteger(homeScene.opt.coins)) homeScene.opt.coins = coins; control.pollT = 0; const r = await api('/api/me'); if (r.ok) me.car = r.d.car || null; quests.load(); const h = myHome(); if (h && !athome) flyTo(h.ex, h.ey, Math.max(cam.z, 5), 1200); } });
+const quests = new Quests({ api, toast, buzz, syncBack, ctl: () => athome || shopScene.isOpen() ? null : control, atHome: () => visit.atHome(), mine: () => !!(me.player && me.player.home) });
 const hangouts = new Hangouts({ api, me: () => me, inTg, toast, mine: openMine, buzz, chat, demo: DEMO_LIFE, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), card: () => $('card').hidden ? null : selected, ctl: () => control, watch: startWatch, visit: visitPlayer, travel: p => { const ok = control.travelTo(p); if (ok) closeCard(); return ok; }, live: () => !!(me.conf && 'channel' in me.conf) });
-const flatEditor = new FlatEditor({ api, toast, saved: patch => { const v = me.player && flatInfo.get(me.player.name); if (v && v.d !== 'wait') v.d = { patch, month: v.d.month }; } }); // my card shows the flat as I furnish it
+const flatEditor = new FlatEditor({ api, toast, saved: (patch, month, coins) => { flatInfo.set(me.player.name, { d: { patch, month }, t: Date.now() }); quests.setCoins(coins); } }); // my card shows the flat as I furnish it
 const shopScene = new ShopScene({ api, buzz, look: control.o.look, night: nightAmount, changed: open => {
   syncBack();
   if (open) { startFocus = true; goInside.pending = null; flight = fling = null; }
@@ -1314,7 +1332,7 @@ const homeScene = new HomeScene({ edit: () => phone.buying ? toast('Дождис
     last = performance.now(); scheduleFrame();
   } });
 const visit = new Visit({ syncBack, prepare: () => {
-  phone.close(); chat.close(); closeCards(); homeScene.close(false);
+  phone.close(); quests.close(); chat.close(); closeCards(); homeScene.close(false);
 }, api, toast, buzz, home: () => homeScene, myHome: () => myHome(), resident: n => { const r = byName.get(('tg:' + n).toLowerCase()); return r ? { home: r.home || homeFor(r.p), look: r.look } : null; } });
 chat.o.atHome = () => visit.atHome();
 chat.o.onVisits = d => visit.onVisits(d);
@@ -1331,17 +1349,18 @@ const flatInfo = new Map();
 function flatOf(r) {
   if (!r.tg || !me.player || !inTg()) return null;
   const v = flatInfo.get(r.n), now = Date.now();
-  if (!v || (v.d !== 'wait' && now - v.t > 60000)) {
-    flatInfo.set(r.n, { d: v && v.d !== 'wait' ? v.d : 'wait', t: now });
-    api('/api/flat/get', r.n === me.player.name ? {} : { name: r.n }).then(x => { if (x.ok && x.d) flatInfo.set(r.n, { d: { patch: x.d.patch || {}, month: x.d.month }, t: Date.now() }); });
+  if (!v || now - v.t > 60000) {
+    const entry = { d: v?.d || null, t: now };
+    flatInfo.set(r.n, entry);
+    api('/api/flat/get', r.n === me.player.name ? {} : { name: r.n }).then(x => { if (x.ok && x.d) entry.d = { patch: x.d.patch || {}, month: x.d.month }; });
   }
-  const d = flatInfo.get(r.n).d; return d === 'wait' ? null : d;
+  return flatInfo.get(r.n).d;
 }
 function roomPic(r, night, w, h) { const home = r.home || (r.tg ? r.h : homeFor(r.p)), out = !!(r.tg && r.now && !/^дома/.test(r.now)), f = r.tg ? flatOf(r) : null; return home ? flatThumb(r.u + '|' + (r.tg ? r.n : '') + (out ? '|out' : ''), home, r.tg ? r.n : '@' + r.u, out ? null : r.look, night, w, h, f ? f.month : 12, f && f.patch) : null; } // nobody on the sofa while they are out
 function canEnter(auto) {
   return !athome && !shopScene.isOpen() && !visit.cur && !visit.answering && !visit.hosting.size && !visit.panel &&
     !picking && !avatarEditorOpen() && $('join').hidden && $('card').hidden && $('hcard').hidden &&
-    !chat.isOpen() && !phone.isOpen() && (!auto || (!startFocus && !control.active && !visit.ask));
+    !chat.isOpen() && !phone.isOpen() && !quests.isOpen() && (!auto || (!startFocus && !control.active && !visit.ask));
 }
 async function goInside(auto = false) {
   const h = myHome();
@@ -1351,9 +1370,9 @@ async function goInside(auto = false) {
   const pending = goInside.pending = { player: me.player, active: control.active };
   try {
     const r = await api('/api/flat/get');
-    if (r.ok && r.d && me.player) flatInfo.set(me.player.name, { d: { patch: r.d.patch || {}, month: r.d.month }, t: Date.now() });
     if (pending !== goInside.pending || pending.player !== me.player || pending.active !== control.active ||
         !canEnter(auto) || (auto && Math.hypot(cam.x - h.ex, cam.y - h.ey) >= 60)) return;
+    if (r.ok) flatInfo.set(me.player.name, { d: { patch: r.d.patch || {}, month: r.d.month }, t: Date.now() });
     if (homeScene.open(h, r.ok ? r.d : {}) && auto) toast('🏠 Ты дома. «На улицу» — выйти в город', 4000);
   } finally { if (pending === goInside.pending) goInside.pending = null; }
 }
@@ -1394,10 +1413,10 @@ const draft = { look: randomLook(), name: '' };
 let previewOn = false;
 function sheet(which) {
   for (const id of ['join-gate', 'join-out', 'join-soon', 'join-edit']) $(id).hidden = id !== which;
-  $('join').hidden = false; closeCard(); closeHouse();
+  $('join-bg').hidden = $('join').hidden = false; closeCard(); closeHouse();
   if (which === 'join-edit' && !previewOn) { previewOn = true; const tick = () => { if ($('join').hidden || $('join-edit').hidden) { previewOn = false; return; } if (drawLookPreview($('join-prev'), draft.look, performance.now() / 1000)) $('join').classList.add('av3d'); else drawAvatarPreview($('join-prev'), draft.look, performance.now() / 1000); requestAnimationFrame(tick); }; tick(); }
 }
-function closeJoin() { $('join').hidden = true; syncBack(); }
+function closeJoin() { $('join-bg').hidden = $('join').hidden = true; syncBack(); }
 function openJoin() {
   if (!me.conf || !me.conf.tg) return sheet('join-soon');
   if (!inTg()) { $('join-bot').href = me.conf.bot ? 'https://t.me/' + me.conf.bot : me.channel || '#'; return sheet('join-out'); }
@@ -1434,15 +1453,16 @@ function renderOpts() {
     row.appendChild(chips); box.appendChild(row);
   }
 }
+const NAME_HINT = 'Введи от 2 до 16 знаков. Подойдут буквы, цифры, пробел, точка, дефис и подчёркивание.';
 const NAME_RE = /^[\p{L}\p{N} _.\-]{2,16}$/u;
 function checkName() {
   draft.name = $('join-name').value.trim().replace(/\s+/g, ' ');
-  if (!NAME_RE.test(draft.name)) { $('join-msg').textContent = 'Имя: от 2 до 16 букв или цифр'; buzz('err'); return false; }
-  const other = byName.get(draft.name.toLowerCase());
+  if (!NAME_RE.test(draft.name)) { $('join-msg').textContent = NAME_HINT; buzz('err'); return false; }
+  const other = byName.get('tg:' + draft.name.toLowerCase());
   if (other && other.tg && !(me.player && me.player.name.toLowerCase() === draft.name.toLowerCase())) { $('join-msg').textContent = 'Это имя уже занято'; buzz('err'); return false; }
   return true;
 }
-const ERR = { 'name taken': 'Это имя уже занято', 'bad name': 'Имя: от 2 до 16 букв или цифр', 'bad home': 'Не получилось выбрать эту квартиру — попробуй соседнюю', 'bad initData': 'Открой город заново из Telegram' };
+const ERR = { 'name taken': 'Это имя уже занято', 'bad name': NAME_HINT, 'bad home': 'Не получилось выбрать эту квартиру — попробуй соседнюю', 'bad initData': 'Открой город заново из Telegram' };
 function errText(d) {
   if (d.error === 'moved recently') return 'Переезжать можно раз в неделю — следующий раз ' + new Date(d.next).toLocaleDateString('ru', { day: 'numeric', month: 'long' });
   if (d.error === 'not a member') return 'Ты больше не в канале города';
@@ -1451,7 +1471,7 @@ function errText(d) {
 async function saveMe(home) {
   const r = await api('/api/me/save', { name: draft.name, look: draft.look, ...(home ? { home } : {}) });
   if (!r.ok) { if (r.d.error === 'not a member') { me.member = false; } return r; }
-  me.player = r.d.player; updateMeBtn(); if (!social.data) social.start(); if (!VIDEO && !TIMELAPSE) hangouts.start(); syncPois();
+  me.player = r.d.player; updateMeBtn(); if (home) quests.load(); if (!social.data) social.start(); if (!VIDEO && !TIMELAPSE) hangouts.start(); syncPois();
   await loadState();
   return r;
 }
@@ -1460,11 +1480,12 @@ $('mebtn').onclick = () => {
   if (me.player && me.player.home && byName.get(('tg:' + me.player.name).toLowerCase())) select('tg:' + me.player.name, true);
   else openJoin();
 };
-$('join-close').onclick = closeJoin; swipeClose($('join'), closeJoin);
+$('join-bg').onclick = $('join-close').onclick = closeJoin; swipeClose($('join'), closeJoin);
 $('join-ch').onclick = () => { if (me.channel) { if (tg && tg.openTelegramLink) tg.openTelegramLink(me.channel); else window.open(me.channel, '_blank'); } };
 $('join-check').onclick = async () => {
   $('join-gate-msg').textContent = 'Проверяю…';
   const r = await api('/api/me');
+  if ($('join').hidden || $('join-gate').hidden) return;
   if (r.ok && r.d.member) { me.member = true; me.player = r.d.player; buzz('ok'); openEditor(); }
   else { $('join-gate-msg').textContent = r.ok ? 'Пока не вижу тебя в канале. Вступи и нажми ещё раз.' : 'Не удалось проверить подписку. Попробуй ещё раз.'; buzz('err'); }
 };
@@ -1488,13 +1509,13 @@ function editMyLook() {
 if (params.get('editor')) openAvatarEditor({ look: draft.look, onDone: lk => { draft.look = lk; updateMeBtn(); } }); // debug: straight into the editor
 $('card-move').onclick = () => { closeCard(); openJoin(); };
 // ---- choose the house, the entrance and the floor
-let picking = false, settle = null;
+let picking = false, settle = null, settling = false;
 function startPick() {
   homeScene.close(true);
-  picking = true; document.body.classList.add('picking'); $('pickbar').hidden = false; $('mebtn').hidden = true;
+  picking = true; document.body.classList.add('picking'); $('pickbar').hidden = false; $('mebtn').hidden = true; syncBack();
   if (cam.z < 3) flyTo(cam.x, cam.y, 4, 900);
 }
-function endPick() { picking = false; settle = null; document.body.classList.remove('picking'); $('pickbar').hidden = true; $('hcard-settle').hidden = true; $('mebtn').hidden = false; }
+function endPick() { picking = false; settle = null; document.body.classList.remove('picking'); $('pickbar').hidden = true; $('hcard-settle').hidden = true; $('mebtn').hidden = false; syncBack(); }
 $('pick-cancel').onclick = () => { endPick(); closeHouse(); };
 const LIVING = new Set(['apt', 'house']);
 function renderSettle() {
@@ -1502,7 +1523,7 @@ function renderSettle() {
   if (!picking || !house) { box.hidden = true; return; }
   const b = house.b, sd = house.sides[house.k];
   box.hidden = false;
-  if (!LIVING.has(b.kind) || b.civic) { $('settle-ent').textContent = ''; $('settle-floor').textContent = ''; $('settle-msg').textContent = 'Это не жилой дом — выбери другой'; $('settle-go').disabled = true; return; }
+  if (!LIVING.has(b.kind) || b.civic) { settle = null; $('settle-ent').textContent = ''; $('settle-floor').textContent = ''; $('settle-msg').textContent = 'Это не жилой дом — выбери другой'; $('settle-go').disabled = true; return; }
   const en = entrances(b, { x1: sd.x1, y1: sd.y1, x2: sd.x2, y2: sd.y2, L: sd.L, nx: sd.nx, ny: sd.ny, inner: false });
   const doors = en.idx.length ? en.idx.map(k => ({ t: en.off + (k + 0.5) * en.bay, ref: en.refs[k] || 0 })).sort((a, c) => a.ref - c.ref) : [{ t: sd.L / 2, ref: 0 }];
   if (!settle || settle.b !== b || settle.k !== house.k) settle = { b, k: house.k, doors, bay: en.bay, di: 0, floor: Math.min(b.lv - 1, settle && settle.b === b ? settle.floor : Math.min(2, b.lv - 1)) };
@@ -1525,11 +1546,13 @@ function homeFromSettle() {
   return { ti: +ti, tj: +tj, bi: +bi, x, y, ax, ay, bx, by, ex, ey, nx: sd.nx, ny: sd.ny, floor: settle.floor, levels: Math.max(1, b.lv), ent: d.ref, street: b.st || '', district: districtAt(x, y) };
 }
 $('settle-go').onclick = async () => {
-  if (!house || !settle) return;
+  if (!house || !settle || settling) return;
+  settling = true;
   const home = homeFromSettle();
   $('settle-msg').textContent = 'Заселяю…'; $('settle-go').disabled = true;
   const r = await saveMe(home);
-  if (!r.ok) { $('settle-msg').textContent = errText(r.d); $('settle-go').disabled = false; buzz('err'); if (r.d.error === 'not a member') { endPick(); closeHouse(); openJoin(); } return; }
+  settling = false;
+  if (!r.ok) { if (!picking) return; $('settle-msg').textContent = errText(r.d); $('settle-go').disabled = !settle; buzz('err'); if (r.d.error === 'not a member') { endPick(); closeHouse(); openJoin(); } return; }
   buzz('ok'); endPick(); closeHouse();
   toast('Добро пожаловать домой, ' + me.player.name + '!', 3500);
   const request = cardRequest;

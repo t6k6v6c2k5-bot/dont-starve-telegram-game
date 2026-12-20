@@ -61,6 +61,7 @@
   @keyframes up { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
   #card { bottom: calc(var(--bot) + 46px); width: min(360px, calc(100% - 20px)); max-height: calc(100% - 140px); }
   #hcard { bottom: calc(var(--bot) + 46px); width: min(420px, calc(100% - 20px)); max-height: calc(100% - 140px); }
+  #join-bg { position: fixed; inset: 0; z-index: 5; }
   #join { bottom: var(--bot); width: min(420px, calc(100% - 20px)); max-height: calc(100% - 90px); z-index: 5; }
   #card h2, #hcard h2, #join h2 { margin: 0 40px 10px 0; font-size: 19px; font-weight: 800; letter-spacing: -.3px; word-break: break-word; }
   #card .row, #hcard .row { display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -134,7 +135,7 @@
   .soc-mute > span { width: 40px; }
   .soc-dot { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--acc); color: var(--ink); font-size: 11px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff; }
 
-  #toast { left: 50%; top: calc(var(--top) + 56px); width: max-content; max-width: min(92vw, 380px); box-sizing: border-box; text-align: center; transform: translateX(-50%); padding: 9px 14px; font-weight: 600; font-size: 13.5px; line-height: 1.35; border-radius: 16px; background: var(--ink); color: #fff; border: 0; }
+  #toast { z-index: 40; pointer-events: none; left: 50%; top: calc(var(--top) + 56px); width: max-content; max-width: min(92vw, 380px); box-sizing: border-box; text-align: center; transform: translateX(-50%); padding: 9px 14px; font-weight: 600; font-size: 13.5px; line-height: 1.35; border-radius: 16px; background: var(--ink); color: #fff; border: 0; }
   #toast.tap { cursor: pointer; pointer-events: auto; box-shadow: 0 0 0 2px #ffd200; }
   #loading { position: fixed; inset: 0; z-index: 100; background: #141936; color: #fff; overflow: hidden; transition: opacity .45s; }
   #loading.out { opacity: 0; pointer-events: none; }
@@ -255,23 +256,24 @@
 <div id="zoom" class="panel">
   <button id="zin" aria-label="Приблизить">+</button>
   <button id="zout" aria-label="Отдалить">−</button>
-  <button id="home" aria-label="К центру">⌂</button>
+  <button id="map-center" aria-label="К центру">⌂</button>
   <button id="snd" aria-label="Звук">🔇</button>
 </div>
 
 <button id="mebtn" hidden><canvas id="mebtn-av" width="12" height="23"></canvas><span id="mebtn-t">Заселиться</span></button>
 <div id="pickbar" class="panel" hidden><span>Нажми на любой жилой дом — можно не свой</span><button id="pick-cancel">Отмена</button></div>
+<div id="join-bg" hidden></div>
 <div id="join" class="panel" hidden>
   <button id="join-close" aria-label="Закрыть">✕</button>
   <div id="join-gate">
     <h2>Стань жителем города</h2>
-    <p>Жители Mini KR — участники нашего Telegram-канала. Вступи, создай своего персонажа и заселись: в твоём окне будет гореть свет, а у подъезда будешь гулять ты.</p>
-    <div class="actions"><button id="join-ch">Вступить в канал</button><button id="join-check">Я вступил(а)</button></div>
+    <p>Вступи в Telegram-канал города. Потом вернись сюда, создай персонажа и выбери дом.</p>
+    <div class="actions"><button id="join-ch">Вступить в канал</button><button id="join-check">Проверить</button></div>
     <div class="note" id="join-gate-msg"></div>
   </div>
   <div id="join-out" hidden>
     <h2>Стань жителем города</h2>
-    <p>Заселиться можно из Telegram: открой бота, вступи в канал и создай персонажа.</p>
+    <p>Открой Mini KR в Telegram, вступи в канал города и создай персонажа.</p>
     <div class="actions"><a id="join-bot" class="btn" target="_blank" rel="noopener">Открыть в Telegram</a></div>
   </div>
   <div id="join-soon" hidden>
@@ -282,11 +284,11 @@
     <h2 id="join-title">Твой персонаж</h2>
     <canvas id="join-prev" width="320" height="120"></canvas>
     <button id="join-look" class="sec">Изменить внешность</button>
-    <input id="join-name" maxlength="16" placeholder="Имя в городе (2–16 букв)" autocomplete="off">
+    <input id="join-name" maxlength="16" placeholder="Имя в городе (2–16 знаков)" autocomplete="off">
     <div id="join-opts"></div>
     <div class="actions"><button id="join-rand" aria-label="Случайно">🎲 Случайно</button><button id="join-save" hidden>Сохранить</button><button id="join-next">Выбрать дом →</button></div>
     <div class="note" id="join-msg"></div>
-    <p class="note">Твой дом, этаж и улицу увидят все игроки, номер дома — нет. Выбирать настоящий дом не обязательно. Переезд — раз в неделю.</p>
+    <p class="note">Можно выбрать любой жилой дом. На карте будет виден дом, в карточке — улица, район и этаж без номера дома. Переезжать можно раз в неделю.</p>
   </div>
 </div>
 <div id="hcard" class="panel" hidden>
@@ -301,7 +303,7 @@
     <div class="optrow"><span>Подъезд</span><div class="chips" id="settle-ent"></div></div>
     <div class="optrow"><span>Этаж</span><div class="chips" id="settle-floor"></div></div>
     <div class="msg" id="settle-msg"></div>
-    <p class="note">Все увидят дом на карте, улицу, район и этаж — номер дома нет. Переезд — раз в неделю.</p>
+    <p class="note">Дом будет виден на карте. В карточке покажем улицу, район и этаж без номера дома. Переезжать можно раз в неделю.</p>
     <div class="actions" style="display:flex;gap:6px"><button id="settle-go">Заселиться сюда</button></div>
   </div>
 </div>

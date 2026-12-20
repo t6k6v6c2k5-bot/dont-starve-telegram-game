@@ -4,14 +4,24 @@
 import { swipeClose } from './swipe.js';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CSS = `#icom{position:fixed;left:50%;bottom:calc(var(--bot, 0px) + 12px);transform:translateX(-50%);width:min(380px,calc(100% - 20px));z-index:9;padding:14px;border-radius:22px;background:#2e2a36;color:#f1ead8;font:600 14px system-ui;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-#icom h3{margin:0 0 4px;font-size:17px}#icom .sub{opacity:.7;font-weight:500;font-size:12px;margin-bottom:10px}
+#icom h3{margin:0 40px 4px;font-size:17px}#icom .sub{opacity:.7;font-weight:500;font-size:12px;margin-bottom:10px}
 #icom .ls{display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto}
 #icom button{min-height:44px;border:0;border-radius:14px;padding:0 14px;font:600 15px system-ui;text-align:left;background:#46404f;color:#f1ead8;display:flex;align-items:center;gap:10px}
 #icom button small{margin-left:auto;opacity:.7;font-weight:500}#icom .ic-x{margin-top:10px;justify-content:center;background:#ffd27a;color:#3a2a20;width:100%}
 #icom .ring{font-size:40px;text-align:center;animation:icr .5s ease-in-out infinite alternate}@keyframes icr{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}
 #icom .msg{text-align:center;margin:6px 0 2px;font-size:15px}
 #vask{position:fixed;left:50%;top:calc(var(--top, 0px) + 70px);transform:translateX(-50%);width:min(360px,calc(100% - 20px));z-index:41;padding:14px;border-radius:20px;background:#2e2a36;color:#f1ead8;font:600 15px system-ui;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#vask .question,#icom .msg{padding-right:36px;overflow-wrap:anywhere}
+#icom .x,#vask .x{top:6px;right:6px;min-height:36px;width:36px;height:36px;padding:0;border-radius:50%;justify-content:center}
 #vask .a{display:flex;gap:8px;margin-top:10px}#vask button{flex:1;min-height:44px;border:0;border-radius:14px;font:700 15px system-ui;background:#46404f;color:#f1ead8}#vask button.y{background:#ffd27a;color:#3a2a20}`;
+const X = '<button class="x" data-k="x" aria-label="Закрыть">✕</button>';
+function backdrop(z, close) {
+  const bg = document.createElement('div');
+  bg.style.cssText = 'position:fixed;inset:0;z-index:' + z;
+  bg.onclick = close;
+  document.body.appendChild(bg);
+  return bg;
+}
 const ERR = { offline: '🔕 Дома никого — не отвечают. Можно отправить сообщение', out: '🚶 Хозяин сейчас гуляет по городу — попробуй позже', busy: '🏠 Там уже полно гостей', no: '🚪 Сейчас не могут принять. Попробуй позже', 'too often': 'Подожди немного и позвони ещё раз', 'no such player': 'Такого жильца уже нет' };
 
 export class Visit {
@@ -23,13 +33,14 @@ export class Visit {
     if (this.cur || this.hosting.size || this.answering || this.ask || this.o.home().isOpen()) return;
     this.css(); this.closePanel();
     const el = this.panel = document.createElement('div'); el.id = 'icom';
-    el.innerHTML = `<h3>🔔 Домофон</h3><div class="sub">${esc(title)} · кому позвонить?</div><div class="ls">${L.map((r, i) => `<button data-i="${i}">👤 ${esc(r.n)}<small>${r.floor != null ? r.floor + 1 + '-й этаж' : ''}</small></button>`).join('')}</div><button class="ic-x" data-k="x">Отмена</button>`;
+    el.innerHTML = X + `<h3>🔔 Домофон</h3><div class="sub">${esc(title)} · кому позвонить?</div><div class="ls">${L.map((r, i) => `<button data-i="${i}">👤 ${esc(r.n)}<small>${r.floor != null ? r.floor + 1 + '-й этаж' : ''}</small></button>`).join('')}</div><button class="ic-x" data-k="x">Отмена</button>`;
     el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k === 'x') return this.cancel(); const r = L[+b.dataset.i]; if (r) this.ring(r.n); };
-    swipeClose(el, () => this.back(), 56);
+    this.panelBg = backdrop(8, () => this.cancel());
+    swipeClose(el, () => this.cancel(), 56);
     document.body.appendChild(el); this.o.syncBack?.();
   }
-  closePanel() { if (this.panel) { this.panel.remove(); this.panel = null; this.o.syncBack?.(); } }
-  panelMsg(html, btn = 'Отмена') { if (!this.panel) return; this.panel.innerHTML = html + `<button class="ic-x" data-k="x">${btn}</button>`; }
+  closePanel() { if (this.panel) { this.panelBg.remove(); this.panelBg = null; this.panel.remove(); this.panel = null; this.o.syncBack?.(); } }
+  panelMsg(html, btn = 'Отмена') { if (!this.panel) return; this.panel.innerHTML = X + html + `<button class="ic-x" data-k="x">${btn}</button>`; }
   async ring(name) {
     if (this.cur || this.hosting.size || this.answering || this.ask || this.o.home().isOpen()) return;
     const c = this.cur = { n: name, st: 'ring', t0: Date.now() };
@@ -105,6 +116,7 @@ export class Visit {
   // the host: a guest at the intercom (from the chat poll)
   dismiss() {
     clearTimeout(this.askTimer);
+    this.askBg?.remove(); this.askBg = null;
     this.ask?.remove(); this.ask = null; this.inviteId = null; this.o.syncBack?.();
   }
   back() {
@@ -141,12 +153,15 @@ export class Visit {
     this.css();
     const el = this.ask = document.createElement('div'); el.id = 'vask';
     if (invited) this.inviteId = r.id;
-    el.innerHTML = invited ? `👋 <b>${esc(r.n)}</b> зовёт в гости<div class="a"><button data-y="0">Не сейчас</button><button class="y" data-y="1">Пойти</button></div>`
-      : `🔔 <b>${esc(r.n)}</b> звонит тебе в домофон. Впустить в гости?<div class="a"><button data-y="0">Не сейчас</button><button class="y" data-y="1">Впустить</button></div>`;
+    const question = invited ? `👋 <b>${esc(r.n)}</b> зовёт в гости` : `🔔 <b>${esc(r.n)}</b> звонит в домофон. Впустить в гости?`;
+    el.innerHTML = X + `<div class="question">${question}</div><div class="a"><button data-y="0">Не сейчас</button><button class="y" data-y="1">${invited ? 'Пойти' : 'Впустить'}</button></div>`;
+    this.askBg = backdrop(40, () => this.dismiss());
+    swipeClose(el, () => this.dismiss());
     if (this.o.buzz) this.o.buzz('medium');
-    this.askTimer = setTimeout(() => this.dismiss(), invited ? r.left : Math.min(55e3, r.left ?? 55e3));
+    this.askTimer = setTimeout(() => this.dismiss(), invited ? (r.left ?? 60e3) : Math.min(55e3, r.left ?? 55e3));
     el.onclick = async e => {
       const b = e.target.closest('button'); if (!b || this.ask !== el) return; this.dismiss();
+      if (b.dataset.k === 'x') return;
       const yes = b.dataset.y === '1';
       if (yes) this.answering = el;
       const res = await this.o.api('/api/visit/answer', { id: r.id, yes });

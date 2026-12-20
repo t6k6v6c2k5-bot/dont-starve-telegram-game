@@ -138,7 +138,7 @@ export class FlatEditor {
     }
     if (new TextEncoder().encode(JSON.stringify(p)).length > 8192) return this.o.toast('Слишком много изменений');
     const cost = flatCost(this.plan, this.saved, p);
-    if (cost > this.coins) return this.o.toast('Не хватает ₴ ' + (cost - this.coins) + ' · зарплата +12 ₴ каждый час', 5000);
+    if (cost > this.coins) return this.o.toast('Не хватает ' + (cost - this.coins) + ' ₴ · зарплата +12 ₴ каждый час', 5000);
     this.dirty = true;
     this.patch = p;
     this.reset();
@@ -164,11 +164,11 @@ export class FlatEditor {
     if (this.closing) { label('Сохраняю…', bar); return; }
     for (const [mode, title] of [['furniture','🛋 Мебель'], ['rooms','🎨 Стены/пол']])
       button(title, () => { this.mode = mode; this.reset(); this.render(); }, this.mode === mode, bar);
-    button('₴ ' + Math.min(5000, this.coins - flatCost(this.plan, this.saved, this.patch)), () => this.o.toast('₴ Гривны — зарплата жителя: +12 каждый час, до 5000. Тратятся на ремонт, мебель, машину и покупки в АТБ', 6000), false, bar); // where coins come from
+    button(Math.min(5000, this.coins - flatCost(this.plan, this.saved, this.patch)) + ' ₴', () => this.o.toast('Зарплата +12 ₴ в час · в кошельке до 5 000 ₴. Можно купить мебель, машину и продукты в АТБ.', 6000), false, bar); // where coins come from
     button('✔ Готово', () => this.close(), true, bar);
     const cancel = () => { this.reset(); this.render(); };
     if (this.mode === 'rooms') {
-      if (!this.room) return label('Нажми на комнату · ₴ 15 за отделку');
+      if (!this.room) return label('Нажми на комнату · 15 ₴ за отделку');
       for (const [key, colors] of [['wall',['#d39880','#94af95','#dec084','#77a5a1','#9eb6c6','#bd98a3']], ['floor',['#bf8658','#cfab77','#a1bdba']]]) {
         label(key === 'wall' ? 'Обои' : 'Пол');
         colors.forEach((color, i) => {
@@ -180,7 +180,7 @@ export class FlatEditor {
     } else if (this.shop) {
       button('✕ Закрыть', cancel, true);
       for (const c of Object.values(CATALOG)) if (c.code !== 'mail' && c.code !== 'radiator')
-        button(c.name + ' · ₴ ' + c.price, () => { this.shop = false; this.buy = c.code; this.render(); });
+        button(c.name + ' · ' + c.price + ' ₴', () => { this.shop = false; this.buy = c.code; this.render(); });
     } else if (this.buy || this.moving) {
       label(CATALOG[this.buy || this.item[0]].name + ' · Нажми на клетку');
       if (this.buy) button('↻ ' + this.rot * 90 + '°', () => { this.rot = (this.rot + 1) % 4; this.render(); });
@@ -216,11 +216,11 @@ export class FlatEditor {
     this.retried = false;
     if (ok && d.ok && Number.isInteger(d.coins)) {
       this.nextSave = Date.now() + 3000;
-      this.saved = this.opt.patch = patch; if (this.o.saved) this.o.saved(patch);
+      this.saved = this.opt.patch = patch; if (this.o.saved) this.o.saved(patch, d.month ?? this.opt.month, d.coins);
       this.coins = this.opt.coins = d.coins;
       if (this.patch !== patch) { this.render(); this.queue(1000); return; }
     } else {
-      this.o.toast(d.error === 'coins' ? 'Не хватает ₴ ' + d.need : 'Не удалось сохранить. Зайди в квартиру заново');
+      this.o.toast(d.error === 'coins' ? 'Не хватает ' + d.need + ' ₴' : 'Не удалось сохранить. Зайди в квартиру заново');
       if (Number.isInteger(d.need)) this.coins = this.opt.coins = flatCost(this.plan, this.saved, patch) - d.need;
       this.patch = this.saved;
       this.reset();

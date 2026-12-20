@@ -2,6 +2,7 @@
 #chatbtn { position: fixed; right: 10px; bottom: calc(var(--bot) + 236px); width: 44px; height: 44px; padding: 0; border-radius: 50%; background: var(--ink); box-shadow: var(--sh); z-index: 2; }
 body.video #chatbtn, body.picking #chatbtn, body:has(#card:not([hidden])) #chatbtn, body:has(#hcard:not([hidden])) #chatbtn, body:has(#join:not([hidden])) #chatbtn, body:has(#chat:not([hidden])) #chatbtn, body:has(#ctl-sheet:not([hidden])) #chatbtn { display: none !important; }
 .ch-dot { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--acc); color: var(--ink); font-size: 11px; font-weight: 800; display: inline-grid; place-items: center; box-shadow: 0 0 0 2px #fff; }
+#chat-bg { position: fixed; inset: 0; z-index: 5; }
 #chat { left: 50%; transform: translateX(-50%); bottom: var(--bot); width: min(420px, calc(100% - 20px)); height: min(620px, calc(100% - 90px)); background: var(--glass2); border-radius: 22px; padding: 16px 14px 12px; display: flex; flex-direction: column; z-index: 6; animation: up .22s cubic-bezier(.2,.8,.2,1); }
 #chat[hidden] { display: none !important; }
 #chat .x { top: 12px; right: 12px; }
