@@ -258,7 +258,7 @@ function trolleybus(ctx, c, night) {
   lamps(ctx, c, 12, 1.05, 0.9, night, c.v !== undefined && c.v < 2);
 }
 export function drawTramModel(ctx, t) { // Tatra T3SU, 14 m, cream and red, the pantograph to the single wire
-  const c = { x: t.x, y: t.y, dx: t.dx, dy: t.dy }, L = 14;
+  const c = t, L = 14;
   shadowOf(ctx, c, L, 1.35);
   if (!drawVeh(ctx, 'tram_t3', c)) { ctx.save(); ctx.translate(c.x, c.y); drawHeavy(ctx, 't3', c); ctx.restore(); }
   // the driver in the front cab window (a woman in a red-orange vest, as most Kryvyi Rih tram drivers), passengers inside
