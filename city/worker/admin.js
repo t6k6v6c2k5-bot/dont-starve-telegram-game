@@ -152,6 +152,7 @@ async function convoyAct(request, env, H) {
 export async function admRoute(request, env, ctx, url, H) {
   if (!(await isAdmin(request, env, H))) return H.json({ error: 'unauthorized' }, 401);
   const p = url.pathname.slice('/api/adm/'.length), M = request.method;
+  if (p === 'whoami') return H.json({ ok: true }); // the game asks whether to show its admin button
   if (p === 'stats' && M === 'GET') return H.json(await stats(env));
   if (p === 'players' && M === 'GET') return H.json(await players(env, url));
   if (p === 'player' && M === 'GET') { const r = await player(env, +url.searchParams.get('id')); return r ? H.json(r) : H.json({ error: 'not found' }, 404); }

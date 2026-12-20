@@ -60,6 +60,9 @@ export class Phone {
     p.addEventListener('touchstart', e => { const b = e.target.closest('.body'); ty = b && b.scrollTop > 0 ? null : e.touches[0].clientY; tx = e.touches[0].clientX; }, { passive: true });
     p.addEventListener('touchend', e => { if (ty == null) return; const t = e.changedTouches[0], dy = t.clientY - ty; ty = null; if (dy > 90 && Math.abs(t.clientX - tx) < dy * 0.6) this.close(); }, { passive: true });
     this.screen = 'home'; this.tick = null;
+    // an admin opened the game from Telegram: the phone gets the admin panel (worker/admin.js checks the signed initData)
+    const init = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData;
+    if (init) fetch('/api/adm/whoami', { headers: { 'x-tg-init': init } }).then(r => { this.admin = r.ok; if (r.ok && this.isOpen() && this.screen === 'home') this.render(); }).catch(() => {});
   }
   show(on) { this.btn.hidden = !on; }
   isOpen() { return !this.el.hidden; }
@@ -145,7 +148,7 @@ export class Phone {
     if (s === 'home') {
       const d = this.o.kyiv(), M = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'], W = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
       const un = this.o.unread ? this.o.unread() : 0, nc = cards().length;
-      const apps = [['route', '🧭', 'Маршрут', '#2f7cf6'], ['msg', '💬', 'Сообщения', '#34c759', un], ['meet', '☕', 'Встречи', '#b0703a'], ['cards', '📮', 'Открытки', '#ff9f0a', 0, nc], ['flat', '🏠', 'Мой дом', '#ff6b6b'], ['cars', '🚗', 'Автосалон', '#5856d6'], ['look', '👕', 'Внешность', '#af52de'], ['joy', '🕹', 'Джойстик', '#636366'], ['set', '⚙️', 'Настройки', '#8e8e93']];
+      const apps = [['route', '🧭', 'Маршрут', '#2f7cf6'], ['msg', '💬', 'Сообщения', '#34c759', un], ['meet', '☕', 'Встречи', '#b0703a'], ['cards', '📮', 'Открытки', '#ff9f0a', 0, nc], ['flat', '🏠', 'Мой дом', '#ff6b6b'], ['cars', '🚗', 'Автосалон', '#5856d6'], ['look', '👕', 'Внешность', '#af52de'], ['joy', '🕹', 'Джойстик', '#636366'], ['set', '⚙️', 'Настройки', '#8e8e93'], ...(this.admin ? [['adm', '🛠', 'Админка', '#1c1c1e']] : [])];
       body = `<div class="clock">${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}</div><div class="date">${W[d.getUTCDay()]}, ${d.getUTCDate()} ${M[d.getUTCMonth()]} · ${esc(this.o.weather())}</div><div class="grid">${apps.map(([k, ico, t, col, badge]) => `<button class="app" data-app="${k}"><i style="background:${col}">${ico}</i>${badge ? `<b>${badge}</b>` : ''}${t}</button>`).join('')}</div>`;
     } else if (s === 'route') {
       body = this.head('Маршрут') + `<button class="it" data-a="home">🏠<span>Домой<small>Пешком, на транспорте или на машине</small></span></button><button class="it" data-a="stop">🚏<span>Ближайшая остановка<small>Там выберешь номер</small></span></button><button class="it" data-a="pick">📍<span>Выбрать на карте<small>Нажми на любое место — подскажу, как добраться</small></span></button>` + (walking ? '' : '<div class="note">Маршрут начнёт прогулку.</div>');
@@ -194,6 +197,7 @@ export class Phone {
     if (a === 'close') return this.close();
     if (a === 'back') return this.back();
     if (t.dataset.invite) return this.invite(t);
+    if (app === 'adm') { location.href = '/admin.html'; return; } // the same Mini App window: Telegram's script keeps the signed launch data for the next page
     if (app === 'msg') { this.close(); o.chat.open(); return; }
     if (app === 'meet') { this.close(); o.mine(); return; }
     if (app === 'look') { this.close(); o.editLook(); return; }
