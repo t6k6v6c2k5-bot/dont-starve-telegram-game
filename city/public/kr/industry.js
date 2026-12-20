@@ -284,15 +284,21 @@ function arrive(b) {
   const S = b.site, P = b.plan;
   if (b.then === 'rampDown' || b.then === 'rampUp') {
     const up = b.then === 'rampUp', A = up ? S.ramp.Pj : S.ramp.P0, B = up ? S.ramp.P0 : S.ramp.Pj;
-    b.ph = 'ramp'; b.line = { ax: A.x, ay: A.y, bx: B.x, by: B.y, L: Math.hypot(B.x - A.x, B.y - A.y), s: 0, ri: up ? 0 : P.j, d: up ? S.ramp.d0 : S.ramp.dj };
+    b.ph = 'ramp'; b.line = { h0: Math.atan2(b.dy, b.dx), ax: A.x, ay: A.y, bx: B.x, by: B.y, L: Math.hypot(B.x - A.x, B.y - A.y), s: 0, ri: up ? 0 : P.j, d: up ? S.ramp.d0 : S.ramp.dj };
   } else nextLeg(b);
 }
-const belazPhysics = { steer: false, kind: 'belaz', len: 11 };
+const belazPhysics = { steer: false, kind: 'belaz', len: 11 }, belazSteer = { kind: 'belaz', len: 11 }; // on the haul road and the ramps the body turns as it rolls (a tractrix); at the tipping point its turn is scripted
+function turnInto(b, h0, h1, u) { // the heading eased from h0 to h1 as u runs 0..1
+  u = Math.max(0, Math.min(1, u)); u = u * u * (3 - 2 * u);
+  let d = h1 - h0; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const a = h0 + d * u;
+  b.dx = Math.cos(a); b.dy = Math.sin(a);
+}
 function placeOnRoute(b) {
   const rt = b.plan.routes[b.ri], h = 2.5 * b.dirn;
   sample(rt, (b.d + h + rt.len) % rt.len, front);
   sample(rt, (b.d - h + rt.len) % rt.len, rear);
   heading(b); sample(rt, b.d, mid);
+  if (b.hin != null) { const u = ((b.leg ?? 0) - b.left) / 8; if (u >= 1) b.hin = null; else turnInto(b, b.hin, Math.atan2(b.dy, b.dx), u); } // off a ramp: onto the road over 8 m
   // Merge back into the lane from a ramp or loading point without a lateral jump.
   const lane = 2.6 * Math.min(1, b.left / 12, ((b.leg ?? b.left + 12) - b.left) / 12);
   b.x = mid.x - b.dy * lane; b.y = mid.y + b.dx * lane;
@@ -345,9 +351,10 @@ function stepBelaz(life, dt, v, z, R, inV) {
       l.s = Math.min(l.L, l.s + roll(b, dt, sp * (b.loaded ? 0.75 : 1), b.loaded ? 0.3 : 0.5, 1.2, l.L - l.s));
       b.mv = b.v;
       if (l.L > 0) {
-        const k = l.s / l.L; b.x = l.ax + (l.bx - l.ax) * k; b.y = l.ay + (l.by - l.ay) * k; b.dx = (l.bx - l.ax) / l.L; b.dy = (l.by - l.ay) / l.L;
+        const k = l.s / l.L; b.x = l.ax + (l.bx - l.ax) * k; b.y = l.ay + (l.by - l.ay) * k;
+        turnInto(b, l.h0, Math.atan2(l.by - l.ay, l.bx - l.ax), l.s / 8); // swings onto the ramp over its first 8 m
       }
-      if (!b.v && l.s >= l.L) { b.ri = l.ri; b.d = l.d; b.line = null; nextLeg(b); placeOnRoute(b); }
+      if (!b.v && l.s >= l.L) { b.hin = Math.atan2(b.dy, b.dx); b.ri = l.ri; b.d = l.d; b.line = null; nextLeg(b); placeOnRoute(b); }
     } else if (b.ph === 'load') {
       if (b.fill >= 1) { b.loaded = true; b.exc.truck = null; b.exc = null; nextLeg(b); }
     } else if (b.ph === 'dump') { // turn and back up to the berm, raise the body, pour, lower it, turn back
@@ -361,7 +368,7 @@ function stepBelaz(life, dt, v, z, R, inV) {
       if (t > 14.5) { b.loaded = false; b.fill = 0; b.tip = 0; b.site.dump.busy = null; nextLeg(b); placeOnRoute(b); }
       if (turn > 0 && turn < 1) b.mv = 2;
     }
-    bodyPosition(b, dt, belazPhysics);
+    bodyPosition(b, dt, b.ph === 'dump' || b.ph === 'load' ? belazPhysics : belazSteer);
     // dust: always some off the haul road, a cloud behind a loaded truck on the ramp
     if (b.mv > 1) { const k = b.ph === 'ramp' && b.loaded ? 3 : b.loaded ? 1.2 : 0.6; if (R() < dt * 5 * k) dustAt(b, 5.5, k, R); }
     if (b.dust) { for (const p of b.dust) { p.t += dt; p.x += p.vx * dt; p.z += p.vz * dt; p.vz *= 0.98; p.r += 0.9 * dt; } b.dust = b.dust.filter(p => p.t < p.T); }

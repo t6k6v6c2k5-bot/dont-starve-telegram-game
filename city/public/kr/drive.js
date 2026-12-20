@@ -4,6 +4,7 @@
 // drives and the car parks (never into a house, a park or onto a pavement), and stops short of other cars; the city
 // traffic sees it too and waits behind it (life.solid, kr/traffic.js). "Припарковаться" leaves it where it stands, for
 // everybody: the position goes to the server with the presence reports (mode 'car').
+import { bodyPhysics } from './physics.js';
 import { getTile, tilesIn } from './data.js';
 import { project, controllersOf, carLight } from './traffic.js';
 import { pointInRing } from './draw.js';
@@ -62,6 +63,7 @@ export function parkSpot(x, y, R = 45, offMain = false) { // offMain: not on a t
   return null;
 }
 
+const CAR_PHYS = { steer: false, kind: 'car', len: 4.4 };
 export class Car {
   // c: { n, model, col, x, y, dx, dy }
   constructor(c) {
@@ -72,7 +74,8 @@ export class Car {
   }
   sync() { this.dx = Math.cos(this.h); this.dy = Math.sin(this.h); }
   // joy: { x, y } in screen terms (the world's x and y: the projection only squashes the height), or null
-  step(dt, joy, others) {
+  step(dt, joy, others) { const ok = this.drive(dt, joy, others); bodyPhysics(this, dt, CAR_PHYS); return ok; } // the body on its springs (kr/physics.js)
+  drive(dt, joy, others) {
     let want = 0, turn = 0;
     const m = joy ? Math.min(1, Math.hypot(joy.x, joy.y)) : 0;
     const st = streetAt(this.x, this.y); this.lim = st && st.main ? VMAX : st && st.cls === 'res' ? VMAX * 0.75 : VYARD; // the yard drives and car parks: 20 km/h
