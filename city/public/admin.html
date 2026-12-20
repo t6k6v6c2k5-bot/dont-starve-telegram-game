@@ -62,6 +62,11 @@ canvas{width:100%;display:block}h3{margin:16px 0 6px;font-size:14px;color:var(--
   <div class="row"><label><input type="checkbox" id="bb" checked> кнопка «Открыть город»</label><span style="flex:1"></span><button id="bdry">Сколько получат?</button><button class="pri" id="bsend">Отправить</button></div>
   <div id="bres" class="mu"></div></div>
 </section>
+<section data-t="Автопробег">
+  <div class="card"><p class="mu">Новогодний автопробег: колонна собирается у Козака Рога (20 с), едет с полицией спереди и сзади до 44 квартала (~31 мин). Видят все игроки одновременно.</p>
+  <div class="row"><label>Машин участников <input id="cvN" type="number" min="4" max="60" value="30" style="width:80px"></label><span style="flex:1"></span><button class="pri" id="cvGo">🎄 Запустить</button><button class="bad" id="cvStop">Завершить</button></div>
+  <div class="row"><b id="cvSt">…</b><span style="flex:1"></span><a id="cvOpen" href="/?x=14560&amp;y=23700&amp;z=3" target="_blank" style="color:var(--ac)">Открыть город у Козака Рога ↗</a></div></div>
+</section>
 <section data-t="SQL">
   <div class="card"><textarea id="sq">SELECT name, joined_at FROM players ORDER BY joined_at DESC LIMIT 20</textarea>
   <div class="row"><select id="sqp"><option value="">— шаблоны —</option></select><label><input type="checkbox" id="sqw"> запись</label><span style="flex:1"></span><button class="pri" id="sgo">Выполнить ⌘↵</button></div>
@@ -234,6 +239,19 @@ $('#sPurge').onclick = () => sys('adm/purge', 'Кэш сброшен');
 $('#sEco').onclick = () => sys('admin/economy', 'Экономика посчитана');
 $('#sTg').onclick = () => sys('admin/tg-setup', 'Бот настроен');
 load['Система'] = async () => { const ev = await api('adm/events'); $('#ev').innerHTML = ev.map(e => `<span class="mu">${dt(e.ts)}</span> ${esc(e.text)}`).join('<br>') || '<span class="mu">пусто</span>'; };
+
+// ---- convoy (the New Year motor rally)
+const ask = q => TG && TG.isVersionAtLeast && TG.isVersionAtLeast('6.2') ? new Promise(r => TG.showConfirm(q, r)) : Promise.resolve(confirm(q));
+let cvT = 0;
+const cvShow = r => {
+  if (!r.start) { $('#cvSt').textContent = 'Не идёт'; return; }
+  const e = (r.now - r.start) / 1000, m = Math.floor(Math.abs(e) / 60), sec = Math.floor(Math.abs(e) % 60);
+  $('#cvSt').textContent = r.stop ? 'Завершён, колонна исчезает' : e < 0 ? 'Старт через ' + Math.ceil(-e) + ' с' : e < 20 ? 'Сбор у Козака Рога · ' + r.n + ' машин' : 'В пути ' + m + ':' + String(sec).padStart(2, '0') + ' · ' + r.n + ' машин';
+};
+const cvLoad = async () => cvShow(await api('adm/convoy'));
+$('#cvGo').onclick = async () => { const n = Math.max(4, Math.min(60, +$('#cvN').value || 30)); $('#cvN').value = n; if (!await ask('Запустить автопробег на ' + n + ' машин? Его увидят все игроки.')) return; cvShow(await api('adm/convoy', { act: 'start', n })); toast('Автопробег запущен'); };
+$('#cvStop').onclick = async () => { cvShow(await api('adm/convoy', { act: 'stop' })); toast('Автопробег завершён'); };
+load['Автопробег'] = () => { cvLoad(); clearInterval(cvT); cvT = setInterval(() => { if ($('section.on')?.dataset.t === 'Автопробег' && !document.hidden) cvLoad().catch(() => {}); else clearInterval(cvT); }, 3000); };
 
 addEventListener('hashchange', () => { const i = +location.hash.slice(1) || 0; if (!secs[i].classList.contains('on')) tab(i); });
 if (TG) { TG.ready(); TG.expand(); }

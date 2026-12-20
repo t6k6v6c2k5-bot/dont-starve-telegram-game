@@ -247,7 +247,8 @@ export function stepCars(life, dt, inV) {
   for (const c of cars) if (c.bz && c.bz.jk) addTo(occ, c.bz.jk, c);
   const waitPrev = life._jwait || new Map(), waitNext = new Map(); life._jwait = waitNext; // cars waiting at a junction mouth
   for (const c of cars) { c.jw0 = c.jwait || 0; if (c.v === undefined) c.v = c.sp; }
-  const solid = life.solid && life.solid.length ? cars.concat(life.solid) : cars; // waiting times as of the frame start: the priority order between two waiting cars must not flip mid-frame
+  const cv = life.convoy && life.convoy.solid; // the New Year rally's column (kr/convoy.js) is in everyone's way too
+  const solid = (life.solid && life.solid.length) || cv ? cars.concat(life.solid || [], cv || []) : cars; // waiting times as of the frame start: the priority order between two waiting cars must not flip mid-frame
   for (const c of cars) {
     const hx = c.dx ?? 1, hy = c.dy ?? 0, ang = Math.atan2(hy, hx);
     let v0 = c.sp, halt = !!c.hold;
@@ -263,6 +264,13 @@ export function stepCars(life, dt, inV) {
       if (s < 1.2 || (dv > 0 && dv * dv / (2 * gap) > B_MAX)) emerg = true;
     };
     const standAt = g => obstacle(g + IDM_S0 - 0.4, c.v);
+    c.cvWait = false;
+    if (life.convoy) { // the rally: the police hold the way across its path; in its lane ahead of it, move over or turn off
+      const g = life.convoy.gate(c);
+      if (g === -2) { c.fade = (c.fade ?? 1) - dt / 0.35; if (c.fade <= 0) { c.gone = true; continue; } }
+      else if (g === -1) { if (lanesOf(c.r) >= 2 && !c.bz && (c.laneK | 0) !== 0) { c.laneK = 0; c.laneT = laneOffset(c.r, 0); } else if (lanesOf(c.r) >= 2 && !c.bz) { /* already moving over */ } else { c.fade = (c.fade ?? 1) - dt / 1.2; if (c.fade <= 0) { c.gone = true; continue; } } }
+      else if (g != null) { standAt(g); c.cvWait = true; }
+    }
     c.latV = 0;
     if (c.laneT !== undefined) { const dl = (c.laneT - c.lane) * Math.min(1, dt * 1.2); c.lane += dl; c.latV = dl / Math.max(dt, 1e-3); } // pulling over to the kerb / back out
     if (c.stopBehind) { // the patrol pulls in 7 m behind the car it stopped, never past it
@@ -378,7 +386,7 @@ export function stepCars(life, dt, inV) {
     for (const bd of bumpsOf(c.r)) { const ahead = (bd - c.d) * c.dirn; if (ahead > -2 && ahead < 14) v0 = Math.min(v0, 2.2 + Math.max(0, ahead - 3) * 0.5); } // over the speed bump at a crawl
     if (c.bz) v0 = Math.min(v0, c.bz.vmax);
     else if (J && !isRing(c.r)) v0 = Math.min(v0, 6.5 + toEnd * 0.3);
-    c.stuck = c.v < 0.3 && !c.hold && !(c.dwell > 0) && !(c.stopBehind && c.stopBehind.hold) ? (c.stuck || 0) + dt : 0;
+    c.stuck = c.v < 0.3 && !c.hold && !c.cvWait && !(c.dwell > 0) && !(c.stopBehind && c.stopBehind.hold) ? (c.stuck || 0) + dt : 0;
     if (c.stuck > 45 && !inV(c.x, c.y, 5) && !c.pin) { c.gone = true; continue; } // a jam nobody sees clears itself
     if (c.stuck > 30 && c.pin) c.jwait = Math.max(c.jwait || 0, 30); // a vehicle a player rides (kr/transit.js) never vanishes: it pushes through
     else if (c.stuck > 30) { c.fade = (c.fade ?? 1) - dt / 1.5; if (c.fade <= 0) { c.gone = true; continue; } } // a deadlock on screen: the car turns off into a yard
@@ -639,6 +647,7 @@ export function stepCrossers(life, dt, v, z) {
       let go;
       if (w.ctrl) go = pedLight(w.ctrl, w.roadAng, now) === 'g';
       else go = !life.cars.some(c => { const ex = w.cr.x - c.x, ey = w.cr.y - c.y, d = Math.hypot(ex, ey); if (d < 18 && c.stuck > 6) c.zgo = now + 8; return d < 22 && (ex * c.dx + ey * c.dy) > 2 && (c.v > 1 || (d < 18 && c.zgo > now)); }); // a car that has waited at the zebra a while gets its turn (8 s to pull away)
+      if (go && life.convoy && life.convoy.near(w.cr.x, w.cr.y)) go = false; // the police keep people on the pavement while the rally goes by
       if (go) { w.state = 'cross'; w.dx = (w.ex - w.x); w.dy = (w.ey - w.y); }
     } else if (w.state === 'done') { // join the people on the pavement on the other side
       const q = project(w.road.pts, w.x, w.y), p0 = pointAt(w.road.pts, q.d);

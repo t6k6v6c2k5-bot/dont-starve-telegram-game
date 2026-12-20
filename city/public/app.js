@@ -39,6 +39,7 @@ import { parkSpot } from './kr/drive.js';
 import { short } from './kr/cards.js';
 import { kyivOffset } from './kr/schedule.js';
 import { Routine, drawBag, drawDog, poisFor, kyivHourNow } from './kr/routine.js';
+import { Convoy } from './kr/convoy.js'; // the New Year motor rally, started from the admin panel
 import { Control } from './kr/control.js'; // walk your own character, ride the trolleybuses
 import { loadWeather, WEATHER, weatherLabel, onWeather } from './kr/weather.js';
 import { initSound, updateSound, setMuted, isMuted } from './kr/sound.js';
@@ -163,6 +164,7 @@ canvas.addEventListener('pointermove', e => {
   if (pointers.size === 1 && !pinchStart) {
     cam.x -= (e.clientX - p.x) / cam.z; cam.y -= (e.clientY - p.y) / cam.z; dragMoved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y);
     if (watching && dragMoved > 24) stopWatch();
+    if (dragMoved > 24) convoy.stopFollow();
     const now = performance.now(), dt = Math.max(1, now - vel.t), a = Math.min(1, dt / 60); // px/ms, smoothed over ~60 ms
     vel.x = vel.x * (1 - a) + (e.clientX - p.x) / dt * a; vel.y = vel.y * (1 - a) + (e.clientY - p.y) / dt * a; vel.t = now;
   }
@@ -776,6 +778,7 @@ function frame(now) {
   // ---- living layer
   { const hr = kyivHour(); life.density = hr < 5 ? 0.3 : hr < 6.5 ? 0.55 : hr < 9.5 ? 1.35 : hr < 16.5 ? 1 : hr < 19.5 ? 1.35 : hr < 22 ? 0.85 : 0.5;
     life.walkDensity = (hr < 5 ? 0.2 : hr < 6.5 ? 0.45 : hr < 22 ? 1 : hr < 23.5 ? 0.6 : 0.3) * (WEATHER.rainRate > 0.5 ? 0.55 : WEATHER.t <= -12 ? 0.6 : 1); } // and on foot: few at night, fewer in a downpour or a hard frost // rush hours and the empty night streets
+  convoy.step(dt, life); // before the traffic: it yields to the column (kr/traffic.js)
   life.update(dt, v, z, now);
   control.update(dt, time, v, z);
   const items = [], lampsVis = [], smokeSrc = [], winLights = [], cutaways = [];
@@ -838,6 +841,7 @@ function frame(now) {
   for (const w of life.walkers) if (inV(w.x, w.y, 10)) items.push({ y: w.y, w }); // off-screen people cost draw calls for nothing
   for (const w of life.crossers) if (inV(w.x, w.y, 10)) items.push({ y: w.y, w });
   for (const o of life.officers || []) if (inV(o.x, o.y, 10)) items.push({ y: o.y, cop: o });
+  convoy.items(items, inV, night, time);
   for (const c of life.cars) if (inV(c.x, c.y, 10)) { items.push({ y: c.y, car: c }); if (z >= 3 && c.dwell > 0) for (const o of c.type === 'truck' ? crewItems(c, time) : riderItems(c, time)) items.push(o); }
   if (z >= 3) for (const o of dogItems(life, time)) items.push(o);
   ambientStep(life, dt, v, z, night, time, tilesV); ambientItems(items, life, v, z, night, time, tilesV); // yard scenes, tracks, steam (kr/ambient.js)
@@ -972,6 +976,7 @@ function frame(now) {
       ctx.globalAlpha = 1;
     }
     for (const c of life.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
+    if (convoy.active) for (const c of convoy.cars) if (inV(c.x, c.y, 10)) drawCarLights(ctx, c);
     if (control.lit) for (const c of control.lit) drawCarLights(ctx, c);
     drawIndustryLights(ctx, life, night, time, inV);
     drawAmbientNight(ctx, life, night, time, inV); ctx.globalCompositeOperation = 'lighter';
@@ -1241,6 +1246,7 @@ async function api(path, body = {}) {
   } catch (e) { return { ok: false, status: 0, d: {} }; }
 }
 const routine = new Routine();
+const convoy = new Convoy({ cam, fly: (x, y, z) => flyTo(x, y, z, 1600) });
 const social = new Social({ api, me: () => me, inTg, mine: openMine, find: n => byName.get(('tg:' + n).toLowerCase()), select: n => select('tg:' + n, true), toast, buzz, card: () => $('card').hidden ? null : selected });
 const DEMO_LIFE = params.has('demo_life'); // canned chat + two hangouts near the camera, for screenshots outside Telegram
 const chat = new Chat({ syncBack, api, me: () => me, inTg, toast, buzz, select: n => select('tg:' + n, true), demo: DEMO_LIFE });
@@ -1629,6 +1635,6 @@ if (!BAKE && !VIDEO && !TIMELAPSE) { // the splash stays up while the city round
 } else $('loading').remove();
 scheduleFrame();
 onAppVisibility(() => { homeScene.visible(appVisible()); if (appVisible()) { last = performance.now(); scheduleFrame(); } });
-window.__city = { state: () => state, select, tap: onTap, flyTo, cam, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts, control, homeScene, shopScene, visit, phone };
+window.__city = { state: () => state, select, tap: onTap, flyTo, cam, convoy, bakeTile, meta, renderReady, pending: () => frame.missing ? 1 : 0, fps: () => fps, life, social, routine, chat, hangouts, control, homeScene, shopScene, visit, phone };
 // inside Telegram an ordinary link opens a webview over the app; openLink hands Instagram to the system
 $('card-ig').addEventListener('click', e => { if (tg && tg.initData && tg.openLink) { e.preventDefault(); tg.openLink($('card-ig').href); } });

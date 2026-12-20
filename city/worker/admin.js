@@ -121,6 +121,28 @@ async function sql(request, env, H) {
   } catch (e) { return H.json({ error: String(e && e.message || e) }, 400); }
 }
 
+// the New Year motor rally (public/kr/convoy.js): one row, the latest start; every page plays it from that time
+let convoyReady = null;
+const ensureConvoy = db => convoyReady || (convoyReady = db.prepare('CREATE TABLE IF NOT EXISTS convoy (id INTEGER PRIMARY KEY, start INTEGER NOT NULL, n INTEGER NOT NULL, seed INTEGER NOT NULL, stop INTEGER)').run().catch(e => { convoyReady = null; throw e; }));
+export async function convoyState(env) {
+  await ensureConvoy(env.DB);
+  const r = await env.DB.prepare('SELECT start, n, seed, stop FROM convoy WHERE id = 1').first();
+  const now = Date.now();
+  if (!r || now - r.start > 3 * 3600e3 || (r.stop && now - r.stop > 15e3)) return { start: null, now };
+  return { ...r, now };
+}
+async function convoyAct(request, env, H) {
+  const b = await request.json().catch(() => null) || {};
+  await ensureConvoy(env.DB);
+  if (b.act === 'start') {
+    const n = Math.max(4, Math.min(60, Math.round(+b.n || 30))), start = Date.now() + 2000, seed = (Math.random() * 1e9) | 0;
+    await env.DB.prepare('INSERT INTO convoy (id, start, n, seed, stop) VALUES (1, ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET start = excluded.start, n = excluded.n, seed = excluded.seed, stop = NULL').bind(start, n, seed).run();
+    return H.json(await convoyState(env));
+  }
+  if (b.act === 'stop') { await env.DB.prepare('UPDATE convoy SET stop = ? WHERE id = 1 AND stop IS NULL').bind(Date.now()).run(); return H.json(await convoyState(env)); }
+  return H.json({ error: 'bad act' }, 400);
+}
+
 export async function admRoute(request, env, ctx, url, H) {
   if (!(await isAdmin(request, env, H))) return H.json({ error: 'unauthorized' }, 401);
   const p = url.pathname.slice('/api/adm/'.length), M = request.method;
@@ -137,6 +159,8 @@ export async function admRoute(request, env, ctx, url, H) {
   }
   if (p === 'broadcast' && M === 'POST') return broadcast(request, env, H);
   if (p === 'sql' && M === 'POST') return sql(request, env, H);
+  if (p === 'convoy' && M === 'POST') return convoyAct(request, env, H);
+  if (p === 'convoy' && M === 'GET') return H.json(await convoyState(env));
   if (p === 'purge' && M === 'POST') { await caches.default.delete(new Request(url.origin + '/api/state')); return H.json({ ok: true }); }
   if (p === 'events' && M === 'GET') return H.json(await all(env.DB, 'SELECT id, ts, text FROM events ORDER BY id DESC LIMIT 100'));
   return H.json({ error: 'not found' }, 404);

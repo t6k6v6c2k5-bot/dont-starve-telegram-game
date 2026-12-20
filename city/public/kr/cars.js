@@ -243,6 +243,17 @@ export function drawLightBar(ctx, c, now, d) {
   });
 }
 // what Kryvyi Rih drives: lots of Lanos and Zhiguli, Logans and Octavias, an old Passat estate, a Niva, a Tavria, a crossover
+// the roof of a model for things carried on it (kr/convoy.js): its front and rear ends along the car, half width, height;
+// the belt line (bottom of the side windows) and the body's widest half width
+const roofs = new Map();
+export function roofOf(model) {
+  let r = roofs.get(model); if (r) return r;
+  const st = (MODELS[model] || MODELS.lanos).st, ix = st.map((s, i) => s[10] === 'r' ? i : -1).filter(i => i >= 0);
+  const rs = ix.length ? [...ix, Math.min(st.length - 1, ix[ix.length - 1] + 1)] : [st.length >> 1];
+  const mid = st[rs[rs.length >> 1]];
+  r = { f: st[rs[0]][0], r: st[rs[rs.length - 1]][0], w: Math.min(...rs.map(i => st[i][7])), z: Math.max(...rs.map(i => st[i][8])), belt: mid[6], bw: mid[5], side: Math.max(...st.map(s => s[3])), front: st[0][0], back: st[st.length - 1][0] };
+  roofs.set(model, r); return r;
+}
 export const CAR_MODELS = ['lanos', 'aveo', 'vaz', 'prius', 'lanos', 'vaz', 'octavia', 'passat', 'logan', 'tucson', 'niva', 'tavria', 'lanos', 'logan', 'octavia', 'aveo'];
 export const MODEL_DIMS = { prius: [4.48, 0.87], lanos: [4.24, 0.84], aveo: [3.92, 0.84], vaz: [4.15, 0.84],
   octavia: [4.57, 0.885], passat: [4.68, 0.87], logan: [4.25, 0.87], tucson: [4.33, 0.915], niva: [3.74, 0.84], tavria: [3.71, 0.775] };

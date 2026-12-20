@@ -57,6 +57,7 @@ export function shadowOf(ctx, c, len, w) {
 // which way the car is turning: +1 right, -1 left, 0 straight on. On the junction curve (c.bz), or about to take
 // the one it has planned (c.jplan) when close to the mouth; the sign of the heading change along the curve.
 export function turnSide(c) {
+  if (c.blink !== undefined) return c.blink; // set by its driver (kr/convoy.js): 1 right, -1 left, 2 the hazard lights
   const b = c.bz || (c.jplan && c.jplan.bz); if (!b || !b.p) return 0;
   const p = b.p, ax = p[2] - p[0], ay = p[3] - p[1], bx = p[6] - p[4], by = p[7] - p[5];
   const La = Math.hypot(ax, ay), Lb = Math.hypot(bx, by); if (!La || !Lb) return 0;
@@ -67,7 +68,7 @@ export function turnSide(c) {
 function indicators(ctx, c, len, w, z, now) {
   const ts = turnSide(c); if (!ts || Math.floor(now * 3 + ((c.seed | 0) % 5) * 0.2) % 2) return;
   ctx.fillStyle = '#ffb21e';
-  for (const a of [len / 2 - 0.05, -len / 2 + 0.05]) { const p = S(G(c, a, ts * w), z); ctx.fillRect(p[0] - 0.13, p[1] - 0.09, 0.26, 0.18); }
+  for (const sd of ts === 2 ? [1, -1] : [ts]) for (const a of [len / 2 - 0.05, -len / 2 + 0.05]) { const p = S(G(c, a, sd * w), z); ctx.fillRect(p[0] - 0.13, p[1] - 0.09, 0.26, 0.18); }
 }
 function lamps(ctx, c, len, w, zf, night, braking) {
   const fr = (c.dy > -0.2), bk = (c.dy < 0.2); // front lamps face down-screen when heading south, etc.
@@ -193,7 +194,7 @@ export function drawVehicle(ctx, c, night, now = performance.now() / 1000) {
     ctx.drawImage(sp.cv, c.x + sp.X0, c.y + sp.Y0, sp.w, sp.h);
   }
   // live: lamps at night and the brake lights, the light bar
-  const braking = c.v !== undefined && c.v < 2 && c.sp > 0;
+  const braking = c.brake !== undefined ? c.brake : c.v !== undefined && c.v < 2 && c.sp > 0;
   if (night > 0.3 || braking) {
     const fr = c.dy > 0.02, bk = c.dy < -0.02;
     for (const b of [-W * 0.62, W * 0.62]) {

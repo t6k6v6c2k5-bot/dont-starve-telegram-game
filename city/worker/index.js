@@ -12,7 +12,7 @@ import { flatRoute, salary } from './flat.js';
 import { visitRoute } from './visit.js'; // going to see another player at home
 import { lifeRoute, lifeCallback, lifeCron, ensureLife } from './chat.js'; // chat, hangouts, needs
 import { lookJson } from './avatar.js';
-import { admRoute } from './admin.js'; // the admin panel (public/admin.html)
+import { admRoute, convoyState } from './admin.js'; // the admin panel (public/admin.html)
 
 const JOBS = {
   townhall: { title: 'Работник горсовета', salary: 15, unlock: 0 },
@@ -651,6 +651,7 @@ export default {
       if ((url.pathname.startsWith('/api/flat/') || url.pathname.startsWith('/api/car/')) && request.method === 'POST') { await ensurePlayers(env.DB); return await flatRoute(request, env, url.pathname, LIFE_H); }
       if (url.pathname.startsWith('/api/visit/') && request.method === 'POST') { await ensurePlayers(env.DB); await ensureSocial(env.DB); await ensurePresence(env.DB); await ensureLife(env.DB); return await visitRoute(request, env, ctx, url.pathname, LIFE_H); }
       if (url.pathname.startsWith('/api/chat/') || url.pathname.startsWith('/api/hangout/') || url.pathname === '/api/life/pulse') { await ensurePlayers(env.DB); await ensureSocial(env.DB); return await lifeRoute(request, env, ctx, url, LIFE_H); } // worker/chat.js
+      if (url.pathname === '/api/convoy' && request.method === 'GET') return json(await convoyState(env), 200, { 'cache-control': 'no-store' }); // the New Year rally (public/kr/convoy.js)
       if (url.pathname.startsWith('/api/adm/')) { await ensurePlayers(env.DB); await ensureSocial(env.DB); await ensurePresence(env.DB); return await admRoute(request, env, ctx, url, { ...LIFE_H, authorized }); }
       if (url.pathname === '/api/config' && request.method === 'GET') return json({ tg: !!(env.BOT_TOKEN && env.TG_CHANNEL), channel: channelUrl(env), bot: env.BOT_NAME || null });
       if (url.pathname === '/tg/webhook' && request.method === 'POST') return await webhook(request, env, ctx);
