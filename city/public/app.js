@@ -1445,7 +1445,7 @@ function errText(d) {
 async function saveMe(home) {
   const r = await api('/api/me/save', { name: draft.name, look: draft.look, ...(home ? { home } : {}) });
   if (!r.ok) { if (r.d.error === 'not a member') { me.member = false; } return r; }
-  me.player = r.d.player; updateMeBtn(); if (!social.data) social.start(); syncPois();
+  me.player = r.d.player; updateMeBtn(); if (!social.data) social.start(); if (!VIDEO && !TIMELAPSE) hangouts.start(); syncPois();
   await loadState();
   return r;
 }

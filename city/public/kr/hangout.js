@@ -159,15 +159,16 @@ export class Hangouts {
   }
   find(n) { return this.o.find(n) || this.demoRes.get(String(n).toLowerCase()) || null; }
   isMe(r) { const p = this.o.me().player; return !!(r && r.tg && ((p && r.n.toLowerCase() === p.name.toLowerCase()) || (this.o.demo && r.me))); }
-  start() {
-    this.pulse(); setInterval(() => { if (appVisible()) this.pulse(); }, 60e3);
-    if (this.o.inTg() && this.o.me().player) {
-      this.refresh(); setInterval(() => { if (appVisible()) this.refresh(); }, 30e3);
+  start() { // again once the character is created (app.js saveMe): the polling below needs a player
+    const first = !this.started; this.started = true;
+    if (first) { this.pulse(); setInterval(() => { if (appVisible()) this.pulse(); }, 60e3); }
+    if (!this.polling && this.o.inTg() && this.o.me().player) {
+      this.polling = true; this.refresh(); setInterval(() => { if (appVisible()) this.refresh(); }, 30e3);
       onAppVisibility(() => { if (appVisible()) this.refresh(); });
       const hg = new URLSearchParams(location.search).get('hg');
       if (hg) setTimeout(() => this.o.select(this.o.me().player.name), 1200);
     }
-    if (this.o.demo) this.demo();
+    if (first && this.o.demo) this.demo();
   }
   async pulse() {
     if (this.o.demo || (this.o.live && !this.o.live())) return;
