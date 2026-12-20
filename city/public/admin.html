@@ -6,7 +6,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{--bg:#14161b;--pn:#1d2027;--ln:#2c313b;--tx:#e6e8ec;--mu:#8b93a1;--ac:#f0b429;--ok:#4cc38a;--bad:#ef5d5d;--bl:#5b9cf5}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+nav{display:flex;gap:4px}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 header{position:sticky;top:0;z-index:5;background:#101216;border-bottom:1px solid var(--ln);display:flex;gap:4px;align-items:center;padding:8px 10px;overflow-x:auto}
 header b{color:var(--ac);margin-right:8px;white-space:nowrap}
 nav button,button{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer;white-space:nowrap}
@@ -93,7 +93,7 @@ async function api(path, body, method) {
 }
 const ago = ts => { if (!ts) return '—'; const s = (Date.now() - ts) / 1000; return s < 90 ? 'сейчас' : s < 3600 ? Math.round(s / 60) + ' мин' : s < 86400 ? Math.round(s / 3600) + ' ч' : Math.round(s / 86400) + ' дн'; };
 const dt = ts => ts ? new Date(ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
-const homeTxt = h => h ? `${esc(h.street || '?')}, ${h.floor} эт.${h.district ? ' · ' + esc(h.district) : ''}` : '<span class="mu">без дома</span>';
+const homeTxt = h => h ? `${h.street ? esc(h.street) + ', ' : ''}${h.floor} эт.${h.district ? ' · ' + esc(h.district) : ''}` : '<span class="mu">без дома</span>';
 
 // ---- login and tabs
 function showLogin(e) { $('#app').hidden = true; $('#login').hidden = false; $('#lerr').textContent = e || ''; }
@@ -235,6 +235,7 @@ $('#sEco').onclick = () => sys('admin/economy', 'Экономика посчит
 $('#sTg').onclick = () => sys('admin/tg-setup', 'Бот настроен');
 load['Система'] = async () => { const ev = await api('adm/events'); $('#ev').innerHTML = ev.map(e => `<span class="mu">${dt(e.ts)}</span> ${esc(e.text)}`).join('<br>') || '<span class="mu">пусто</span>'; };
 
+addEventListener('hashchange', () => { const i = +location.hash.slice(1) || 0; if (!secs[i].classList.contains('on')) tab(i); });
 if (TG) { TG.ready(); TG.expand(); }
 tok || init ? start() : showLogin();
 </script>

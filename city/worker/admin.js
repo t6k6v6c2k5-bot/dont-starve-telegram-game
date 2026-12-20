@@ -24,7 +24,7 @@ async function stats(env) {
       (SELECT count(*) FROM presence WHERE ts > ?2) dau, (SELECT count(*) FROM presence WHERE ts > ?3) wau,
       (SELECT COALESCE(sum(coins),0) FROM wallets) coins, (SELECT count(*) FROM cars) cars,
       (SELECT count(*) FROM chat_messages) msgs, (SELECT count(DISTINCT msg_id) FROM chat_reports r JOIN chat_messages m ON m.id = r.msg_id WHERE m.hidden = 0) reports,
-      (SELECT count(*) FROM visits) visits, (SELECT count(*) FROM hangouts) hangouts, (SELECT count(*) FROM social_prefs WHERE bot_ok = 1 AND mute = 0) reachable`,
+      (SELECT count(*) FROM visits) visits, (SELECT count(*) FROM hangouts) hangouts, (SELECT count(*) FROM social_prefs s JOIN players p ON p.tg_id = s.tg_id WHERE p.active = 1 AND s.bot_ok = 1 AND s.mute = 0) reachable`,
       now - 120e3, now - DAY, now - 7 * DAY),
     all(db, 'SELECT joined_at ts FROM players WHERE joined_at > ?', d30),
     all(db, 'SELECT ts FROM chat_messages WHERE ts > ?', d30),
