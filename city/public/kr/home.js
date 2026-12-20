@@ -56,7 +56,7 @@ export class HomeScene {
     if (!home || this.isOpen()) return false;
     this.build(); this.opt = opt; this.home = home; this.figs = new Map(); this.items = []; this.view = {}; this.nextInfo = 0;
     const id = home.ti + '_' + home.tj + ':' + home.bi, f = (home.floor | 0) + 1, lv = home.levels | 0, owner = opt.owner || (this.o.who ? this.o.who() : '');
-    const { seed, opts } = this.base = flatBase(home, owner, opt.month || this.o.kyiv().getUTCMonth() + 1);
+    const { seed, opts } = this.base = flatBase(home, owner, opt.month || this.o.kyiv().getUTCMonth() + 1, opt.patch);
     this.flat = () => {
       const p = flatPlan(seed, opts);
       return (opt.patch && applyPatch(p, opt.patch)) || p;

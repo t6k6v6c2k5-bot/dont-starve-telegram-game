@@ -12,7 +12,7 @@ function verify(p) {
   const cell=(x,y)=>x>=0 && y>=0 && x<w && y<h?y*w+x:-1
   const area=new Int16Array(w*h).fill(-1), blocked=new Set(), openings=new Set()
   for(const r of rooms) {
-    if(r.kind==='kitchen') assert.ok(r.w*r.h>=40 && r.w*r.h<=72) // 10-18 m²: room for a table and guests
+    if(r.kind==='kitchen') assert.ok(r.w*r.h>=20 && r.w*r.h<=36) // 5-9 m², four cells per square metre
     for(let y=r.y;y<r.y+r.h;y++) for(let x=r.x;x<r.x+r.w;x++) {
       const i=cell(x,y)
       assert.equal(area[i],-1)
@@ -74,15 +74,73 @@ function verify(p) {
   }
   assert.ok(validatePatch(p,{}))
 }
-const series=['khrushchevka','panel9','stalinka','private']
+// Check generated furniture separately: owners may legally move it afterwards.
+function furnished(p,opts) {
+  const {w,rooms,items,windows,doors}=p, grid=walkGrid(p)
+  const at=(x,y)=>rooms.find(r=>x>=r.x && y>=r.y && x<r.x+r.w && y<r.y+r.h)
+  const here=(r,x,y)=>at(x,y)===r && grid[y*w+x]
+  const inRoom=(r,code)=>items.some(([c,x,y])=>c===code && at(x,y)===r)
+  const wet=rooms.find(r=>r.kind==='bath')
+  const toilet=rooms.find(r=>r.kind==='toilet')
+  const small=['khrushchevka','private'].includes(opts.series)
+  assert.equal(!!toilet,!small)
+  assert.ok(inRoom(toilet||wet,'wc') && inRoom(wet,'bath') && inRoom(wet,'sink'))
+  for(const kind of ['hall','corridor','pantry','kitchen','living'])
+    assert.equal(rooms.filter(r=>r.kind===kind).length,1)
+  assert.equal(doors[0][2],'S')
+  assert.equal(at(...doors[0]).kind,'hall')
+  const links=[]
+  for(const [i,[x,y,d]] of doors.entries()) {
+    const [dx,dy]=directions['NESW'.indexOf(d)]
+    const r=at(x,y), s=at(x+dx,y+dy)
+    assert.equal(!!s,i!==0)
+    if(s) links.push([r.kind,s.kind].sort().join('/'))
+  }
+  assert.equal(links.filter(s=>s==='bedroom/living').length,Number(small && opts.rooms>1))
+  assert.ok(links.includes('corridor/kitchen'))
+  assert.equal(windows.length,opts.rooms+1)
+  for(const r of rooms) {
+    const facade=['kitchen','living','bedroom'].includes(r.kind)
+    assert.equal(windows.filter(([x,y])=>y===0 && at(x,y)===r && at(x+1,y)===r).length,Number(facade))
+    if(r.kind==='kitchen') for(const code of ['fridge','stove','sink','kettle','table','stool']) assert.ok(inRoom(r,code),code)
+    if(r.kind==='bedroom') for(const code of ['bed','closet']) assert.ok(inRoom(r,code),code)
+    if(r.kind==='living') for(const code of ['sofa','tv','lamp','cat']) assert.ok(inRoom(r,code),code)
+  }
+  const [,sx,sy,srot]=items.find(a=>a[0]==='sofa')
+  const [,tx,ty,trot]=items.find(a=>a[0]==='tv')
+  assert.ok(srot===1 && trot===3 && sx<tx || srot===3 && trot===1 && sx>tx)
+  assert.equal(sy+1,ty)
+  for(let x=Math.min(sx+2,tx+1);x<Math.max(sx,tx);x++)
+    for(let y=ty;y<ty+2;y++) assert.ok(here(at(sx,sy),x,y))
+  for(const [code,x,y,rot] of items) {
+    const f=CATALOG[code], r=at(x,y), a=rot%2?f.h:f.w, b=rot%2?f.w:f.h
+    if(code==='rug') assert.ok(!r.y && !y && !rot && r.kind==='living')
+    if(r.y) assert.ok(y-r.y+0.4>=f.height*1.6,code)
+    for(const [u] of windows) if(x<u+2 && x+a>u) assert.ok(y+0.75>=f.height*1.6,code)
+    if(['stove','sink','kettle','wc','washer','closet','unit','desk','books','fridge','tv','sofa','chair','bed'].includes(code)) {
+      assert.ok(rot===0 && y===r.y || rot===1 && x===r.x || rot===3 && x+a===r.x+r.w,code)
+      if(code!=='bed') {
+        for(let i=0;i<(rot?b:a);i++)
+          assert.ok(rot?here(r,rot===1?x+a:x-1,y+i):here(r,x+i,y+b),code)
+      }
+    } else if(f.place==='wall' && a!==b) {
+      assert.ok(a>b?y===r.y || y+b===r.y+r.h:x===r.x || x+a===r.x+r.w,code)
+    }
+    let accessible=false
+    for(let i=0;i<a;i++) accessible ||= here(r,x+i,y-1) || here(r,x+i,y+b)
+    for(let j=0;j<b;j++) accessible ||= here(r,x-1,y+j) || here(r,x+a,y+j)
+    assert.ok(accessible,code+' unreachable in '+r.kind)
+  }
+}
+const series=['khrushchevka','brezhnevka','panel9','stalinka','private','1-464','87','1-КГ']
 for(let i=0;i<1000;i++) {
-  const opts={series:series[i%4],rooms:i%3+1,floor:1+(i>>2)%2,levels:5,month:i%12+1}
+  const opts={series:series[i%series.length],rooms:i%3+1,floor:1+(i>>3)%2,levels:9,month:(i>>3)%12+1}
   const p=flatPlan(i,opts)
   assert.deepEqual(p,flatPlan(i,opts))
   assert.equal(p.rooms.filter(r=>['living','bedroom'].includes(r.kind)).length,opts.rooms)
   assert.equal(p.rooms.some(r=>r.kind==='balcony'),opts.series!=='private' || opts.floor>1)
-  for(const code of ['sofa','fridge','stove','kettle','tv','bath','wc','lamp','cat'])
-    assert.ok(p.items.some(a=>a[0]===code),code+' seed '+i)
+  assert.ok(p.items.some(a=>a[0]==='washer'))
+  try { furnished(p,opts) } catch(e) { console.error('seed',i,opts,p.items); throw e }
   verify(p)
 }
 for(const levels of [5,9]) {

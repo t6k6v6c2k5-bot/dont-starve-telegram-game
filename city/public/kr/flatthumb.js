@@ -14,7 +14,7 @@ export function flatThumb(key, home, owner, look, night, W = 288, H = 144, month
   const nb = Math.round(night * 4), id = key + '|' + nb + '|' + furnVersion() + '|' + W + '|' + month + '|' + (patch ? JSON.stringify(patch) : '') + '|' + [home.ti, home.tj, home.bi, home.floor, home.ent, home.levels].join();
   let c = CACHE.get(id); if (c) return c;
   if (CACHE.size > 40) CACHE.clear();
-  const { seed, opts } = flatBase(home, owner, month), p0 = flatPlan(seed, opts), p = (patch && applyPatch(p0, patch)) || p0; // as furnished
+  const { seed, opts } = flatBase(home, owner, month, patch), p0 = flatPlan(seed, opts), p = (patch && applyPatch(p0, patch)) || p0; // as furnished
   const room = p.rooms.find(r => r.kind === 'living') || p.rooms.find(r => r.kind === 'bedroom') || p.rooms[0];
   const sofa = p.items.find(a => a[0] === 'sofa' && room && a[1] >= room.x && a[1] < room.x + room.w) || null;
   c = document.createElement('canvas'); c.width = W; c.height = H;

@@ -156,7 +156,7 @@ function frontCells(item) {
 }
 // a living room as people set one up: the sofa along one side wall facing the TV on the other, the way between them
 // clear, the armchair beside the sofa looking the same way. Returns the codes placed
-function livingRoom(p,g,r,rng) {
+function livingRoom(p,g,r,rng,legacy=false) {
   if(r.w<5 || r.h<4) return []
   const reserve=(cells,v)=>{ for(const [u,w] of cells) if(inside(r,u,w)) g.reserved[w*p.w+u]=v }
   const ys=[]; for(let y=r.y;y<=r.y+r.h-4;y++) ys.push(y)
@@ -174,14 +174,14 @@ function livingRoom(p,g,r,rng) {
     const placed=['sofa','tv']
     for(const cy of [sy+4,sy-2]) { // the armchair beside the sofa, the same way round
       const ch=['chair',side?r.x+r.w-2:r.x,cy,side?3:1]
-      if(!fits(p,g,ch) || r.y>0 && cy-r.y<1) continue
+      if(!fits(p,g,ch) || (!legacy || r.y>0) && cy-r.y<1) continue
       occupy(p,g,ch,1); if(connected(p,g)) { p.items.push(ch); placed.push('chair'); break } occupy(p,g,ch,0)
     }
     return placed
   }
   return []
 }
-function furnish(p,rng,month) {
+function originalFurnish(p,rng,month) {
   const g=topology(p)
   const choices={
     hall:'shoes hooks mirror', kitchen:'fridge stove kettle sink table',
@@ -192,7 +192,7 @@ function furnish(p,rng,month) {
   }
   for(const r of p.rooms) {
     if(r.kind==='corridor') continue
-    const done=r.kind==='living'?livingRoom(p,g,r,rng):[]
+    const done=r.kind==='living'?livingRoom(p,g,r,rng,true):[]
     for(const code of choices[r.kind].split(' ')) {
       if(done.includes(code)) continue
       if(r.kind==='living' && code==='chair' && done.length) continue // no armchair beside the sofa: none stood in the middle
@@ -254,7 +254,192 @@ function stools(p,g) {
 function room(p,kind,x,y,w,h,floor,wall) {
   p.rooms.push({id:p.rooms.length,kind,x,y,w,h,floor,wall})
 }
-export function flatPlan(seed,{rooms=1,series='khrushchevka',floor=1,levels=floor,month=0}={}) {
+// All three footprints face the wallpapered facade at y=0. Work in half-metres,
+// mirror the whole plan (including the side-facing sprites) for the other hand.
+export function flatPlan(seed,opts={}) {
+  const {rooms=1,series='khrushchevka',floor=1,levels=floor,month=0,layout=2}=opts
+  if(layout===1) return originalPlan(seed,opts)
+  const rng=random(seed), n=Math.max(1,Math.min(3,rooms|0))
+  const tower=['panel9','1-KG','1-КГ'].includes(series)
+  const compact=['khrushchevka','private'].includes(series)
+  const balcony=series!=='private' || Math.min(floor,levels)>1
+  const p={w:0,h:0,rooms:[],doors:[],windows:[],items:[]}
+  const paper=rng(6)
+  function add(kind,x,y,w,h,floor=1,wall=paper) {
+    room(p,kind,x,y,w,h,floor,wall)
+    p.w=Math.max(p.w,x+w)
+    p.h=Math.max(p.h,y+h)
+  }
+  function bedroom(x,w,h) {
+    add('bedroom',x,0,w,h,rng(2),rng(6))
+    p.windows.push([x+w-3,0,'N'])
+  }
+  // In a walk-through flat the far bedroom opens off the living room.
+  // In the later blocks the bedrooms flank the entrance and service rooms.
+  const left=n===3 || n===2 && !compact && !tower ? 5+rng(2) : 0
+  const right=n===3 || n===2 && (compact || tower) ? 5+rng(2) : 0
+  const k=compact || tower?6:7, x=left+k
+  const wide=series==='87' || series==='cheshka' || series==='stalinka'
+  const kh=tower?6:compact || series==='1-464'?4:wide?5:4+rng(2)
+  const w=(tower?9:compact?6:right?8:7)+rng(2)
+  const depth=kh+4, h=depth+3
+  const lh=tower?7:!compact && right?depth:h
+  if(tower) {
+    // 1-KG: cross passage between the kitchen and the two wet rooms.
+    // The entrance is recessed beside a pantry, off the long axis of the flat.
+    add('hall',x,7,w,3)
+    add('corridor',left,6,6,2)
+    add('bath',left,8,4,4,2,4)
+    add('toilet',left+4,8,2,4,2,4)
+    add('pantry',x,10,3,2)
+    p.doors.push([x+4,9,'S'],[x,7,'W'],[left+4,6,'N'],[left+2,8,'N'],[left+5,8,'N'],[x+2,10,'N'],[x+3+rng(3),7,'N'])
+    if(left) { bedroom(0,left,12); p.doors.push([left,6,'W']) }
+    if(right) {
+      bedroom(x+w,right,10)
+      p.doors.push([x+w,8,'W'])
+      add('balcony',x+w,10,right,2,2,4)
+      p.doors.push([x+w+right-2,10,'N'])
+    } else {
+      add('balcony',x+w,1,2,6,2,4)
+      p.doors.push([x+w,6,'W'])
+    }
+  } else {
+    // The kitchen is reached past the bathroom. In 1-464/87 the hall
+    // continues under the living room to reach the third room independently.
+    const split=!compact, through=split && right, hall=left || 2
+    add('hall',hall,depth,x-hall+(through?w:0),3)
+    p.doors.push([x-2,h-1,'S'])
+    add('bath',left,kh,split?3:4,4,2,4)
+    if(split) {
+      add('toilet',left+3,kh,2,4,2,4)
+      p.doors.push([left+4,depth,'N'])
+    }
+    add('corridor',x-2,kh,2,4)
+    p.doors.push([x-2,kh,'N'],[x-2,depth,'N'],[left+(split?1:2),depth,'N'])
+    if(left) {
+      bedroom(0,left,h)
+      p.doors.push([left,depth+1,'W'])
+      add('pantry',0,h,3,2)
+      p.doors.push([2,h,'N'])
+    } else {
+      add('pantry',0,depth,2,3)
+      p.doors.push([2,depth+1,'W'])
+    }
+    p.doors.push(through?[x+2+rng(w-4),depth,'N']:[x,depth+1,'W'])
+    if(right) {
+      bedroom(x+w,right,h-1)
+      p.doors.push([x+w,depth,'W'])
+    }
+    if(balcony) {
+      const bx=through?x+w:x, by=through?h-1:h, bw=through?right:compact?5:w
+      add('balcony',bx,by,bw,2,2,4)
+      p.doors.push([bx+1+rng(bw-2),by,'N'])
+    }
+  }
+  add('kitchen',left,0,k,kh,1,rng(6))
+  add('living',x,0,w,lh,series==='stalinka'?0:rng(2),rng(6))
+  p.windows.push([left+3,0,'N'],[x+1+rng(w-3),0,'N'])
+  furnishPlan(p,rng,month)
+  if(rng(2)) {
+    for(const r of p.rooms) r.x=p.w-r.x-r.w
+    for(const a of p.windows) a[0]=p.w-a[0]-2
+    for(const a of p.doors) {
+      a[0]=p.w-a[0]-1
+      if(a[2]==='W') a[2]='E'
+    }
+    for(const a of p.items) {
+      a[1]=p.w-a[1]-size(a)[0]
+      if(a[3]%2) a[3]=4-a[3]
+    }
+  }
+  return p
+}
+
+function furnishPlan(p,rng,month) {
+  const g=topology(p), split=p.rooms.some(a=>a.kind==='toilet')
+  for(const r of p.rooms) {
+    const {w,h}=r
+    // Keep approaches free for later placements. A door may be used
+    // as an approach, but no piece may split off a pocket of floor.
+    function put(code,u,v,rot=0) {
+      const item=[code,r.x+u,r.y+v,rot], [a,b]=size(item)
+      if(u<0 || v<0 || u+a>w || v+b>h || !fits(p,g,item)) return false
+      const front=FACING.has(code) || code==='wc' || code==='kettle'?frontCells(item):[]
+      if(front.some(([x,y])=>!inside(r,x,y) || g.used[y*p.w+x])) return false
+      const z=CATALOG[code].height*1.6
+      if(r.y && z>v+0.4 || p.windows.some(([x])=>item[1]<x+2 && item[1]+a>x && z>item[2]+0.75)) return false
+      // Leave room for the window frame and keep tall decorations out of
+      // the projected outline of the TV and seats behind them.
+      if(code==='rug' && p.windows.some(([x])=>item[1]<=x+2 && item[1]+a>=x)) return false
+      if(r.kind==='living' && z>1 && v>0)
+        for(let x=item[1];x<item[1]+a;x++) for(let y=item[2]-1;y>item[2]-z;y--)
+          if(g.used[y*p.w+x]) return false
+      occupy(p,g,item,1)
+      if(!connected(p,g)) { occupy(p,g,item,0); return false }
+      for(const [x,y] of front) g.reserved[y*p.w+x]=1
+      p.items.push(item)
+      return true
+    }
+    switch(r.kind) {
+      case 'kitchen':
+        put('stove',0,0)
+        put('sink',2,0)
+        put('fridge',w-1,0)
+        put('kettle',w-1,h-1,3)
+        put('table',0,h-2)
+        put('stool',2,h-2)
+        if(h>4) put('stool',1,h-3)
+        break
+      case 'bath':
+        put('bath',0,1,1)
+        put('sink',w-1,1,3)
+        put(split?'washer':'wc',w-1,3,3)
+        break
+      case 'corridor':
+        if(!split) put('washer',1,2,3)
+        break
+      case 'toilet':
+        put('wc',0,1,1)
+        break
+      case 'pantry':
+        put('trunk',0,h-1)
+        break
+      case 'hall':
+        put('shoes',w-2,h-1) || put('shoes',0,h-1)
+        break
+      case 'bedroom':
+        if(w===5 || rng(2)) put('bed',0,2,1)
+        else put('bed',0,0)
+        if(!put('closet',w-1,6,3)) put('closet',w-1,7,3)
+        put('lamp',w-1,0)
+        if(!put('desk',0,6,1)) put('desk',0,5,1)
+        if(rng(2)) put('weights',w-2,h-2)
+        put('plant',w-1,h-1)
+        break
+      case 'living':
+        livingRoom(p,g,r,rng)
+        for(const it of p.items) if(it[0]==='sofa'||it[0]==='chair'||it[0]==='tv')
+          for(const [x,y] of frontCells(it)) g.reserved[y*p.w+x]=1
+        if(!(rng(2) && (put('unit',0,0) || put('unit',w-5,0))) &&
+           !put('rug',0,0) && !put('rug',w-3,0)) {
+          if(!put('books',0,0)) put('books',w-2,0)
+        }
+        if(!put('lamp',0,0)) put('lamp',w-1,0)
+        if(month===12) {
+          if(!put('tree',w-2,h-2)) put('tree',0,h-2)
+        } else if(!put('ficus',w-1,h-1)) put('ficus',0,h-1)
+        for(let v=h-2;v>=0;v--) if(put('cat',Math.floor(w/2),v)) break
+        break
+      case 'balcony':
+        put('cactus',w-1,h-1)
+        put('plant',0,h-1)
+        break
+    }
+  }
+}
+
+// Frozen for saved edits: both item indices and absolute coordinates belong to this generator.
+function originalPlan(seed,{rooms=1,series='khrushchevka',floor=1,levels=floor,month=0}={}) {
   const rng=random(seed), n=Math.max(1,Math.min(3,rooms|0))
   const small=series==='khrushchevka', grand=series==='stalinka'
   const split=series==='panel9' || grand || (!small && rng(2))
@@ -288,7 +473,7 @@ export function flatPlan(seed,{rooms=1,series='khrushchevka',floor=1,levels=floo
     room(p,'balcony',w-last+2,h,last-2,2,2,4)
     p.doors.push([w-2,h,'N'])
   }
-  furnish(p,rng,month)
+  originalFurnish(p,rng,month)
   return p
 }
 
@@ -311,7 +496,8 @@ const tuple=(a,n)=>Array.isArray(a) && a.length===n
 // Atomic patch. Indices refer to the original items, coordinates are global.
 // {rooms:[{id,wall?,floor?}], remove:[index], move:[[index,x,y,rot]], add:[[code,x,y,rot]]}
 export function applyPatch(p,patch) {
-  if(!keys(patch,['rooms','remove','move','add'])) return null
+  if(!keys(patch,['rooms','remove','move','add','legacy']) ||
+    Object.hasOwn(patch,'legacy') && patch.legacy!==true) return null
   const {rooms=[],remove=[],move=[],add=[]}=patch
   if(![rooms,remove,move,add].every(Array.isArray) || rooms.length>p.rooms.length ||
     remove.length+move.length>p.items.length || add.length>p.w*p.h) return null

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { applyPatch, flatPlan } from '../public/kr/interior.js';
+import { applyPatch, flatPlan, pathIn } from '../public/kr/interior.js';
 import { flatBase, flatCost } from '../public/kr/flatbase.js';
 import { flatRoute, salary } from '../worker/flat.js';
 
@@ -39,6 +39,23 @@ assert.deepEqual(await request('get'), { patch: {}, month: 12, coins: 300 });
 const base = flatBase(home, 'Анна', 12), plan = flatPlan(base.seed, base.opts);
 assert.equal(base.opts.series, 'panel9');
 assert.equal(base.opts.floor, 3);
+assert.equal(base.opts.layout, 2);
+// Real entry points must select every layout and count, including studios.
+for (const [levels, series] of [[5, 'khrushchevka'], [7, 'brezhnevka'], [9, 'panel9']]) {
+  const counts = new Set();
+  for (let bi = 0; bi < 32; bi++) {
+    const { seed, opts } = flatBase({ ...home, bi, levels }, 'Анна', 12);
+    if (opts.series !== series) continue;
+    counts.add(opts.rooms);
+    const p = flatPlan(seed, opts), k = p.rooms.find(r => r.kind === 'kitchen');
+    assert.ok(k.w*k.h >= 20 && k.w*k.h <= 36);
+    assert.equal(p.windows.length, opts.rooms+1);
+    for (const door of p.doors) assert.ok(pathIn(p, p.doors[0], door).length);
+    const [, x, y] = p.items.find(i => i[0] === 'stove');
+    assert.ok(pathIn(p, p.doors[0], [x, y+1]).length);
+  }
+  assert.deepEqual(counts, new Set([1,2,3]));
+}
 const save = (patch, b = base) => request('save', { patch, base: b, price: -500 });
 function place(code, add = []) {
   for (let y = 0; y < plan.h; y++) for (let x = 0; x < plan.w; x++) {
@@ -66,6 +83,8 @@ assert.equal((await save(one, { ...base, opts: { ...base.opts, rooms: 8 } })).er
 const huge = { remove: Array(5000).fill(1) };
 assert.ok(JSON.stringify(huge).length > 8192);
 assert.equal((await save(huge)).error, 'patch');
+assert.equal((await save({ legacy: true })).error, 'patch');
+assert.equal((await save(one, { ...base, opts: { ...base.opts, layout: 1 } })).error, 'base');
 assert.equal((await save(one)).coins, 290);
 assert.equal((await save({})).error, 'too often');
 now += 3000;
@@ -90,5 +109,21 @@ assert.equal(sql.prepare('SELECT count(*) AS n FROM wallets').get().n, 2);
 sql.exec('UPDATE wallets SET coins = 4999');
 await salary(db);
 assert.equal((await request('get')).coins, 5000);
+// Bare patch captured against the previous generator. The moved cat and
+// the purchase at x=33 must survive a visit, an edit and another save.
+const old = { remove: [13], move: [[14,10,0,1]], add: [['cat',33,10,0]], rooms: [{ id: 7, wall: 3 }] };
+sql.prepare('INSERT INTO flats VALUES (2, ?, 12, ?)').run(JSON.stringify(old), now-5000);
+const owner = await request('get', {}, 2), guest = await request('get', { name: 'Борис' });
+assert.deepEqual(guest, { patch: { ...old, legacy: true }, month: 12 });
+assert.deepEqual(owner.patch, guest.patch);
+const savedBase = flatBase(home, 'Борис', owner.month, owner.patch);
+assert.equal(savedBase.opts.layout, 1);
+const original = flatPlan(savedBase.seed, savedBase.opts), edited = applyPatch(original, owner.patch);
+assert.equal(original.items[13][0], 'unit');
+assert.equal(edited.rooms[7].wall, 3);
+assert.deepEqual(edited.items.filter(i => i[0] === 'cat'), [['cat',10,0,1],['cat',33,10,0]]);
+const updated = { ...owner.patch, rooms: [{ id: 7, wall: 2 }] };
+assert.equal((await request('save', { base: savedBase, patch: updated }, 2)).coins, owner.coins-15);
+assert.deepEqual((await request('get', { name: 'Борис' })).patch, updated);
 sql.close();
-console.log('OK flat validation, prices, saves, concurrent refund, guest, month, salary');
+console.log('OK layouts, legacy edits, flat validation, prices, saves, concurrent refund, guest, month, salary');

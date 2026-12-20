@@ -38,13 +38,17 @@ export async function flatRoute(request, env, path, { json, tgUser }) {
   if (dealer) return carDealer(db, me, b, path, now, balance, json);
   const old = await db.prepare('SELECT patch, month, ts FROM flats WHERE tg_id = ?').bind(id).first();
   const month = old?.month ?? new Date(now + kyivOffset(now) * 60000).getUTCMonth() + 1;
-  const patch = old ? JSON.parse(old.patch) : {};
+  // Old rows contain bare patches. Mark them for all clients, including
+  // thumbnails and visits. Only the stored row selects the generator.
+  const stored = old && JSON.parse(old.patch);
+  const patch = !old ? {} : stored.layout === 2 ? stored.patch : { ...stored, legacy: true };
   if (guest) return json({ patch, month });
   if (get) return json({ patch, month, coins: (await balance.first()).coins });
   if (old && now - old.ts < 3000) return json({ error: 'too often', retryAfter: 3000 + old.ts - now }, 429);
-  const data = JSON.stringify(b.patch);
+  if (b.patch?.legacy !== patch.legacy) return json({ error: 'patch' }, 400);
+  const data = JSON.stringify(b.patch, (key, value) => key === 'legacy' ? undefined : value);
   if (!data || new TextEncoder().encode(data).length > 8192) return json({ error: 'patch' }, 400);
-  const { seed, opts } = flatBase(JSON.parse(me.home), me.name, month);
+  const { seed, opts } = flatBase(JSON.parse(me.home), me.name, month, patch);
   if (b.base?.seed !== seed || Object.keys(opts).some(k => b.base.opts?.[k] !== opts[k])) return json({ error: 'base' }, 409);
   const plan = flatPlan(seed, opts);
   if (!applyPatch(plan, b.patch) || b.patch.add?.some(([code]) => code === 'mail' || code === 'radiator')) return json({ error: 'patch' }, 400);
@@ -56,7 +60,7 @@ export async function flatRoute(request, env, path, { json, tgUser }) {
       AND EXISTS (SELECT 1 FROM players WHERE tg_id = ? AND active = 1 AND home = ? AND name = ? COLLATE BINARY)`)
       .bind(cost, now, id, cost, id, old?.ts ?? 0, id, me.home, me.name),
     db.prepare(`INSERT OR REPLACE INTO flats (tg_id, patch, month, ts) SELECT ?, ?, ?, ? WHERE changes() = 1`)
-      .bind(id, data, month, now),
+      .bind(id, patch.legacy ? data : JSON.stringify({ layout: 2, patch: b.patch }), month, now),
     balance,
   ]);
   const coins = result.results[0].coins;
