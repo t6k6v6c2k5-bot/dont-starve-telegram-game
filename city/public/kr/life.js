@@ -2,7 +2,7 @@
 // fireworks, falling snow, and the cut-away flats where residents watch TV on the sofa.
 import { dwellingAt, stepCars, stepCrossers, stepPolice, onCarriageway, lanesOf, laneOffset, project } from './traffic.js';
 import { drawVehicle, drawTramModel, truckKind, G } from './vehicles.js';
-import { stepIndustry, railNext } from './industry.js';
+import { stepIndustry, stepTram } from './industry.js';
 import { hash, pointAt, getTile, tilesIn, liftAt } from './data.js';
 import { K, mkCanvas, prism, rectPts, pick, SPR, drawSpr } from './draw.js';
 import { ASSET_V } from './assetv.js';
@@ -340,14 +340,9 @@ export class Life {
     this.trams = this.trams.filter(t => inV(t.x, t.y, 200));
     if (this.trams.length < wantT) {
       const routes = this.routesNear(v, 'rail');
-      if (routes.length) { const r = routes[R() * routes.length | 0]; this.trams.push({ r, d: R() * r.len, dirn: R() < 0.5 ? 1 : -1, sp: 7 + R() * 3, x: 0, y: 0, dx: 1, dy: 0, col: R() < 0.6 ? 0 : 1 }); }
+      if (routes.length) { const r = routes[R() * routes.length | 0]; this.trams.push({ r, v: 0, d: R() * r.len, dirn: R() < 0.5 ? 1 : -1, sp: 7 + R() * 3, x: 0, y: 0, dx: 1, dy: 0, col: R() < 0.6 ? 0 : 1 }); }
     }
-    for (const t of this.trams) { // along the line from piece to piece; at a terminus loop it turns back
-      t.d += t.dirn * t.sp * dt;
-      if (t.d < 0 || t.d > t.r.len) { const over = t.d < 0 ? -t.d : t.d - t.r.len; t.d = Math.max(0, Math.min(t.r.len, t.d)); if (railNext(t, ['tram', 'lrt'])) t.d += t.dirn * over; else t.dirn *= -1; }
-      const p = pointAt(t.r.pts, Math.max(0, Math.min(t.r.len, t.d)));
-      t.x = p.x; t.y = p.y; t.dx = p.dx * t.dirn; t.dy = p.dy * t.dirn; t.z = liftAt(t.r, t.d);
-    }
+    for (const t of this.trams) { stepTram(t, dt, R); t.z = liftAt(t.r, t.d); }
     // snowball fights
     for (const g of this.groups.values()) {
       const elapsed = sceneDt(g, dt, farFromView(v, g.p.x, g.p.y));

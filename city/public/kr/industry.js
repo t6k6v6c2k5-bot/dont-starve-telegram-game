@@ -2,7 +2,8 @@
 // commuter trains on the main line), trams that carry on from one track piece to the next, and BelAZ haul trucks
 // climbing the benches of the open pits (ЦГЗК, НКГЗК, ПівдГЗК, ...).
 import { getTile, tilesIn, pointAt, META, quarryBands } from './data.js';
-import { project } from './traffic.js';
+import { K } from './draw.js';
+import { project, carPhysics } from './traffic.js';
 
 // ---------------------------------------------------------------- following a track across pieces
 // A vehicle has r (piece), d, dirn. At the end of a piece it continues on the piece whose line passes the end point
@@ -17,64 +18,181 @@ export function railNext(m, kinds) {
       const q = project(r.pts, ex, ey); if (q.dist > 2.2) continue;
       const dot = q.dx * hx + q.dy * hy; if (Math.abs(dot) < 0.7) continue;
       const dn = dot > 0 ? 1 : -1, left = dn > 0 ? r.len - q.d : q.d; if (left < 3) continue;
-      opts.push({ r, d: q.d, dn });
+      const d = project(r.pts, e.x, e.y).d;
+      if ((dn > 0 ? r.len - d : d) >= 3) opts.push({ r, d, dn });
     }
   }
   if (!opts.length) return false;
   const o = opts[Math.random() * opts.length | 0];
-  m.r = o.r; m.d = o.d; m.dirn = o.dn;
+  // Ease out tile-edge rounding error over the first few metres of the new piece.
+  const start = pointAt(o.r.pts, o.d);
+  m.ox = e.x - start.x; m.oy = e.y - start.y;
+  m.r = o.r; m.entry = m.d = o.d; m.dirn = o.dn;
   return true;
 }
-function advance(m, dist, kinds) {
-  m.d += m.dirn * dist;
-  if (m.d < 0 || m.d > m.r.len) {
-    const over = m.d < 0 ? -m.d : m.d - m.r.len;
-    if (railNext(m, kinds)) m.d += m.dirn * over;
-    else { m.d = Math.max(0, Math.min(m.r.len, m.d)); m.dirn *= -1; m.rev = true; } // end of the siding: change direction
-  }
-  const p = pointAt(m.r.pts, m.d);
-  m.x = p.x; m.y = p.y; m.dx = p.dx * m.dirn; m.dy = p.dy * m.dirn;
-}
-// the trail of the head: the cars follow it, so a train bends through curves and across piece joints
-function trail(m) {
-  const tr = m.trail || (m.trail = []);
-  if (!tr.length || Math.hypot(tr[tr.length - 1][0] - m.x, tr[tr.length - 1][1] - m.y) > 0.8) tr.push([m.x, m.y]);
-  if (m.rev && tr.length > 2) { // the train backs out of the siding: the last car leads now, from where it stands
-    m.rev = false;
-    const [tx, ty] = tr[0], hx = tr[0][0] - tr[1][0], hy = tr[0][1] - tr[1][1];
-    let best = null;
-    for (const [i, j] of tilesIn(tx - 3, ty - 3, tx + 3, ty + 3)) { const t = getTile(i, j); if (t) for (const r of t.rails) { if (r.cls !== m.r.cls) continue; const q = project(r.pts, tx, ty); if (q.dist < 2.5 && (!best || q.dist < best.q.dist)) best = { r, q }; } }
-    if (best) {
-      m.r = best.r; m.d = best.q.d; m.dirn = best.q.dx * hx + best.q.dy * hy >= 0 ? 1 : -1;
-      m.cars.reverse(); tr.reverse();
-      const p = pointAt(m.r.pts, m.d); m.x = p.x; m.y = p.y; m.dx = p.dx * m.dirn; m.dy = p.dy * m.dirn;
-    } else m.dead = true;
-  }
-  const need = m.cars.reduce((a, c) => a + c.len + 1.2, 0) + 4;
-  let L = 0; for (let i = tr.length - 1; i > 0; i--) { L += Math.hypot(tr[i][0] - tr[i - 1][0], tr[i][1] - tr[i - 1][1]); if (L > need) { tr.splice(0, i - 1); break; } }
-}
-function placeCars(m) {
-  const tr = m.trail; let back = 0;
-  for (const c of m.cars) {
-    const at = d => { // the point d metres back along the trail from the head
-      let acc = 0;
-      for (let i = tr.length - 1; i > 0; i--) { const L = Math.hypot(tr[i][0] - tr[i - 1][0], tr[i][1] - tr[i - 1][1]); if (acc + L >= d) { const k = (d - acc) / (L || 1); return [tr[i][0] + (tr[i - 1][0] - tr[i][0]) * k, tr[i][1] + (tr[i - 1][1] - tr[i][1]) * k]; } acc += L; }
-      return tr.length ? tr[0] : [m.x, m.y];
-    };
-    const a = at(back), b = at(back + c.len); back += c.len + 1.2;
-    const dx = a[0] - b[0], dy = a[1] - b[1], L = Math.hypot(dx, dy);
-    c.x = (a[0] + b[0]) / 2; c.y = (a[1] + b[1]) / 2; c.dx = L > 0.5 ? dx / L : m.dx; c.dy = L > 0.5 ? dy / L : m.dy;
-  }
+// Reserve braking distance even after this frame's trapezoidal step:
+// (v + u) dt / 2 + u² / (2B) <= remaining.
+function roll(m, dt, target, accel, brake, remaining) {
+  if (!dt) return 0;
+  const v = m.v, h = brake * dt / 2, room = Math.max(0, remaining);
+  const safe = Math.sqrt(Math.max(0, h * h + 2 * brake * room - 2 * h * v)) - h;
+  m.v = Math.max(0, v - brake * dt, Math.min(target, v + accel * dt, safe));
+  const step = (v + m.v) * dt / 2;
+  return m.v < 1e-8 && room - step < 1e-8 ? room : Math.min(room, step);
 }
 
+// Reuse sample storage and index long polylines once for the bogies and curve preview.
+const front = {}, rear = {}, mid = {};
+function sample(r, d, out) {
+  const p = r.pts;
+  if (!r.arc) {
+    const arc = r.arc = new Float64Array(p.length / 2);
+    for (let i = 1; i < arc.length; i++) arc[i] = arc[i - 1] + Math.hypot(p[2*i] - p[2*i-2], p[2*i+1] - p[2*i-1]);
+  }
+  const a = r.arc;
+  let lo = 0, hi = a.length - 1;
+  while (hi - lo > 1) { const i = (lo + hi) >> 1; if (a[i] < d) lo = i; else hi = i; }
+  const k = Math.max(0, Math.min(1, (d - a[lo]) / (a[hi] - a[lo] || 1)));
+  out.x = p[2*lo] + (p[2*hi] - p[2*lo]) * k;
+  out.y = p[2*lo+1] + (p[2*hi+1] - p[2*lo+1]) * k;
+}
+const trainRails = ['rail'], tramRails = ['tram', 'lrt'];
+function endDist(p) { return p.dirn > 0 ? p.r.len - p.d : p.d; }
+// Commit to a branch once, far enough ahead to stop even on a chain of short pieces.
+function preview(m, kinds, horizon) {
+  let p = m, left = endDist(p);
+  while (left <= horizon) {
+    if (p.next === undefined) {
+      const q = { r: p.r, dirn: p.dirn };
+      p.next = railNext(q, kinds) ? q : null;
+    }
+    if (!p.next) return left;
+    p = p.next; left += endDist(p);
+  }
+  return Infinity;
+}
+function railSample(p, d, out) {
+  sample(p.r, d, out);
+  if (p.ox || p.oy) {
+    const k = Math.max(0, 1 - Math.abs(d - p.entry) / 3);
+    out.x += p.ox * k; out.y += p.oy * k;
+  }
+}
+function along(m, s, out) {
+  let p = m;
+  if (s < 0 && m.prev && -s > Math.abs(m.d - m.entry)) {
+    s += Math.abs(m.d - m.entry); p = m.prev;
+  } else {
+    while (p.next && s > endDist(p)) { s -= endDist(p); p = p.next; }
+  }
+  railSample(p, p.d + p.dirn * s, out);
+}
+function advance(m, dist) {
+  while (m.next && dist >= endDist(m)) {
+    dist -= endDist(m);
+    const q = m.next;
+    m.prev = { r: m.r, d: m.dirn > 0 ? m.r.len : 0, dirn: m.dirn, entry: m.entry, ox: m.ox, oy: m.oy };
+    m.ox = q.ox; m.oy = q.oy;
+    m.r = q.r; m.entry = m.d = q.d; m.dirn = q.dirn; m.next = q.next;
+  }
+  m.d = Math.max(0, Math.min(m.r.len, m.d + m.dirn * dist));
+  railSample(m, m.d, mid);
+  m.x = mid.x; m.y = mid.y;
+}
+function heading(m) {
+  const x = front.x - rear.x, y = front.y - rear.y, L = Math.hypot(x, y);
+  if (L > 1e-6) { m.dx = x / L; m.dy = y / L; }
+}
+const tramPhysics = { steer: false, kind: 'tram', len: 14 };
+export function stepTram(t, dt, R) {
+  if (t.stop == null) t.stop = 350 + R() * 350;
+  if (t.wait > 0) t.wait -= dt;
+  else {
+    const end = preview(t, tramRails, 54);
+    // Sample beyond 30 m too: from 10 m/s the service brake needs 38 m to reach 3.
+    let target = t.sp;
+    along(t, -6, rear); along(t, 0, mid);
+    let ax = mid.x - rear.x, ay = mid.y - rear.y;
+    for (let s = 0; s <= 42; s += 6) {
+      along(t, s + 6, front);
+      const bx = front.x - mid.x, by = front.y - mid.y;
+      const k = (ax || ay) && (bx || by) ? Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) / 6 : 0;
+      if (k > 0) target = Math.min(target, Math.sqrt(Math.max(9, 1 / k) + 2.4 * Math.max(0, s - 6)));
+      ax = bx; ay = by; mid.x = front.x; mid.y = front.y;
+    }
+    const step = roll(t, dt, target, 1, 1.2, Math.min(end, t.stop));
+    t.stop -= step; advance(t, step);
+    if (!t.v && (t.stop <= 0 || step >= end)) {
+      if (step >= end) { t.dirn *= -1; t.next = undefined; t.prev = null; t.ox = t.oy = 0; }
+      t.wait = 8 + R() * 7; t.stop = 350 + R() * 350;
+    }
+  }
+  along(t, 3.4, front); along(t, -3.4, rear); heading(t);
+  carPhysics(t, dt, tramPhysics);
+}
+// Keep the head live between fixed trail samples. Recycle the oldest point every metre.
+function trail(m) {
+  const tr = m.trail, last = tr[tr.length - 1];
+  if (Math.hypot(last.x - m.x, last.y - m.y) >= 1) {
+    const p = tr.shift();
+    p.x = m.x; p.y = m.y; p.r = m.r; p.d = m.d; p.dirn = m.dirn;
+    tr.push(p);
+  }
+}
+// Walk the trail once, front to back, interpolating each coupler and the exact tail.
+function behind(m, d, out) {
+  const tr = m.trail;
+  while (m.index >= 0) {
+    const a = tr[m.index + 1] || m, b = tr[m.index], L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (m.back + L >= d && L) {
+      const k = (d - m.back) / L;
+      out.x = a.x + (b.x - a.x) * k; out.y = a.y + (b.y - a.y) * k;
+      return;
+    }
+    m.back += L; m.index--;
+  }
+  out.x = tr[0].x; out.y = tr[0].y;
+}
+function placeCars(m) {
+  m.index = m.trail.length - 1; m.back = 0;
+  let back = 0;
+  for (const c of m.cars) {
+    behind(m, back, front); behind(m, back + c.len, rear);
+    back += c.len + 1.2;
+    c.x = (front.x + rear.x) / 2; c.y = (front.y + rear.y) / 2;
+    heading(c);
+  }
+}
+function reverseTrain(m) {
+  // The old tail becomes the head. Discard surplus history beyond it.
+  const tr = m.trail, i = Math.max(0, m.index), p = tr[i];
+  const q = project(p.r.pts, rear.x, rear.y);
+  const old = { x: m.x, y: m.y, r: m.r, d: m.d, dirn: m.dirn };
+  m.r = p.r; m.d = q.d; m.dirn = -p.dirn; m.next = undefined; m.prev = null; m.ox = m.oy = 0;
+  advance(m, 0);
+  tr.reverse();
+  for (let j = tr.length - 1; j >= 0; j--) {
+    Object.assign(tr[j], j <= i ? old : tr[j - i - 1]);
+    tr[j].dirn *= -1;
+  }
+  m.cars.reverse();
+}
+// The haul and rail drawers copy only x/y and heading. Keep the wheel position
+// separate so idle frames never accumulate body displacement.
+function bodyPosition(c, dt, physics) {
+  c.groundX = c.x; c.groundY = c.y;
+  carPhysics(c, dt, physics);
+  c.x += c.sbx || 0; c.y += (c.sby || 0) - K * (c.sbz || 0);
+}
+const trainPhysics = { steer: false, kind: 'train' };
 // ---------------------------------------------------------------- spawning
 function railsIn(v, pred) {
   const out = [];
   for (const [i, j] of tilesIn(v.x0 - 80, v.y0 - 80, v.x1 + 80, v.y1 + 80)) { const t = getTile(i, j); if (t) for (const r of t.rails) if (pred(r)) out.push(r); }
   return out;
 }
-function makeTrain(r, industrial, R) {
-  const m = { r, d: R() * r.len, dirn: R() < 0.5 ? 1 : -1, sp: industrial ? 3 + R() * 3 : 14 + R() * 6, cars: [], x: 0, y: 0, dx: 1, dy: 0 };
+export function makeTrain(r, industrial, R) {
+  const m = { r, v: 0, d: R() * r.len, dirn: R() < 0.5 ? 1 : -1, sp: industrial ? 3 + R() * 3 : 14 + R() * 6, cars: [], x: 0, y: 0, dx: 1, dy: 0 };
   if (industrial) {
     const hot = R() < 0.25;
     m.cars.push({ kind: 'loco', len: 17, driver: true });
@@ -84,11 +202,20 @@ function makeTrain(r, industrial, R) {
     const n = 4 + (R() * 3 | 0);
     for (let k = 0; k < n; k++) m.cars.push({ kind: 'emu', len: 21.5, front: k === 0 });
   }
-  advance(m, 0, ['rail']);
+  // Fit the consist on its starting piece, with some room to pull away.
+  let length = m.cars.reduce((a, c) => a + c.len + 1.2, -1.2);
+  while (length + 5 > r.len && m.cars.length > 1) length -= m.cars.pop().len + 1.2;
+  m.d = m.dirn > 0 ? Math.max(length, m.d) : Math.min(r.len - length, m.d);
+  advance(m, 0);
   // lay the trail back along the piece so the train starts whole
-  const need = m.cars.reduce((a, c) => a + c.len + 1.2, 0) + 4;
+  const need = length + 5;
   m.trail = [];
-  for (let s = need; s >= 0; s -= 1) { const p = pointAt(r.pts, Math.max(0, Math.min(r.len, m.d - m.dirn * s))); m.trail.push([p.x, p.y]); }
+  for (let s = Math.ceil(need); s >= 0; s--) {
+    const d = Math.max(0, Math.min(r.len, m.d - m.dirn * s));
+    const p = pointAt(r.pts, d);
+    m.trail.push({ x: p.x, y: p.y, r, d, dirn: m.dirn });
+    if (!s) for (const c of m.cars) { c.dx = p.dx * m.dirn; c.dy = p.dy * m.dirn; }
+  }
   placeCars(m);
   return m;
 }
@@ -143,7 +270,7 @@ function quarryPlan(a) {
 // the next leg: drive along the bench road to a point, or along the ramp, or work at a station
 function nextLeg(b) {
   const P = b.plan, S = b.site, rt = P.routes[b.ri];
-  const go = (to, then) => { const f = loopDelta(rt, b.d, to); b.dirn = f <= rt.len / 2 ? 1 : -1; b.left = b.dirn > 0 ? f : rt.len - f; b.then = then; b.ph = 'drive'; };
+  const go = (to, then) => { const f = loopDelta(rt, b.d, to); b.dirn = f <= rt.len / 2 ? 1 : -1; b.left = b.dirn > 0 ? f : rt.len - f; b.leg = b.left; b.then = then; b.ph = 'drive'; };
   if (!b.loaded) {
     if (b.ri !== P.j) { if (S.ramp) go(S.ramp.d0, 'rampDown'); else b.ri = P.j; return; }
     const e = S.excs.reduce((m, e) => (!m || (e.q || 0) < (m.q || 0) ? e : m), null); b.exc = e; e.q = (e.q || 0) + 1;
@@ -160,9 +287,15 @@ function arrive(b) {
     b.ph = 'ramp'; b.line = { ax: A.x, ay: A.y, bx: B.x, by: B.y, L: Math.hypot(B.x - A.x, B.y - A.y), s: 0, ri: up ? 0 : P.j, d: up ? S.ramp.d0 : S.ramp.dj };
   } else nextLeg(b);
 }
+const belazPhysics = { steer: false, kind: 'belaz', len: 11 };
 function placeOnRoute(b) {
-  const rt = b.plan.routes[b.ri], p = pointAt(rt.pts, b.d), lane = 2.6 * b.dirn; // keep right: two lanes on the haul road
-  b.x = p.x - p.dy * lane; b.y = p.y + p.dx * lane; b.dx = p.dx * b.dirn; b.dy = p.dy * b.dirn;
+  const rt = b.plan.routes[b.ri], h = 2.5 * b.dirn;
+  sample(rt, (b.d + h + rt.len) % rt.len, front);
+  sample(rt, (b.d - h + rt.len) % rt.len, rear);
+  heading(b); sample(rt, b.d, mid);
+  // Merge back into the lane from a ramp or loading point without a lateral jump.
+  const lane = 2.6 * Math.min(1, b.left / 12, ((b.leg ?? b.left + 12) - b.left) / 12);
+  b.x = mid.x - b.dy * lane; b.y = mid.y + b.dx * lane;
 }
 function dustAt(b, a, k, R) { // a puff of red-grey dust behind the wheels
   const rx = b.x - b.dx * a, ry = b.y - b.dy * a;
@@ -179,7 +312,7 @@ function stepBelaz(life, dt, v, z, R, inV) {
     if (mine < want && R() < 0.1) {
       const S = P.sites.reduce((m, S) => { const q = pointAt(routes[0].pts, S.d0), dd = Math.hypot(q.x - (v.x0 + v.x1) / 2, q.y - (v.y0 + v.y1) / 2); return !m || dd < m[1] ? [S, dd] : m; }, null)[0]; // the site nearest the view
       const loaded = R() < 0.5, ri = R() < 0.5 ? 0 : P.j, rt = routes[ri], dc = ri ? S.dj : S.d0;
-      const b = { kind: 'truck', a, plan: P, site: S, ri, d: (dc + (R() - 0.3) * 300 + rt.len) % rt.len, dirn: 1, sp: 7 + R() * 3, loaded, fill: loaded ? 1 : 0, tip: 0, x: 0, y: 0, dx: 1, dy: 0, col: R() < 0.8 ? '#c8a018' : '#b8b2a6', seed: R() * 1e6 | 0 };
+      const b = { kind: 'truck', v: 0, a, plan: P, site: S, ri, d: (dc + (R() - 0.3) * 300 + rt.len) % rt.len, dirn: 1, sp: 7 + R() * 3, loaded, fill: loaded ? 1 : 0, tip: 0, x: 0, y: 0, dx: 1, dy: 0, col: R() < 0.8 ? '#c8a018' : '#b8b2a6', seed: R() * 1e6 | 0 };
       nextLeg(b); placeOnRoute(b);
       if (inV(b.x, b.y, -10) && (life.age || 0) > 3) continue; // do not pop up in plain sight
       life.belaz.push(b);
@@ -190,6 +323,7 @@ function stepBelaz(life, dt, v, z, R, inV) {
   for (const S of new Set(trucks.map(b => b.site))) if (S.dump.busy && !trucks.includes(S.dump.busy)) S.dump.busy = null;
   for (const b of trucks) {
     const P = b.plan, sp = b.sp * (b.loaded ? 0.65 : 1);
+    if (b.groundX !== undefined) { b.x = b.groundX; b.y = b.groundY; }
     b.mv = 0;
     if (b.ph === 'drive') {
       const rt = P.routes[b.ri];
@@ -198,20 +332,22 @@ function stepBelaz(life, dt, v, z, R, inV) {
       for (const o of trucks) if (o !== b && o.plan === P && o.ri === b.ri && o.ph === 'drive' && o.dirn === b.dirn) { const f = b.dirn > 0 ? loopDelta(rt, b.d, o.d) : loopDelta(rt, o.d, b.d); if (f > 0 && f < gap) gap = f; }
       const st = b.then === 'load' ? b.exc && b.exc.truck && b.exc.truck !== b : b.then === 'dump' ? b.site.dump.busy && b.site.dump.busy !== b : false;
       let lim = gap - 20; if (st) lim = Math.min(lim, b.left - 20);
-      const step = Math.max(0, Math.min(sp * dt, lim, b.left));
-      b.d = ((b.d + b.dirn * step) % rt.len + rt.len) % rt.len; b.left -= step; b.mv = dt > 0 ? step / dt : 0;
+      const step = roll(b, dt, sp, b.loaded ? 0.3 : 0.5, 1.2, Math.min(lim, b.left));
+      b.d = ((b.d + b.dirn * step) % rt.len + rt.len) % rt.len; b.left -= step; b.mv = b.v;
       placeOnRoute(b);
-      if (b.left <= 0.05) {
+      if (!b.v && b.left <= 0) {
         if (b.then === 'load') { if (!b.exc.truck) { b.exc.truck = b; b.ph = 'load'; } }
         else if (b.then === 'dump') { if (!b.site.dump.busy) { b.site.dump.busy = b; b.ph = 'dump'; b.tt = 0; b.h0 = Math.atan2(b.dy, b.dx); } }
         else arrive(b);
       }
     } else if (b.ph === 'ramp') {
-      const l = b.line; l.s = Math.min(l.L, l.s + sp * (b.loaded ? 0.75 : 1) * dt); b.mv = sp;
+      const l = b.line;
+      l.s = Math.min(l.L, l.s + roll(b, dt, sp * (b.loaded ? 0.75 : 1), b.loaded ? 0.3 : 0.5, 1.2, l.L - l.s));
+      b.mv = b.v;
       if (l.L > 0) {
         const k = l.s / l.L; b.x = l.ax + (l.bx - l.ax) * k; b.y = l.ay + (l.by - l.ay) * k; b.dx = (l.bx - l.ax) / l.L; b.dy = (l.by - l.ay) / l.L;
       }
-      if (l.s >= l.L) { b.ri = l.ri; b.d = l.d; b.line = null; nextLeg(b); placeOnRoute(b); }
+      if (!b.v && l.s >= l.L) { b.ri = l.ri; b.d = l.d; b.line = null; nextLeg(b); placeOnRoute(b); }
     } else if (b.ph === 'load') {
       if (b.fill >= 1) { b.loaded = true; b.exc.truck = null; b.exc = null; nextLeg(b); }
     } else if (b.ph === 'dump') { // turn and back up to the berm, raise the body, pour, lower it, turn back
@@ -225,6 +361,7 @@ function stepBelaz(life, dt, v, z, R, inV) {
       if (t > 14.5) { b.loaded = false; b.fill = 0; b.tip = 0; b.site.dump.busy = null; nextLeg(b); placeOnRoute(b); }
       if (turn > 0 && turn < 1) b.mv = 2;
     }
+    bodyPosition(b, dt, belazPhysics);
     // dust: always some off the haul road, a cloud behind a loaded truck on the ramp
     if (b.mv > 1) { const k = b.ph === 'ramp' && b.loaded ? 3 : b.loaded ? 1.2 : 0.6; if (R() < dt * 5 * k) dustAt(b, 5.5, k, R); }
     if (b.dust) { for (const p of b.dust) { p.t += dt; p.x += p.vx * dt; p.z += p.vz * dt; p.vz *= 0.98; p.r += 0.9 * dt; } b.dust = b.dust.filter(p => p.t < p.T); }
@@ -265,13 +402,20 @@ export function stepIndustry(life, dt, v, z) {
     const was = m.wait > 0;
     if (m.wait > 0) { m.wait -= dt; m.mv = 0; }
     else {
-      advance(m, m.sp * dt, ['rail']); m.odo = (m.odo || 0) + m.sp * dt; m.mv = m.sp;
-      if (m.rev) { m.wait = 6 + R() * 10; m.notch = 0; } // a shunter stops at the end of the siding before pulling back
+      const end = preview(m, trainRails, m.sp * m.sp + m.sp * dt + 1);
+      const step = roll(m, dt, m.sp, 0.25, 0.5, end);
+      advance(m, step); m.odo = (m.odo || 0) + step; m.mv = m.v;
       trail(m); placeCars(m);
+      m.rev = !m.v && step >= end;
+      if (m.rev) { m.wait = 6 + R() * 10; m.notch = 0; reverseTrain(m); }
     }
     if (was && !(m.wait > 0)) m.notch = 3; // pulling away: the diesel opens up
     m.notch = Math.max(0, (m.notch || 0) - dt);
-    for (const c of m.cars) { c.odo = m.odo || 0; c.mv = m.mv; c.hot = c.kind === 'ladle'; }
+    for (const c of m.cars) {
+      if (was && c.groundX !== undefined) { c.x = c.groundX; c.y = c.groundY; }
+      c.odo = m.odo || 0; c.mv = m.mv; c.hot = c.kind === 'ladle'; c.v = m.v;
+      bodyPosition(c, dt, trainPhysics);
+    }
     // the shunter's exhaust: lazy puffs idling, a dark burst when it pulls away
     const lc = m.cars.find(c => c.kind === 'loco');
     if (lc && z >= 1.5 && inV(lc.x, lc.y, 40)) {
@@ -279,7 +423,6 @@ export function stepIndustry(life, dt, v, z) {
       if (R() < dt * rate) { const ex = lc.x + lc.dx * 3, ey = lc.y + lc.dy * 3; life.smoke.push({ x: ex + (R() - 0.5) * 0.3, y: ey, z: 4.6, vx: 0.6 + R() * 0.6 - lc.dx * m.mv * 0.3, vz: m.notch > 0 ? 2.6 : 1.2 + R() * 0.5, r: m.notch > 0 ? 0.55 : 0.35, gr: m.notch > 0 ? 1.1 : 0.6, t: 0, T: m.notch > 0 ? 3.5 : 2.5, big: false }); }
     }
   }
-  life.trains = life.trains.filter(m => !m.dead);
   stepBelaz(life, dt, v, z, R, inV);
 }
 
