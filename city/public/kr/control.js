@@ -310,6 +310,7 @@ export class Control {
       return false;
     }
     if (this.mode === 'ride' || this.mode === 'board' || this.mode === 'alight') return false;
+    if (!this.ui.sheet.hidden && this.ui.sheet.querySelector('[data-k=cclose]')) { this.ui.sheet.hidden = true; document.body.classList.remove('ctl-sheet'); return true; } // a tap past the postcards closes them (the stop and the ways sheets close as I walk off)
     if (this.mode === 'drive') { this.o.buzz('light'); this.nav = { x: p.x, y: p.y, label: 'Точка на карте' }; this.mark = { x: p.x, y: p.y, t: this.time }; if (this.auto) this.startAuto(this.nav, false); return true; } // a new goal: the autopilot re-plans, it never keeps driving to the old one
     if (onCar(mine)) { this.o.buzz('sel'); this.carBtn(); return true; }
     { const V = this.vehAt(p); if (V) { this.tapVehicle(V); return true; } } // a bus or trolleybus: get on it, never walk off the stop
