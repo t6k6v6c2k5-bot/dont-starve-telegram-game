@@ -414,6 +414,7 @@ function onTap(sx, sy) {
   if (picking) return pickHouseAt(p, sy);
   if (visit.panel) { visit.back(); return; } // a tap past the intercom or the chat closes it, and does nothing else
   if (chat.isOpen()) { chat.close(); return; }
+  if (!$('join').hidden) { closeJoin(); return; } // a tap past the join sheet closes it instead of opening a house card under it
   if (control.tap(p, cam.z)) return; // in control mode a tap walks there
   const sr = social.hit(p, cam.z); if (sr) { select(sr.u, false); return; } // a tap on a player's character
   let best = null, bd = 26 / cam.z + 2; // a resident's own window wins over the ambient taps
@@ -1452,7 +1453,7 @@ $('mebtn').onclick = () => {
   if (me.player && me.player.home && byName.get(('tg:' + me.player.name).toLowerCase())) select('tg:' + me.player.name, true);
   else openJoin();
 };
-$('join-close').onclick = closeJoin;
+$('join-close').onclick = closeJoin; swipeClose($('join'), closeJoin);
 $('join-ch').onclick = () => { if (me.channel) { if (tg && tg.openTelegramLink) tg.openTelegramLink(me.channel); else window.open(me.channel, '_blank'); } };
 $('join-check').onclick = async () => {
   $('join-gate-msg').textContent = 'Проверяю…';
