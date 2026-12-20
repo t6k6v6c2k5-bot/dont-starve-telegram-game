@@ -6,16 +6,17 @@
 // decorations), so it is the same for everyone and a frame costs only an interpolation. Traffic around it yields:
 // life.convoy.gate() holds cars short of its path while the police close the way, cars ahead in its lane leave it,
 // people wait at the crossings (kr/traffic.js), and the column is solid for everyone else's car following.
-import { drawVehicle, G, S, shade } from './vehicles.js';
+import { drawVehicle } from './vehicles.js';
+import { makeDecor, drawDecor, drawDecorLights } from './convoydecor.js';
+import { bodyPhysics } from './physics.js';
 import { CAR_MODELS, MODEL_DIMS, roofOf } from './cars.js';
 import { ASSET_V } from './assetv.js';
 
 const K = 0.8, DT = 0.1, REC = 0.5, GATHER = 20, STAND = 20, FADE = 2.5, STOP_FADE = 2;
-const V_CRUISE = 10, A_LAT = 1.3, V_MIN = 3.2, A_MAX = 1.0, B_COMF = 1.5, B_MAX = 4, S0 = 2.6, T_HEAD = 0.8, B_PLAN = 0.8;
+const V_CRUISE = 10, A_LAT = 1.3, V_MIN = 3.2, A_MAX = 1.0, B_COMF = 1.5, B_MAX = 4, S0 = 2.6, T_HEAD = 0.5, B_PLAN = 0.8;
 const WIN_AHEAD = 120, WIN_BEHIND = 8; // the stretch the police keep closed: from the last car to 120 m ahead of the first
 const PART = ['lanos', 'aveo', 'vaz', 'octavia', 'passat', 'logan', 'tucson', 'niva', 'tavria', 'prius', 'lanos', 'vaz', 'octavia', 'logan'];
 const COLS = ['#c8102e', '#f2f4f5', '#1c1f24', '#b9c0c6', '#1f4f9a', '#8e1f2a', '#e7e1d2', '#2f6b3f', '#d9a21b', '#5d2d48', '#0f6c8c', '#c9ced3', '#7a1418', '#e9ecef'];
-const BULBS = [['#ff3b3b', '#ffd23f', '#3bd16f', '#3fa9ff', '#ff6ad5'], ['#fff1b8'], ['#7fd3ff', '#ffffff'], ['#ff3b3b', '#ffffff'], ['#ffd23f', '#ff8a2a']];
 
 const mulberry = a => () => { a |= 0; a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const wrap = a => a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a;
@@ -53,10 +54,7 @@ function fleet(n, seed) {
   F.push(cop('redblue'), cop('blue'));
   for (let i = 0; i < n; i++) {
     const model = PART[R() * PART.length | 0], mi = CAR_MODELS.indexOf(model);
-    const d = { roof: ['tree', 'hat', 'bow', 'tree', 'hat', null, 'tree', 'bow'][R() * 8 | 0], garland: R() < 0.75, side: R() < 0.45, antlers: R() < 0.28, tinsel: R() < 0.4, flakes: R() < 0.3, pal: BULBS[R() * BULBS.length | 0], mode: R() * 3 | 0 };
-    d.flags = !d.antlers && R() < 0.4;
-    if (i === 0) { d.santa = true; d.roof = null; d.garland = true; d.flags = false; } // Дід Мороз waves from the first car
-    if (!d.garland && !d.side && !d.roof && !d.antlers && !d.tinsel && !d.flags) d.garland = d.tinsel = true; // nobody comes undecorated
+    const d = makeDecor(R, i === 0);
     F.push({ type: undefined, model, len: MODEL_DIMS[model][0], seed: (mi + CAR_MODELS.length * (1 + (R() * 900 | 0))) << 3 | (R() * 8 | 0), col: COLS[R() * COLS.length | 0], decor: d });
   }
   F.push(cop('blue'), cop('redblue'));
@@ -91,133 +89,13 @@ function simulate(R, F) {
   return { N, S: Float32Array.from(recS), V: Float32Array.from(recV), ns: recS.length / N, tDrive: t, tEnd: t + STAND, s0: Float64Array.from({ length: N }, (_, k) => recS[k]) };
 }
 
-// ---- drawing: the decorations, laid on the car's own frame (a along it, b to its right, z up)
-const glows = new Map();
-function glowSprite(col) { // a soft light, made once per colour
-  let c = glows.get(col); if (c) return c;
-  c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  gr.addColorStop(0, col); gr.addColorStop(0.25, col + 'cc'); gr.addColorStop(1, col + '00'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-  glows.set(col, c); return c;
-}
-function roofRing(c) { // the bulbs round the roof's edge, front to back and round
-  if (c._ring) return c._ring;
-  const r = c.roof, out = [], step = 0.27, z = r.z + 0.03;
-  const edge = (a0, b0, a1, b1) => { const L = Math.hypot(a1 - a0, b1 - b0), n = Math.max(1, Math.round(L / step)); for (let k = 0; k < n; k++) out.push([a0 + (a1 - a0) * k / n, b0 + (b1 - b0) * k / n, z]); };
-  edge(r.f, -r.w, r.f, r.w); edge(r.f, r.w, r.r, r.w); edge(r.r, r.w, r.r, -r.w); edge(r.r, -r.w, r.f, -r.w);
-  return (c._ring = out);
-}
-const bulbOn = (c, k, now) => { const m = c.decor.mode, t = now * (m === 1 ? 2 : 5); return m === 0 ? (k + Math.floor(t)) % 3 !== 0 : m === 1 ? (k + Math.floor(t)) % 2 === 0 : ((k * 7919 + Math.floor(now * 3) * 104729) % 5) > 1; };
-function drawDecor(ctx, c, now, scr) {
-  const d = c.decor, r = c.roof, P = (a, b, z) => S(G(c, a, b), z), pal = d.pal;
-  const rightVis = c.dx > 0.02, leftVis = c.dx < -0.02, frontVis = c.dy > 0.02, sideB = rightVis ? 1 : leftVis ? -1 : 0;
-  const line = (pts, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); };
-  const dot = (p, col, s) => { ctx.fillStyle = col; ctx.fillRect(p[0] - s / 2, p[1] - s / 2, s, s); };
-  if (scr < 7) { if (d.garland) for (let k = 0; k < 6; k++) dot(P(r.f + (r.r - r.f) * k / 5, (k & 1 ? 1 : -1) * r.w, r.z), pal[k % pal.length], 0.3); return; } // far away: a few coloured specks
-  const am = (r.f + r.r) / 2, sway = Math.sin(now * 2.2 + c.seed) * 0.03 * Math.min(1, c.v / 4);
-  if (d.tinsel && sideB) { // a gold or silver strand along the belt line
-    const pts = [], col = c.seed & 1 ? '#e8c35a' : '#d9dee3';
-    for (let k = 0; k <= 16; k++) { const a = r.front - 0.35 - (r.front - r.back - 0.7) * k / 16; pts.push(P(a, sideB * (r.bw + 0.02), r.belt - 0.06 - (k & 1) * 0.05)); }
-    line(pts, col, 0.07);
-    for (let k = 0; k < 16; k += 3) if ((k + Math.floor(now * 4)) % 4 === 0) dot(pts[k], '#fffbe6', 0.12);
-  }
-  if (d.flakes && sideB) for (const a of [0.55, -0.2, -0.95]) { // snowflake stickers on the doors
-    const o = P(a, sideB * (r.side + 0.01), 0.62), R0 = 0.11; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.035; ctx.beginPath();
-    for (let k = 0; k < 3; k++) { const t = k * Math.PI / 3, ex = Math.cos(t) * R0, ey = Math.sin(t) * R0 * 0.8; ctx.moveTo(o[0] - ex, o[1] - ey); ctx.lineTo(o[0] + ex, o[1] + ey); }
-    ctx.stroke();
-  }
-  if (d.side && sideB) { // a garland in scallops under the side windows
-    const pts = [], n = 9;
-    for (let k = 0; k <= n * 2; k++) { const a = r.f + 0.35 - (r.f + 0.35 - r.r + 0.1) * k / (n * 2); pts.push(P(a, sideB * (r.bw + 0.03), r.belt + 0.02 - (k & 1) * 0.09)); }
-    line(pts, '#24301f', 0.03);
-    for (let k = 1; k < pts.length; k += 2) dot(pts[k], bulbOn(c, k, now) ? pal[(k >> 1) % pal.length] : shade(pal[(k >> 1) % pal.length], 0.45), 0.12);
-  }
-  if (d.antlers) { // reindeer antlers clipped to the front windows and a red nose on the grille
-    for (const sd of [-1, 1]) {
-      const b = sd * (r.w + 0.05), a = r.f - 0.05, z = r.z - 0.1, base = P(a, b, z), top = P(a - 0.05, b + sd * 0.06, z + 0.48 + sway);
-      line([base, top], '#7a4b25', 0.07);
-      line([P(a - 0.02, b + sd * 0.03, z + 0.22), P(a + 0.12, b + sd * 0.12, z + 0.38 + sway)], '#7a4b25', 0.05);
-      line([P(a - 0.04, b + sd * 0.05, z + 0.36), P(a - 0.2, b + sd * 0.1, z + 0.52 + sway)], '#7a4b25', 0.05);
-    }
-    if (frontVis) { const n = P(r.front + 0.04, 0, 0.56); ctx.fillStyle = '#e0141e'; ctx.beginPath(); ctx.arc(n[0], n[1], 0.1, 0, 7); ctx.fill(); ctx.fillStyle = '#ff8a8a'; ctx.fillRect(n[0] - 0.05, n[1] - 0.06, 0.04, 0.03); }
-  }
-  if (d.flags) for (const sd of [-1, 1]) { // little blue-and-yellow flags on the rear windows, flapping with the speed
-    const b = sd * (r.w + 0.08), base = P(r.r + 0.15, b, r.z - 0.25), top = P(r.r - 0.1, b, r.z + 0.42);
-    line([base, top], '#3a3a3a', 0.035);
-    const flap = Math.min(1, c.v / 5), up = [], dn = [];
-    for (let k = 0; k <= 5; k++) { const u = k / 5, a = r.r - 0.1 - u * 0.46 * (0.55 + 0.45 * flap), w = Math.sin(now * 9 + u * 4 + sd) * 0.04 * flap * u, sag = (1 - flap) * u * 0.14; up.push(P(a, b + w, r.z + 0.42 - sag)); dn.push(P(a, b + w, r.z + 0.14 - sag)); }
-    const mid = up.map((p, k) => [(p[0] + dn[k][0]) / 2, (p[1] + dn[k][1]) / 2]);
-    ctx.fillStyle = '#1f5fc4'; ctx.beginPath(); up.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let k = mid.length - 1; k >= 0; k--) ctx.lineTo(mid[k][0], mid[k][1]); ctx.fill();
-    ctx.fillStyle = '#ffd500'; ctx.beginPath(); mid.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let k = dn.length - 1; k >= 0; k--) ctx.lineTo(dn[k][0], dn[k][1]); ctx.fill();
-  }
-  if (d.roof === 'bow') { // gift ribbon over the roof, a big bow on top
-    const rb = 0.13, quad = (q, f) => { ctx.fillStyle = f; ctx.beginPath(); q.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); };
-    quad([P(r.f + 0.02, -rb, r.z + 0.01), P(r.f + 0.02, rb, r.z + 0.01), P(r.r - 0.02, rb, r.z + 0.01), P(r.r - 0.02, -rb, r.z + 0.01)], '#d3142a');
-    quad([P(am - rb, -r.w - 0.03, r.z + 0.01), P(am + rb, -r.w - 0.03, r.z + 0.01), P(am + rb, r.w + 0.03, r.z + 0.01), P(am - rb, r.w + 0.03, r.z + 0.01)], '#d3142a');
-    const o = P(am, 0, r.z + 0.16);
-    ctx.fillStyle = '#b30f22'; for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(o[0] + sd * 0.22, o[1] - 0.02 + sway, 0.22, 0.13, sd * 0.35, 0, 7); ctx.fill(); }
-    ctx.fillStyle = '#ff3346'; for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(o[0] + sd * 0.2, o[1] - 0.05 + sway, 0.13, 0.07, sd * 0.35, 0, 7); ctx.fill(); }
-    ctx.fillStyle = '#d3142a'; ctx.beginPath(); ctx.arc(o[0], o[1], 0.09, 0, 7); ctx.fill();
-  }
-  if (d.garland) { // the bulbs round the roof
-    const ring = roofRing(c);
-    ctx.strokeStyle = '#1e2a1b'; ctx.lineWidth = 0.025; ctx.beginPath(); ring.forEach((q, k) => { const p = P(q[0], q[1], q[2]); k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }); ctx.closePath(); ctx.stroke();
-    ring.forEach((q, k) => { const col = pal[k % pal.length]; dot(P(q[0], q[1], q[2]), bulbOn(c, k, now) ? col : shade(col, 0.45), 0.11); });
-  }
-  if (d.roof === 'tree') { // a small fir tied to the roof: three tiers, baubles, the star
-    for (const da of [-0.22, 0.22]) line([P(am + da, -r.w - 0.02, r.z), P(am + da, r.w + 0.02, r.z)], '#2b2b2b', 0.03);
-    const base = P(am, 0, r.z), top = P(am, 0, r.z + 1.05);
-    ctx.fillStyle = '#4a3020'; ctx.fillRect(base[0] - 0.04, base[1] - 0.16, 0.08, 0.16);
-    const tiers = [[0.13, 0.5, 0.42], [0.38, 0.75, 0.33], [0.62, 1.02, 0.23]];
-    tiers.forEach(([z0, z1, hw], k) => {
-      const b0 = P(am, 0, r.z + z0), tp = P(am, 0, r.z + z1);
-      ctx.fillStyle = k & 1 ? '#1f6b3a' : '#195c31'; ctx.beginPath(); ctx.moveTo(tp[0] + sway, tp[1]); ctx.lineTo(b0[0] + hw, b0[1]); ctx.quadraticCurveTo(b0[0], b0[1] + 0.06, b0[0] - hw, b0[1]); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(240,246,250,.85)'; ctx.fillRect(b0[0] - hw * 0.8, b0[1] - 0.03, hw * 0.5, 0.025); // snow on the tier
-    });
-    [[0.3, -0.2, '#ff3b3b'], [0.25, 0.18, '#ffd23f'], [0.55, 0.1, '#3fa9ff'], [0.52, -0.12, '#ff6ad5'], [0.8, 0.05, '#ffd23f']].forEach(([z, dx, col]) => { const p = P(am, 0, r.z + z); dot([p[0] + dx, p[1]], col, 0.08); });
-    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, R0 = k & 1 ? 0.05 : 0.12; ctx.lineTo(top[0] + sway + Math.cos(a) * R0, top[1] - 0.06 + Math.sin(a) * R0); } ctx.closePath(); ctx.fill();
-  }
-  if (d.roof === 'hat') { // a giant Santa hat over the roof
-    const o = P(am, 0, r.z + 0.02), tip = P(am - 0.55, 0, r.z + 0.85);
-    ctx.fillStyle = '#c8102e'; ctx.beginPath(); ctx.moveTo(o[0] - 0.42, o[1] - 0.05); ctx.quadraticCurveTo(o[0] - 0.3, o[1] - 0.7, tip[0] + sway * 3, tip[1] + 0.12); ctx.quadraticCurveTo(o[0] + 0.15, o[1] - 0.55, o[0] + 0.42, o[1] - 0.05); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#9e0c24'; ctx.beginPath(); ctx.moveTo(o[0] + 0.1, o[1] - 0.1); ctx.quadraticCurveTo(o[0] + 0.05, o[1] - 0.45, tip[0] + sway * 3, tip[1] + 0.12); ctx.quadraticCurveTo(o[0] + 0.25, o[1] - 0.4, o[0] + 0.42, o[1] - 0.05); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#f7f7f2'; ctx.beginPath(); ctx.ellipse(o[0], o[1] - 0.04, 0.48, 0.14, 0, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.arc(tip[0] + sway * 3, tip[1] + 0.12, 0.11, 0, 7); ctx.fill();
-  }
-  if (d.santa) { // Дід Мороз through the sunroof, waving
-    const o = P(am + 0.15, 0, r.z), wave = Math.sin(now * 5) * 0.5;
-    ctx.fillStyle = '#c8102e'; ctx.fillRect(o[0] - 0.2, o[1] - 0.5, 0.4, 0.5);
-    ctx.fillStyle = '#f7f7f2'; ctx.fillRect(o[0] - 0.2, o[1] - 0.08, 0.4, 0.08); ctx.fillRect(o[0] - 0.03, o[1] - 0.5, 0.06, 0.42);
-    ctx.fillStyle = '#f1c7a8'; ctx.beginPath(); ctx.arc(o[0], o[1] - 0.66, 0.15, 0, 7); ctx.fill();
-    ctx.fillStyle = '#f7f7f2'; ctx.beginPath(); ctx.moveTo(o[0] - 0.15, o[1] - 0.64); ctx.quadraticCurveTo(o[0], o[1] - 0.28, o[0] + 0.15, o[1] - 0.64); ctx.fill();
-    ctx.fillStyle = '#c8102e'; ctx.beginPath(); ctx.moveTo(o[0] - 0.16, o[1] - 0.74); ctx.lineTo(o[0] + 0.16, o[1] - 0.74); ctx.lineTo(o[0] + 0.24, o[1] - 0.98); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#f7f7f2'; ctx.fillRect(o[0] - 0.17, o[1] - 0.77, 0.34, 0.05); ctx.beginPath(); ctx.arc(o[0] + 0.25, o[1] - 0.98, 0.05, 0, 7); ctx.fill();
-    const sh = [o[0] + 0.18, o[1] - 0.42], hand = [sh[0] + 0.2 + Math.sin(wave) * 0.12, sh[1] - 0.32 - Math.cos(wave) * 0.06];
-    line([sh, hand], '#c8102e', 0.1); ctx.fillStyle = '#f7f7f2'; ctx.beginPath(); ctx.arc(hand[0], hand[1], 0.06, 0, 7); ctx.fill();
-  }
-}
-function drawLights(c, now) { // at night: every lit bulb glows on the light layer
-  const d = c.decor; if (!d) return null;
-  return lc => {
-    const r = c.roof, P = (a, b, z) => S(G(c, a, b), z), glow = (p, col, R0) => lc.drawImage(glowSprite(col), p[0] - R0, p[1] - R0, R0 * 2, R0 * 2);
-    const ga = lc.globalAlpha; lc.globalAlpha = ga * 0.75 * Math.max(0, Math.min(1, c.fade ?? 1));
-    if (c.z) lc.translate(0, -c.z * K);
-    if (d.garland) roofRing(c).forEach((q, k) => { if (bulbOn(c, k, now)) glow(P(q[0], q[1], q[2]), d.pal[k % d.pal.length], 0.3); });
-    const sideB = c.dx > 0.02 ? 1 : c.dx < -0.02 ? -1 : 0;
-    if (d.side && sideB) for (let k = 1; k <= 18; k += 2) if (bulbOn(c, k, now)) { const a = r.f + 0.35 - (r.f + 0.35 - r.r + 0.1) * k / 18; glow(P(a, sideB * (r.bw + 0.03), r.belt - 0.07), d.pal[(k >> 1) % d.pal.length], 0.28); }
-    if (d.roof === 'tree') glow(P((r.f + r.r) / 2, 0, r.z + 1.0), '#ffd23f', 0.6);
-    if (d.antlers && c.dy > 0.02) glow(P(r.front + 0.04, 0, 0.56), '#ff2020', 0.35);
-    if (c.z) lc.translate(0, c.z * K);
-    lc.globalAlpha = ga;
-  };
-}
-
 // ---- the rally as the page sees it
 export class Convoy {
   constructor(o) { this.o = o; this.ev = null; this.sim = null; this.R = null; this.cars = []; this.active = false; this.pollT = 0; this.follow = false; this.key = ''; this.life = null; this.skew = 0; this.ui(); }
   ui() {
     const b = document.createElement('button'); b.id = 'convoyPill'; b.className = 'panel'; b.hidden = true; b.textContent = '🎄 Новогодний автопробег'; document.body.appendChild(b);
     const st = document.createElement('style'); st.textContent = '#convoyPill{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top, 0px) + 64px);padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;box-shadow:var(--sh);z-index:6;white-space:nowrap}#convoyPill.on{background:#c8102e;color:#fff}body.ctl #convoyPill{top:calc(var(--top, 0px) + 104px)}'; document.head.appendChild(st);
-    b.onclick = () => { if (this.follow) { this.stopFollow(); return; } const h = this.cars[this.cars.length >> 1]; if (!h) return; this.follow = true; b.classList.add('on'); b.textContent = '🎄 Автопробег · не следить ✕'; this.o.fly(h.x, h.y, Math.max(this.o.cam.z, 3.4)); };
+    b.onclick = () => { if (this.follow) { this.stopFollow(); return; } const h = this.cars[this.cars.length >> 1]; if (!h) return; this.follow = true; b.classList.add('on'); b.textContent = '🎄 Автопробег · не следить ✕'; this.o.fly(h.x, h.y, Math.max(this.o.cam.z, 5)); };
     this.pill = b;
   }
   stopFollow() { if (!this.follow) return; this.follow = false; this.pill.classList.remove('on'); this.pill.textContent = '🎄 Новогодний автопробег'; }
@@ -257,6 +135,7 @@ export class Convoy {
       const pa = this.at(s - 1.3), pb = this.at(s + 1.3), dx = pb[0] - pa[0], dy = pb[1] - pa[1], L = Math.hypot(dx, dy) || 1;
       c.x = (pa[0] + pb[0]) / 2; c.y = (pa[1] + pb[1]) / 2; c.dx = dx / L; c.dy = dy / L; c.z = (pa[2] + pb[2]) / 2; c.v = v; c.s = s; c.fade = fade;
       const moving = t >= GATHER && t < sim.tDrive + 1;
+      bodyPhysics(c, dt, { steer: false, kind: c.type === 'police' ? 'police' : 'car' });
       c.blink = c.type !== 'police' && (!moving || t > sim.tDrive) ? 2 : v > 0.5 || moving ? R.blink[Math.round(sampleAt(R, s))] : 0; // hazards while they stand, the indicator before a turn
       c.brake = moving && (acc < -0.35 || v < 0.3);
       sHead = Math.max(sHead, s); sTail = Math.min(sTail, s);
@@ -297,13 +176,18 @@ export class Convoy {
   items(items, inV, night, time) {
     if (!this.active) return;
     const now = performance.now() / 1000;
-    for (const c of this.cars) if (inV(c.x, c.y, 12)) items.push({ y: c.y, fn: ctx => this.draw(ctx, c, night, now), lit: night > 0.05 && c.decor ? drawLights(c, now) : null });
+    for (const c of this.cars) if (inV(c.x, c.y, 12)) items.push({ y: c.y, fn: ctx => this.draw(ctx, c, night, now), lit: night > 0.05 && c.decor ? lc => this.light(lc, c, night, now) : null });
   }
   draw(ctx, c, night, now) {
     ctx.save(); if (c.z) ctx.translate(0, -c.z * K); if (c.fade < 1) ctx.globalAlpha = Math.max(0, c.fade);
     drawVehicle(ctx, c, night, now);
-    if (c.decor) { const m = ctx.getTransform(); drawDecor(ctx, c, now, Math.hypot(m.a, m.b)); }
+    if (c.decor) { const m = ctx.getTransform(); ctx.translate(c.sbx || 0, (c.sby || 0) - (c.sbz || 0) * K); drawDecor(ctx, c, now, Math.hypot(m.a, m.b), night); } // on the body, which rides its springs
     ctx.restore();
+  }
+  light(lc, c, night, now) {
+    lc.save(); const m = lc.getTransform(); if (c.fade < 1) lc.globalAlpha *= Math.max(0, c.fade);
+    lc.translate(c.sbx || 0, (c.sby || 0) - (c.sbz || 0) * K - (c.z || 0) * K);
+    drawDecorLights(lc, c, now, Math.hypot(m.a, m.b), Math.min(1, night * 1.3)); lc.restore();
   }
 }
 // for tests (tools, Playwright): the pure parts
