@@ -246,10 +246,10 @@ let cvT = 0;
 const cvShow = r => {
   if (!r.start) { $('#cvSt').textContent = 'Не идёт'; return; }
   const e = (r.now - r.start) / 1000, m = Math.floor(Math.abs(e) / 60), sec = Math.floor(Math.abs(e) % 60);
-  $('#cvSt').textContent = r.stop ? 'Завершён, колонна исчезает' : e < 0 ? 'Старт через ' + Math.ceil(-e) + ' с' : e < 20 ? 'Сбор у Козака Рога · ' + r.n + ' машин' : 'В пути ' + m + ':' + String(sec).padStart(2, '0') + ' · ' + r.n + ' машин';
+  $('#cvSt').textContent = r.stop ? 'Завершён, колонна исчезает' : e > 34 * 60 ? 'Доехал до 44 квартала' : e < 0 ? 'Старт через ' + Math.ceil(-e) + ' с' : e < 20 ? 'Сбор у Козака Рога · ' + r.n + ' машин' : 'В пути ' + m + ':' + String(sec).padStart(2, '0') + ' · ' + r.n + ' машин';
 };
 const cvLoad = async () => cvShow(await api('adm/convoy'));
-$('#cvGo').onclick = async () => { const n = Math.max(4, Math.min(60, +$('#cvN').value || 30)); $('#cvN').value = n; if (!await ask('Запустить автопробег на ' + n + ' машин? Его увидят все игроки.')) return; cvShow(await api('adm/convoy', { act: 'start', n })); toast('Автопробег запущен'); };
+$('#cvGo').onclick = async () => { const n = Math.max(4, Math.min(60, Math.round(+$('#cvN').value) || 30)); $('#cvN').value = n; if (!await ask('Запустить автопробег на ' + n + ' машин? Его увидят все игроки.')) return; cvShow(await api('adm/convoy', { act: 'start', n })); toast('Автопробег запущен'); };
 $('#cvStop').onclick = async () => { cvShow(await api('adm/convoy', { act: 'stop' })); toast('Автопробег завершён'); };
 load['Автопробег'] = () => { cvLoad(); clearInterval(cvT); cvT = setInterval(() => { if ($('section.on')?.dataset.t === 'Автопробег' && !document.hidden) cvLoad().catch(() => {}); else clearInterval(cvT); }, 3000); };
 

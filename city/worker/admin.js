@@ -128,7 +128,7 @@ export async function convoyState(env) {
   await ensureConvoy(env.DB);
   const r = await env.DB.prepare('SELECT start, n, seed, stop FROM convoy WHERE id = 1').first();
   const now = Date.now();
-  if (!r || now - r.start > 3 * 3600e3 || (r.stop && now - r.stop > 15e3)) return { start: null, now };
+  if (!r || now - r.start > 40 * 60e3 || (r.stop && now - r.stop > 15e3)) return { start: null, now };
   return { ...r, now };
 }
 async function convoyAct(request, env, H) {

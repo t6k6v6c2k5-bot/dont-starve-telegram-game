@@ -225,7 +225,13 @@ export class Convoy {
   async poll() {
     const dbg = new URLSearchParams(location.search).get('convoy'); // ?convoy=n,seed,seconds-in: a local preview without the server
     if (dbg) { if (!this.ev) { const [n, seed, t] = dbg.split(',').map(Number); this.ev = { start: Date.now() - (t || 0) * 1000, n: n || 30, seed: seed || 1 }; } if (!this.R) this.R = prepRoute(await (await fetch('kr/convoy_route.json?v=' + ASSET_V)).json()); return; }
-    try { const r = await fetch('/api/convoy', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (j && j.now) this.skew = j.now - Date.now(); this.ev = j && j.start ? j : null; } catch { /* offline: keep what we have */ }
+    const seq = this.seq = (this.seq || 0) + 1, t0 = Date.now();
+    try {
+      const r = await fetch('/api/convoy', { cache: 'no-store' }); if (!r.ok || seq !== this.seq) return; const j = await r.json(); if (seq !== this.seq || !j) return; // a late answer never overrides a newer one
+      if (j.now) { const sk = j.now - (t0 + Date.now()) / 2; this.skew = this.skew == null || Math.abs(sk - this.skew) > 3000 ? sk : this.skew + (sk - this.skew) * 0.25; } // half the round trip; small jitter eased in
+      if (j.start) this.ev = j;
+      else if (this.ev && !this.ev.stop) this.ev = { ...this.ev, stop: j.now || Date.now() + (this.skew || 0) }; // gone on the server between two polls: fade out, never pop
+    } catch { /* offline: keep what we have */ }
     if (this.ev && !this.R) { try { this.R = prepRoute(await (await fetch('kr/convoy_route.json?v=' + ASSET_V)).json()); } catch (e) { console.warn('convoy route', e); this.ev = null; } }
   }
   // per frame: where every car of the column is (t: seconds since the start, by the clock every viewer shares)
@@ -240,7 +246,7 @@ export class Convoy {
     let fade = Math.min(1, Math.max(0, t / FADE));
     if (t > sim.tEnd) fade = Math.min(fade, 1 - (t - sim.tEnd) / FADE);
     if (ev.stop) fade = Math.min(fade, 1 - (now - ev.stop) / 1000 / STOP_FADE);
-    if (t < 0 || fade <= 0) return this.off(life);
+    if (t < 0 || fade <= 0) { if (fade <= 0 && (ev.stop || t > sim.tEnd)) this.ev = null; return this.off(life); }
     const R = this.R, N = sim.N, f = Math.min(sim.ns - 1.0001, t / REC), i0 = f | 0, u = f - i0, u2 = u * u, u3 = u2 * u;
     const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
     let sHead = -1e9, sTail = 1e9;
