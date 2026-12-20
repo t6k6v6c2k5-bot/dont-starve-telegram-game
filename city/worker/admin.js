@@ -1,15 +1,21 @@
 // The admin panel's API (/api/adm/*, page public/admin.html). Access: the SYNC_TOKEN as a bearer, or Telegram
-// initData (header x-tg-init) of a user whose id is in the ADMIN_IDS var ("123,456").
+// initData (header x-tg-init) of a user whose id is in the ADMIN_IDS var ("123,456") or username in ADMIN_USERS.
+// In Telegram: /admin to the bot answers an admin with a button that opens this panel as a Mini App.
 // Private chats are not readable here: only the city room and messages someone reported.
 const DAY = 864e5;
 const READ_SQL = /^\s*(select|with|pragma|explain)\b/i, WRITE_WORD = /\b(insert|update|delete|drop|alter|create|replace|attach|detach|vacuum|reindex)\b/i;
 
+// a Telegram user (from signed initData or a bot update) on the ADMIN_IDS list, or on ADMIN_USERS ("name,name", @-less usernames)
+export function isAdminUser(env, u) {
+  if (!u) return false;
+  const ids = String(env.ADMIN_IDS || '').split(',').map(s => +s.trim()).filter(Boolean);
+  const names = String(env.ADMIN_USERS || '').split(',').map(s => s.trim().replace(/^@/, '').toLowerCase()).filter(Boolean);
+  return ids.includes(u.id) || (!!u.username && names.includes(String(u.username).toLowerCase()));
+}
 async function isAdmin(request, env, H) {
   if (H.authorized(request, env)) return true;
-  const ids = String(env.ADMIN_IDS || '').split(',').map(s => +s.trim()).filter(Boolean);
-  if (!ids.length) return false;
-  const u = await H.tgUser(request.headers.get('x-tg-init') || '', env);
-  return !!(u && ids.includes(u.id));
+  if (!env.ADMIN_IDS && !env.ADMIN_USERS) return false;
+  return isAdminUser(env, await H.tgUser(request.headers.get('x-tg-init') || '', env));
 }
 const all = async (db, sql, ...b) => (await db.prepare(sql).bind(...b).all().catch(() => ({ results: [] }))).results || [];
 const one = async (db, sql, ...b) => (await db.prepare(sql).bind(...b).first().catch(() => null)) || {};

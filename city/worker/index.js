@@ -12,7 +12,7 @@ import { flatRoute, salary } from './flat.js';
 import { visitRoute } from './visit.js'; // going to see another player at home
 import { lifeRoute, lifeCallback, lifeCron, ensureLife } from './chat.js'; // chat, hangouts, needs
 import { lookJson } from './avatar.js';
-import { admRoute, convoyState } from './admin.js'; // the admin panel (public/admin.html)
+import { admRoute, convoyState, isAdminUser } from './admin.js'; // the admin panel (public/admin.html)
 
 const JOBS = {
   townhall: { title: 'Работник горсовета', salary: 15, unlock: 0 },
@@ -271,6 +271,8 @@ async function webhook(request, env, ctx) {
     await setPref(env.DB, up.message.from.id, 'mute', off ? 1 : 0);
     ctx.waitUntil(tg(env, 'sendMessage', { chat_id: up.message.chat.id, text: off ? 'Готово: больше не пришлю, кто тебе машет. Включить снова: /unmute' : 'Готово: снова буду сообщать, кто тебе машет. Выключить: /mute' }));
   }
+  if (priv && /^\/admin(\s|@|$)/.test(up.message.text || '') && isAdminUser(env, up.message.from)) // the panel as a Mini App: it gets signed initData, no token needed
+    ctx.waitUntil(tg(env, 'sendMessage', { chat_id: up.message.chat.id, text: `Админка Mini KR. Твой Telegram id: ${up.message.from.id}`, reply_markup: { inline_keyboard: [[{ text: '🛠 Открыть админку', web_app: { url: new URL('admin.html', app).href } }]] } }));
   if (priv && /^\/start(\s|@|$)/.test(up.message.text || '')) ctx.waitUntil(setPref(env.DB, up.message.from.id, 'bot_ok', 1).catch(() => {})); // they started the bot: it may write to them
   if (up.message && up.message.chat && up.message.chat.type === 'private' && /^\/start(\s|@|$)/.test(up.message.text || '')) {
     const kb = [[{ text: '🏙 Открыть город', web_app: { url: app } }]];
