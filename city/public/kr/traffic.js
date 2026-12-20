@@ -437,18 +437,22 @@ export function stepCars(life, dt, inV) {
 // the body turns with a steering limit (no snapping at the bends of a street polyline), and sits on springs:
 // it squats under acceleration, dives under braking, leans out of a turn, bounces over speed bumps.
 // c.sbx/c.sby: the body pushed off its wheels on the ground (m), c.sbz: lifted (m); drawVeh draws the body there.
-const PHYS = { car: [10, 0.32, 0.045], police: [10, 0.32, 0.045], bus: [6.5, 0.28, 0.06], trolley: [5.5, 0.26, 0.07], truck: [7, 0.3, 0.05] };
-export function carPhysics(c, dt) {
+// per kind: [spring rate (rad/s), damping ratio, body travel per m/s² (m)]; heavier and taller sway slower and further
+const PHYS = { car: [10, 0.32, 0.045], police: [10, 0.32, 0.045], bus: [6.5, 0.28, 0.06], trolley: [5.5, 0.26, 0.07], truck: [7, 0.3, 0.05], tram: [6, 0.4, 0.025], belaz: [3.8, 0.3, 0.06], train: [5, 0.45, 0.015] };
+// o.steer === false: the caller turns the body itself (the player's car, a rail vehicle, the rally on its path): springs only.
+// o.kind / o.len override the type and the length (c.len is used when set)
+export function carPhysics(c, dt, o) {
   if (!(dt > 0)) return;
   const elapsed = dt;
   dt = Math.min(dt, 0.05);
-  const [w, zeta, gain] = PHYS[c.type] || PHYS.car, L = lenOf(c);
+  const [w, zeta, gain] = PHYS[o && o.kind || c.type] || PHYS.car, L = o && o.len || c.len || lenOf(c);
   // heading: turn toward the lane's direction no faster than the wheels allow (bicycle model, ~32° lock)
   // the front axle rides the lane a half wheelbase ahead of the centre; the rear axle is towed behind it, a wheelbase back
   // (a tractrix): the body points from the rear axle to the front one, so it swings round only as fast as it rolls,
   // the tail cuts inside a bend like a real car's, and a standing car never turns on the spot
   const wb = L * 0.6, fx = c.x + c.dx * wb / 2, fy = c.y + c.dy * wb / 2;
-  if (c.hdx === undefined || c.rax === undefined) { c.hdx = c.dx; c.hdy = c.dy; c.rax = fx - c.dx * wb; c.ray = fy - c.dy * wb; c.yaw = 0; }
+  if (o && o.steer === false) { c.hdx = c.dx; c.hdy = c.dy; }
+  else if (c.hdx === undefined || c.rax === undefined) { c.hdx = c.dx; c.hdy = c.dy; c.rax = fx - c.dx * wb; c.ray = fy - c.dy * wb; c.yaw = 0; }
   else {
     let ex = fx - c.rax, ey = fy - c.ray, e = Math.hypot(ex, ey);
     if (e < wb * 0.4 || e > wb * 1.8 || ex * c.dx + ey * c.dy < e * 0.35) { ex = c.dx * wb; ey = c.dy * wb; e = wb; } // a jump, a new road far off or a U-turn: set it down straight
