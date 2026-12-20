@@ -147,6 +147,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 const minZoom = () => Math.min(innerWidth / MW, innerHeight / MH) * 0.95;
 function clampCam() {
+  if (!(Number.isFinite(cam.x) && Number.isFinite(cam.y) && Number.isFinite(cam.z))) { cam.x = Number.isFinite(cam.x) ? cam.x : CX; cam.y = Number.isFinite(cam.y) ? cam.y : CY; cam.z = Number.isFinite(cam.z) ? cam.z : 3; } // a bad ?x=/?y=/?z= would stick as NaN: a blank map for good
   cam.z = Math.max(minZoom(), Math.min(MAXZ, cam.z));
   cam.x = Math.max(0, Math.min(MW, cam.x)); cam.y = Math.max(0, Math.min(MH, cam.y));
 }
