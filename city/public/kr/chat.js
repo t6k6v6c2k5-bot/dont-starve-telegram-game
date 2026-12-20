@@ -56,6 +56,7 @@ export class Chat {
     b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.1" stroke-linejoin="round"><path d="M4 5.5h16v10H10l-4.5 3.5V15.5H4z"/></svg>'; // a static icon, no user text
     b.onclick = () => this.open();
     document.body.appendChild(b); this.btn = b;
+    const bg = this.bg = el('div'); bg.id = 'chat-bg'; bg.hidden = true; bg.onclick = () => this.close(); document.body.appendChild(bg);
     const s = el('div', 'panel'); s.id = 'chat'; s.hidden = true; swipeClose(s, () => this.close(), 60);
     const x = btn('x', '✕', 'Закрыть'); x.onclick = () => this.close();
     const head = el('div', 'ch-head');
@@ -78,13 +79,13 @@ export class Chat {
   show(on) { this.btn.hidden = !on; }
   isOpen() { return !this.sheet.hidden; }
   open(tab) {
-    this.sheet.hidden = false;
-    for (const id of ['card', 'hcard']) { const e = document.getElementById(id); if (e) e.hidden = true; }
+    this.bg.hidden = this.sheet.hidden = false;
+    this.o.closeCards?.();
     this.o.syncBack?.();
     this.openTab(tab || (this.dm ? 'dm' : this.tab === 'dm' ? 'dms' : this.tab));
     this.loop(false);
   }
-  close() { this.sheet.hidden = true; this.o.syncBack?.(); this.loop(); }
+  close() { this.bg.hidden = this.sheet.hidden = true; this.o.syncBack?.(); this.loop(); }
   openDm(name) { this.dm = name; this.open('dm'); }
   openTab(tab) {
     if (tab !== 'dm') this.dm = null;
@@ -282,8 +283,8 @@ export class Chat {
     this.sending = true;
     try {
       const r = await this.api('/api/chat/send', { room: tab === 'dm' ? 'dm' : tab, to: tab === 'dm' ? to : undefined, text });
-      if (r.ok && tab !== 'dm') dispatchEvent(new CustomEvent('kr-quest', { detail: 'chat' }));
       if (!r.ok || r.d.msg?.id == null) { this.o.toast(ERR[r.d.error] || 'Не отправилось, попробуй ещё раз', 3000); this.o.buzz('err'); return; }
+      if (tab === 'city' && !this.o.demo) dispatchEvent(new CustomEvent('kr-quest', { detail: 'chat' }));
       if (tab === 'district' && this.district !== district) return;
       if (this.view === view && this.input.value.trim() === text) this.input.value = '';
       if (this.drafts.get(view)?.trim() === text) this.drafts.delete(view);

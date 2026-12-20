@@ -244,7 +244,7 @@ export class ShopScene {
     this.cart.textContent = '🛒 ' + n + ' · ' + total + ' ₴' + (n ? ' ↶' : '');
     this.cart.disabled = !n || this.busy;
     this.cart.title = n ? 'Убрать ' + this.bag[n - 1].name : 'Корзина пуста';
-    this.balance.textContent = '₴ ' + (this.coins ?? '—');
+    this.balance.textContent = (this.coins ?? '—') + ' ₴';
     this.pay.hidden = !this.till || !n; this.pay.disabled = !!this.busy;
   }
   tap(px, py) {
@@ -309,10 +309,15 @@ export class ShopScene {
     if (!this.p || this.busy || !this.till || !this.bag.length) return;
     const p = this.p;
     this.busy = true; this.update('Оплата…');
+    const food = this.bag.some(g => !g.household);
     const r = await this.o.api('/api/shop/buy', { items: this.bag.map(g => g.id) });
     this.busy = false;
+    if (r.ok) {
+      dispatchEvent(new CustomEvent('kr-coins', { detail: r.d.coins }));
+      if (food) dispatchEvent(new CustomEvent('kr-quest', { detail: 'shop' }));
+    }
     if (!this.p) return;
-    if (r.ok) { this.coins = r.d.coins; dispatchEvent(new CustomEvent('kr-quest', { detail: 'shop' })); dispatchEvent(new CustomEvent('kr-coins', { detail: r.d.coins })); }
+    if (r.ok) this.coins = r.d.coins;
     if (p !== this.p) return this.update();
     if (r.ok) {
       this.bag.length = 0; this.o.buzz('ok'); this.update('Оплачено! Спасибо за покупку');

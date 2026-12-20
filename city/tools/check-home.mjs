@@ -132,7 +132,7 @@ assert.equal((await invite(8)).status, 409);
 await home(false);
 assert.equal((await visit(3, 'pos', { id: group[0].id })).st, 'gone');
 // Run the client invitation path with the real worker routes and a minimal scene/DOM.
-globalThis.document = { head: { appendChild() {} }, body: { appendChild() {} }, createElement: () => ({ remove() {} }) };
+globalThis.document = { head: { appendChild() {} }, body: { appendChild() {} }, createElement: () => ({ style: {}, addEventListener() {}, remove() {} }) };
 now += 3600e3;
 await home();
 assert.ok((await invite(3)).ok);

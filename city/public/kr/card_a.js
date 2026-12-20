@@ -1,5 +1,6 @@
 // Player card, variant A (?card=a): the flat as a hero picture, a pixel portrait, compact chips, actions always in reach.
 // app.js still fills the original ids; this module only rearranges them and adds the header.
+import { swipeClose } from './swipe.js';
 import { drawAvatarIcon } from './avatar3d.js';
 
 const $ = id => document.getElementById(id);
@@ -36,7 +37,6 @@ const CSS = `
 #card.ca #card-in { grid-column: 1 / -1; background: #ffc446; color: #3a2a10; box-shadow: 0 3px 0 #b8861e; font-size: 16px; }
 #card.ca #card-edit { background: #2b2238; color: #fff; }
 #card.ca #card-ig { grid-column: 1 / -1; text-align: center; }
-#card.ca.drag { transition: none; }
 .ca-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 12px 16px 0; }
 .ca-quick:empty { display: none; }
 .ca-q { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 7px; min-height: 58px; border-radius: 12px; background: #f2eadb; color: #2b2238; font-size: 12px; font-weight: 700; box-shadow: 0 3px 0 rgba(43,34,56,.18); }
@@ -62,21 +62,7 @@ function build() {
   const mo = new MutationObserver(() => { if (other) fillQuick(); });
   for (const box of [$('card-life'), $('card-social')]) if (box) mo.observe(box, { childList: true, subtree: true });
   $('card-edit').textContent = '🎨 Внешность'; $('card-move').textContent = '🚚 Переехать';
-  swipe(card);
-}
-// drag the sheet down (from its top, or anywhere while it is not scrolled) to close it
-function swipe(card) {
-  let y0 = null, dy = 0;
-  card.addEventListener('touchstart', e => { if (card.scrollTop > 0 || e.touches.length > 1 || e.target.closest('input,textarea')) return; y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
-  card.addEventListener('touchmove', e => {
-    if (y0 == null) return; dy = e.touches[0].clientY - y0;
-    if (dy > 0) { card.classList.add('drag'); card.style.transform = `translateX(-50%) translateY(${dy}px)`; card.style.opacity = String(Math.max(.4, 1 - dy / 400)); }
-  }, { passive: true });
-  const end = () => {
-    if (y0 == null) return; y0 = null; card.classList.remove('drag'); card.style.transform = card.style.opacity = '';
-    if (dy > 90) $('card-close').click();
-  };
-  card.addEventListener('touchend', end); card.addEventListener('touchcancel', end);
+  swipeClose(card, () => $('card-close').click());
 }
 function portrait() { // the head and shoulders of the pixel figure
   if (!look) return;
@@ -103,6 +89,13 @@ function fillQuick() {
   more.hidden = all.length <= quick.childElementCount && !document.querySelector('#card-social .soc-row');
 }
 
+let statusChip;
+export function updateStatus(now) {
+  if (!statusChip || statusChip.lastChild.textContent === now) return;
+  $('card-now').textContent = statusChip.lastChild.textContent = now;
+  statusChip.firstChild.classList.toggle('away', !/^дома/.test(now));
+}
+
 export function show(r, mine) {
   build();
   look = r.look || null; other = !!r.tg && !mine;
@@ -113,7 +106,8 @@ export function show(r, mine) {
   who.append(nb, el('small', null, $('card-rank').textContent.replace(/^Житель-игрок/, 'Житель').toLowerCase().replace(/^ж/, 'Ж')));
   chips.textContent = '';
   const now = !$('card-now-row').hidden && $('card-now').textContent;
-  if (now) chips.appendChild(chip('', now, /дома/.test(now) ? 'home' : 'away'));
+  statusChip = now ? chip('', now, /^дома/.test(now) ? 'home' : 'away') : null;
+  if (statusChip) chips.appendChild(statusChip);
   chips.appendChild(chip('📍', $('card-home').textContent));
   chips.appendChild(chip('🗺', $('card-district').textContent));
   if (!$('card-job-row').hidden) chips.appendChild(chip('💼', $('card-job').textContent));
