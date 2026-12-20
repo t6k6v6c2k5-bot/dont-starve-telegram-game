@@ -109,9 +109,11 @@ def area_class(t):
     return None
 
 
-ROAD = {  # class code, width m
-    "motorway": ("pri", 16), "trunk": ("pri", 15), "primary": ("pri", 14), "secondary": ("sec", 11),
-    "tertiary": ("ter", 9), "residential": ("res", 7), "unclassified": ("res", 6.5), "living_street": ("res", 5.5),
+LANE, MEDIAN = 3.5, 1.5
+SIDEWALK = {"pri": 4, "sec": 3.5, "ter": 3, "res": 2.5}
+ROAD = {  # class code, default width without divider, metres
+    "motorway": ("pri", 21), "trunk": ("pri", 21), "primary": ("pri", 14), "secondary": ("sec", 14),
+    "tertiary": ("ter", 7), "residential": ("res", 7), "unclassified": ("res", 7), "living_street": ("res", 7),
     "pedestrian": ("ped", 7), "service": ("svc", 4.2), "track": ("trk", 3.6), "footway": ("foot", 2.2), "path": ("path", 1.6),
 }
 RAIL = {"rail": "rail", "light_rail": "lrt", "subway": "lrt", "tram": "tram", "narrow_gauge": "rail"}
@@ -147,11 +149,17 @@ def road_width(t):
         lanes = int(str(t.get("lanes", "")).split(";")[0]) if t.get("lanes") else None
     except ValueError:
         pass
-    oneway = t.get("oneway") in ("yes", "1", "true", "-1") and t.get("junction") not in ("roundabout", "circular")
-    if oneway and cls in ("pri", "sec", "ter"):
-        wid = lanes * 3.3 if lanes else {"pri": 7.5, "sec": 7.0, "ter": 6.5}[cls]
-    elif lanes:
-        wid = max(wid, lanes * 3.3)
+    if cls in SIDEWALK:
+        one = t.get("oneway") in ("yes", "1", "true", "-1") or t.get("junction") in ("roundabout", "circular")
+        count = (1 if cls == "res" else 2) if one else round(wid / LANE)
+        if lanes and 1 <= lanes <= 12:
+            count = lanes
+        wid = count * LANE
+        # An odd two-way lane count leaves a shared turning lane in the middle.
+        if not one and cls in ("pri", "sec") and count >= 4 and count % 2 == 0:
+            wid += MEDIAN
+    elif cls == "svc" and lanes and 1 <= lanes <= 6:
+        wid = lanes * LANE
     return cls, wid
 
 
@@ -321,8 +329,26 @@ def main(src, out):
               if ("trolleybus" in w["routes"] or "trolley_wire" in w["routes"]) and w.get("hw") and len(w["pts"]) > 1]
         trolley_buf = unary_union([l.buffer(3.0) for l in tw]) if tw else None
         print("trolleybus ways", len(tw))
+    # ---- buildings
+    blds = []
+    for ri, b in enumerate(raw["buildings"]):
+        t = b["tags"]
+        g = to_poly(b["rings"])
+        if g is None:
+            continue
+        for p in polys_of(g):
+            if p.area < 5:
+                continue
+            blds.append((p.simplify(0.25, preserve_topology=True), t, ri))
+    print("buildings", len(blds))
+
+    walls = STRtree([p for p, _, _ in blds])
+
     # ---- roads
+    narrowed = tight = 0
+    all_road_geoms, axis_lines = [], []
     road_lines, road_meta = [], []
+    bay_roads = {}
     carr_lines = []  # every carriageway with its width: nothing may stand in a lane
     # junctions: a node shared by two or more drivable ways (or used twice by one) is a crossing; ways are cut there
     # so every junction is the end of each street piece that meets in it (turns, give way and lights happen at ends)
@@ -362,6 +388,27 @@ def main(src, out):
             continue
         name = t.get("name") or t.get("name:uk")
         flags = (1 if t.get("bridge") else 0) | (2 if t.get("tunnel") else 0) | (8 if ow else 0)  # 8: one-way, traffic runs along the points
+        if cls in SIDEWALK:
+            # Allow for rounding both outlines to half metres. Never move an OSM wall or axis.
+            divider = wid % LANE == MEDIAN
+            if not flags & 3:
+                _, gap = walls.query_nearest(ln, max_distance=wid / 2 + 0.75, return_distance=True)
+                if len(gap) and gap[0] < wid / 2 + 0.75:
+                    before = wid
+                    if divider:
+                        wid -= MEDIAN
+                        divider = False
+                    step = LANE if ow else 2 * LANE
+                    while wid > 2 * (gap[0] - 0.75) and wid > step:
+                        wid -= LANE if not ow and wid % step else step
+                    if wid == 2 * LANE and gap[0] < LANE + 0.75:
+                        wid = LANE  # narrow shared street between existing walls
+                    narrowed += wid < before
+                    tight += wid / 2 > gap[0]
+            if divider:
+                flags |= 64  # raised median, included in width
+            elif not ow and wid >= 3 * LANE and wid % (2 * LANE):
+                flags |= 128  # shared centre lane
         if t.get("access") in ("private", "no") or t.get("motor_vehicle") in ("no", "private") or t.get("service") in ("driveway", "parking_aisle", "drive-through", "emergency_access") or t.get("highway") == "living_street" and t.get("access") == "destination":
             flags |= 16  # 16: no through traffic for cars (private, closed, driveways, parking aisles)
         if t.get("junction") in ("roundabout", "circular"):
@@ -369,7 +416,12 @@ def main(src, out):
         if trolley_buf is not None and cls in ("pri", "sec", "ter", "res", "svc") and ln.intersection(trolley_buf).length > 0.6 * ln.length:
             flags |= 4  # trolleybus contact wires over this road
         if cls in ("pri", "sec", "ter", "res", "svc") and not (flags & 2):
+            if cls in ("pri", "sec", "ter") and not flags & 33 and ln.length >= 50:
+                bay_roads[len(carr_lines)] = ow
             carr_lines.append((ln, wid))
+            axis_lines.append((ln, wid))
+        if (cls in SIDEWALK or cls in ("svc", "ped")) and not flags & 2:
+            all_road_geoms.append(ln.buffer(wid / 2 + SIDEWALK.get(cls, 1.5) + 0.5))
         if cls in ("pri", "sec", "ter", "res") and name:
             road_lines.append(ln)
             road_meta.append((cls, name))
@@ -378,11 +430,12 @@ def main(src, out):
                 nid = name_id((i, j), name) if name and cls in ("pri", "sec", "ter", "res", "ped") else -1
                 tiles[(i, j)]["r"].append([["pri", "sec", "ter", "res", "ped", "svc", "trk", "foot", "path"].index(cls), round(wid * 2), flags, nid] + enc(part.coords, i * TS, j * TS))
     road_tree = STRtree(road_lines)
+    print("roads narrowed near walls", narrowed, "tight at minimum lanes", tight)
     carr_tree = STRtree([l for l, _ in carr_lines])
 
     def in_lane(x, y, margin=0.3):
         q = Point(x, y)
-        for k in carr_tree.query(q.buffer(12)):
+        for k in carr_tree.query(q.buffer(24)):
             ln, w = carr_lines[k]
             if ln.distance(q) < w / 2 + margin:
                 return ln, w
@@ -398,13 +451,6 @@ def main(src, out):
         if d < 0.05:
             a = ln.interpolate(min(ln.length, ln.project(q) + 1)); dx, dy = -(a.y - c.y), a.x - c.x; d = math.hypot(dx, dy) or 1
         return c.x + dx / d * (w / 2 + extra), c.y + dy / d * (w / 2 + extra)
-    all_road_geoms, axis_lines = [], []
-    for r in raw["roads"]:
-        cls, wid = road_width(r["tags"])
-        if cls in ("pri", "sec", "ter", "res", "svc"):
-            axis_lines.append((LineString([proj(*p) for p in r["pts"]]), wid))
-        if cls in ("pri", "sec", "ter", "res", "svc", "ped"):
-            all_road_geoms.append(LineString([proj(*p) for p in r["pts"]]).buffer(wid / 2 + 1.5, cap_style=2))
     axis_tree = STRtree([a[0] for a in axis_lines])
     road_buf_tree_early = STRtree(all_road_geoms)
     # driveways and paths that run through a building = arches (building passages)
@@ -432,19 +478,6 @@ def main(src, out):
         for i, j in tiles_for_bounds(ln.bounds, 10):
             for part in lines_of(ln.intersection(tile_box(i, j, 3))):
                 tiles[(i, j)]["l"].append([["rail", "lrt", "tram"].index(cls), flags] + enc(part.coords, i * TS, j * TS))
-
-    # ---- buildings
-    blds = []
-    for ri, b in enumerate(raw["buildings"]):
-        t = b["tags"]
-        g = to_poly(b["rings"])
-        if g is None:
-            continue
-        for p in polys_of(g):
-            if p.area < 5:
-                continue
-            blds.append((p.simplify(0.25, preserve_topology=True), t, ri))
-    print("buildings", len(blds))
 
     # real entrances (OSM entrance=* nodes) with their staircase number
     ent_pts = []
@@ -742,6 +775,49 @@ def main(src, out):
         a, b = ln.interpolate(max(0, d - 2)), ln.interpolate(min(ln.length, d + 2))
         ang = math.atan2(b.y - a.y, b.x - a.x) % math.pi
         return int(ang / math.pi * 256) % 256, axis_lines[best][1], ln.interpolate(d)
+    # A bay is 3.5 m deep with a 16 m berth and tapered ends. The pole is by the front door.
+    bays = []
+    crossings = STRtree([Point(*proj(p["lon"], p["lat"])) for p in raw["pois"]
+                         if p["tags"].get("highway") in ("crossing", "traffic_signals")])
+
+    def stop_bay(x, y):
+        pt = Point(x, y)
+        k = carr_tree.nearest(pt)
+        if k not in bay_roads:
+            return x, y, []
+        ln, w = carr_lines[k]
+        d = ln.project(pt)
+        c = ln.interpolate(d)
+        if pt.distance(c) > w / 2 + 8:
+            return x, y, []
+        a, b = ln.interpolate(max(0, d - 1)), ln.interpolate(min(ln.length, d + 1))
+        ang = math.atan2(b.y - a.y, b.x - a.x)
+        side = 1 if (y - c.y) * math.cos(ang) - (x - c.x) * math.sin(ang) >= 0 else -1
+        if side < 0 and bay_roads[k]:
+            return x, y, []
+        approach = d if side > 0 else ln.length - d
+        if approach < 30 or ln.length - approach < 18:
+            return x, y, []
+        dx, dy = side * math.cos(ang), side * math.sin(ang)
+
+        def pos(u, v):
+            return c.x + dx * u - dy * v, c.y + dy * u + dx * v
+
+        if any(ln.interpolate(d + side * u).distance(Point(*pos(u, 0))) > 0.5 for u in range(-26, 16, 4)):
+            return x, y, []
+        if len(crossings.query(LineString([pos(-26, 0), pos(14, 0)]), predicate="dwithin", distance=4)):
+            return x, y, []
+        strip = Polygon([pos(u, w / 2 + v) for u, v in [(-26, 0), (-14, 3.5), (2, 3.5), (14, 0)]])
+        clear = strip.buffer(3)
+        if len(walls.query(clear, predicate="intersects")) or any(clear.intersects(o) for o in bays):
+            return x, y, []
+        for m in carr_tree.query(clear.buffer(12)):
+            if m != k and clear.distance(carr_lines[m][0]) < carr_lines[m][1] / 2:
+                return x, y, []
+        bays.append(strip)
+        all_road_geoms.append(clear)
+        return *pos(0, w / 2 + 5.25), [round(math.atan2(dy, dx) * 1000)]
+
     xmas = None
     for kind, x, y in bld_landmarks:
         i, j = tile_of(x, y)
@@ -866,8 +942,11 @@ def main(src, out):
             kind = "shop"
         if not kind:
             continue
+        bay = []
         if kind in ("bus_stop", "tram_stop"):
             x, y = to_kerb(x, y)
+            if kind == "bus_stop":
+                x, y, bay = stop_bay(x, y)
         i, j = tile_of(x, y)
         if 0 <= i < NX and 0 <= j < NY:
             hgt = 0
@@ -883,7 +962,9 @@ def main(src, out):
                     near = sum(1 for (qx, qy) in chim_xy if abs(qx - x) < 60 and abs(qy - y) < 60)
                     hh = h32("ch", cx_, cy_)
                     hgt = (30 + hh % 15 if near >= 5 else 60 + hh % 60) if lu_c in ("ind", "quarry") else (24 + hh % 12)
-            tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), hgt])
+            tiles[(i, j)]["p"].append([PT.index(kind), round((x - i * TS) * Q), round((y - j * TS) * Q), hgt] + bay)
+
+    print("bus bays", len(bays))
 
     # ---- linear details: fences, walls, hedges, tree rows, power lines, pipelines
     LINE_KINDS = ["fence", "wall", "hedge", "power", "pipe", "concrete", "railing", "retaining"]
@@ -972,7 +1053,7 @@ def main(src, out):
                 tiles[(i, j)]["tr"].append((round((x - i * TS) * Q), round((y - j * TS) * Q), int(min(9, arr[k, 2]) * 10)))
                 n_tree += 1
     for r in ([] if SAT_TREES else raw["roads"]):
-        cls, wid = ROAD[r["tags"]["highway"]]
+        cls, wid = road_width(r["tags"])
         if cls not in ("pri", "sec", "ter"):
             continue
         ln = LineString([proj(*p) for p in r["pts"]])
@@ -980,7 +1061,7 @@ def main(src, out):
             continue
         for side in (-1, 1):
             try:
-                off = ln.offset_curve(side * (wid / 2 + 3.2))
+                off = ln.offset_curve(side * (wid / 2 + SIDEWALK[cls] + 1.5))
             except Exception:
                 continue
             for part in lines_of(off):

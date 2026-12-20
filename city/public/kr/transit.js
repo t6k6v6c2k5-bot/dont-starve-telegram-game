@@ -132,7 +132,7 @@ export class Transit {
         const s = nextBusStop(g.r, d, g.dirn, served);
         if (!s || acc + (s.d - g.d) * g.dirn > maxD) break;
         served = s; d = s.d;
-        const p = pointAt(g.r.pts, s.d), off = (g.r.w / 2 + 1.6) * Math.sign(s.side), x = p.x - p.dy * off, y = p.y + p.dx * off;
+        const p = pointAt(g.r.pts, s.d), off = (g.r.w / 2 + (s.bay ? 5.1 : 1.6)) * Math.sign(s.side), x = p.x - p.dy * off, y = p.y + p.dx * off;
         out.push({ st: s, r: g.r, x, y, dist: acc + (s.d - g.d) * g.dirn, name: this.stopName(x, y, tl && tl.L) });
       }
       if (out.length >= n) break;
@@ -164,7 +164,7 @@ export class Transit {
     let side = 0, road = null, kx = p.x, ky = p.y, fx = 0, fy = 1;
     if (nr) {
       road = nr.r; const a = pointAt(road.pts, nr.q.d); side = ((p.x - a.x) * -a.dy + (p.y - a.y) * a.dx) >= 0 ? 1 : -1;
-      const off = road.w / 2 + 1.5; kx = a.x - a.dy * off * side; ky = a.y + a.dx * off * side; fx = a.dy * side; fy = -a.dx * side; // on the kerb, facing the road
+      const off = road.w / 2 + (p.bay != null ? 5 : 1.5); kx = a.x - a.dy * off * side; ky = a.y + a.dx * off * side; fx = a.dy * side; fy = -a.dx * side; // on the kerb, facing the road
     }
     // lines that call here: they pass the pole with the stop on their right (vehicles stop on their own side)
     const lines = [];

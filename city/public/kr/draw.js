@@ -6,7 +6,8 @@ import { bakeCemeteries } from './scenery.js';
 import { drawFacade, archHeight, archOf, wallColorOf, ARCH, sectionsOf, entrances } from './facade.js';
 import { drawChurch, drawAtb, schoolExtras, marketVault, drawSobor, drawPavilion, mallFacade, stationFacade, stationGables, poiBuilding, poiFront } from './civic.js';
 import { drawDealer } from './dealers.js';
-import { bumpsOf } from './traffic.js';
+import { bumpsOf, junctionAt, stopsOf } from './traffic.js';
+import { centreWidth, lanesOf, laneOffset, laneWidth, sidewalk } from './lanes.js';
 import { ASSET_V } from './assetv.js';
 import { xmasCleared } from './xmas.js';
 import { k95Cleared } from './k95.js';
@@ -1197,19 +1198,103 @@ export function buildingShadow(ctx, b) {
   ctx.fill('nonzero');
 }
 
-// lane markings, worn by the slush: a one-lane road has none or a dashed axis, a three-lane avenue
-// its double solid axis and dashed lane lines, a one-way its lane lines only
+// End the divider and lane paint at the edge of the crossing street.
 function roadMarkings(ctx, r, s) {
-  const one = !!(r.flags & 8), n = Math.max(1, Math.floor((one ? r.w : r.w / 2) / 3.2)); // lanes (per direction)
-  const line = (o, dash, w = 0.15) => { const pts = o ? offsetPts(r.pts, o) : r.pts; ctx.setLineDash(dash || []); ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.stroke(); };
-  ctx.lineCap = 'butt'; ctx.strokeStyle = 'rgba(236,240,243,.78)';
-  if (one) { const lw = r.w / n; for (let k = 1; k < n; k++) line(-r.w / 2 + k * lw, [3, 6]); }
-  else if (n >= 2) {
-    line(-0.16, null); line(0.16, null); // the double solid axis
-    const lw = r.w / 2 / n; for (let k = 1; k < n; k++) for (const sg of [-1, 1]) line(sg * k * lw, [3, 6]);
-  } else if (r.w >= 5.5) line(0, [3, 4]);
-  if (s >= 4 && (r.cls === 'pri' || r.cls === 'sec')) { ctx.strokeStyle = 'rgba(236,240,243,.45)'; for (const sg of [-1, 1]) line(sg * (r.w / 2 - 0.35), null, 0.12); } // edge lines under the snow berm
+  const one = !!(r.flags & 8), n = lanesOf(r), mid = centreWidth(r);
+  const a = junctionAt(r, false), b = junctionAt(r, true);
+  const start = a?.crossWidth ? a.crossWidth / 2 + 1 : 0, end = b?.crossWidth ? b.crossWidth / 2 + 1 : 0;
+  if (r.len <= start + end) return;
+  let path = r.pts;
+  if (start || end) {
+    const p = pointAt(path, start), q = pointAt(path, r.len - end), cut = [p.x, p.y];
+    let d = 0;
+    for (let i = 2; i < path.length; i += 2) {
+      d += Math.hypot(path[i] - path[i - 2], path[i + 1] - path[i - 1]);
+      if (d > start && d < r.len - end) cut.push(path[i], path[i + 1]);
+    }
+    cut.push(q.x, q.y); path = cut;
+  }
+  const line = (o, dash, w = 0.17) => {
+    const pts = o ? offsetPts(path, o) : path;
+    ctx.setLineDash(dash || []); ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+    ctx.stroke();
+  };
+  ctx.lineCap = 'butt';
+  if (r.flags & 64) {
+    ctx.strokeStyle = '#515c65'; line(0, null, mid);
+    ctx.strokeStyle = '#c1ccd5'; line(0, null, mid - 0.28);
+    ctx.strokeStyle = '#edf3f8'; line(-0.14, null, mid - 0.68);
+  }
+  ctx.strokeStyle = 'rgba(243,246,248,.84)';
+  if (!one && mid) for (const sg of [-1, 1]) line(sg * (mid / 2 + 0.18), r.flags & 128 ? [2, 2] : null);
+  else if (!one && n >= 2) { line(-0.16); line(0.16); }
+  else if (!one && r.w >= 5.5) line(0, [3, 4]);
+  for (let k = 1; k < n; k++) {
+    const off = r.w / 2 - k * laneWidth(r);
+    line(off, [3, 6]); if (!one) line(-off, [3, 6]);
+  }
+  if (s >= 4 && (r.cls === 'pri' || r.cls === 'sec')) {
+    ctx.strokeStyle = 'rgba(236,240,243,.55)';
+    for (const sg of [-1, 1]) line(sg * (r.w / 2 - 0.35), null, 0.12);
+  }
   ctx.setLineDash([]); ctx.lineCap = 'round';
+}
+
+// Paint in local coordinates: x forward, y toward the right kerb.
+function approachPaint(ctx, r) {
+  if (r.flags & 32 || r.len < 5) return;
+  const n = lanesOf(r), one = !!(r.flags & 8), stops = stopsOf(r);
+  ctx.fillStyle = 'rgba(250,250,242,.94)';
+  for (const dir of one ? [1] : [1, -1]) {
+    const j = junctionAt(r, dir > 0), end = dir > 0 ? r.len : 0;
+    let back = (j?.crossWidth || 0) / 2 + 2;
+    for (const st of stops) {
+      if (!st.ctrl) continue;
+      const d = st.d - dir * (st.gap - 2.3); // same bumper position as stepCars
+      if (d < 0.5 || d > r.len - 0.5) continue;
+      if (stops.some(o => o !== st && o.ctrl === st.ctrl && (st.d - o.d) * dir > 0 && (st.d - o.d) * dir < 28)) continue;
+      const p = pointAt(r.pts, d), w = n * laneWidth(r);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(dir * p.dy, dir * p.dx));
+      ctx.fillRect(-0.22, r.w / 2 - w + 0.28, 0.44, w - 0.56); ctx.restore();
+      if (Math.abs(end - d) < 32) back = Math.max(back, Math.abs(end - d));
+    }
+    if (n < 2 || !j?.crossWidth || !j.turns || r.len < back + 14) continue;
+    const d = end - dir * (back + 8);
+    if (stops.some(o => Math.abs(o.d - d) < 5)) continue;
+    const p = pointAt(r.pts, d);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(dir * p.dy, dir * p.dx));
+    for (let k = 0; k < n; k++) {
+      const y = laneOffset(r, k), straight = j.turns & 1;
+      const bend = !k && j.turns & 2 ? 1 : k === n - 1 && j.turns & 4 ? -1 : 0;
+      if (!straight && !bend) continue;
+      ctx.fillRect(-2.4, y - 0.15, straight ? 3.7 : 2.8, 0.3);
+      if (straight) {
+        ctx.beginPath(); ctx.moveTo(2.55, y); ctx.lineTo(1, y - 0.62); ctx.lineTo(1, y + 0.62); ctx.fill();
+      }
+      if (bend) {
+        ctx.fillRect(0.09, y, 0.31, bend * 0.85);
+        ctx.beginPath(); ctx.moveTo(0.25, y + bend * 1.4); ctx.lineTo(-0.4, y + bend * 0.72); ctx.lineTo(0.9, y + bend * 0.72); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+function busBay(ctx, p, pat) {
+  // Keep the pavement and asphalt patterns anchored in world space.
+  const dx = Math.cos(p.bay / 1000), dy = Math.sin(p.bay / 1000);
+  const line = (u, v) => ctx.lineTo(p.x + dx * u - dy * v, p.y + dy * u + dx * v);
+  const kerb = () => { ctx.beginPath(); line(-26, -5.25); line(-14, -1.75); line(2, -1.75); line(14, -5.25); };
+  ctx.save(); kerb();
+  line(14, -2.55); line(2, 0.95); line(-14, 0.95); line(-26, -2.55);
+  ctx.fillStyle = pat('sidewalk'); ctx.fill();
+  kerb();
+  ctx.lineWidth = 0.6; ctx.strokeStyle = '#adb9c3'; ctx.stroke();
+  line(14, -5.7); line(-26, -5.7); ctx.fillStyle = pat('slush'); ctx.fill();
+  ctx.strokeStyle = '#ffda68'; ctx.lineWidth = 0.22; ctx.beginPath();
+  for (let i = 0; i <= 8; i++) line(-14 + 2 * i, i % 2 ? -4.25 : -2.25);
+  ctx.stroke(); ctx.restore();
 }
 function offsetPts(p, o) { // a polyline shifted sideways by o metres (positive = to the right of the way direction)
   const out = [], n = p.length / 2;
@@ -1306,7 +1391,7 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
     else if (r.cls === 'trk') { ctx.strokeStyle = pat('track'); ctx.lineWidth = r.w; ctx.stroke(r.path); if (s >= 2) { ctx.strokeStyle = '#b8c3cd'; ctx.lineWidth = r.w * 0.55; ctx.setLineDash([]); ctx.stroke(r.path); ctx.strokeStyle = pat('track'); ctx.lineWidth = r.w * 0.3; ctx.stroke(r.path); } }
   }
   // sidewalks, then snow banks, then asphalt
-  for (const r of roads) if (big(r)) { ctx.strokeStyle = pat('sidewalk'); ctx.lineWidth = r.w + (r.cls === 'res' ? 4 : 7); ctx.stroke(r.path); }
+  for (const r of roads) if (big(r)) { ctx.strokeStyle = pat('sidewalk'); ctx.lineWidth = r.w + 2 * sidewalk(r); ctx.stroke(r.path); }
   for (const r of roads) if (paved(r) && r.cls !== 'ped') { ctx.strokeStyle = '#f6f9fb'; ctx.lineWidth = r.w + 1.6; ctx.stroke(r.path); }
   for (const r of roads) if (paved(r) && r.cls !== 'ped') { ctx.strokeStyle = '#9aa4ae'; ctx.lineWidth = r.w + 0.5; ctx.stroke(r.path); }
   for (const r of roads) if (r.cls === 'ped') { ctx.strokeStyle = pat('paving'); ctx.lineWidth = r.w; ctx.stroke(r.path); }
@@ -1315,7 +1400,12 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   }
   // ruts in the snow: where the wheels of each lane run (track 1.5 m) the snow is packed down to dark wet asphalt
   if (s >= 2) for (const r of roads) if (r.cls === 'res' || r.cls === 'svc') {
-    const one = r.cls === 'svc' && r.w < 5, lanes = one ? [0] : [-r.w / 4, r.w / 4];
+    const lanes = [];
+    for (let k = 0; k < lanesOf(r); k++) {
+      const c = laneOffset(r, k);
+      lanes.push(c);
+      if (c && !(r.flags & 8)) lanes.push(-c);
+    }
     ctx.lineWidth = 0.38; ctx.lineCap = 'butt';
     for (const c of lanes) for (const o of [c - 0.75, c + 0.75]) {
       const pts = offsetPts(r.pts, o);
@@ -1347,19 +1437,24 @@ export function drawGround(ctx, x0, y0, cm, s, opts = {}) {
   }
   if (zclip) ctx.clip('evenodd');
   if (s >= 2) for (const r of roads) if (main(r)) {
-    roadMarkings(ctx, r, s);
     if (s >= 4) { // the darkest strips are where the wheels run in each lane; slush ridges stay between them
       ctx.lineCap = 'butt'; ctx.lineWidth = 0.45; ctx.strokeStyle = 'rgba(78,84,92,.45)';
-      const nl = Math.max(1, Math.round(r.w / 7)); // lanes per direction
+      const nl = lanesOf(r);
       for (let k = 0; k < nl; k++) for (const sg of [-1, 1]) {
-        const c = sg * (r.w / 2) * (k + 0.5) / nl;
+        if (sg < 0 && r.flags & 8) continue;
+        const c = sg * laneOffset(r, k);
         for (const o of [c - 0.75, c + 0.75]) { const pts = offsetPts(r.pts, o); ctx.beginPath(); ctx.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]); ctx.stroke(); }
       }
       ctx.lineCap = 'round';
     }
+    roadMarkings(ctx, r, s);
   }
   if (zclip) ctx.restore();
   yardRoads(ctx, roads, s, x0, y0, cm); // asphalt grain, kerb stones (close up)
+  if (s >= 2) {
+    for (const r of roads) if (main(r) || r.cls === 'res') approachPaint(ctx, r);
+    for (const t of ts) for (const p of t.pts) if (p.kind === 'bus_stop' && p.bay != null && Math.abs(p.x - x0 - cm / 2) < cm / 2 + 32 && Math.abs(p.y - y0 - cm / 2) < cm / 2 + 32) busBay(ctx, p, pat);
+  }
   // rails
   for (const t of ts) for (const r of t.rails) {
     if (r.flags & 2) continue;
@@ -1546,7 +1641,7 @@ function bakeTrees(ctx, areas, x0, y0, cm, s, roads = [], ts = []) {
   const blds = []; for (const t of ts) for (const b of t.blds) if (!(b.bb[0] > x0 + cm + 12 || b.bb[2] < x0 - 12 || b.bb[1] > y0 + cm + 24 || b.bb[3] < y0 - 12)) blds.push(b);
   const nearWall = (x, y, c) => blds.some(b => x > b.bb[0] - c && x < b.bb[2] + c && y > b.bb[1] - c && y < b.bb[3] + c && wallGap(b.rings[0], x, y).d < c); // a baked tree is never drawn into a block
   for (const r of roads) {
-    const hw = r.cls === 'path' || r.cls === 'foot' || r.cls === 'trk' ? r.w / 2 : r.w / 2 + 0.8, p = r.pts;
+    const hw = r.cls === 'path' || r.cls === 'foot' || r.cls === 'trk' ? r.w / 2 : r.w / 2 + Math.max(0.8, sidewalk(r)), p = r.pts;
     for (let i = 2; i < p.length; i += 2) {
       const ax = p[i - 2], ay = p[i - 1], bx = p[i], by = p[i + 1], m = hw + 2;
       if (Math.max(ax, bx) < x0 - 10 - m || Math.min(ax, bx) > x0 + cm + 10 + m || Math.max(ay, by) < y0 - 10 - m || Math.min(ay, by) > y0 + cm + 20 + m) continue;
@@ -1753,8 +1848,9 @@ export function groundProp(ctx, p, s, asItem = false) {
   if (p.kind === 'lamp' && asItem) return;
   if (p.kind === 'signal') return; // drawn live by traffic.js on the kerbs
   if (p.kind === 'crossing' || p.kind === 'crossing_sig') { // zebra across the road
-    const a = p.zw ? p.za : n / 256 * Math.PI, ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux;
-    const ox = p.zw ? p.zx : x, oy = p.zw ? p.zy : y, m = p.zw ? Math.max(1, Math.floor(p.zw / 2 - 0.6)) : 4;
+    if (!p.zw) return;
+    const a = p.za, ux = Math.cos(a), uy = Math.sin(a), vx = -uy, vy = ux;
+    const ox = p.zx, oy = p.zy, m = Math.max(1, Math.floor(p.zw / 2 - 0.45));
     ctx.fillStyle = 'rgba(244,247,250,.92)';
     for (let k = -m; k <= m; k++) {
       const cx = ox + vx * k * 1.0, cy = oy + vy * k * 1.0;

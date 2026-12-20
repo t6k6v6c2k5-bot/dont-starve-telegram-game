@@ -6,6 +6,7 @@
 // has the thing (playgrounds, car parks, bins) and filling in the rest. Also the close-up ground detail: snow grain,
 // asphalt grain and kerb stones, drawn at the chunk's own resolution so the ground stays sharp at full zoom.
 import { META, getTile, tileState, requestTile, tilesIn, hash2, pointAt } from './data.js';
+import { sidewalk } from './lanes.js';
 import { entrances } from './facade.js';
 import { SPR, drawSpr, mkCanvas, SUN, wallGap, treeClear } from './draw.js';
 import { G } from './vehicles.js';
@@ -111,9 +112,13 @@ function buildPlan(t) {
   for (const r of roads) {
     const p = r.pts; let bb = r._bb; if (!bb) { bb = [1e9, 1e9, -1e9, -1e9]; for (let k = 0; k < p.length; k += 2) { bb[0] = Math.min(bb[0], p[k]); bb[1] = Math.min(bb[1], p[k + 1]); bb[2] = Math.max(bb[2], p[k]); bb[3] = Math.max(bb[3], p[k + 1]); } r._bb = bb; }
     if (bb[0] > X1 + 20 || bb[2] < X0 - 20 || bb[1] > Y1 + 20 || bb[3] < Y0 - 20) continue;
-    if (CAR_ROAD.has(r.cls)) fillLine(p, r.w / 2 + 0.3 + (r.cls === 'pri' || r.cls === 'sec' || r.cls === 'ter' ? 2.5 : r.cls === 'res' ? 1.5 : 0), ROAD);
+    if (CAR_ROAD.has(r.cls)) fillLine(p, r.w / 2 + 0.72 + sidewalk(r), ROAD);
     else if (FOOT_ROAD.has(r.cls)) fillLine(p, r.w / 2 + 0.3, FOOT);
     else fillLine(p, r.w / 2 + 0.3, ROAD);
+  }
+  for (const p of pts) if (p.kind === 'bus_stop' && p.bay != null) {
+    const dx = Math.cos(p.bay / 1000), dy = Math.sin(p.bay / 1000);
+    fillSeg(p.x - dx * 24, p.y - dy * 24, p.x + dx * 12, p.y + dy * 12, 3, ROAD);
   }
   for (const n of near) for (const r of n.rails) if (!(r.flags & 2)) fillLine(r.pts, 2.5, NOYARD);
   for (const n of near) for (const l of n.lines || []) if (l.kind !== 'power' && hits(l.bb)) fillLine(l.pts, 0.6, TAKEN);
@@ -124,6 +129,7 @@ function buildPlan(t) {
     const clash = (x, y, c) => { for (const b of blds) { if (x < b.bb[0] - c || x > b.bb[2] + c || y < b.bb[1] - c || y > b.bb[3] + c) continue; const g = wallGap(b.rings[0], x, y); if (g.d < c) return g; } return null; };
     for (const p of t.pts) {
       if (p.kind !== 'tree' && p.kind !== 'yard_tree') continue;
+      if (at(p.x, p.y) & ROAD) { drop.add(p); continue; }
       const c = treeClear(p.r);
       let g = clash(p.x, p.y, c); if (!g) { if (!p.real && at(p.x, p.y) & (ROAD | FOOT)) drop.add(p); continue; } // a made-up tree never on a pavement or a drive
       let x = p.x, y = p.y;
@@ -142,18 +148,36 @@ function buildPlan(t) {
     }
     if (drop.size) { const keep = t.pts.filter(p => !drop.has(p)); t.pts.length = 0; for (const p of keep) t.pts.push(p); for (let i = pts.length - 1; i >= 0; i--) if (drop.has(pts[i])) pts.splice(i, 1); }
   }
+  const free = (x, y, hw, hh, mask) => {
+    for (let yy = Math.floor(y - hh); yy <= y + hh; yy += 1) for (let xx = Math.floor(x - hw); xx <= x + hw; xx += 1) if (at(xx, yy) & mask) return false;
+    return true;
+  };
+  const take = (x, y, hw, hh) => { for (let yy = Math.floor(y - hh); yy <= y + hh; yy += 1) for (let xx = Math.floor(x - hw); xx <= x + hw; xx += 1) { const k = cell(xx, yy); if (k >= 0) g[k] |= TAKEN; } };
+  // The first pass in data.js only knew its own tile. Check the full footprint against neighbours.
+  for (const p of pts) if (p.kind === 'tree' || p.kind === 'yard_tree') fillSeg(p.x, p.y, p.x, p.y, Math.max(1, Math.min(2.2, (p.r || 2) * 0.4)), TREE);
+  const blocked = new Set();
+  for (const p of t.pts) {
+    if (p.kind === 'garden') {
+      const L = dist(p.x1, p.y1, p.x2, p.y2);
+      for (let d = 0; d <= L + 0.5; d += 0.5) {
+        const f = Math.min(d / L, 1), x = p.x1 + (p.x2 - p.x1) * f, y = p.y1 + (p.y2 - p.y1) * f;
+        for (let h = 0.8; h <= 3; h += 0.5) if (at(x + p.nx * h, y + p.ny * h) & (BLD | ROAD | PARK | FOOT)) blocked.add(p);
+      }
+    } else if (p.kind === 'bench' || p.kind === 'bins') {
+      const bins = p.kind === 'bins';
+      if (!free(p.x, p.y - (bins ? 0.65 : 0.25), bins ? 2.4 : 1, bins ? 1.1 : 0.4, BLD | ROAD | FOOT | PARK | TREE)) blocked.add(p);
+    }
+  }
+  if (blocked.size) {
+    for (let i = pts.length - 1; i >= 0; i--) if (blocked.has(pts[i])) pts.splice(i, 1);
+    for (let i = t.pts.length - 1; i >= 0; i--) if (blocked.has(t.pts[i])) t.pts.splice(i, 1);
+  }
   for (const p of pts) {
-    if (p.kind === 'tree' || p.kind === 'yard_tree') fillSeg(p.x, p.y, p.x, p.y, Math.max(1, Math.min(2.2, (p.r || 2) * 0.4)), TREE);
-    else if (p.kind === 'trail' || p.kind === 'garden' || p.kind === 'car') continue;
+    if (p.kind === 'tree' || p.kind === 'yard_tree' || p.kind === 'trail' || p.kind === 'garden' || p.kind === 'car') continue;
     else fillSeg(p.x, p.y, p.x, p.y, p.kind === 'bins' ? 3 : 1.5, TAKEN);
   }
   for (const a of areas) if (a.cls === 'play') fillRing(a.rings[0], a.bb, TAKEN);
 
-  const free = (x, y, hw, hh, mask) => {
-    for (let yy = y - hh; yy <= y + hh + 1e-6; yy += 1) for (let xx = x - hw; xx <= x + hw + 1e-6; xx += 1) if (at(xx, yy) & mask) return false;
-    return true;
-  };
-  const take = (x, y, hw, hh) => { for (let yy = y - hh; yy <= y + hh + 1e-6; yy += 1) for (let xx = x - hw; xx <= x + hw + 1e-6; xx += 1) { const k = cell(xx, yy); if (k >= 0) g[k] |= TAKEN; } };
   // a car's footprint, turned along (dx, dy)
   const carFree = (x, y, dx, dy, mask, L = 4.4, W = 1.9) => {
     for (let a = -L / 2; a <= L / 2 + 1e-6; a += L / 4) for (const b of [-W / 2, 0, W / 2]) if (at(x + dx * a - dy * b, y + dy * a + dx * b) & mask) return false;
@@ -185,13 +209,14 @@ function buildPlan(t) {
     // out from the door until the kerb of a drive, a car park, a pavement or another house
     let len = 0, end = 'snow';
     for (let s = 1.2; s <= 18; s += 0.25) {
-      const f = at(d.x + d.nx * s, d.y + d.ny * s);
+      const x = d.x + d.nx * s, y = d.y + d.ny * s;
+      const f = at(x, y) | at(x - d.ux * 0.7, y - d.uy * 0.7) | at(x + d.ux * 0.7, y + d.uy * 0.7);
       if (f & (ROAD | PARK)) { len = s - 0.2; end = 'kerb'; break; }
       if (f & FOOT && s > 2) { len = s + 0.4; end = 'foot'; break; }
       if (f & BLD) { len = s - 1; end = 'wall'; break; }
     }
     if (end === 'snow' || end === 'wall') len = Math.min(d.tr ? d.tr.len : 9, end === 'wall' ? len : 11);
-    d.len = Math.max(1.5, len); d.end = end; d.ex = d.x + d.nx * d.len; d.ey = d.y + d.ny * d.len;
+    d.len = Math.max(0, len); d.end = end; d.ex = d.x + d.nx * d.len; d.ey = d.y + d.ny * d.len;
     if (d.tr) { d.tr.fl = d.len; d.tr.paved = end !== 'snow' && end !== 'wall'; d.tr.fx = d.x; d.tr.fy = d.y; }
     fillSeg(d.x, d.y, d.ex, d.ey, 1.1, FOOT);
     fillSeg(d.x, d.y, d.x + d.nx * 1.5, d.y + d.ny * 1.5, 2.2, TAKEN); // the porch
@@ -202,12 +227,22 @@ function buildPlan(t) {
   for (const p of t.pts) {
     if (p.kind === 'car' && !p.real) {
       const L = Math.hypot(p.dx ?? 1, p.dy ?? 0), dx = L ? (p.dx ?? 1) / L : 1, dy = L ? (p.dy ?? 0) / L : 0;
-      if (!carFree(p.x, p.y, dx, dy, FOOT | TAKEN | BLD | NEAR)) continue;
+      if (!carFree(p.x, p.y, dx, dy, FOOT | TAKEN | BLD | NEAR | TREE | ROAD | NOYARD)) continue;
       carTake(p.x, p.y, dx, dy);
     } else if (p.kind === 'car' && p.clean) carTake(p.x, p.y, p.dx, p.dy); // a showroom's forecourt (kr/dealers.js): the car park keeps off it
     keep.push(p);
   }
   t.pts.length = 0; for (const p of keep) t.pts.push(p);
+  // Fill gaps by entrances, keeping the porch and the way out clear.
+  for (const d of doors) {
+    if (t.pts.some(p => p.kind === 'bench' && dist(p.x, p.y, d.x, d.y) < 4.5)) continue;
+    const side = R() < 0.5 ? 1 : -1;
+    for (const k of [side, -side]) {
+      const x = d.x + d.nx * 2 + d.ux * k * 3.8, y = d.y + d.ny * 2 + d.uy * k * 3.8;
+      if (!inTile(x, y) || !free(x, y, 1, 0.6, BLD | ROAD | FOOT | PARK | TREE | TAKEN)) continue;
+      add.push({ kind: 'bench', x, y, n: R() * 256 | 0, yard: 1 }); take(x, y, 1, 0.6); break;
+    }
+  }
   // an urn beside every bench at a door
   for (const p of t.pts) if (p.kind === 'bench' && !p.yard) {
     const d = doors.find(q => dist(q.x, q.y, p.x, p.y) < 4.5); if (!d) continue;
@@ -233,7 +268,7 @@ function buildPlan(t) {
         const x = ax + ux * u - uy * vc * sg, y = ay + uy * u + ux * vc * sg, dx = -uy * sg * (row % 2 ? -1 : 1), dy = ux * sg * (row % 2 ? -1 : 1);
         if (!inTile(x, y) || R() > occ) continue;
         let inside = true; for (const [p, q] of [[2.2, 0.9], [-2.2, 0.9], [2.2, -0.9], [-2.2, -0.9]]) if (!inRing(r, x + dx * p - dy * q, y + dy * p + dx * q)) inside = false;
-        if (!inside || !carFree(x, y, dx, dy, BLD | ROAD | TAKEN | TREE)) continue;
+        if (!inside || !carFree(x, y, dx, dy, BLD | ROAD | FOOT | TAKEN | TREE)) continue;
         const f = R() < 0.5 ? 1 : -1; // nose in or reversed in
         add.push({ kind: 'car', x, y, n: R() * 256 | 0, dx: dx * f, dy: dy * f, yard: 1 }); carTake(x, y, dx, dy);
       }
@@ -247,11 +282,11 @@ function buildPlan(t) {
     for (const side of [1, -1]) {
       let run = 0;
       for (let d = 3; d < rd.len - 3; d += 2.7) {
-        if (run <= 0) { run = R() < 0.42 ? 3 + (R() * 6 | 0) : -(2 + (R() * 5 | 0)); }
+        if (run === 0) { run = R() < 0.42 ? 3 + (R() * 6 | 0) : -(2 + (R() * 5 | 0)); }
         if (run < 0) { run++; continue; }
         run--;
         if (R() < 0.18) continue;
-        const p = pointAt(rd.pts, d), o = rd.w / 2 + 0.55 + 2.25, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
+        const p = pointAt(rd.pts, d), o = rd.w / 2 + 1.05 + 2.25, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
         if (!inTile(x, y)) continue;
         const dx = -p.dy * side, dy = p.dx * side; // pointing away from the drive (nose to the verge)
         if (!carFree(x, y, dx, dy, BLD | NEAR | ROAD | FOOT | TAKEN | TREE | NOYARD | PARK, 4.4, 2.0)) continue;
@@ -281,18 +316,19 @@ function buildPlan(t) {
     if (b.lv >= 4 && !plays.some(([x, y]) => dist(x, y, cx, cy) < 75)) {
       let best = null;
       const r0 = b.rings[0]; let back = 0; for (let k = 0; k < r0.length; k += 2) back = Math.max(back, -((r0[k] - cx) * d0.nx + (r0[k + 1] - cy) * d0.ny));
-      const spots = []; // the entrance side first, then behind the block
-      for (const dd of [16, 21, 26, 31, 12]) for (const lat of [0, -8, 8, -16, 16, -24, 24]) spots.push([cx + d0.nx * dd + d0.ux * lat, cy + d0.ny * dd + d0.uy * lat]);
+      const spots = [], side = R() < 0.5 ? 1 : -1;
+      // Try both sides of the central walk in seeded order.
+      for (const dd of [16, 21, 26, 31, 12]) for (const lat of [0, -8 * side, 8 * side, -16 * side, 16 * side, -24 * side, 24 * side]) spots.push([cx + d0.nx * dd + d0.ux * lat, cy + d0.ny * dd + d0.uy * lat]);
       for (const dd of [12, 17, 22, 28]) for (const lat of [0, -10, 10, -20, 20]) spots.push([cx - d0.nx * (back + dd) + d0.ux * lat, cy - d0.ny * (back + dd) + d0.uy * lat]);
       for (const [sx0, sy0] of spots) {
         const x = Math.round(sx0), y = Math.round(sy0);
-        if (!inTile(x, y) || !free(x, y, 7, 5, MASK) || !free(x, y, 9, 7, ROAD | BLD) || overRoad(cx, cy, x, y)) continue;
+        if (!inTile(x, y) || !free(x, y, 7, 5, MASK | TREE) || !free(x, y, 9, 7, ROAD | BLD) || overRoad(cx, cy, x, y)) continue;
         best = [x, y]; break;
       }
       if (!best) for (const dd of [12, 16, 20]) for (const lat of [0, -6, 6, -12, 12]) { // a small one
         if (best) break;
         const x = Math.round(cx + d0.nx * dd + d0.ux * lat), y = Math.round(cy + d0.ny * dd + d0.uy * lat);
-        if (inTile(x, y) && free(x, y, 4.5, 3.5, MASK) && free(x, y, 6, 5, ROAD | BLD) && !overRoad(cx, cy, x, y)) best = [x, y, 1];
+        if (inTile(x, y) && free(x, y, 4.5, 3.5, MASK | TREE) && free(x, y, 6, 5, ROAD | BLD) && !overRoad(cx, cy, x, y)) best = [x, y, 1];
       }
       if (best) {
         const [x, y, small] = best, W = small ? 4.5 : 7, H = small ? 3.5 : 5;
@@ -319,8 +355,8 @@ function buildPlan(t) {
           const p = pointAt(rd.pts, s);
           if (dist(p.x, p.y, cx, cy) > 55) continue;
           for (const side of [1, -1]) {
-            const o = rd.w / 2 + 2.4, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
-            if (!inTile(x, y) || ds.some(d => dist(d.x, d.y, x, y) < 12) || !free(x, y, 3, 1.8, MASK | TREE)) continue;
+            const o = rd.w / 2 + sidewalk(rd) + 1.4 + Math.abs(p.dy) * 3 + Math.abs(p.dx) * 1.8, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
+            if (!inTile(x, y) || overRoad(cx, cy, x, y) || ds.some(d => dist(d.x, d.y, x, y) < 12) || !free(x, y, 3, 1.8, MASK | TREE)) continue;
             add.push({ kind: 'bins', x, y: y + 0.6, n: R() * 256 | 0, yard: 1 }); plan.pads.push({ kind: 'bins', x0: x - 2.8, y0: y - 1.6, x1: x + 2.8, y1: y + 1.4 });
             take(x, y, 4.5, 2.2); binsAt.push([x, y]); done = true; break;
           }
@@ -349,9 +385,18 @@ function buildPlan(t) {
       for (const [x0, y0] of cands) {
         const x = Math.round(x0), y = Math.round(y0);
         if (!inTile(x, y) || ds.some(d => dist(d.x, d.y, x, y) < 14) || !free(x, y, 8.5, 2.6, MASK | TREE)) continue;
-        if (free(x, y, 8.5, 14, ROAD)) continue; // a garage needs a drive in front of it
+        if (overRoad(cx, cy, x, y) || free(x, y + 8, 8.5, 5, ROAD)) continue; // a garage needs a drive in front of it
         add.push({ kind: 'garage_row', x, y: y + 1.2, n: R() * 256 | 0, yard: 1 }); take(x, y, 9, 3); break;
       }
+    }
+    // A few young trees along the edge, in gaps between the measured crowns.
+    const count = 1 + (R() * 4 | 0), side = R() < 0.5 ? -1 : 1;
+    for (let k = 0, planted = 0; k < 14 && planted < count; k++) {
+      const lat = side * ((k % 7) - 3) * 8, depth = (k < 7 ? 13 : 25) + R() * 5;
+      const x = Math.round(cx + d0.nx * depth + d0.ux * lat), y = Math.round(cy + d0.ny * depth + d0.uy * lat);
+      if (!inTile(x, y) || !free(x, y, 3, 3, MASK | TREE) || overRoad(cx, cy, x, y)) continue;
+      add.push({ kind: 'yard_tree', x, y, n: R() * 256 | 0, r: 1.6 + R() * 0.8, yard: 1 });
+      fillSeg(x, y, x, y, 2, TREE); planted++;
     }
   }
   // ---- trodden paths over the snow: from the doors to the stops, the shops, the playground, the bins and the next block
@@ -398,7 +443,7 @@ function buildPlan(t) {
         const ax = q[k2 - 2], ay = q[k2 - 1], bx = q[k2], by = q[k2 + 1], m = Math.max(1, Math.ceil(dist(ax, ay, bx, by) / 0.8));
         for (let u = k2 === 2 ? 0 : 1; u <= m; u++) {
           const x = ax + (bx - ax) * u / m, y = ay + (by - ay) * u / m;
-          if (at(x, y) & (ROAD | PARK | FOOT | BLD)) flush(); else run.push(x, y);
+          if (at(x, y) & (ROAD | PARK | FOOT | BLD | TREE | TAKEN)) flush(); else run.push(x, y);
         }
       }
       flush();
@@ -694,6 +739,7 @@ function bush(ctx, x, y, seed, s) {
 // trodden path or a cleared footway from a door: square ends, stops at the kerb
 function footway(ctx, p, s) {
   const len = p.fl ?? p.len, x1 = p.fx ?? (p.x - p.dx * p.len / 2), y1 = p.fy ?? (p.y - p.dy * p.len / 2), ux = p.dx, uy = p.dy, x2 = x1 + ux * len, y2 = y1 + uy * len;
+  if (len < 1.2) return;
   const q = (o0, o1, a = 0, b = len) => { ctx.beginPath(); ctx.moveTo(x1 + ux * a - uy * o0, y1 + uy * a + ux * o0); ctx.lineTo(x1 + ux * b - uy * o0, y1 + uy * b + ux * o0); ctx.lineTo(x1 + ux * b - uy * o1, y1 + uy * b + ux * o1); ctx.lineTo(x1 + ux * a - uy * o1, y1 + uy * a + ux * o1); ctx.closePath(); ctx.fill(); };
   if (p.paved === false || p.fl === undefined) { // trodden snow only
     trodden(ctx, new Float32Array([x1, y1, x2, y2]), 0.34, p.n | 0, s);

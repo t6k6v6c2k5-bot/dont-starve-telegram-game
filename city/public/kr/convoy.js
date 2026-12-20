@@ -151,7 +151,9 @@ export class Convoy {
     for (let k = 0; k < N; k++) {
       const c = this.cars[k], a = i0 * N + k, b = a + N;
       const s0 = sim.S[a], s1 = sim.S[b], v0 = sim.V[a], v1 = sim.V[b];
-      const s = Math.min(s1, Math.max(s0, h00 * s0 + h10 * REC * v0 + h01 * s1 + h11 * REC * v1)), v = v0 + (v1 - v0) * u, acc = (v1 - v0) / REC;
+      // Bound both Hermite tangents to keep rounded, near-stationary samples monotone.
+      const limit = 3 * (s1 - s0);
+      const s = Math.min(s1, Math.max(s0, h00 * s0 + h10 * Math.min(limit, REC * v0) + h01 * s1 + h11 * Math.min(limit, REC * v1))), v = v0 + (v1 - v0) * u, acc = (v1 - v0) / REC;
       // the body follows its path: the heading from a point behind to a point ahead of the centre
       // shifted across to its lane, turned into the lane change by the sideways speed
       const pa = this.at(s - 1.3), pb = this.at(s + 1.3), tx = (pb[0] - pa[0]), ty = (pb[1] - pa[1]), L = Math.hypot(tx, ty) || 1, hx = tx / L, hy = ty / L;

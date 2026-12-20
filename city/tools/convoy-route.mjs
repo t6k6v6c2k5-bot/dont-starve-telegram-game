@@ -2,14 +2,13 @@
 // roads of build/map, in its own lane, corners rounded the way a car takes them. Writes public/kr/convoy_route.json.
 //   node tools/convoy-route.mjs [x0 y0 x1 y1]
 import fs from 'node:fs';
+import { lanesOf, laneOffset, laneWidth } from '../public/kr/lanes.js';
 const B = new URL('../build/map/', import.meta.url).pathname, OUT = new URL('../public/kr/convoy_route.json', import.meta.url).pathname;
 const M = JSON.parse(fs.readFileSync(B + 'meta.json')), TS = M.ts, Q = M.q;
 const [X0, Y0, X1, Y1] = process.argv.length > 5 ? process.argv.slice(2, 6).map(Number) : [14560, 23700, 20330, 10180];
 const COST = { pri: 1, sec: 1.1, ter: 1.35, res: 2.6 }; // keep to the big roads, as a parade would
-const lanesOf = r => Math.max(1, Math.floor((r.flags & 8 ? r.w : r.w / 2) / 3.2));
-// the lane the column keeps, right of the way's line: the only lane on a narrow road, else the one next to the centre
-// (an escorted column keeps out of the kerb lane, which is left to the traffic it passes)
-const laneOff = r => { const n = lanesOf(r), k = n - 1; return r.flags & 8 ? r.w / 2 - (k + 0.5) * r.w / n : Math.max(1.2, r.w / 2 - (k + 0.5) * (r.w / 2) / n); };
+// The escort keeps to the innermost through lane.
+const laneOff = r => laneOffset(r, lanesOf(r) - 1);
 
 // --- the graph: every vertex a node (snapped within 1.2 m across pieces and tile seams), every segment an edge
 const nodes = [], grid = new Map(), adj = [];
@@ -82,12 +81,12 @@ while (heap.length) {
 if (!goal) { console.error('no route', pieces, nodes.length, s, t); process.exit(1); }
 const steps = []; for (let k = goal; from.has(k); k = from.get(k).key) steps.push({ to: +k.split(':')[0], e: from.get(k).e, fromN: +from.get(k).key.split(':')[0] });
 steps.reverse();
-// --- the lane line: each segment shifted right of the way's direction to the kerb lane's centre
+// --- the lane line: each segment shifted right of the way's direction to the column lane's centre
 const raw = []; // [x, y, bridge]
 for (const st of steps) {
-  const [ax, ay] = nodes[st.fromN], [bx, by] = nodes[st.to], L = st.e.L, dx = (bx - ax) / L, dy = (by - ay) / L, off = laneOff(st.e.r);
+  const [ax, ay] = nodes[st.fromN], [bx, by] = nodes[st.to], L = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / L, dy = (by - ay) / L, off = laneOff(st.e.r);
   const nx = -dy, ny = dx; // screen y grows downwards: (-dy, dx) is to the driver's right
-  const n2 = lanesOf(st.e.r), l2 = n2 >= 2 ? (st.e.r.flags & 8 ? st.e.r.w / n2 : st.e.r.w / 2 / n2) : 0; // a second lane right of the column's: its offset
+  const n2 = lanesOf(st.e.r), l2 = n2 >= 2 ? laneWidth(st.e.r) : 0; // a second lane right of the column's: its offset
   const br = (st.e.r.flags & 1 ? 1 : 0) + 2 * Math.round(l2 * 10); // bit 0 a bridge, the rest the second lane's offset in dm
   for (let k = 0; k < Math.ceil(L); k++) { const u = k / Math.ceil(L); raw.push([ax + (bx - ax) * u + nx * off, ay + (by - ay) * u + ny * off, br, st.e.r.name || '']); }
 }
