@@ -148,6 +148,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 const minZoom = () => Math.min(innerWidth / MW, innerHeight / MH) * 0.95;
 function clampCam() {
+  if (!(Number.isFinite(cam.x) && Number.isFinite(cam.y) && Number.isFinite(cam.z))) { cam.x = Number.isFinite(cam.x) ? cam.x : CX; cam.y = Number.isFinite(cam.y) ? cam.y : CY; cam.z = Number.isFinite(cam.z) ? cam.z : 3; } // a bad ?x=/?y=/?z= would stick as NaN: a blank map for good
   cam.z = Math.max(minZoom(), Math.min(MAXZ, cam.z));
   cam.x = Math.max(0, Math.min(MW, cam.x)); cam.y = Math.max(0, Math.min(MH, cam.y));
 }
@@ -416,6 +417,7 @@ function onTap(sx, sy) {
   if (picking) return pickHouseAt(p, sy);
   if (visit.panel) { visit.back(); return; } // a tap past the intercom or the chat closes it, and does nothing else
   if (chat.isOpen()) { chat.close(); return; }
+  if (!$('join').hidden) { closeJoin(); return; } // a tap past the join sheet closes it instead of opening a house card under it
   if (control.tap(p, cam.z)) return; // in control mode a tap walks there
   const sr = social.hit(p, cam.z); if (sr) { select(sr.u, false); return; } // a tap on a player's character
   let best = null, bd = 26 / cam.z + 2; // a resident's own window wins over the ambient taps
@@ -1449,7 +1451,7 @@ function errText(d) {
 async function saveMe(home) {
   const r = await api('/api/me/save', { name: draft.name, look: draft.look, ...(home ? { home } : {}) });
   if (!r.ok) { if (r.d.error === 'not a member') { me.member = false; } return r; }
-  me.player = r.d.player; updateMeBtn(); if (!social.data) social.start(); syncPois();
+  me.player = r.d.player; updateMeBtn(); if (!social.data) social.start(); if (!VIDEO && !TIMELAPSE) hangouts.start(); syncPois();
   await loadState();
   return r;
 }
@@ -1458,7 +1460,7 @@ $('mebtn').onclick = () => {
   if (me.player && me.player.home && byName.get(('tg:' + me.player.name).toLowerCase())) select('tg:' + me.player.name, true);
   else openJoin();
 };
-$('join-close').onclick = closeJoin;
+$('join-close').onclick = closeJoin; swipeClose($('join'), closeJoin);
 $('join-ch').onclick = () => { if (me.channel) { if (tg && tg.openTelegramLink) tg.openTelegramLink(me.channel); else window.open(me.channel, '_blank'); } };
 $('join-check').onclick = async () => {
   $('join-gate-msg').textContent = 'Проверяю…';
