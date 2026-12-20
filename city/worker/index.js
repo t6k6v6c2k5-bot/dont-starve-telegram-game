@@ -12,6 +12,7 @@ import { flatRoute, salary } from './flat.js';
 import { visitRoute } from './visit.js'; // going to see another player at home
 import { lifeRoute, lifeCallback, lifeCron, ensureLife } from './chat.js'; // chat, hangouts, needs
 import { lookJson } from './avatar.js';
+import { admRoute } from './admin.js'; // the admin panel (public/admin.html)
 
 const JOBS = {
   townhall: { title: 'Работник горсовета', salary: 15, unlock: 0 },
@@ -578,7 +579,7 @@ const LIFE_H = { json, tgUser, tg, appUrl, setPref }; // what worker/chat.js bor
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT' } });
+    if (request.method === 'OPTIONS') return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type, x-tg-init', 'access-control-allow-methods': 'GET, POST, PUT' } });
     try {
       if (url.pathname.startsWith('/api/me') || url.pathname === '/tg/webhook' || url.pathname === '/api/state' || url.pathname.startsWith('/api/admin/player') || url.pathname.startsWith('/api/social/')) await ensurePlayers(env.DB);
       if (url.pathname.startsWith('/api/social/') || url.pathname === '/tg/webhook') await ensureSocial(env.DB);
@@ -650,6 +651,7 @@ export default {
       if ((url.pathname.startsWith('/api/flat/') || url.pathname.startsWith('/api/car/')) && request.method === 'POST') { await ensurePlayers(env.DB); return await flatRoute(request, env, url.pathname, LIFE_H); }
       if (url.pathname.startsWith('/api/visit/') && request.method === 'POST') { await ensurePlayers(env.DB); await ensureSocial(env.DB); await ensurePresence(env.DB); await ensureLife(env.DB); return await visitRoute(request, env, ctx, url.pathname, LIFE_H); }
       if (url.pathname.startsWith('/api/chat/') || url.pathname.startsWith('/api/hangout/') || url.pathname === '/api/life/pulse') { await ensurePlayers(env.DB); await ensureSocial(env.DB); return await lifeRoute(request, env, ctx, url, LIFE_H); } // worker/chat.js
+      if (url.pathname.startsWith('/api/adm/')) { await ensurePlayers(env.DB); await ensureSocial(env.DB); await ensurePresence(env.DB); return await admRoute(request, env, ctx, url, { ...LIFE_H, authorized }); }
       if (url.pathname === '/api/config' && request.method === 'GET') return json({ tg: !!(env.BOT_TOKEN && env.TG_CHANNEL), channel: channelUrl(env), bot: env.BOT_NAME || null });
       if (url.pathname === '/tg/webhook' && request.method === 'POST') return await webhook(request, env, ctx);
       if (url.pathname === '/api/admin/tg-setup' && request.method === 'POST') {

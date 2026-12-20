@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Mini KR — админка</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#14161b;--pn:#1d2027;--ln:#2c313b;--tx:#e6e8ec;--mu:#8b93a1;--ac:#f0b429;--ok:#4cc38a;--bad:#ef5d5d;--bl:#5b9cf5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#101216;border-bottom:1px solid var(--ln);display:flex;gap:4px;align-items:center;padding:8px 10px;overflow-x:auto}
+header b{color:var(--ac);margin-right:8px;white-space:nowrap}
+nav button,button{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer;white-space:nowrap}
+nav button.on{background:var(--ac);color:#111;border-color:var(--ac)}button:hover{border-color:var(--mu)}
+button.bad{border-color:#6b2c2c;color:#ffb3b3}button.pri{background:var(--ac);color:#111;border-color:var(--ac)}
+main{padding:12px;max-width:1200px;margin:0 auto}section{display:none}section.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:10px}
+.k{color:var(--mu);font-size:12px}.v{font-size:22px;font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+input,textarea,select{background:#0f1115;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:7px 9px;font:inherit}
+textarea{width:100%;min-height:90px;font-family:ui-monospace,Menlo,monospace}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px;border-bottom:1px solid var(--ln);vertical-align:top}
+th{color:var(--mu);font-weight:500;cursor:pointer;position:sticky;top:0;background:var(--bg)}tr.click:hover{background:#20242c;cursor:pointer}
+.tw{overflow:auto;max-height:70vh}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#555}.dot.on{background:var(--ok)}
+.mu{color:var(--mu)}.tag{font-size:11px;padding:1px 6px;border-radius:6px;background:#2a2f39;color:var(--mu)}.tag.r{background:#4a2020;color:#ffb3b3}
+canvas{width:100%;display:block}h3{margin:16px 0 6px;font-size:14px;color:var(--mu);font-weight:500}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:9;align-items:flex-start;justify-content:center;padding:4vh 8px;overflow:auto}
+#ov.on{display:flex}#dlg{background:var(--pn);border:1px solid var(--ln);border-radius:12px;max-width:720px;width:100%;padding:14px;position:relative}
+#x{position:absolute;right:8px;top:8px}#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:8px;display:none;z-index:10}
+#login{max-width:380px;margin:12vh auto;text-align:center}#login input{width:100%;margin:10px 0}
+.msg{padding:6px 0;border-bottom:1px solid var(--ln)}.msg.h{opacity:.45}
+</style></head><body>
+<div id="login" class="card" hidden>
+  <h2>Mini KR · админка</h2>
+  <p class="mu">Вставь SYNC_TOKEN. Он сохранится только в этом браузере.</p>
+  <input id="tok" type="password" placeholder="токен" autocomplete="off"><button class="pri" id="go">Войти</button>
+  <p id="lerr" style="color:var(--bad)"></p>
+</div>
+<div id="app" hidden>
+<header><b>Mini KR</b><nav id="nav"></nav><span style="flex:1"></span><button id="out" title="Выйти">⏏</button></header>
+<main>
+<section data-t="Обзор">
+  <div class="grid" id="cards"></div>
+  <h3>За 30 дней</h3><div class="grid" id="charts" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))"></div>
+  <h3>Богатейшие</h3><div id="top" class="card"></div>
+</section>
+<section data-t="Игроки">
+  <div class="row"><input id="q" placeholder="имя или Telegram id" style="flex:1;min-width:160px"><button id="qgo">Найти</button><span class="mu" id="pcount"></span></div>
+  <div class="tw"><table id="ptab"><thead><tr><th data-s="name">Игрок</th><th data-s="seen">Был</th><th data-s="coins">₴</th><th data-s="msgs">Сообщ.</th><th>Дом</th><th data-s="joined">С нами</th></tr></thead><tbody></tbody></table></div>
+</section>
+<section data-t="Карта">
+  <div class="row"><span class="mu">Зелёные — в игре сейчас (15 мин), серые — дома игроков.</span><button id="mapr">Обновить</button></div>
+  <div class="card" style="padding:4px"><canvas id="map" height="900"></canvas></div>
+</section>
+<section data-t="Чат">
+  <div class="row"><button id="cAll" class="pri">Городской чат</button><button id="cRep">Жалобы</button><span class="mu">Личные переписки не показываются, только то, на что пожаловались.</span></div>
+  <div id="chat" class="card"></div><div class="row"><button id="cMore">Ещё</button></div>
+</section>
+<section data-t="Рассылка">
+  <div class="card"><p class="mu">Сообщение от бота всем, кто разрешил боту писать и не отключил уведомления (/mute).</p>
+  <textarea id="bt" placeholder="Текст сообщения"></textarea>
+  <div class="row"><label><input type="checkbox" id="bb" checked> кнопка «Открыть город»</label><span style="flex:1"></span><button id="bdry">Сколько получат?</button><button class="pri" id="bsend">Отправить</button></div>
+  <div id="bres" class="mu"></div></div>
+</section>
+<section data-t="SQL">
+  <div class="card"><textarea id="sq">SELECT name, joined_at FROM players ORDER BY joined_at DESC LIMIT 20</textarea>
+  <div class="row"><select id="sqp"><option value="">— шаблоны —</option></select><label><input type="checkbox" id="sqw"> запись</label><span style="flex:1"></span><button class="pri" id="sgo">Выполнить ⌘↵</button></div>
+  <div id="smeta" class="mu"></div></div><div class="tw" style="margin-top:8px"><table id="stab"></table></div>
+</section>
+<section data-t="Система">
+  <div class="grid">
+    <div class="card"><div class="k">Кэш /api/state</div><p class="mu">Сбросить, чтобы все сразу увидели изменения жителей.</p><button id="sPurge">Сбросить кэш</button></div>
+    <div class="card"><div class="k">Экономика</div><p class="mu">Прогнать часовой расчёт сейчас.</p><button id="sEco">Запустить</button></div>
+    <div class="card"><div class="k">Телеграм-бот</div><p class="mu">Переустановить вебхук и кнопку меню.</p><button id="sTg">Настроить</button></div>
+    <div class="card"><div class="k">Мета</div><div id="meta" class="mu"></div></div>
+  </div>
+  <h3>События</h3><div id="ev" class="card"></div><pre id="sOut" class="card mu" style="white-space:pre-wrap;display:none"></pre>
+</section>
+</main></div>
+<div id="ov"><div id="dlg"><button id="x">✕</button><div id="dlgb"></div></div></div>
+<div id="toast"></div>
+<script>
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const TG = window.Telegram && Telegram.WebApp, init = TG && TG.initData || '';
+let tok = localStorage.getItem('adm_tok') || '';
+const toast = t => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2500); };
+async function api(path, body, method) {
+  const r = await fetch('/api/' + path, { method: method || (body ? 'POST' : 'GET'), headers: { ...(tok ? { authorization: 'Bearer ' + tok } : {}), ...(init ? { 'x-tg-init': init } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+  if (r.status === 401) { showLogin('Нет доступа'); throw new Error('401'); }
+  if (!r.ok || j.error) { toast('Ошибка: ' + (j.error || r.status)); throw new Error(j.error); }
+  return j;
+}
+const ago = ts => { if (!ts) return '—'; const s = (Date.now() - ts) / 1000; return s < 90 ? 'сейчас' : s < 3600 ? Math.round(s / 60) + ' мин' : s < 86400 ? Math.round(s / 3600) + ' ч' : Math.round(s / 86400) + ' дн'; };
+const dt = ts => ts ? new Date(ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+const homeTxt = h => h ? `${esc(h.street || '?')}, ${h.floor} эт.${h.district ? ' · ' + esc(h.district) : ''}` : '<span class="mu">без дома</span>';
+
+// ---- login and tabs
+function showLogin(e) { $('#app').hidden = true; $('#login').hidden = false; $('#lerr').textContent = e || ''; }
+$('#go').onclick = async () => { tok = $('#tok').value.trim(); localStorage.setItem('adm_tok', tok); start(); };
+$('#tok').onkeydown = e => e.key === 'Enter' && $('#go').click();
+$('#out').onclick = () => { localStorage.removeItem('adm_tok'); tok = ''; showLogin(); };
+const secs = [...document.querySelectorAll('section')], load = {};
+secs.forEach((s, i) => { const b = document.createElement('button'); b.textContent = s.dataset.t; b.onclick = () => tab(i); $('#nav').append(b); });
+function tab(i) { secs.forEach((s, j) => s.classList.toggle('on', i === j)); [...$('#nav').children].forEach((b, j) => b.classList.toggle('on', i === j)); location.hash = i; (load[secs[i].dataset.t] || (() => {}))(); }
+async function start() { try { await loadStats(); $('#login').hidden = true; $('#app').hidden = false; tab(+location.hash.slice(1) || 0); } catch (e) { if (e.message !== '401') showLogin(String(e.message)); } }
+
+// ---- dialog: closes by the cross, a tap outside, Esc and a swipe down
+const ov = $('#ov'); const close = () => ov.classList.remove('on');
+const dlg = html => { $('#dlgb').innerHTML = html; ov.classList.add('on'); };
+$('#x').onclick = close; ov.onclick = e => e.target === ov && close(); addEventListener('keydown', e => e.key === 'Escape' && close());
+let ty = null; ov.addEventListener('touchstart', e => ty = e.touches[0].clientY, { passive: true }); ov.addEventListener('touchend', e => { if (ty != null && e.changedTouches[0].clientY - ty > 90 && $('#dlg').getBoundingClientRect().top >= 0) close(); ty = null; });
+
+// ---- overview
+let S = null;
+function bars(title, a, col) {
+  const c = document.createElement('div'); c.className = 'card'; const sum = a.reduce((x, y) => x + y, 0);
+  c.innerHTML = `<div class="k">${title} · всего ${sum} · сегодня ${a[a.length - 1]}</div><canvas height="70"></canvas>`;
+  requestAnimationFrame(() => { const cv = c.querySelector('canvas'), w = cv.width = cv.clientWidth * 2, h = cv.height = 140, g = cv.getContext('2d'), m = Math.max(1, ...a), bw = w / a.length;
+    a.forEach((v, i) => { g.fillStyle = i === a.length - 1 ? '#f0b429' : col; const bh = v / m * (h - 10); g.fillRect(i * bw + 1, h - bh, bw - 2, bh); }); });
+  return c;
+}
+async function loadStats() {
+  S = await api('adm/stats'); const c = S.counts;
+  const C = [['Игроков', c.players], ['Активных', c.active], ['С домом', c.housed], ['Онлайн', c.online], ['За сутки', c.dau], ['За неделю', c.wau], ['Гривен в обороте', c.coins], ['Машин', c.cars], ['Сообщений', c.msgs], ['Жалоб', c.reports], ['Визитов', c.visits], ['Встреч', c.hangouts], ['Бот может писать', c.reachable]];
+  $('#cards').innerHTML = C.map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v" ${k === 'Жалоб' && v ? 'style="color:var(--bad)"' : ''}>${v ?? 0}</div></div>`).join('');
+  const ch = $('#charts'); ch.innerHTML = ''; const s = S.series;
+  ch.append(bars('Новые игроки', s.joins, '#4cc38a'), bars('Сообщения в чате', s.msgs, '#5b9cf5'), bars('Покупки в АТБ', s.sales, '#b583f0'), bars('Задания', s.quests, '#ef8d5d'), bars('Выходы из дома', s.outings, '#7d8796'));
+  $('#top').innerHTML = S.top.map((t, i) => `${i + 1}. ${esc(t.name)} — <b>${t.coins}</b> ₴`).join('<br>') || '<span class="mu">пусто</span>';
+  $('#meta').innerHTML = S.meta.map(m => `${esc(m.key)}: ${m.value}`).join('<br>') || '—';
+}
+load['Обзор'] = loadStats;
+
+// ---- players
+let P = [], sortK = 'seen', sortD = -1;
+async function loadPlayers() { P = await api('adm/players?q=' + encodeURIComponent($('#q').value.trim())); drawPlayers(); }
+function drawPlayers() {
+  const v = r => r[sortK] ?? (typeof r[sortK] === 'string' ? '' : -1);
+  P.sort((a, b) => (v(a) > v(b) ? 1 : v(a) < v(b) ? -1 : 0) * sortD);
+  $('#pcount').textContent = P.length + ' игроков';
+  $('#ptab tbody').innerHTML = P.map(r => `<tr class="click" data-id="${r.id}"><td><span class="dot ${r.seen && Date.now() - r.seen < 120e3 ? 'on' : ''}"></span>${esc(r.name)} ${r.active ? '' : '<span class="tag r">скрыт</span>'}${r.car ? ' <span class="tag">🚗</span>' : ''}${r.bot_ok && !r.mute ? '' : ' <span class="tag">🔕</span>'}</td><td>${ago(r.seen)}</td><td>${r.coins ?? 0}</td><td>${r.msgs}</td><td>${homeTxt(r.home)}</td><td>${ago(r.joined)}</td></tr>`).join('');
+}
+$('#ptab thead').onclick = e => { const k = e.target.dataset.s; if (!k) return; sortD = sortK === k ? -sortD : -1; sortK = k; drawPlayers(); };
+$('#ptab tbody').onclick = e => { const tr = e.target.closest('tr'); if (tr) openPlayer(+tr.dataset.id); };
+$('#qgo').onclick = loadPlayers; $('#q').onkeydown = e => e.key === 'Enter' && loadPlayers();
+load['Игроки'] = loadPlayers;
+
+async function openPlayer(id) {
+  const p = await api('adm/player?id=' + id);
+  const list = (t, a, f) => a && a.length ? `<h3>${t}</h3>` + a.map(f).join('<br>') : '';
+  dlg(`<h2 style="margin:0 30px 4px 0">${esc(p.name)} ${p.active ? '' : '<span class="tag r">скрыт</span>'}</h2>
+  <div class="mu">Telegram id ${p.id} · с нами с ${dt(p.joined)} · ${p.presence ? 'был ' + ago(p.presence.ts) + ' (' + esc(p.presence.mode) + ')' : 'не выходил'}</div>
+  <p>🏠 ${homeTxt(p.home)}${p.home ? ` из ${p.home.levels}` : ''}<br>💰 ${p.wallet.coins ?? 0} ₴ · 🚗 ${p.car ? esc(p.car.model) : 'нет'} · 🛋 квартира ${p.flat ? 'обставлена (' + p.flat.size + ' Б)' : 'по умолчанию'}</p>
+  <div class="row"><input id="dc" type="number" placeholder="± гривны" style="width:120px"><button id="dcb">Начислить</button></div>
+  <div class="row"><input id="dn" placeholder="новое имя" style="width:160px"><button id="dnb">Переименовать</button></div>
+  <div class="row"><input id="dm" placeholder="сообщение от бота" style="flex:1"><button id="dmb">Написать</button></div>
+  <div class="row"><button id="da">${p.active ? 'Скрыть из города' : 'Вернуть в город'}</button>${p.car ? '<button id="dcar">Забрать машину</button>' : ''}${p.home ? '<button id="dh">Выселить</button>' : ''}<button class="bad" id="dr">Удалить</button></div>
+  ${list('Сообщения в городском чате', p.msgs, m => `<span class="mu">${dt(m.ts)}</span> ${m.hidden ? '<s>' + esc(m.text) + '</s>' : esc(m.text)}`)}
+  ${list('Друзья', p.friends, f => esc(f.name))}
+  ${list('Визиты', p.visits, v => `<span class="mu">${dt(v.ts)}</span> ${esc(v.guest)} → ${esc(v.host)} · ${esc(v.st)}`)}
+  ${list('Задания', p.quests, q => `<span class="mu">${dt(q.ts)}</span> ${esc(q.q)}`)}
+  ${list('Покупки', p.sales, s => `<span class="mu">${dt(s.ts)}</span> еда ${s.food}`)}`);
+  const A = async (body, msg) => { await api('adm/act', { id, ...body }); toast(msg); openPlayer(id); loadPlayers(); };
+  $('#dcb').onclick = () => { const d = +$('#dc').value; if (d) A({ act: 'coins', delta: d }, (d > 0 ? 'Начислено ' : 'Списано ') + Math.abs(d) + ' ₴'); };
+  $('#dnb').onclick = () => { const n = $('#dn').value.trim(); if (n) A({ act: 'rename', name: n }, 'Переименован'); };
+  $('#dmb').onclick = async () => { const t = $('#dm').value.trim(); if (!t) return; const r = await api('adm/act', { id, act: 'message', text: t }); toast(r.ok ? 'Отправлено' : 'Не дошло: ' + (r.error || 'бот заблокирован?')); };
+  $('#da').onclick = () => A({ act: 'active', on: !p.active }, p.active ? 'Скрыт' : 'Возвращён');
+  if ($('#dcar')) $('#dcar').onclick = () => confirm('Забрать машину?') && A({ act: 'nocar' }, 'Машина забрана');
+  if ($('#dh')) $('#dh').onclick = () => confirm('Выселить ' + p.name + '? Дом придётся выбрать заново.') && A({ act: 'unhome' }, 'Выселен');
+  $('#dr').onclick = async () => { if (!confirm('Удалить ' + p.name + ' насовсем?')) return; await api('adm/act', { id, act: 'remove' }); toast('Удалён'); close(); loadPlayers(); };
+}
+
+// ---- map: homes and who is out right now
+async function drawMap() {
+  if (!S) await loadStats(); if (!P.length) P = await api('adm/players?q=');
+  const cv = $('#map'), w = cv.width = cv.clientWidth * 2, pts = P.filter(p => p.home).map(p => [p.home.x, p.home.y]).concat(S.online.map(o => [o.x, o.y]));
+  if (!pts.length) { cv.height = 200; return; }
+  let x0 = Math.min(...pts.map(p => p[0])) - 300, x1 = Math.max(...pts.map(p => p[0])) + 300, y0 = Math.min(...pts.map(p => p[1])) - 300, y1 = Math.max(...pts.map(p => p[1])) + 300;
+  const sc = w / (x1 - x0), h = cv.height = Math.min(2400, (y1 - y0) * sc), g = cv.getContext('2d');
+  g.fillStyle = '#0f1115'; g.fillRect(0, 0, w, h); g.strokeStyle = '#20242c'; g.lineWidth = 1;
+  for (let gx = Math.ceil(x0 / 1000) * 1000; gx < x1; gx += 1000) { g.beginPath(); g.moveTo((gx - x0) * sc, 0); g.lineTo((gx - x0) * sc, h); g.stroke(); }
+  for (let gy = Math.ceil(y0 / 1000) * 1000; gy < y1; gy += 1000) { g.beginPath(); g.moveTo(0, (gy - y0) * sc); g.lineTo(w, (gy - y0) * sc); g.stroke(); }
+  g.font = '22px system-ui'; g.textAlign = 'center';
+  for (const p of P) if (p.home) { const X = (p.home.x - x0) * sc, Y = (p.home.y - y0) * sc; g.fillStyle = '#5a6170'; g.fillRect(X - 4, Y - 4, 8, 8); g.fillStyle = '#6d7482'; g.fillText(p.name, X, Y + 26); }
+  for (const o of S.online) { const X = (o.x - x0) * sc, Y = (o.y - y0) * sc; g.fillStyle = '#4cc38a'; g.beginPath(); g.arc(X, Y, 9, 0, 7); g.fill(); g.fillStyle = '#e6e8ec'; g.fillText(o.name + ' · ' + o.mode, X, Y - 16); }
+  g.fillStyle = '#8b93a1'; g.textAlign = 'left'; g.fillText('сетка 1 км', 10, h - 10);
+}
+$('#mapr').onclick = async () => { await loadStats(); drawMap(); };
+load['Карта'] = drawMap;
+
+// ---- chat moderation
+let chatRep = false, chatLast = 9e15;
+async function loadChat(more) {
+  if (!more) { chatLast = 9e15; $('#chat').innerHTML = ''; }
+  const a = await api(`adm/chat?reported=${chatRep ? 1 : 0}&before=${chatLast}`);
+  if (a.length) chatLast = a[a.length - 1].id;
+  $('#chat').insertAdjacentHTML('beforeend', a.map(m => `<div class="msg ${m.hidden ? 'h' : ''}"><span class="mu">${dt(m.ts)}</span> <b>${esc(m.name || m.from_id)}</b>${m.room !== 'city' ? ' <span class="tag">личное</span>' : ''}${m.reports ? ` <span class="tag r">жалоб: ${m.reports}</span>` : ''}: ${esc(m.text)} <button data-id="${m.id}" data-h="${m.hidden ? 0 : 1}" style="float:right;padding:2px 8px">${m.hidden ? 'Вернуть' : 'Скрыть'}</button></div>`).join('') || (more ? '' : '<span class="mu">пусто</span>'));
+  $('#cMore').hidden = a.length < 100;
+}
+$('#chat').onclick = async e => { const b = e.target.closest('button'); if (!b) return; await api('adm/chat', { id: +b.dataset.id, hide: b.dataset.h === '1' }); toast('Готово'); loadChat(); };
+$('#cAll').onclick = () => { chatRep = false; $('#cAll').className = 'pri'; $('#cRep').className = ''; loadChat(); };
+$('#cRep').onclick = () => { chatRep = true; $('#cRep').className = 'pri'; $('#cAll').className = ''; loadChat(); };
+$('#cMore').onclick = () => loadChat(true);
+load['Чат'] = () => loadChat();
+
+// ---- broadcast
+$('#bdry').onclick = async () => { const r = await api('adm/broadcast', { text: $('#bt').value || '.', dry: true }); $('#bres').textContent = 'Получат: ' + r.would; };
+$('#bsend').onclick = async () => { const t = $('#bt').value.trim(); if (!t) return; const n = (await api('adm/broadcast', { text: t, dry: true })).would; if (!confirm(`Отправить ${n} игрокам?\n\n${t}`)) return; $('#bsend').disabled = true; try { const r = await api('adm/broadcast', { text: t, button: $('#bb').checked }); $('#bres').textContent = `Доставлено ${r.sent}, не дошло ${r.failed}`; } finally { $('#bsend').disabled = false; } };
+
+// ---- SQL console
+const PRESETS = {
+  'Последние игроки': `SELECT tg_id, name, datetime(joined_at/1000,'unixepoch') joined, active FROM players ORDER BY joined_at DESC LIMIT 50`,
+  'Онлайн сейчас': `SELECT name, mode, veh, round(x) x, round(y) y, datetime(ts/1000,'unixepoch') ts FROM presence WHERE ts > (strftime('%s','now')-300)*1000`,
+  'Кошельки': `SELECT p.name, w.coins FROM wallets w JOIN players p USING(tg_id) ORDER BY coins DESC`,
+  'Задания по видам': `SELECT q, count(*) n FROM quests_done GROUP BY q ORDER BY n DESC`,
+  'Машины': `SELECT p.name, c.model, c.col FROM cars c JOIN players p USING(tg_id)`,
+  'Таблицы': `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
+  'Размеры таблиц': `SELECT 'players' t, count(*) n FROM players UNION ALL SELECT 'chat_messages', count(*) FROM chat_messages UNION ALL SELECT 'presence', count(*) FROM presence UNION ALL SELECT 'outings', count(*) FROM outings UNION ALL SELECT 'map_files', count(*) FROM map_files`,
+};
+$('#sqp').innerHTML += Object.keys(PRESETS).map(k => `<option>${k}</option>`).join('');
+$('#sqp').onchange = e => { if (PRESETS[e.target.value]) $('#sq').value = PRESETS[e.target.value]; };
+async function runSql() {
+  const w = $('#sqw').checked; if (w && !confirm('Запрос изменит данные. Точно?')) return;
+  const r = await api('adm/sql', { q: $('#sq').value, write: w });
+  $('#smeta').textContent = `${r.total} строк · ${r.ms} мс${r.changes ? ' · изменено ' + r.changes : ''}${r.total > 1000 ? ' · показаны первые 1000' : ''}`;
+  const cols = r.rows.length ? Object.keys(r.rows[0]) : [];
+  $('#stab').innerHTML = `<thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${r.rows.map(x => `<tr>${cols.map(c => `<td>${esc(typeof x[c] === 'string' && x[c].length > 200 ? x[c].slice(0, 200) + '…' : x[c])}</td>`).join('')}</tr>`).join('')}</tbody>`;
+}
+$('#sgo').onclick = runSql; $('#sq').onkeydown = e => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && runSql();
+
+// ---- system
+const sys = async (path, msg) => { const r = await api(path, {}); toast(msg); $('#sOut').style.display = 'block'; $('#sOut').textContent = JSON.stringify(r, null, 2); };
+$('#sPurge').onclick = () => sys('adm/purge', 'Кэш сброшен');
+$('#sEco').onclick = () => sys('admin/economy', 'Экономика посчитана');
+$('#sTg').onclick = () => sys('admin/tg-setup', 'Бот настроен');
+load['Система'] = async () => { const ev = await api('adm/events'); $('#ev').innerHTML = ev.map(e => `<span class="mu">${dt(e.ts)}</span> ${esc(e.text)}`).join('<br>') || '<span class="mu">пусто</span>'; };
+
+if (TG) { TG.ready(); TG.expand(); }
+tok || init ? start() : showLogin();
+</script>
+</body></html>
