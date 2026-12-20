@@ -1,6 +1,8 @@
 // Traffic: real signalised junctions and crossings from the map (OSM highway=traffic_signals,
 // crossing=traffic_signals, zebras), working lights, cars that queue at the stop line on red,
 // give way to people on a zebra, and pedestrians who cross on green.
+import { laneOffset, lanesOf } from './lanes.js';
+export { laneOffset, lanesOf };
 import { bodyPhysics } from './physics.js';
 import { getTile, hasTile, tileKey, onTileLoaded, tilesIn, pointAt, liftAt } from './data.js';
 
@@ -8,13 +10,6 @@ const K = 0.8;
 export const CYCLE = 36; // seconds
 const REG = []; // every controller built so far, across tiles
 const CAR_CLS = new Set(['pri', 'sec', 'ter', 'res']);
-// lanes: a two-way road has floor(w/2 / 3.2) lanes each way, a one-way floor(w / 3.2); k counts from the kerb side
-export function lanesOf(r) { return Math.max(1, Math.floor((r.flags & 8 ? r.w : r.w / 2) / 3.2)); }
-export function laneOffset(r, k) {
-  const n = lanesOf(r), kk = Math.max(0, Math.min(n - 1, k | 0));
-  if (r.flags & 8) return r.w / 2 - (kk + 0.5) * r.w / n;           // one-way: the kerb lane on the right
-  return Math.max(1.2, r.w / 2 - (kk + 0.5) * (r.w / 2) / n);       // two-way: lanes right of the centre line
-}
 export const drivable = r => CAR_CLS.has(r.cls) && !(r.flags & 2) && !(r.flags & 16); // 16: private / driveway / parking aisle
 const RANK = { pri: 4, sec: 3, ter: 2, res: 1 };
 const isRing = r => (r.flags & 32) || (r.pts.length > 6 && Math.hypot(r.pts[0] - r.pts[r.pts.length - 2], r.pts[1] - r.pts[r.pts.length - 1]) < 0.5);
@@ -38,23 +33,37 @@ onTileLoaded(t => {
 });
 // the far end of a road piece is a junction when other drivable pieces meet there (OSM splits ways at junctions,
 // or a side street ends on the main road's interior); pieces cut by the tile edge are not junctions
-function junctionAt(r, end) {
+export function junctionAt(r, end) {
   const key = end ? '_j1' : '_j0';
   if (r[key] !== undefined) return r[key];
   const n = r.pts.length, x = end ? r.pts[n - 2] : r.pts[0], y = end ? r.pts[n - 1] : r.pts[1];
-  let deg = 0, onInterior = false, w = 0, ring = false;
+  let deg = 0, onInterior = false, w = 0, ring = false, turns = 0, crossWidth = 0;
+  const a = pointAt(r.pts, end ? r.len : 0), sg = end ? 1 : -1;
+  const exit = (q, dir) => {
+    const dot = (a.dx * q.dx + a.dy * q.dy) * sg * dir;
+    if (dot > 0.8) turns |= 1;
+    else if (dot > -0.45) turns |= (a.dx * q.dy - a.dy * q.dx) * sg * dir > 0 ? 2 : 4;
+  };
   for (const [i, j] of tilesIn(x - 2, y - 2, x + 2, y + 2)) {
     const t = trafficTile(i, j, r); if (!t) continue;
     for (const o of t.roads) {
       if (o === r || !drivable(o)) continue;
       const m = o.pts.length, e0 = Math.hypot(o.pts[0] - x, o.pts[1] - y) < 1.2, e1 = Math.hypot(o.pts[m - 2] - x, o.pts[m - 1] - y) < 1.2;
-      if (e0 || e1) { if (o.cls !== r.cls || o.name !== r.name || true) { deg++; w = Math.max(w, o.w); if (isRing(o)) ring = true; } continue; }
       const q = project(o.pts, x, y);
-      if (q.dist < Math.max(1.5, o.w / 2)) { onInterior = true; w = Math.max(w, o.w); if (isRing(o)) ring = true; }
+      if (!e0 && !e1 && q.dist >= Math.max(1.5, o.w / 2)) continue;
+      const transverse = Math.abs(a.dx * q.dy - a.dy * q.dx) > 0.45;
+      if (e0 || e1) deg++;
+      else if (transverse) onInterior = true;
+      else continue; // overlapping ends of the same road at tile seams
+      if (transverse) crossWidth = Math.max(crossWidth, o.w);
+      if (!e1) exit(q, 1);
+      if (!e0 && !(o.flags & 8)) exit(q, -1);
+      w = Math.max(w, o.w);
+      if (isRing(o)) ring = true;
     }
   }
   // two pieces end to end (a way split, a tile seam) is a plain continuation unless a third joins
-  const j = onInterior || deg >= 2 ? { x, y, w, ring } : null;
+  const j = onInterior || deg >= 2 ? { x, y, w, ring, turns, crossWidth } : null;
   return (r[key] = j);
 }
 const clock = () => Date.now() / 1000; // shared by every viewer: the same light is red for everyone
@@ -134,14 +143,16 @@ export function controllersOf(t) {
     // poles on the right kerb of every approach, just before the junction / crossing
     for (const { r, q } of roads) {
       for (const sg of [1, -1]) {
+        if (sg < 0 && r.flags & 8) continue;
         const hx = q.dx * sg, hy = q.dy * sg, ang = Math.atan2(hy, hx);
-        const back = junction ? (Math.abs(Math.sin(ang - ax)) > 0.5 ? r.w / 2 : hw) + 2.5 : 3;
+        const back = junction ? (Math.abs(Math.cos(ang - ax)) <= 0.707 ? c.mw : hw) + 2.5 : 3;
         const dd = q.d - sg * back;
         if (dd < 0 || dd > r.len) continue;
         const o = pointAt(r.pts, dd), kerb = r.w / 2 + 0.8; // from this road's own centreline, not the junction centre
         const px = o.x - hy * kerb, py = o.y + hx * kerb;
         if (onCarriageway(px, py, 0.2) || c.poles.some(p => Math.hypot(p.x - px, p.y - py) < 4)) continue; // a dual carriageway: no pole in the other roadway
-        c.poles.push({ x: px, y: py, ang, ctrl: c, ped: !junction ? false : true });
+        const arm = r.cls === 'pri' || lanesOf(r) > 1 ? kerb - laneOffset(r, Math.floor(lanesOf(r) / 2)) : 0;
+        c.poles.push({ x: px, y: py, ang, ctrl: c, ax: hy * arm, ay: -hx * arm });
       }
     }
     c.members = new Set(grp); REG.push(c);
@@ -153,12 +164,15 @@ export function controllersOf(t) {
   t._signs = [];
   for (const p of t.pts) {
     if (p.kind !== 'crossing' && p.kind !== 'crossing_sig') continue;
-    if (out.some(c => c.junction && Math.hypot(c.x - p.x, c.y - p.y) < (p.kind === 'crossing_sig' ? 45 : 35))) continue; // at a signalled junction the lights rule, no zebra signs
-    const nr = nearestRoad(t, p.x, p.y, 8);
-    if (!nr || nr.r.cls === 'foot' || nr.r.cls === 'path') continue;
-    const { dx, dy } = nr.q, kerb = nr.r.w / 2 + 0.6;
-    t._signs.push({ x: p.x - dx * 1.6 - dy * kerb, y: p.y - dy * 1.6 + dx * kerb, kind: 'ped_r' });
-    t._signs.push({ x: p.x + dx * 1.6 + dy * kerb, y: p.y + dy * 1.6 - dx * kerb, kind: 'ped_l' });
+    const ctrl = out.find(c => Math.hypot(c.x - p.x, c.y - p.y) < (p.kind === 'crossing_sig' ? 45 : 35));
+    const nr = nearestRoad(t, p.x, p.y, 8, r => CAR_CLS.has(r.cls) && !(r.flags & 2));
+    if (!nr) continue;
+    const { dx, dy } = nr.q, kerb = nr.r.w / 2 + 0.75;
+    for (const side of [1, -1]) {
+      const x = p.x - (dx * 1.9 + dy * kerb) * side, y = p.y + (dx * kerb - dy * 1.9) * side;
+      if (!ctrl) t._signs.push({ x, y, kind: side > 0 ? 'ped_r' : 'ped_l' });
+      else t._signs.push({ x, y, kind: 'walk', ctrl, ang: Math.atan2(dy, dx) });
+    }
   }
   for (const p of t.pts) { // give way / stop signs mapped in OSM, on the kerb of the minor road
     if (p.kind !== 'sign_give' && p.kind !== 'sign_stop') continue;
@@ -184,12 +198,12 @@ export function pedLight(c, roadAng, now = clock()) {
   const k = (now + c.off) % CYCLE;
   if (!c.junction) return k >= 24 && k < 33 ? 'g' : k >= 33 && k < 35 ? 'f' : 'r';
   const main = Math.abs(Math.cos(roadAng - c.axis)) > 0.707;
-  const [g0, g1] = main ? [18, 29] : [0, 11];
+  const g0 = main ? 18 : 0, g1 = g0 + 11;
   return k >= g0 && k < g1 ? 'g' : k >= g1 && k < g1 + 2 ? 'f' : 'r';
 }
 
 // ---------------------------------------------------------------- stop lines along a road piece
-function stopsOf(r) {
+export function stopsOf(r) {
   if (r._stops) return r._stops;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = 0; i < r.pts.length; i += 2) { x0 = Math.min(x0, r.pts[i]); x1 = Math.max(x1, r.pts[i]); y0 = Math.min(y0, r.pts[i + 1]); y1 = Math.max(y1, r.pts[i + 1]); }
@@ -291,11 +305,15 @@ export function stepCars(life, dt, inV) {
     }
     // buses and trolleybuses call at their stops: the front at the pole, doors open 10-25 s
     if ((c.type === 'bus' || c.type === 'trolley') && !c.ignoreLights) {
-      if (c.dwell > 0) { c.dwell -= dt; halt = true; }
+      if (c.dwell > 0) {
+        c.dwell -= dt; halt = true;
+        if (c.dwell <= 0 && c.served?.bay) c.laneT = laneOffset(c.r, 0);
+      }
       else {
         const st = nextBusStop(c.r, c.d, c.dirn, c.served);
         if (st) {
           const ahead = (st.d - c.d) * c.dirn - myLen / 2;
+          if (st.bay && ahead < 19) c.laneT = laneOffset(c.r, 0) + 3.5;
           if (ahead < 0.6 && c.v < 0.4) { c.dwell = c.dwell0 = 12 + Math.random() * 12; c.served = st; halt = true; }
           else if (ahead <= 45) standAt(Math.max(0, ahead));
         }
@@ -526,7 +544,7 @@ export function busStopsOf(r) {
   const out = [], n = r.pts.length;
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (let i = 0; i < n; i += 2) { x0 = Math.min(x0, r.pts[i]); x1 = Math.max(x1, r.pts[i]); y0 = Math.min(y0, r.pts[i + 1]); y1 = Math.max(y1, r.pts[i + 1]); }
-  for (const [i, j] of tilesIn(x0 - 12, y0 - 12, x1 + 12, y1 + 12)) {
+  for (const [i, j] of tilesIn(x0 - 24, y0 - 24, x1 + 24, y1 + 24)) {
     if (!hasTile(i, j)) continue;
     const t = getTile(i, j); if (!t) return []; // not all loaded yet: ask again later
     for (const p of t.pts) {
@@ -534,7 +552,9 @@ export function busStopsOf(r) {
       const q = project(r.pts, p.x, p.y);
       if (q.dist > r.w / 2 + 6 || q.d < 6 || q.d > r.len - 6) continue;
       const a = pointAt(r.pts, q.d), side = (p.x - a.x) * -a.dy + (p.y - a.y) * a.dx;
-      out.push({ d: q.d, side });
+      const bay = p.bay != null && Math.abs(Math.abs(side) - r.w / 2 - 5.25) < 0.8 &&
+        Math.sign(side) * (a.dx * Math.cos(p.bay / 1000) + a.dy * Math.sin(p.bay / 1000)) > 0.98;
+      out.push({ d: q.d, side, bay });
     }
   }
   return (r._bs = out);
@@ -543,7 +563,7 @@ export function busStopsOf(r) {
 export function dwellingAt(c, S) {
   if (!(c.dwell > 0) || !c.served || !c.r) return false;
   if (S.road === c.r && S.side !== Math.sign(c.served.side)) return false;
-  const p = pointAt(c.r.pts, c.served.d), off = (c.r.w / 2 + 1.6) * Math.sign(c.served.side);
+  const p = pointAt(c.r.pts, c.served.d), off = (c.r.w / 2 + (c.served.bay ? 5.1 : 1.6)) * Math.sign(c.served.side);
   // its doors on its own kerb, by the pole or by another pole of the same stop (OSM often maps two, 20 m apart and on
   // different pieces of the street): along the kerb within 28 m, never across the road
   const dx = S.px - (p.x - p.dy * off), dy = S.py - (p.y + p.dx * off);
@@ -632,32 +652,52 @@ export function stepCrossers(life, dt, v, z) {
 }
 
 // ---------------------------------------------------------------- drawing
-const LAMP = { r: '#ff3b2f', y: '#ffc21a', g: '#36e070' };
-export function drawSignalPole(ctx, p, night, now = clock()) {
-  const { x, y } = p, H = 3.6;
-  ctx.fillStyle = 'rgba(40,50,70,.18)'; ctx.beginPath(); ctx.ellipse(x + 0.5, y - 0.1, 0.9, 0.3, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#5f666d'; ctx.fillRect(x - 0.07, y - H * K, 0.14, H * K);
-  // head turned toward the oncoming cars: three lamps, one lit
-  const l = carLight(p.ctrl, p.ang, now), hx = x - 0.24, hy = y - H * K - 0.1;
-  ctx.fillStyle = '#20252a'; ctx.fillRect(hx, hy, 0.48, 1.25);
-  ctx.fillStyle = '#f2f6f9'; ctx.fillRect(hx - 0.02, hy - 0.08, 0.52, 0.1); // snow on the visor
-  ['r', 'y', 'g'].forEach((k, i) => {
-    const on = l === k, cy = hy + 0.22 + i * 0.4;
-    ctx.fillStyle = on ? LAMP[k] : '#3a3f44'; ctx.beginPath(); ctx.arc(x, cy, 0.14, 0, 7); ctx.fill();
-    if (on) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = LAMP[k] + (night > 0.3 ? '66' : '33'); ctx.beginPath(); ctx.arc(x, cy, night > 0.3 ? 0.9 : 0.4, 0, 7); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
-  });
-  if (p.ped || !p.ctrl.junction) { // the little man for pedestrians, lower on the same pole
-    const pl = pedLight(p.ctrl, p.ang, now), blink = pl === 'f' && (now * 2 % 1) < 0.5;
-    const py = y - 2.2 * K;
-    ctx.fillStyle = '#20252a'; ctx.fillRect(x + 0.08, py, 0.36, 0.7);
-    ctx.fillStyle = pl === 'r' ? LAMP.r : '#3a3f44'; ctx.fillRect(x + 0.16, py + 0.07, 0.2, 0.22);
-    ctx.fillStyle = (pl === 'g' || (pl === 'f' && !blink)) ? LAMP.g : '#3a3f44'; ctx.fillRect(x + 0.16, py + 0.4, 0.2, 0.22);
+const LAMP = { r: '#ff4032', y: '#ffca20', g: '#31ed89' };
+const ORDER = ['r', 'y', 'g'];
+function lamp(ctx, light, x, y, col, radius) {
+  ctx.fillStyle = col || '#485057'; ctx.beginPath(); ctx.arc(x, y, radius, 0, 7); ctx.fill();
+  if (!col || !light) return;
+  light.fillStyle = col;
+  light.globalAlpha = 0.12; light.beginPath(); light.arc(x, y, radius * 4, 0, 7); light.fill();
+  light.globalAlpha = 0.32; light.beginPath(); light.arc(x, y, radius * 2, 0, 7); light.fill();
+  light.globalAlpha = 1; light.beginPath(); light.arc(x, y, radius * 1.15, 0, 7); light.fill();
+}
+function head(ctx, light, x, y, state, ped) {
+  const count = ped ? 2 : 3, step = ped ? 0.55 : 0.65, w = step + 0.22;
+  ctx.fillStyle = '#182029'; ctx.fillRect(x - w / 2, y, w, count * step + 0.12);
+  ctx.fillStyle = '#edf4fa'; ctx.fillRect(x - w / 2, y - 0.1, w, 0.13);
+  for (let i = 0; i < count; i++) {
+    const k = ORDER[ped ? i * 2 : i];
+    lamp(ctx, light, x, y + 0.06 + (i + 0.5) * step, state === k && LAMP[k], step * 0.39);
   }
+}
+export function drawSignalPole(ctx, p, night, now = clock(), light = null) {
+  const { x, y, ax, ay } = p, arm = !!(ax || ay), top = y - (arm ? 7.8 : 4.5) * K;
+  ctx.fillStyle = 'rgba(40,50,70,.22)'; ctx.beginPath(); ctx.ellipse(x + 0.4, y, 0.8, 0.25, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#48545e'; ctx.fillRect(x - 0.12, top, 0.24, y - top);
+  ctx.fillStyle = '#929faa'; ctx.fillRect(x - 0.1, top, 0.08, y - top);
+  ctx.fillStyle = '#36424c'; ctx.fillRect(x - 0.2, y - 0.65, 0.4, 0.65);
+  const state = carLight(p.ctrl, p.ang, now);
+  if (arm) {
+    ctx.strokeStyle = '#46525d'; ctx.lineWidth = 0.22; ctx.beginPath();
+    ctx.moveTo(x, top + 1.4); ctx.lineTo(x + ax * 0.45, top + ay * 0.45);
+    ctx.moveTo(x, top); ctx.lineTo(x + ax, top + ay); ctx.stroke();
+    ctx.strokeStyle = '#cad2da'; ctx.lineWidth = 0.09; ctx.beginPath();
+    ctx.moveTo(x, top - 0.09); ctx.lineTo(x + ax, top + ay - 0.09); ctx.stroke();
+    head(ctx, light, x + ax, top + ay, state, false);
+  }
+  if (!arm || Math.abs(ax) > 1.2 || Math.abs(ay - 2.6) > 2.2) head(ctx, light, x, y - 4.5 * K, state, false);
 }
 // signs are drawn about 1.8x life size so they read on a phone screen; the pole is a bit taller to carry them
 const SIGN_SC = 1.8, SIGN_POLE = 3.2;
-export function drawSign(ctx, s) {
+export function drawSign(ctx, s, light = null) {
   const { x, y } = s;
+  if (s.kind === 'walk') {
+    const now = clock(), phase = pedLight(s.ctrl, s.ang, now);
+    ctx.fillStyle = '#48545e'; ctx.fillRect(x - 0.1, y - 2.6, 0.2, 2.6);
+    head(ctx, light, x, y - 2.6, phase === 'f' && now * 2 % 1 < 0.5 ? 'g' : phase, true);
+    return;
+  }
   ctx.fillStyle = '#6f767d'; ctx.fillRect(x - 0.07, y - SIGN_POLE * K, 0.14, SIGN_POLE * K);
   ctx.fillStyle = 'rgba(40,55,80,.22)'; ctx.beginPath(); ctx.ellipse(x + 0.1, y, 0.35, 0.14, 0, 0, 7); ctx.fill();
   const top = y - SIGN_POLE * K, H = 2.6;
@@ -746,8 +786,8 @@ export function stepPolice(life, dt, v, z, inV) {
     } else if (o.state === 'talk' && o.t > (o.dur ??= 10 + R() * 10)) { o.state = 'return'; o.talking = false; o.walking = true; }
     if (o.state === 'done' || !inV(o.x, o.y, 80)) { // drive on: the driver first, then the patrol
       const cop = o.cop, x = cop.target;
-      if (x) { x.hold = false; x.pull = false; x.laneT = Math.max(1.2, x.r.w / 4); x.ignoreLights = false; x.sp = 9 + R() * 4; }
-      cop.hold = false; cop.stopBehind = null; cop.phase = 'gone'; cop.mode = 'patrol'; cop.lights = undefined; cop.ignoreLights = false; cop.laneT = Math.max(1.2, cop.r.w / 4); cop.sp = 9;
+      if (x) { x.hold = false; x.pull = false; x.laneT = laneOffset(x.r, x.laneK); x.ignoreLights = false; x.sp = 9 + R() * 4; }
+      cop.hold = false; cop.stopBehind = null; cop.phase = 'gone'; cop.mode = 'patrol'; cop.lights = undefined; cop.ignoreLights = false; cop.laneT = laneOffset(cop.r, cop.laneK); cop.sp = 9;
       o.state = 'gone';
     }
   }

@@ -249,7 +249,7 @@ function decodeTile(i, j, raw) {
   if (raw.be) for (const [bi, ex, ey, ref] of raw.be) { const b = t.blds[bi]; if (b) (b.ents || (b.ents = [])).push({ x: ox + ex / q, y: oy + ey / q, ref }); }
   if (raw.lm) for (const [bi, code, lx, ly] of raw.lm) { const b = t.blds[bi]; if (b) { b.lm = code; if (lx !== undefined) b.lmAt = { x: ox + lx / q, y: oy + ly / q }; } }
   if (raw.tr) { let x = 0, y = 0; for (let k = 0; k + 2 < raw.tr.length; k += 3) { x += raw.tr[k]; y += raw.tr[k + 1]; t.pts.push({ kind: 'tree', x: ox + x / q, y: oy + y / q, n: hash2(x, y) & 255, r: raw.tr[k + 2] / 10, real: true }); } }
-  for (const p of raw.p) t.pts.push({ kind: META.pts[p[0]], x: ox + p[1] / q, y: oy + p[2] / q, n: p[3] });
+  for (const p of raw.p) t.pts.push({ kind: META.pts[p[0]], x: ox + p[1] / q, y: oy + p[2] / q, n: p[3], bay: p[4] });
   t.lines = (raw.f || []).map(f => { const pts = decodeRing(f, 2, ox, oy, q); return { kind: META.lines[f[0]], n: f[1], pts, bb: bboxOf(pts) }; });
   attachSigns(t, raw.s || [], ox, oy, q);
   for (const b of t.blds) if (b.signs && b.signs.some(sg => /^цирк$/i.test(sg.name)) && Math.abs(b.bb[0] - 14940) < 30 && Math.abs(b.bb[1] - 23955) < 30) { b.circus = { x: 14985.7, y: 23987.5, R: 31.5 }; b._wh = 7; } // the drum is drawn on its own (kr/draw.js)
@@ -367,7 +367,7 @@ function yardify(t) {
     for (let d = 4, side = 1; d < rd.len - 4; d += 5.2, side = -side) {
       if (R() > 0.42) continue;
       // along the edge of the driveway, as people park in yards (not out on the lawn a metre off it)
-      const p = pointAt(rd.pts, d), o = rd.w / 2 + 0.35, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
+      const p = pointAt(rd.pts, d), o = rd.w / 2 + 2.0, x = p.x - p.dy * o * side, y = p.y + p.dx * o * side;
       if (noParking(t, x, y, rd) || t.pts.some(q => TALLP.has(q.kind) && Math.abs(q.x - x) < 2.6 && Math.abs(q.y - y) < 2.6)) continue; // not into a lamp post, a tree or a sign
       add({ kind: 'car', x, y, n: (R() * 256) | 0, dx: p.dx, dy: p.dy });
     }

@@ -833,7 +833,7 @@ function frame(now) {
       }
       if (z >= 4) for (const a of t.areas) if (a.cls === 'market' && !(a.bb[0] > v.x1 || a.bb[2] < v.x0 || a.bb[1] > v.y1 + 5 || a.bb[3] < v.y0)) for (const st of marketStalls(a, (x, y) => inPath(a.path, x, y) && !onCarriageway(x, y, 1.6, true) && !t.blds.some(b => x > b.bb[0] - 1.5 && x < b.bb[2] + 1.5 && y > b.bb[1] - 1.5 && y < b.bb[3] + 1.5 && (pointInRing(b.rings[0], x, y) || pointInRing(b.rings[0], x + 1.5, y) || pointInRing(b.rings[0], x - 1.5, y) || pointInRing(b.rings[0], x, y + 1.5) || pointInRing(b.rings[0], x, y - 1.5))))) if (inV(st.x, st.y, 4)) items.push({ y: st.y, stall: st });
       for (const l of lampsOf(t)) if (inV(l.x, l.y, 4)) { items.push({ y: l.y, lamp: l }); lampsVis.push(l); }
-      for (const c of controllersOf(t)) { if (ctrlSeen.has(c)) continue; ctrlSeen.add(c); for (const p of c.poles) if (inV(p.x, p.y, 4)) items.push({ y: p.y, pole: p }); }
+      for (const c of controllersOf(t)) { if (ctrlSeen.has(c)) continue; ctrlSeen.add(c); for (const p of c.poles) if (inV(p.x, p.y, 18)) items.push({ y: p.y, pole: p }); }
       for (const sg of signsOf(t)) if (inV(sg.x, sg.y, 4)) items.push({ y: sg.y, sign: sg });
       for (const cp of catenaryOf(t).poles) if (inV(cp.x, cp.y, 4)) items.push({ y: cp.y, cpole: cp });
     }
@@ -912,10 +912,17 @@ function frame(now) {
       else if (p.kind === 'chimney') { drawStack(ctx, p.x, p.y, p.n); smokeSrc.push([p.x, p.y, p.n, true]); }
     } else if (it.kid) drawKid(ctx, it.kid, time);
     else if (it.lamp) drawLamp(ctx, it.lamp.x, it.lamp.y);
-    else if (it.pole) drawSignalPole(ctx, it.pole, night);
+    else if (it.pole || it.sign) {
+      const p = it.pole || it.sign;
+      if (it.pole) drawSignalPole(ctx, p, night, undefined, lit ? lctx : null);
+      else drawSign(ctx, p, lit ? lctx : null);
+      if (lit && p.ctrl) { // nearer buildings mask the signal glow like a lit window
+        if (litN + 4 > litR.length) { const g = new Float64Array(litR.length * 2); g.set(litR); litR = g; }
+        litR[litN++] = p.x - 14; litR[litN++] = p.y - 20; litR[litN++] = p.x + 14; litR[litN++] = p.y + 10;
+      }
+    }
     else if (it.cop) drawOfficer(ctx, it.cop, time);
     else if (it.cpole) drawCatPole(ctx, it.cpole);
-    else if (it.sign) drawSign(ctx, it.sign);
     else if (it.fn) { it.fn(ctx); if (it.occ && lctx && night > 0.05) { lctx.globalCompositeOperation = 'destination-out'; it.occ(lctx); lctx.globalCompositeOperation = 'source-over'; } if (it.lit && lctx) { lctx.globalCompositeOperation = 'lighter'; it.lit(lctx); lctx.globalCompositeOperation = 'source-over'; } } // occ: what of it hides the lit windows behind
     else if (it.w) drawWalker(ctx, it.w, time);
     else if (it.car) drawCar(ctx, it.car, night);
