@@ -245,15 +245,10 @@ export function drawLightBar(ctx, c, now, d) {
 // what Kryvyi Rih drives: lots of Lanos and Zhiguli, Logans and Octavias, an old Passat estate, a Niva, a Tavria, a crossover
 // the roof of a model for things carried on it (kr/convoy.js): its front and rear ends along the car, half width, height;
 // the belt line (bottom of the side windows) and the body's widest half width
-const roofs = new Map();
-export function roofOf(model) {
-  let r = roofs.get(model); if (r) return r;
-  const st = (MODELS[model] || MODELS.lanos).st, ix = st.map((s, i) => s[10] === 'r' ? i : -1).filter(i => i >= 0);
-  const rs = ix.length ? [...ix, Math.min(st.length - 1, ix[ix.length - 1] + 1)] : [st.length >> 1];
-  const mid = st[rs[rs.length >> 1]];
-  r = { f: st[rs[0]][0], r: st[rs[rs.length - 1]][0], w: Math.min(...rs.map(i => st[i][7])), z: Math.max(...rs.map(i => st[i][8])), belt: mid[6], bw: mid[5], side: Math.max(...st.map(s => s[3])), front: st[0][0], back: st[st.length - 1][0] };
-  roofs.set(model, r); return r;
-}
+// written from tools/car_models.py (the models of the vehicle atlas): roof panel ends and half width, its top,
+// the belt line, the body's half width at the roof, the widest half width, the bumpers
+const ROOFS = {"prius":{"f":0.1,"r":-0.76,"w":0.58,"z":1.53,"belt":0.93,"bw":0.87,"side":0.87,"front":2.24,"back":-2.24},"lanos":{"f":0.0,"r":-0.63,"w":0.55,"z":1.44,"belt":0.88,"bw":0.84,"side":0.84,"front":2.12,"back":-2.12},"aveo":{"f":-0.04,"r":-1.4,"w":0.57,"z":1.52,"belt":0.95,"bw":0.84,"side":0.84,"front":1.96,"back":-1.96},"vaz":{"f":0.0,"r":-0.96,"w":0.57,"z":1.44,"belt":0.9,"bw":0.81,"side":0.81,"front":2.07,"back":-2.07},"octavia":{"f":0.04,"r":-0.83,"w":0.59,"z":1.49,"belt":0.94,"bw":0.89,"side":0.89,"front":2.29,"back":-2.29},"passat":{"f":0.04,"r":-0.88,"w":0.61,"z":1.5,"belt":0.94,"bw":0.91,"side":0.91,"front":2.34,"back":-2.34},"logan":{"f":0.0,"r":-0.8,"w":0.61,"z":1.55,"belt":0.96,"bw":0.87,"side":0.87,"front":2.12,"back":-2.12},"tucson":{"f":0.04,"r":-1.6,"w":0.65,"z":1.65,"belt":1.09,"bw":0.92,"side":0.92,"front":2.17,"back":-2.17},"niva":{"f":0.1,"r":-1.64,"w":0.61,"z":1.65,"belt":1.03,"bw":0.84,"side":0.84,"front":1.87,"back":-1.87},"tavria":{"f":-0.04,"r":-1.13,"w":0.54,"z":1.43,"belt":0.91,"bw":0.78,"side":0.78,"front":1.85,"back":-1.85}};
+export function roofOf(model) { return ROOFS[model] || ROOFS.lanos; }
 export const CAR_MODELS = ['lanos', 'aveo', 'vaz', 'prius', 'lanos', 'vaz', 'octavia', 'passat', 'logan', 'tucson', 'niva', 'tavria', 'lanos', 'logan', 'octavia', 'aveo'];
 export const MODEL_DIMS = { prius: [4.48, 0.87], lanos: [4.24, 0.84], aveo: [3.92, 0.84], vaz: [4.15, 0.84],
   octavia: [4.57, 0.885], passat: [4.68, 0.87], logan: [4.25, 0.87], tucson: [4.33, 0.915], niva: [3.74, 0.84], tavria: [3.71, 0.775] };

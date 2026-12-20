@@ -15,7 +15,6 @@ const V_CRUISE = 10, A_LAT = 1.3, V_MIN = 3.2, A_MAX = 1.0, B_COMF = 1.5, B_MAX 
 const WIN_AHEAD = 120, WIN_BEHIND = 8; // the stretch the police keep closed: from the last car to 120 m ahead of the first
 const PART = ['lanos', 'aveo', 'vaz', 'octavia', 'passat', 'logan', 'tucson', 'niva', 'tavria', 'prius', 'lanos', 'vaz', 'octavia', 'logan'];
 const COLS = ['#c8102e', '#f2f4f5', '#1c1f24', '#b9c0c6', '#1f4f9a', '#8e1f2a', '#e7e1d2', '#2f6b3f', '#d9a21b', '#5d2d48', '#0f6c8c', '#c9ced3', '#7a1418', '#e9ecef'];
-const ROOF_Z = { tucson: 1.66, niva: 1.64, logan: 1.52, octavia: 1.47, passat: 1.47, tavria: 1.40, aveo: 1.50, vaz: 1.44, lanos: 1.43, prius: 1.49 };
 const BULBS = [['#ff3b3b', '#ffd23f', '#3bd16f', '#3fa9ff', '#ff6ad5'], ['#fff1b8'], ['#7fd3ff', '#ffffff'], ['#ff3b3b', '#ffffff'], ['#ffd23f', '#ff8a2a']];
 
 const mulberry = a => () => { a |= 0; a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -241,7 +240,7 @@ export class Convoy {
     const ev = this.ev, now = Date.now() + (this.skew || 0); // the server's clock: every viewer at the same moment of the rally
     if (!ev || !this.R) return this.off(life);
     const key = ev.start + ':' + ev.n + ':' + ev.seed;
-    if (this.key !== key) { this.key = key; this.F = fleet(ev.n, ev.seed); this.sim = simulate(this.R, this.F); this.cars = this.F.map((f, k) => ({ ...f, convoy: true, k, x: 0, y: 0, dx: 1, dy: 0, z: 0, v: 0, sp: V_CRUISE, roof: { ...roofOf(f.model), z: ROOF_Z[f.model] || 1.45 } })); }
+    if (this.key !== key) { this.key = key; this.F = fleet(ev.n, ev.seed); this.sim = simulate(this.R, this.F); this.cars = this.F.map((f, k) => ({ ...f, convoy: true, k, x: 0, y: 0, dx: 1, dy: 0, z: 0, v: 0, sp: V_CRUISE, roof: roofOf(f.model) })); }
     const t = (now - ev.start) / 1000, sim = this.sim;
     let fade = Math.min(1, Math.max(0, t / FADE));
     if (t > sim.tEnd) fade = Math.min(fade, 1 - (t - sim.tEnd) / FADE);

@@ -21,9 +21,13 @@ SCULTA = os.environ.get('SCULTA', 'sculta')
 K = 0.8
 PPM = 24          # output pixels per metre (vehicles: VPPM)
 VPPM = 16
+CAR_PPM = 24
 SS = 3            # supersampling
 SUN = np.array([-0.5, -0.55, 0.67])  # towards the sun in (east, north, up): low, from the south-west
 SUN /= np.linalg.norm(SUN)
+VIEW = np.array([0.0, -K, 1.0]); VIEW /= np.linalg.norm(VIEW)  # toward the camera (screen y = -y - z K)
+# material -> (sun highlight, its sharpness, sky reflection): glossy paint, glass, chrome
+GLOSS = {'paint': (0.45, 18, 0.1), 'white': (0.35, 18, 0.06), 'blue': (0.35, 18, 0.08), 'glass': (0.7, 30, 0.42), 'chrome': (0.6, 10, 0.3), 'rim': (0.4, 8, 0.15)}
 
 
 def glb_meshes(path):
@@ -150,6 +154,10 @@ def raster(meshes, heading=None, snow=True, ppm=None, box=None, tex=None, region
             ndl = max(0.0, float(n @ SUN)); up = max(0.0, n[2])
             sky = 0.5 + 0.5 * n[2]
             sh = c * (0.52 + 0.58 * ndl + 0.12 * sky) * np.array([1.02, 1.0, 0.98]) + np.array([-0.02, 0.0, 0.03]) * (1 - ndl)
+            gl = GLOSS.get(nm.split('_')[0])
+            if gl and heading is not None:  # vehicles: lacquer and glass catch the sun and mirror the sky toward the camera
+                rv = 2 * float(n @ VIEW) * n - VIEW  # the view ray reflected off the face
+                sh = sh + gl[0] * max(0.0, float(rv @ SUN)) ** gl[1] + gl[2] * max(0.0, rv[2]) ** 2 * np.array([0.55, 0.66, 0.8])
             if snow and up > 0.9 and col[3] > 0.9: sh = sh * 0.5 + np.array([0.93, 0.95, 0.98]) * 0.5  # snow lies on the flat tops
         sub[w] = dd[w]
         reg = img[by0:by1 + 1, bx0:bx1 + 1]
@@ -212,7 +220,7 @@ def build(name):
         n = int(first.split(':')[1])
         frames = []
         for k in range(n):
-            im, wm, mk = raster(meshes, heading=k * 2 * np.pi / n, snow=False, ppm=VPPM)
+            im, wm, mk = raster(meshes, heading=k * 2 * np.pi / n, snow=False, ppm=vppm(name))
             frames.append((im, mk))
         VEH[name] = frames
         print('ok', name, n, 'dirs', frames[0][0].size)
@@ -224,6 +232,7 @@ def build(name):
 
 
 VEH = {}
+def vppm(name): return CAR_PPM if name.startswith('car_') else VPPM  # passenger cars are the ones seen up close
 def pack_vehicles():
     """build/map/veh/atlas.webp + veh.json: {name: {"ppm":20, "f":[[x,y,w,h,mx,my]...]}} (mx<0: no paint mask); frame k = heading k*360/n
     counter-clockwise from east in map terms (north up), anchored at the picture centre"""
@@ -259,7 +268,7 @@ def pack_vehicles():
         if mk:
             _, mx, my = pos[i]; i += 1
             a = Image.new('RGBA', mk.size, (255, 255, 255, 0)); a.putalpha(mk); at(pg, 0).paste(a, (mx, my))
-        meta.setdefault(name, {'ppm': VPPM, 'f': [None] * len(VEH[name])})['f'][k] = [px, py, im.width, im.height, mx, my, pg]
+        meta.setdefault(name, {'ppm': vppm(name), 'f': [None] * len(VEH[name])})['f'][k] = [px, py, im.width, im.height, mx, my, pg]
     for f in os.listdir(outd):
         if f.startswith('atlas'): os.remove(os.path.join(outd, f))
     for pg, img in atl.items():

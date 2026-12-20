@@ -92,7 +92,8 @@ export async function loadVehicles(base) {
 }
 function vehFrame(name, c, col) {
   const m = VEH.ready && VEH.info[name]; if (!m || !m.f) return null;
-  const n = m.f.length, k = ((Math.round(-Math.atan2(c.dy, c.dx) / (Math.PI * 2) * n) % n) + n) % n, f = m.f[k];
+  const n = m.f.length, hh = -Math.atan2(c.dy, c.dx) / (Math.PI * 2) * n, kr = Math.round(hh), k = ((kr % n) + n) % n, f = m.f[k];
+  VEH.rest = (kr - hh) * Math.PI * 2 / n; // what the nearest of the n pictures is short of the true heading (screen radians, y down)
   if (!f) return null;
   const [x, y, w, h, mx, my, pg] = f, img = VEH.pages[pg || 0];
   if (!img) return null; // that atlas page is still on its way
@@ -114,7 +115,10 @@ export function drawVeh(ctx, name, c, col) {
   const fr = vehFrame(name, c, col); if (!fr) return false;
   const W = fr.w / fr.ppm, H = fr.h / fr.ppm;
   const bx = c.sbx || 0, by = (c.sby || 0) - (c.sbz || 0) * K; // the body on its springs (traffic.js carPhysics)
-  ctx.drawImage(fr.src, fr.sx, fr.sy, fr.w, fr.h, c.x + bx - W / 2, c.y + by - H / 2, W, H);
+  const rest = VEH.rest;
+  if (Math.abs(rest) > 0.004) { // turned the rest of the way: the footprint is drawn true to scale, so a small turn of the picture is exact for it
+    ctx.save(); ctx.translate(c.x + bx, c.y + by); ctx.rotate(rest); ctx.drawImage(fr.src, fr.sx, fr.sy, fr.w, fr.h, -W / 2, -H / 2, W, H); ctx.restore();
+  } else ctx.drawImage(fr.src, fr.sx, fr.sy, fr.w, fr.h, c.x + bx - W / 2, c.y + by - H / 2, W, H);
   return true;
 }
 

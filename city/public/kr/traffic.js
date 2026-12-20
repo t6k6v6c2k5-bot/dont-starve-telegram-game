@@ -444,14 +444,17 @@ export function carPhysics(c, dt) {
   dt = Math.min(dt, 0.05);
   const [w, zeta, gain] = PHYS[c.type] || PHYS.car, L = lenOf(c);
   // heading: turn toward the lane's direction no faster than the wheels allow (bicycle model, ~32° lock)
-  if (c.hdx === undefined) { c.hdx = c.dx; c.hdy = c.dy; }
+  // the front axle rides the lane a half wheelbase ahead of the centre; the rear axle is towed behind it, a wheelbase back
+  // (a tractrix): the body points from the rear axle to the front one, so it swings round only as fast as it rolls,
+  // the tail cuts inside a bend like a real car's, and a standing car never turns on the spot
+  const wb = L * 0.6, fx = c.x + c.dx * wb / 2, fy = c.y + c.dy * wb / 2;
+  if (c.hdx === undefined || c.rax === undefined) { c.hdx = c.dx; c.hdy = c.dy; c.rax = fx - c.dx * wb; c.ray = fy - c.dy * wb; c.yaw = 0; }
   else {
-    const want = Math.atan2(c.dy, c.dx), have = Math.atan2(c.hdy, c.hdx);
-    let da = want - have; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
-    const maxRate = 0.35 + Math.max(0, c.v || 0) / Math.max(2.5, L * 0.6) * 0.62;
-    const step = Math.abs(da) > 1.2 ? da : Math.max(-maxRate * elapsed, Math.min(maxRate * elapsed, da)); // a U-turn or a jump: no slow spin
-    const a = have + step; c.hdx = Math.cos(a); c.hdy = Math.sin(a);
-    c.yaw = step / elapsed;
+    let ex = fx - c.rax, ey = fy - c.ray, e = Math.hypot(ex, ey);
+    if (e < wb * 0.4 || e > wb * 1.8 || ex * c.dx + ey * c.dy < e * 0.35) { ex = c.dx * wb; ey = c.dy * wb; e = wb; } // a jump, a new road far off or a U-turn: set it down straight
+    c.rax = fx - ex / e * wb; c.ray = fy - ey / e * wb;
+    const have = Math.atan2(c.hdy, c.hdx), a = Math.atan2(ey, ex); let da = a - have; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+    c.hdx = ex / e; c.hdy = ey / e; c.yaw = da / elapsed;
   }
   c.dx = c.hdx; c.dy = c.hdy; // drawn turned this way
   // acceleration of the wheels on the ground (world m/s²), from the change of velocity; jumps between roads are ignored
