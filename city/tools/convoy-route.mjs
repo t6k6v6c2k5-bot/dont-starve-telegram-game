@@ -87,7 +87,8 @@ const raw = []; // [x, y, bridge]
 for (const st of steps) {
   const [ax, ay] = nodes[st.fromN], [bx, by] = nodes[st.to], L = st.e.L, dx = (bx - ax) / L, dy = (by - ay) / L, off = laneOff(st.e.r);
   const nx = -dy, ny = dx; // screen y grows downwards: (-dy, dx) is to the driver's right
-  const br = st.e.r.flags & 1 ? 1 : 0;
+  const n2 = lanesOf(st.e.r), l2 = n2 >= 2 ? (st.e.r.flags & 8 ? st.e.r.w / n2 : st.e.r.w / 2 / n2) : 0; // a second lane right of the column's: its offset
+  const br = (st.e.r.flags & 1 ? 1 : 0) + 2 * Math.round(l2 * 10); // bit 0 a bridge, the rest the second lane's offset in dm
   for (let k = 0; k < Math.ceil(L); k++) { const u = k / Math.ceil(L); raw.push([ax + (bx - ax) * u + nx * off, ay + (by - ay) * u + ny * off, br, st.e.r.name || '']); }
 }
 raw.push([...raw[raw.length - 1]]);
@@ -128,15 +129,29 @@ P = resample(P, 2);
 // bridge decks: a run of bridge samples rises 6 m with 28 m ramps
 const z = new Array(P.length).fill(0);
 for (let i = 0; i < P.length;) {
-  if (!P[i][2]) { i++; continue; }
-  let j = i; while (j < P.length && P[j][2]) j++;
+  if (!(P[i][2] & 1)) { i++; continue; }
+  let j = i; while (j < P.length && (P[j][2] & 1)) j++;
   const n = j - i, R = Math.min(14, n * 0.4);
   for (let k = i; k < j; k++) { const u = Math.max(0, Math.min(1, Math.min(k - i, j - 1 - k) / R)); z[k] = Math.round(6 * u * u * (3 - 2 * u) * 10) / 10; }
   i = j;
 }
+// the second lane: where the road has one in our direction for a good stretch (no junction turns in it), the column
+// may ride two abreast; trimmed 30 m at each end so the cars have room to pull out and back in. l2: offset in dm, or 0
+const l2 = P.map(p => p[2] >> 1);
+{
+  const n = P.length, hd = i => { const a = P[Math.max(0, Math.min(n - 1, i - 3))], b = P[Math.max(0, Math.min(n - 1, i + 3))]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+  for (let i = 0; i < n; i++) { let d = hd(i + 8) - hd(i - 8); d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > 0.25 || P[i][4] === 5.5 || z[i]) l2[i] = 0; } // bends and bridges: one file
+  for (let i = 0; i < n;) {
+    if (!l2[i]) { i++; continue; }
+    let j = i; while (j < n && l2[j]) j++;
+    const lo = Math.min(...l2.slice(i, j));
+    for (let k = i; k < j; k++) l2[k] = j - i >= 110 && k - i >= 15 && j - 1 - k >= 15 ? lo : 0; // 220 m at least, 30 m trimmed off each end
+    i = j;
+  }
+}
 // the street names along the way (for the caption: "проезжают ...")
 const names = []; P.forEach((p, i) => { if (p[3] && (!names.length || names[names.length - 1][1] !== p[3])) names.push([i, p[3]]); });
-const out = { from: 'Козак Ріг', to: '44 квартал', step: 2, pts: P.flatMap(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]), z: z.some(v => v) ? z : undefined, names: names.filter((n, k) => k === 0 || n[0] - names[k - 1][0] > 15) };
+const out = { from: 'Козак Ріг', to: '44 квартал', step: 2, pts: P.flatMap(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]), z: z.some(v => v) ? z : undefined, l2: l2.some(v => v) ? l2 : undefined, names: names.filter((n, k) => k === 0 || n[0] - names[k - 1][0] > 15) };
 fs.writeFileSync(OUT, JSON.stringify(out));
 console.log('pieces', pieces, 'nodes', nodes.length, 'route', (P.length - 1) * 2, 'm, samples', P.length, 'bridges', z.filter(v => v).length, 'names', out.names.length);
 console.log(out.names.map(n => n[0] * 2 + 'm ' + n[1]).join('\n'));

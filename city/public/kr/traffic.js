@@ -269,6 +269,7 @@ export function stepCars(life, dt, inV) {
     if (life.convoy) { // the rally: the police hold the way across its path; in its lane ahead of it, move over or turn off
       const g = life.convoy.gate(c);
       if (g < 0 && c.pin) { /* a bus a player rides never vanishes: it keeps going ahead of the column */ }
+      else if (g === -3) { c.fade = (c.fade ?? 1) - dt / 1.2; if (c.fade <= 0) { c.gone = true; continue; } } // the column takes both lanes: it pulls off
       else if (g === -2) { c.fade = (c.fade ?? 1) - dt / 0.35; if (c.fade <= 0) { c.gone = true; continue; } }
       else if (g === -1) { if (lanesOf(c.r) >= 2 && !c.bz && (c.laneK | 0) !== 0) { c.laneK = 0; c.laneT = laneOffset(c.r, 0); } else if (lanesOf(c.r) >= 2 && !c.bz) { /* already moving over */ } else { c.fade = (c.fade ?? 1) - dt / 1.2; if (c.fade <= 0) { c.gone = true; continue; } } }
       else if (g != null) { standAt(g); c.cvWait = true; }
