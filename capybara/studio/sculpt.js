@@ -28,7 +28,7 @@ function mesh(f, lo, hi, h) {
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     let m = 0; for (let q = 0; q < 8; q++) { g[q] = F[id(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))]; if (g[q] < 0) m |= 1 << q; } if (!m || m === 255) continue;
     let x = 0, y = 0, z = 0, c = 0; for (const [a, b] of ed) if ((g[a] < 0) !== (g[b] < 0)) { const t = g[a] / (g[a] - g[b]); x += (a & 1) + ((b & 1) - (a & 1)) * t; y += (a >> 1 & 1) + ((b >> 1 & 1) - (a >> 1 & 1)) * t; z += (a >> 2) + ((b >> 2) - (a >> 2)) * t; c++; }
-    x = lo[0] + (i + x / c) * h; y = lo[1] + (j + y / c) * h; z = lo[2] + (k + z / c) * h; let G = grad(x, y, z), d = max(-h * .6, min(h * .6, f(x, y, z))); x -= G[0] * d; y -= G[1] * d; z -= G[2] * d; G = grad(x, y, z);
+    x = lo[0] + (i + x / c) * h; y = lo[1] + (j + y / c) * h; z = lo[2] + (k + z / c) * h; let G; for (let q = 0; q < 3; q++) { G = grad(x, y, z); const d = max(-h * .5, min(h * .5, f(x, y, z))); x -= G[0] * d; y -= G[1] * d; z -= G[2] * d; } G = grad(x, y, z);
     at[id(i, j, k)] = V.length / 3; V.push(x, y, z); N.push(...G);
   }
   const quad = (a, b, c, d, s) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; s ? idx.push(a, b, c, a, c, d) : idx.push(a, c, b, a, d, c); };
@@ -73,8 +73,8 @@ export function sculpt(r, key) {
     base(...q) { skinB = q.flat(9).filter(o => !o.sub).map(o => prep({ ...o, m: null })); return api; },
     // keep: полуплоскости [кость, нормаль, смещение]; inf: насколько раздуть форму
     part(color, prims, { h = .02, inf = 0, k = .05, keep = [], mat = {}, col, fold = 0, fur, own, only } = {}) {
-      const P = prims.flat(9).map(o => prep({ ...o, m: null })), O = only && only.flat(9).map(o => prep({ ...o, m: null })), K = keep.map(([b, n, o, s = .014]) => { const m = r[b].matrixWorld.clone().invert().elements; return { a: n[0] * m[0] + n[1] * m[1] + n[2] * m[2], b: n[0] * m[4] + n[1] * m[5] + n[2] * m[6], c: n[0] * m[8] + n[1] * m[9] + n[2] * m[10], d: n[0] * m[12] + n[1] * m[13] + n[2] * m[14] - o, s }; });
-      const f = (x, y, z) => { let d = 9; for (const o of P) if (!o.sub) { const q = dist(o, x, y, z); d = d > 8 ? q : smin(d, q, o.k ?? k); } d -= inf; if (fold && d < .1) d += fold * (Math.sin(y * 46 + abs(x) * 17 + Math.sin(abs(x) * 21 + z * 13) * 1.7) * .6 + Math.sin(y * 27 - abs(x) * 34 + z * 19) * .4); for (const o of P) if (o.sub) d = smax(d, -dist(o, x, y, z), o.k); if (O) { let q = 9; for (const o of O) q = min(q, dist(o, x, y, z)); d = smax(d, q, .014); } for (const q of K) d = smax(d, q.a * x + q.b * y + q.c * z + q.d, q.s); return d; };
+      const P = prims.flat(9).map(o => prep({ ...o, m: null })), O = only && only.flat(9).map(o => prep({ ...o, m: null })), K = keep.map(([b, n, o, s = .014]) => { const m = r[b].matrixWorld.clone().invert().elements; return { a: n[0] * m[0] + n[1] * m[1] + n[2] * m[2], b: n[0] * m[4] + n[1] * m[5] + n[2] * m[6], c: n[0] * m[8] + n[1] * m[9] + n[2] * m[10], d: n[0] * m[12] + n[1] * m[13] + n[2] * m[14] - o, s: max(s, h * HS * 1.15) }; }), e0 = h * HS * 1.15;
+      const f = (x, y, z) => { let d = 9; for (const o of P) if (!o.sub) { const q = dist(o, x, y, z); d = d > 8 ? q : smin(d, q, o.k ?? k); } d -= inf; if (fold && d < .1) d += fold * (Math.sin(y * 46 + abs(x) * 17 + Math.sin(abs(x) * 21 + z * 13) * 1.7) * .6 + Math.sin(y * 27 - abs(x) * 34 + z * 19) * .4); for (const o of P) if (o.sub) d = smax(d, -dist(o, x, y, z), max(o.k, e0)); if (O) { let q = 9; for (const o of O) q = min(q, dist(o, x, y, z)); d = smax(d, q, max(.014, e0)); } for (const q of K) d = smax(d, q.a * x + q.b * y + q.c * z + q.d, q.s); return d; };
       parts.push({ f, P, own, h, inf, color, mat, col, fur }); return api;
     },
     bake(furLayers = 0) {

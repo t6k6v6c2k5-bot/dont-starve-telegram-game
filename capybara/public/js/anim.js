@@ -147,7 +147,7 @@ function plant(a, dt, gait, moved) {
 // опорные точки берутся с самой модели: крайние вершины каждой кости, без ножен, ранца и того, что в руках
 const LIE = {}, support = r => LIE[r.key] ||= (() => {
   const g = r.mesh.geometry, P = g.attributes.position, I = g.attributes.skinIndex, W = g.attributes.skinWeight, back = r.kind === 'capy' ? -.23 : -.19, best = {}, own = r.bones.map(b => ALL.find(k => r[k] === b)), D = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) D.push([x, y, z]);
-  for (let i = 0; i < P.count; i++) { const b = I.getX(i), n = own[b]; if (!n || n === 'hR' || (n === 'eL' && r.hold === 'shield') || W.getX(i) < .55 || P.getZ(i) < back) continue; D.forEach((d, k) => { const v = d[0] * P.getX(i) + d[1] * P.getY(i) + d[2] * P.getZ(i), q = b * 32 + k; if (!best[q] || v > best[q][0]) best[q] = [v, i]; }); }
+  for (let i = 0; i < P.count; i++) { const b = I.getX(i), n = own[b]; if (!n || n === 'hR' || W.getX(i) < .55 || P.getZ(i) < back) continue; D.forEach((d, k) => { const v = d[0] * P.getX(i) + d[1] * P.getY(i) + d[2] * P.getZ(i), q = b * 32 + k; if (!best[q] || v > best[q][0]) best[q] = [v, i]; }); }
   const all = [...new Set(Object.values(best).map(q => q[1]))]; all.body = all.filter(i => !/^[ae]/.test(own[I.getX(i)])); return all; })();
 const vl = V();
 function lie(r, limp) { const b = r.body; b.position.y = 0; r.root.updateMatrixWorld(true); let y = 9; const sy = r.root.scale.y, y0 = r.root.position.y; const S = support(r); for (const i of limp ? S.body : S) y = min(y, r.mesh.getVertexPosition(i, vl).applyMatrix4(r.mesh.matrixWorld).y - y0); b.position.y = -y / sy; }
@@ -168,9 +168,10 @@ export function animate(a, dt, time) {
   const body = p.body || eq(0); if (n !== 'die') body.multiply(eq(a.lean, 0, a.bank)); if (n !== 'die' && back > 0) p.q.head.premultiply(eq(0, clamp(q * .5, -.6, .6)));
   p.q.body = body; p.q.hR ||= QN(); for (const k of ALL) w < 1 ? r[k].quaternion.slerpQuaternions(a.from[k], p.q[k], w) : r[k].quaternion.copy(p.q[k]);
   const wr = p.wr || 0, fy = p.fy || 0; if (w < 1) { r.hips.position.lerpVectors(a.fh, h, w); r.body.position.y = a.ff + (fy - a.ff) * w; C.wr = a.fw + (wr - a.fw) * w; } else { r.hips.position.copy(h); r.body.position.y = fy; C.wr = wr; }
-  if (n === 'die') lie(r); else if (n !== 'win') plant(a, dt, GAIT[n] && cal(a, n), jump);
+  if (n === 'die') { if (r.sB) dropShield(r, 0); lie(r); if (r.sB) dropShield(r, ease(clamp((a.t - .1) / .5, 0, 1))); } else if (r.sB && r.sB.userData.q) dropShield(r, 0); if (n !== 'die') r.sB?.scale.setScalar(1); if (n === 'die') ; else if (n !== 'win') plant(a, dt, GAIT[n] && cal(a, n), jump);
   if (r.wp && !r.stowed) r.wp.rotation.x = r.wkind === 'pistol' ? 0 : C.wr; C.ny = eu.setFromQuaternion(r.head.quaternion, 'YXZ').y; eu.order = 'XYZ';
-  const v = n === 'run' ? 1 : n === 'sneak' ? .4 : 0; a.v = (a.v || 0) + (v - (a.v || 0)) * (1 - exp(-8 * dt)); for (const f of r.tick) f(time, a.v);
+  const v = n === 'run' ? 1 : n === 'sneak' ? .4 : 0; a.v = (a.v || 0) + (v - (a.v || 0)) * (1 - exp(-8 * dt)); for (const f of r.tick) f(time, a.v); if (n === 'die' && r.drones) r.drones.forEach((d, i) => { const u = max(0, a.t - .25 - i * .18), T0 = .62, y = u < T0 ? 1.72 - 1.66 / (T0 * T0) * u * u : .06 + abs(sin((u - T0) * 9)) * .3 * exp(-(u - T0) * 5); d.position.y = y / r.root.scale.y * 1.1; d.rotation.set(min(u, .8) * .25, 0, (i ? 1 : -1) * min(u * 1.6, .35) * (u < T0 ? 1 : .6)); });
+  if (r.wp) r.wp.visible = !(n === 'slash' && r.wkind === 'kunai' && a.t > .17 && a.t < .52);
   if (r.weapon?.swing) r.weapon.swing.rotation.x = n === 'slash' ? a.t * 24 : sin(time * 3) * .6;
   if (r.dog) dogStep(a, r.dog, n, dt, time); if (a.D) carry(a, dt);
 }
@@ -209,10 +210,20 @@ function carry(a, dt) {
   const L = r.arm / 2; for (const [n, s] of [['L', 1], ['R', -1]]) { br['a' + n].getWorldPosition(tw); const o = br.torso.localToWorld(V(s * .165, .37, .03)); tw.lerp(o, .8); r.torso.worldToLocal(tw); const [u, e] = bend(r['a' + n].position, tw, L, L + .06, V(s * .75, -.1, -.65), 1); r['a' + n].quaternion.slerp(u, k); r['e' + n].quaternion.slerp(u.clone().invert().multiply(e), k); }
 }
 function pose0(D) { for (const n of BL2) D.b.r[n].quaternion.copy(D.rest[n]); }
-// собака: рысь по диагонали, лапы гнутся и отрываются от земли
+// щит падает плашмя рядом с телом, k — насколько упал
+const sq0 = QN(), sp0 = V();
+function dropShield(r, k) {
+  const o = r.sB, u = o.userData; if (!u.q) { u.q = o.quaternion.clone(); u.p = o.position.clone(); } o.quaternion.copy(u.q); o.position.copy(u.p); if (!k) return;
+  r.root.updateMatrixWorld(true); const Q = eq(-Math.PI / 2, 0, .25), pt = V(-.16, -.12, .3).applyQuaternion(Q).multiplyScalar(-1).add(V(.78, .045, -.75)); r.root.localToWorld(pt); r.eL.worldToLocal(pt);
+  r.root.getWorldQuaternion(sq0).multiply(Q); const e = r.eL.getWorldQuaternion(QN()).invert().multiply(sq0); o.quaternion.slerp(e, k); o.position.lerp(sp0.copy(pt), k);
+}
+// собака: рысь по диагонали, шаг по настоящей скорости; рвётся с поводка, а без хозяина ложится
 function dogStep(a, d, n, dt, time) {
-  const m = n === 'walk' || n === 'run' ? 1 : 0, run = n === 'run'; a.dm = (a.dm || 0) + (m - (a.dm || 0)) * (1 - exp(-8 * dt)); a.dp = (a.dp || 0) + dt * (run ? 14 : 8.2); const k = a.dm, off = run ? [0, .5, 3, 3.5] : [0, 3.14, 3.5, .36];
-  d.legs.forEach((l, i) => { const u = a.dp + off[i], s = sin(u), c = cos(u), back = i > 1; l.rotation.x = (back ? .12 : -.02) + k * (-s * (run ? .75 : .42) + .04); d.low[i].rotation.x = (back ? -.12 : .02) + k * max(0, c) * (run ? 1.5 : .95) * (back ? .8 : 1); });
-  const t = a.dp * 2; d.b.position.y = .5 + k * sin(t + .6) * (run ? .035 : .012); d.b.rotation.set(k * sin(run ? a.dp : t) * (run ? .1 : .015), 0, k * sin(a.dp) * .035); const al = n === 'alert' || n === 'shoot', br = al ? max(0, sin(time * 13)) : 0;
-  d.head.rotation.set((al ? -.2 - br * .22 : -.05 + sin(time * 1.3) * .08) - k * sin(t) * .05, al ? 0 : scan(time, 2) * .5 * (1 - k * .6), al ? 0 : sin(time * .9) * .08); d.head.position.z = .27 + br * .03; d.tail.rotation.set(-.9 - (al ? .35 : 0), sin(time * (al ? 3 : 10)) * (al ? .12 : .45), 0); d.root.visible = n !== 'die';
+  const at = d.root.parent === a.r.root, die = n === 'die', m = !die && a.spd > .2 ? 1 : 0, rn = a.run2 = (a.run2 || 0) + ((n === 'run' ? 1 : 0) - (a.run2 || 0)) * (1 - exp(-8 * dt)), run = rn > .5; a.dm = (a.dm || 0) + (m - (a.dm || 0)) * (1 - exp(-8 * dt)); const amp = .42 + rn * .33; a.dp = (a.dp || 0) + dt * clamp(a.spd * 3.14 / (2 * amp * .47 * 1.22), 3, 17); const k = a.dm, L = a.dl = (a.dl || 0) + ((die ? 1 : 0) - (a.dl || 0)) * (1 - exp(-(die ? 4.5 : 9) * dt)), z = ease(L);
+  const mix1 = (x, y) => x + (y - x) * z, hit = a.mt < .6 ? sin(clamp(a.mt / .6, 0, 1) * Math.PI) : 0;
+  d.legs.forEach((l, i) => { const back = i > 1, f = (o0, o1) => { const u = a.dp + o0 + (o1 - o0) * rn; return u; }, u = f([0, 3.14, 3.14, 0][i] + (back ? .36 : 0), [0, .5, 3, 3.5][i]), s = sin(u), c = cos(u); l.rotation.x = mix1((back ? .12 : -.02) + k * (-s * amp + .04) + hit * (back ? .5 : -.9), back ? -1.25 : -1.42); d.low[i].rotation.x = mix1((back ? -.12 : .02) + k * max(0, c) * (.95 + rn * .55) * (back ? .8 : 1) + hit * (back ? -.3 : .5), back ? 2.55 : -.08); l.rotation.z = z * (i % 2 ? -.12 : .12); });
+  const t = a.dp * 2; d.b.position.y = mix1(.5 + k * sin(t + .6) * (.012 + rn * .023) + hit * .1, .165); d.b.rotation.set(k * sin(run ? a.dp : t) * (.015 + rn * .085) - hit * .28, 0, k * sin(a.dp) * .035); const al = n === 'alert' || n === 'shoot', br = al ? max(0, sin(time * 13)) : 0;
+  d.head.rotation.set(mix1((al ? -.2 - br * .22 : -.05 + sin(time * 1.3) * .08) - k * sin(t) * .05 - hit * .2, .34), mix1(al ? 0 : scan(time, 2) * .5 * (1 - k * .6), .25), mix1(al ? 0 : sin(time * .9) * .08, .1)); d.head.position.z = .27 + br * .03 + hit * .04; d.tail.rotation.set(mix1(-.9 - (al ? .35 : 0), -.25), sin(time * (al ? 3 : 10)) * (al ? .12 : .45) * (1 - z), 0);
+  if (at) { const o = d.home ||= d.root.position.clone(); a.dy = (a.dy ?? a.dir) + wrp(a.dir - (a.dy ?? a.dir)) * (1 - exp(-6 * dt)); d.root.rotation.y = clamp(wrp(a.dy - a.dir), -.7, .7) - hit * .5; d.root.position.set(o.x - hit * .3, 0, o.z + hit * .5); }
+  a.r.leash?.(z);
 }
