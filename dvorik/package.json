@@ -1,0 +1,4 @@
+{ "name": "dvorik", "private": true, "type": "module",
+  "scripts": { "build": "node build.mjs", "dev": "node build.mjs && wrangler dev", "test": "node test/run.mjs", "check": "tsc --noEmit", "deploy": "node build.mjs && wrangler deploy" },
+  "devDependencies": { "esbuild": "0.28.2", "wrangler": "^4.177.0", "typescript": "^5.9.0", "@cloudflare/workers-types": "^4", "chess.js": "^1.4.0", "@fontsource-variable/golos-text": "*", "@fontsource-variable/sofia-sans-condensed": "*" , "@types/node":"^22" },
+  "dependencies": { "preact": "^10" } }

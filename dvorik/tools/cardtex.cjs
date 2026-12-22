@@ -1,0 +1,8 @@
+const { build } = require('esbuild'); const { readFileSync } = require('fs'); const http = require('http'); const { chromium } = require('playwright');
+(async () => {
+  const r = await build({ stdin: { contents: `import{render}from'preact';import{Face,Back}from'./src/client/card';const L=location.hash.slice(1).split(',').map(Number);render(<div style="display:flex;gap:20px;padding:20px;flex-wrap:wrap">{L.map(c=><div class="card" id={'c'+c} style="--w:300px">{c<0?<Back/>:<Face c={c}/>}</div>)}</div>,document.body)`, loader: 'tsx', resolveDir: process.cwd() }, bundle: true, write: false, jsx: 'automatic', jsxImportSource: 'preact' });
+  const css = readFileSync('src/client/style.css', 'utf8').replace('html,body{height:100%;overflow:hidden', 'html,body{');
+  const s = http.createServer((q, a) => { const p = q.url.split('?')[0]; if (p === '/') { a.setHeader('content-type', 'text/html;charset=utf-8'); return a.end(`<style>${css} body{background:none!important} .face,.back{box-shadow:0 0 0 1px #c9b48a!important}.back{box-shadow:inset 0 0 0 16px #f8ebcf,inset 0 0 0 25px #d9a243!important}</style><body><script>${r.outputFiles[0].text}</script>`); } try { a.end(readFileSync('public' + p)); } catch { a.statusCode = 404; a.end(); } }).listen(8123);
+  const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1400, height: 1400 } }); const L = process.argv[3]; await p.goto('http://localhost:8123/#' + L); await p.waitForTimeout(900);
+  for (const c of L.split(',')) await p.locator('#c' + c).screenshot({ path: `${process.argv[2]}/${c}.png`, omitBackground: true }); await p.screenshot({ path: process.argv[2] + '/all.png' }); await b.close(); s.close();
+})();

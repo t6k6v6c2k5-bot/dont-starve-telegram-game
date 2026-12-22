@@ -1,0 +1,1 @@
+export default {"chess":{"kind":"chess","start":"classic","goal":"mate"},"checkers":{"kind":"checkers","size":8,"back":true,"flying":true,"must":true,"max":false,"promo":"go","goal":"win","first":1},"durak":{"kind":"durak","deck":36,"mode":"throw","toss":"all","players":2}};

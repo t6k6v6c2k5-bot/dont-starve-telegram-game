@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dvorik",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ws/*", "/tg"], "not_found_handling": "single-page-application" },
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }, { "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub", "Room"] }],
+  "observability": { "enabled": true }
+}

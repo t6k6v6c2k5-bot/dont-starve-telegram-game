@@ -1,0 +1,2 @@
+import { Game } from '../engine/game'; import { think } from '../engine/search'; import { botById, botMove } from '../engine/bots';
+self.onmessage = (e: MessageEvent) => { const d = e.data, g = Game.from(d.rules, d.start, d.moves); let r: any = null; if (d.t === 'bot') r = botMove(g, botById(d.bot)); else { const f = think(g, { depth: d.depth ?? 30, ms: d.ms ?? 900 }); r = f && { id: f.id, score: f.score * g.turn, depth: f.depth }; } (self as any).postMessage({ k: d.k, r }); };
