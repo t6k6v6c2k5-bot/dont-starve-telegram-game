@@ -1,0 +1,15 @@
+{
+  "name": "capybara-stealth",
+  "private": true,
+  "description": "Капибара на деле: стелс-игра, мини-приложение Telegram",
+  "scripts": {
+    "bake": "node tools/bake.cjs",
+    "test": "node tools/check-maps.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "meshoptimizer": "^0.25.0",
+    "wrangler": "^4.0.0"
+  },
+  "type": "module"
+}

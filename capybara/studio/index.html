@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Капибара на деле</title>
+<meta name="claude:search" content="Живой 3D-концепт мобильной стелс-игры про капибару-ниндзя с катаной. Можно смотреть разыгранный уровень, крутить героиню со скинами и оружием, листать врагов от охранника до генерала и макеты пяти глав. Яркий низкополигональный вид сверху с белыми лучами зрения, похоже на мобильные ниндзя-стелс игры.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--ink:#2a1238;--hot:#ff8a1f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#8d3545;color:var(--ink);font:500 16px/1.35 Rubik,Arial,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:700 15px/1 Rubik,Arial,sans-serif;color:var(--ink);background:#fff;border:0;border-radius:14px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button[aria-pressed=true],nav button[aria-current=true]{background:var(--hot)}
+nav{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--ink);padding:5px;border-radius:19px;width:min(520px,calc(100% - 20px));z-index:5}
+nav button{background:none;color:#fff;padding:0 4px;font-size:14px}nav button[aria-current=true]{color:var(--ink)}
+.view{display:none}.view.on{display:block}
+.hud{position:fixed;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.hud>*{pointer-events:auto}.hp{display:flex;gap:4px}.hp svg{width:30px;height:28px;fill:#ff3d52;stroke:var(--ink);stroke-width:2.5}.hp .off{fill:#fff6;}
+.cash{background:var(--ink);color:#fff;font-weight:900;font-size:20px;border-radius:14px;padding:8px 14px;display:flex;gap:9px;align-items:center}.cash i{width:24px;height:14px;background:#4fd05f;border:2px solid #d9ffd0;border-radius:3px}
+.say{position:fixed;top:66px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 32px));background:#fff;border-radius:18px;padding:11px 18px 13px;text-align:center;pointer-events:none}
+.say b{display:block;font-weight:900;font-size:20px;line-height:1.15}.say.in{animation:in .32s cubic-bezier(.2,1.5,.5,1)}
+@keyframes in{from{transform:translateX(-50%) scale(.8);opacity:0}}
+.al{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(ellipse at center,#f000 52%,#f01f3acc 110%)}.al.on{opacity:1}
+.stick{position:fixed;left:36%;bottom:104px;width:104px;height:104px;margin-left:-52px;border:4px solid #ffffffb0;border-radius:50%;pointer-events:none}.stick i{position:absolute;inset:24px;background:#fff;border-radius:50%}
+.pb{position:fixed;right:16px;bottom:82px;display:flex;flex-direction:column;gap:8px}
+.rank{position:fixed;inset:0;display:none;place-items:center;pointer-events:none}.rank.on{display:grid}.rank div{background:var(--hot);color:var(--ink);padding:22px 30px 24px;border-radius:26px;text-align:center;transform:rotate(-4deg);animation:st .4s cubic-bezier(.2,1.6,.5,1);max-width:calc(100% - 32px)}.rank small{font-size:16px;font-weight:700}.rank b{display:block;font-weight:900;font-size:clamp(32px,9vw,50px);line-height:1.05;margin:4px 0 8px}
+@keyframes st{from{transform:rotate(12deg) scale(2);opacity:0}}
+.card{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);width:min(520px,calc(100% - 20px));background:#fff;border-radius:24px;padding:16px 16px 14px;max-height:calc(100% - 190px);overflow:auto}
+.card h1{font-weight:900;font-size:clamp(26px,7vw,34px);line-height:1.05;margin:0 0 6px}.card p{margin:0 0 10px}
+.row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 8px;padding:3px 16px}.row::-webkit-scrollbar{display:none}.row button{flex:none;background:#f1e8f4}.row button[aria-pressed=true]{background:var(--hot)}
+.top{display:flex;gap:8px;align-items:center;margin-bottom:8px}.top>div{flex:1;text-align:center}.top h1{margin:0}.top button{width:48px;padding:0;flex:none;background:var(--ink)}.top svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}
+.lv{display:grid;grid-template-columns:repeat(9,1fr);gap:3px;margin:0 0 10px}.lv i{height:8px;border-radius:4px;background:#eadff0}.lv i.on{background:#ff3d52}
+dl{margin:0 0 10px;display:grid;gap:6px;font-size:15px}dl div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px}dt{font-weight:900}dd{margin:0}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#8d3545;color:#fff;font-weight:900;font-size:30px;text-align:center;padding:20px;z-index:9}#load small{display:block;font-size:16px;font-weight:500;margin-top:8px}
+@media(min-width:900px){.card,.say{left:auto;right:24px;transform:none;width:400px}.card{bottom:82px;max-height:calc(100% - 110px)}.say{top:72px}@keyframes in{from{transform:scale(.8);opacity:0}}}
+@media(max-height:640px){.stick{display:none}}
+@media(prefers-reduced-motion:reduce){.say.in,.rank div{animation:none}}
+</style></head><body>
+<canvas id="cv" aria-label="Анимированная 3D-сцена игры"></canvas>
+<section class="view on" id="v-level"><div class="al" id="al"></div>
+<div class="hud"><div class="hp" id="hp" aria-label="Жизни"></div><div class="cash"><i></i><span id="cash">0</span></div></div>
+<div class="say" id="say"><b></b><span></span></div><div class="stick" aria-hidden="true"><i id="knob"></i></div>
+<div class="rank" id="rank"><div><small>Уровень пройден</small><b></b><span></span></div></div>
+<div class="pb"><button id="pause">Пауза</button><button id="again">Другой исход</button></div></section>
+<section class="view" id="v-capy"><div class="card"><h1>Капибара</h1><p id="skint"></p><div class="row" id="acts" aria-label="Анимации"></div><div class="row" id="skins" aria-label="Скины"></div><div class="row" id="wps" aria-label="Оружие" style="margin-bottom:0"></div></div></section>
+<section class="view" id="v-enemy"><div class="card"><div class="top"><button id="ep" aria-label="Предыдущий враг"><svg viewBox="0 0 20 20"><path d="M13 3 6 10l7 7"/></svg></button><div><h1 id="en"></h1></div><button id="ex" aria-label="Следующий враг"><svg viewBox="0 0 20 20"><path d="m7 3 7 7-7 7"/></svg></button></div><div class="lv" id="lv" role="img"></div><dl id="ed"></dl><div class="row" id="eacts" style="margin-bottom:0"></div></div></section>
+<section class="view" id="v-chap"><div class="card"><div class="top"><button id="cp" aria-label="Предыдущая глава"><svg viewBox="0 0 20 20"><path d="M13 3 6 10l7 7"/></svg></button><div><h1 id="cn"></h1><span id="cl"></span></div><button id="cx" aria-label="Следующая глава"><svg viewBox="0 0 20 20"><path d="m7 3 7 7-7 7"/></svg></button></div><p id="ct" style="margin:0"></p></div></section>
+<nav aria-label="Разделы"><button data-v="level" aria-current="true">Уровень</button><button data-v="capy">Капибара</button><button data-v="enemy">Враги</button><button data-v="chap">Главы</button></nav>
+<div id="load"><div>Капибара на деле<small id="lt">Рисую персонажей и уровень…</small></div></div>
+<script>addEventListener('error',e=>{const l=document.getElementById('lt');if(l)l.textContent='Сцена не открылась. Обнови страницу или открой её в другом браузере.'},true)</script>
+<script type="module" src="app.js"></script></body></html>

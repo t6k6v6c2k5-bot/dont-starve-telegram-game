@@ -1,0 +1,6 @@
+{
+  // Игра целиком статическая: Cloudflare раздаёт папку public
+  "name": "capybara-stealth",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" }
+}
