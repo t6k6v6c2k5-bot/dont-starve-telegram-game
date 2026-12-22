@@ -1,6 +1,9 @@
 {
-  // Игра целиком статическая: Cloudflare раздаёт папку public
+  // Файлы игры лежат внутри воркера, его собирает tools/pack-worker.mjs
   "name": "capybara-stealth",
+  "main": "dist/worker.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public" }
+  "workers_dev": true,
+  "rules": [{ "type": "Data", "globs": ["**/*.dat"], "fallthrough": false }],
+  "observability": { "enabled": true }
 }

@@ -5,7 +5,7 @@
   "scripts": {
     "bake": "node tools/bake.cjs",
     "test": "node tools/check-maps.mjs",
-    "deploy": "wrangler deploy"
+    "deploy": "node tools/pack-worker.mjs && wrangler deploy"
   },
   "devDependencies": {
     "meshoptimizer": "^0.25.0",
