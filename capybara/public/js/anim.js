@@ -29,12 +29,33 @@ const TR = {
     [.37, { ty: 1.15, tx: .34, tz: .14, ny: -.75, arx: -1.15, arz: .95, erx: -.35, wr: 2.1, llx: -1.02, klx: .92, alx: .75, alz: .85 }],
     [.47, { ty: 1.2, arx: -1.05, arz: 1.02, wr: 2.2 }],
     [.62, { ty: .35, tx: .16, tz: 0, ny: -.2, arx: -.55, arz: -.1, erx: -.7, wr: .7, llx: -.5, klx: .6, lrx: .3, krx: .4, alx: -.1, alz: .45, elx: -.6 }]]),
+  // сковородка: замах над головой и удар сверху вниз
+  pan: track([[0, { arx: -1.2, arz: -.4, erx: -1.2, wr: .4, alx: -.4, alz: .5, elx: -.9, llx: -.3, klx: .45, lrx: .2, krx: .35 }],
+    [.13, { tx: -.2, ty: -.35, nx: .1, ny: .3, hy: .03, arx: -2.75, arz: -.25, erx: -1.05, wr: .5, alx: -1.35, alz: .3, elx: -.6, llx: -.55, klx: .7, lrx: .3, krx: .55 }],
+    [.215, { tx: .32, ty: .2, nx: -.25, ny: -.15, arx: -1.35, arz: -.05, erx: -.2, wr: 1.55, alx: .35, alz: .6, elx: -.7, llx: -.95, klx: .85, lrx: .55, krx: .35 }],
+    [.29, { tx: .5, ty: .3, nx: -.4, arx: -1.05, erx: -.25, wr: 1.6, llx: -1.02, klx: .98 }], [.36, { tx: .46, arx: -1.1, wr: 1.5 }],
+    [.62, { tx: .14, ty: .05, nx: -.1, ny: 0, arx: -.5, arz: -.15, erx: -.8, wr: .7, llx: -.4, klx: .55, lrx: .25, krx: .4, alx: -.15, alz: .45, elx: -.6 }]]),
+  // нунчаки: короткий удар и обратный хлёст
+  nunchaku: track([[0, { ty: -.35, arx: -1.5, arz: -.7, erx: -1.3, wr: .6, alx: -.9, alz: .35, elx: -1.2, llx: -.25, klx: .45, lrx: .2, krx: .35 }],
+    [.1, { ty: -.7, ny: .5, arx: -1.95, arz: -.95, erx: -1.35, wr: .3 }], [.2, { ty: .5, tx: .18, ny: -.35, arx: -1.5, arz: .35, erx: -.25, wr: 1.7, alx: -.5, llx: -.6, klx: .65, lrx: .4 }],
+    [.27, { ty: .75, ny: -.5, arx: -1.35, arz: .8, erx: -.6, wr: 2.1 }], [.4, { ty: -.25, tx: .12, ny: .15, arx: -1.4, arz: -.65, erx: -.35, wr: 1.4, alx: -.8, elx: -1.3 }],
+    [.62, { ty: -.1, tx: .06, ny: .05, arx: -.7, arz: -.4, erx: -1.1, wr: .8, llx: -.3, klx: .5, lrx: .2, krx: .35 }]]),
+  // кунаи: бросок из-за плеча
+  kunai: track([[0, { ty: -.4, arx: -1.9, arz: -.45, erx: -1.7, wr: .3, alx: -1.2, alz: .15, elx: -.3, llx: -.25, klx: .35, lrx: .25, krx: .4 }],
+    [.09, { ty: -.65, tx: -.12, ny: .5, arx: -2.5, arz: -.5, erx: -1.85, wr: .1, alx: -1.45, elx: -.15, llx: -.6, klx: .6 }], [.17, { ty: .45, tx: .22, ny: -.35, arx: -1.6, arz: -.05, erx: -.1, wr: 1.7, alx: -.1, alz: .6, elx: -1, llx: -.8, klx: .7, lrx: .5, krx: .25 }],
+    [.27, { ty: .7, tx: .36, ny: -.5, arx: -.75, arz: .35, erx: -.3, alx: .45, elx: -1.1 }], [.45, { ty: .25, tx: .16, ny: -.2, arx: -.35, arz: -.1, erx: -.9, wr: 1, alx: -.1, alz: .45, elx: -.7, llx: -.4, klx: .5, lrx: .3 }], [.62, { ty: 0, tx: .08, ny: 0, arx: -.3, arz: -.25, erx: -.9, wr: .6 }]]),
+  // пистолет: вскинул, выстрелил, отдача
+  pistol: track([[0, { arx: -.8, erx: -1.2, arz: -.1, alx: -.6, elx: -1.4, alz: .1, llx: -.2, klx: .3, lrx: .2, krx: .3, tx: .06 }],
+    [.11, { arx: -1.42, arz: .2, erx: -.12, alx: -1.3, alz: -.42, elx: -.5, tx: .12, ty: -.1, ny: .08, nx: -.08, llx: -.4, klx: .5, lrx: .3 }], [.16, {}], [.2, { arx: -1.62, erx: -.32, tx: .02, nx: .02 }], [.32, { arx: -1.42, erx: -.12, tx: .12, nx: -.08 }], [.45, {}],
+    [.62, { arx: -.6, arz: -.1, erx: -1, alx: -.3, alz: .3, elx: -.9, ty: 0, ny: 0, tx: .06, llx: -.2, klx: .3, lrx: .2 }]]),
+  // удар охранника: замах и тычок сверху; попадание на .3 с
+  bash: track([[0, { arx: -.6, arz: -.2, erx: -1.1 }], [.17, { ty: -.45, tx: -.1, ny: .35, arx: -2.35, arz: -.45, erx: -1.35 }], [.3, { ty: .4, tx: .34, ny: -.3, nx: -.2, arx: -1.15, arz: .15, erx: -.2 }], [.38, { ty: .5, tx: .4, arx: -.75, arz: .3, erx: -.35 }], [.62, { ty: 0, tx: .1, ny: 0, nx: 0, arx: -.5, arz: -.1, erx: -1 }]]),
   hit: track([[0, {}], [.06, { tx: -.42, ty: .4, nx: .3, hx: -.1, alx: -.6, alz: .9, elx: -.9, arx: .3, arz: -.8, erx: -.5, llx: -.3, klx: .3, lrx: .35, krx: .5 }], [.18, { tx: -.2, nx: -.35, llx: .1, klx: .4, lrx: -.4, krx: .5, alz: .6 }], [.34, { tx: .3, ty: .1, nx: -.2, alx: -.3, elx: -1, llx: -.35, klx: .6, lrx: .15, krx: .4 }]]),
   die: track([[0, { tx: .1 }], [.07, { tx: -.38, ty: .45, nx: .45, alx: -.9, alz: .7, elx: -.7, arx: -.5, arz: -.9, erx: -.7, llx: -.25, klx: .3, lrx: .25, krx: .3 }],
     [.24, { fall: -.34, roll: .05, tx: -.1, ty: .3, nx: -.35, alx: -1.35, alz: .9, elx: -.5, arx: -1.2, arz: -1, erx: -.4, llx: -.75, klx: 1.15, lrx: -.35, krx: 1.05, fy: .02 }],
     [.46, { fall: -1.32, fy: .19, tx: .12, nx: -.55, alx: -1.75, alz: .95, elx: -.35, arx: -1.6, arz: -1.1, llx: -1, klx: .75, lrx: -.6, krx: .5, roll: .1 }],
-    [.55, { fall: -1.56, fy: .13, tx: -.1, nx: .2, alx: -.9, arx: -.7, llx: -.75, klx: .8, lrx: -.35 }], [.66, { fall: -1.47, fy: .18, tx: .06, nx: -.08, alx: -.35, alz: 1.45, arx: -.35, arz: -1.35, llx: -.5, klx: .95, lrx: -.2, krx: .25 }],
-    [.86, { fall: -1.55, fy: .135, tx: 0, nx: .05, nz: .25, ny: .5, alx: .05, alz: 1.5, elx: -.2, arx: .12, arz: -1.2, erx: -.12, llx: -.42, llz: .22, klx: .92, lrx: -.02, lrz: -.12, krx: .08 }]]),
+    [.55, { fall: -1.56, fy: .13, tx: -.1, nx: .2, alx: -.9, arx: -.7, wr: 1.4, llx: -.75, klx: .8, lrx: -.35 }], [.66, { fall: -1.47, fy: .18, tx: .06, nx: -.08, alx: -.35, alz: 1.45, arx: -.35, arz: -1.35, llx: -.5, klx: .95, lrx: -.2, krx: .25 }],
+    [.86, { fall: -1.55, fy: .135, tx: 0, nx: .05, nz: .25, ny: .5, alx: .05, aly: .2, alz: 1.45, elx: -.15, arx: .12, ary: -.2, arz: -1.2, erx: -.12, wr: 1.95, llx: -.42, llz: .22, klx: .92, lrx: -.02, lrz: -.12, krx: .08 }]]),
   grab: track([[0, { tx: .5, llx: -.8, lrx: -.8, klx: 1.4, krx: 1.4, alx: -.5, arx: -.5, elx: -.9, erx: -.9 }], [.22, { tx: .62, llx: -1.05, lrx: -1.05, klx: 1.8, krx: 1.8, nx: -.3 }], [.42, { tx: -.16, nx: -.35, llx: 0, lrx: 0, klx: .05, krx: .05, alx: -2.95, arx: -2.95, elx: -.12, erx: -.12, alz: .2, arz: -.2, hy: .1, wr: 1.5 }], [.58, { tx: -.05, hy: 0, llx: -.2, lrx: -.1, klx: .4, krx: .3, alx: -2.75, arx: -2.75, elx: -.35, erx: -.35 }], [.8, { llx: -.08, klx: .15, lrx: .02, krx: .08 }]]),
 };
 function fromKeys(o, r) {
@@ -63,14 +84,16 @@ const spread = (p, a) => { pre(p, 'aL', eq(0, 0, a)); pre(p, 'aR', eq(0, 0, -a))
 const scan = (t, s) => tanh(sin(t * .8 + s) * 3) * .6;
 
 // ---------- состояния ----------
-const GAIT = { walk: ['walk', 1], run: ['run', 1], sneak: ['swalk', 1.35], boxwalk: ['walk', .9] };
+const GAIT = { walk: ['walk', 1], run: ['run', 1], sneak: ['swalk', 1.35], boxwalk: ['walk', .9], haul: ['swalk', 1] };
 function pose(a, n, t, time) {
   const r = a.r, capy = r.kind === 'capy', gun = r.hold === 'rifle' || r.hold === 'shield', act = r.hold === 'pistol' || gun, al = n === 'alert' || n === 'shoot'; let p;
-  if (TR[n]) { p = keyed(TR[n](t), r); if (n === 'grab' && t > .8) { const b = sin((t - .8) * 5); pre(p, 'torso', eq(0, 0, b * .05)); pre(p, 'head', eq(0, 0, -b * .08)); } }
+  if (TR[n]) { p = keyed((n === 'slash' && TR[r.wkind] || TR[n])(t), r); if (n === 'grab' && t > .8) { const b = sin((t - .8) * 5); pre(p, 'torso', eq(0, 0, b * .05)); pre(p, 'head', eq(0, 0, -b * .08)); } }
   else if (n === 'crouch') { p = sample('sidle', time / 2.4); stance(p, r, .42, .55, .02); pre(p, 'torso', eq(.42)); pre(p, 'head', eq(-.4)); mix(p, 'aL', eq(-.75, 0, .25), .85); mix(p, 'aR', eq(-.75, 0, -.25), .85); mix(p, 'eL', eq(-1.35), .85); mix(p, 'eR', eq(-1.35), .85); p.wr = 1.2; }
+  else if (n === 'hold') { p = sample('sidle', time / 2.4); stance(p, r, .2, .8, .035); const b = sin(time * 3.1); p.q.torso = eq(.52 + b * .025); p.q.head = eq(-.3 + b * .02, sin(time * .9) * .5); }
   else if (n === 'win') { const u = t * 1.9 % 1, j = u < .55 ? sin(u / .55 * Math.PI) : 0, sq = u >= .55 ? sin((u - .55) / .45 * Math.PI) : 0, sd = Math.floor(t * 1.9) % 2 ? 1 : -1; p = keyed({ tx: sq * .25 - j * .12, tz: sd * j * .1, ty: sd * j * .25, nx: -.2 - j * .15, arx: -2.75 + sq * .9, alx: -1.2 + sq * .5 - j * .5, elx: -1.5, erx: -.3 - sq * .8, arz: -.3, alz: .5, llx: -sq * .75 - j * (sd > 0 ? .7 : 0), lrx: -sq * .75 - j * (sd < 0 ? .7 : 0), klx: sq * 1.4 + j * (sd > 0 ? 1.2 : .1), krx: sq * 1.4 + j * (sd < 0 ? 1.2 : .1), wr: 1.5, hy: j * .2 }, r); }
   else if (GAIT[n]) { const [c] = GAIT[n]; p = sample(n === 'walk' && act ? 'swalk' : n === 'run' && act ? 'srun' : c, a.ph);
-    if (n === 'sneak') { stance(p, r, .2, 1.35, .01); pre(p, 'torso', eq(.36)); pre(p, 'head', eq(-.3, sin(time * 1.1 + a.seed) * .28)); mix(p, 'aL', eq(-.7, 0, .34), .62); mix(p, 'eL', eq(-1.3), .7); mix(p, 'aR', eq(.5, 0, -.42), .62); mix(p, 'eR', eq(-.55), .7); p.wr = 2.6; }
+    if (n === 'sneak') { stance(p, r, .22, 1.55, .01); pre(p, 'torso', eq(.36)); pre(p, 'head', eq(-.3, sin(time * 1.1 + a.seed) * .28)); mix(p, 'aL', eq(-.7, 0, .34), .62); mix(p, 'eL', eq(-1.3), .7); mix(p, 'aR', eq(.5, 0, -.42), .62); mix(p, 'eR', eq(-.55), .7); p.wr = 2.6; }
+    if (n === 'haul') { const q = a.ph * 6.283; stance(p, r, .2, .8, .035); p.q.torso = eq(.5 + sin(q * 2) * .07, sin(q) * .12, sin(q) * .06); p.q.head = eq(-.24, (a.D?.side || 1) * -(.55 + sin(time * 1.1) * .5), 0); }
     if (n === 'boxwalk') { stance(p, r, .36, .9, .02); pre(p, 'torso', eq(.35)); pre(p, 'head', eq(-.3)); mix(p, 'aL', eq(-.75, 0, .25), .8); mix(p, 'aR', eq(-.75, 0, -.25), .8); mix(p, 'eL', eq(-1.35), .8); mix(p, 'eR', eq(-1.35), .8); p.wr = 1.2; }
     if (n === 'run') { pre(p, 'torso', eq(.1)); if (capy) { mix(p, 'aR', eq(.75, 0, -.45), .55); mix(p, 'eR', eq(-.5), .6); p.wr = 2.9; } }
     if (n === 'walk' && !capy) pre(p, 'head', eq(0, sin(time * .7 + a.seed) * .22)); }
@@ -89,29 +112,103 @@ function pose(a, n, t, time) {
     if (r.hold === 'light') { const s = GAIT[n] ? sin(a.ph * 6.283) * .1 : 0; mix(p, 'aR', eq(-.42 - s, .1, -.12), .86); mix(p, 'eR', eq(al ? -1.12 : -.98 + s * .5), .9); }
     if (r.hold === 'shield') { p.q.aL = eq(-.45 + bob, 0, .02); p.q.eL = eq(-1); if (al) { p.q.aR = eq(-2.1 + sin(time * 5) * .06, 0, -.35); p.q.eR = eq(-1); } }
   }
-  if (capy && r.wkind === 'pistol' && !p.keyed) { p.q.aR = eq(-.4, 0, -.12); p.q.eR = eq(-1); }
+  // удар дубинкой, фонарём или лупой накладывается поверх стойки
+  if (!capy && !p.keyed && a.mt < .62) { const o = TR.bash(a.mt), w = min(1, a.mt / .06, (.62 - a.mt) / .16); mix(p, 'torso', eq(o.tx, o.ty), w); mix(p, 'head', eq(o.nx, o.ny), w); mix(p, 'aR', eq(o.arx, 0, o.arz), w); mix(p, 'eR', eq(o.erx), w); }
+  if (capy && r.wkind === 'pistol' && !p.keyed && n !== 'haul' && n !== 'hold') { p.q.aR = eq(-.4, 0, -.12); p.q.eR = eq(-1); }
   return p;
 }
+// ---------- земля под ногами ----------
+// один раз на персонажа и состояние: длина шага, которую ноги проходят на самом деле, и высота подошвы
+const CAL = {}, SOLE = [V(0, -1, -.045), V(0, -1, .15)], sole = (r, q, F) => { const s = r.kind === 'capy' ? .078 : .08; let y = 9; for (const o of SOLE) { const v = V(0, -s, o.z).applyQuaternion(q); y = min(y, v.y); } return F.y + y; };
+function cal(a, n) {
+  const r = a.r, k = r.key + n; if (CAL[k]) return CAL[k]; const N = 40, S = [[], []], ph = a.ph, mt = a.mt; a.mt = 9; let y0 = 9;
+  for (let i = 0; i < N; i++) { a.ph = i / N; const p = pose(a, n, 0, 0), h = p.h.clone().multiplyScalar(r.leg); ['L', 'R'].forEach((s, j) => { const f = footAt(p, r, s, h), y = sole(r, f.q, f.F); S[j].push([y, f.F.z]); }); }
+  const Y = S.flat().map(q => q[0]).sort((a, b) => a - b); y0 = Y[Math.floor(Y.length * (n === 'run' ? .1 : .16))];
+  a.ph = ph; a.mt = mt; let d = 0, c = 0; const on = S.map(s => s.map((q, i) => { const e = s[(i + 1) % N]; if (q[0] < y0 + .035 && e[0] < y0 + .035 && e[1] < q[1]) { d += q[1] - e[1]; c++; return true; } return false; }));
+  return CAL[k] = { y0, on, S: max(.2, c ? d / c * N : 1) };
+}
+const step0 = () => ({ x: 0, z: 0, ox: 0, oz: 0, w: 0, dw: 0, on: false, u: 1 }), qs = QN();
+// ступня, вставшая на пол, держит своё место; при повороте на месте ноги переступают по очереди
+function plant(a, dt, gait, moved) {
+  const still = !gait, r = a.r, s = a.g.scale, gp = a.g.position, c = cos(a.dir), d = sin(a.dir), B = r.body.quaternion, Bi = B.clone().invert(), fy = r.body.position.y, l = r.leg / 2, ft = a.ft ||= [step0(), step0()]; if (moved > .8) ft.forEach(f => Object.assign(f, step0()));
+  ['L', 'R'].forEach((k, j) => {
+    const f = ft[j], Q = r.hips.quaternion, H = r['l' + k].position.clone().applyQuaternion(Q).add(r.hips.position), q1 = Q.clone().multiply(r['l' + k].quaternion), D1 = V(0, -l, 0).applyQuaternion(q1), q2 = q1.clone().multiply(r['k' + k].quaternion), D2 = V(0, -l, 0).applyQuaternion(q2), F = H.clone().add(D1).add(D2), q3 = q2.clone().multiply(r['f' + k].quaternion);
+    const L = F.clone().applyQuaternion(B); L.y += fy; const y = sole(r, B.clone().multiply(q3), L), wx = gp.x + c * s.x * L.x + d * s.z * L.z, wz = gp.z - d * s.x * L.x + c * s.z * L.z; let lift = 0;
+    if (f.u < 1) { f.u = min(1, f.u + dt / .24); const e = 1 - ease(f.u); f.ox = f.o0 * e; f.oz = f.o1 * e; f.dw = f.d0 * e; lift = sin(f.u * Math.PI) * .075; f.on = false; }
+    else if (gait ? gait.on[j][Math.floor(((a.ph % 1) + 1) % 1 * 40)] && y < .07 : y < (f.on ? .05 : .03)) { if (!f.on) { f.on = true; f.x = wx + f.ox; f.z = wz + f.oz; f.w = a.dir + f.dw; } f.ox = f.x - wx; f.oz = f.z - wz; f.dw = Math.atan2(sin(f.w - a.dir), cos(f.w - a.dir));
+      const m = hypot(f.ox, f.oz), lim = still ? .3 : .2; if (still && (m > .1 || abs(f.dw) > .42) && ft[1 - j].u >= 1) { f.u = 0; f.o0 = f.ox; f.o1 = f.oz; f.d0 = f.dw; } if (m > lim) { f.ox *= lim / m; f.oz *= lim / m; f.x = wx + f.ox; f.z = wz + f.oz; } if (abs(f.dw) > .7) { f.dw = clamp(f.dw, -.7, .7); f.w = a.dir + f.dw; } }
+    else { f.on = false; const e = exp(-13 * dt); f.ox *= e; f.oz *= e; f.dw *= e; }
+    const up = max(lift, -y); if (hypot(f.ox, f.oz) < .002 && abs(f.dw) < .01 && up < .003) return;
+    const P = V(L.x + (c * f.ox - d * f.oz) / s.x, L.y + up - fy, L.z + (d * f.ox + c * f.oz) / s.z).applyQuaternion(Bi), n = P.clone().sub(H), m = clamp(n.length(), .1, r.leg * .999); n.normalize(); const pole = V(0, 0, 1).applyQuaternion(q1); pole.addScaledVector(n, -pole.dot(n)).normalize(); const co = m / r.leg, J = n.clone().multiplyScalar(co).addScaledVector(pole, Math.sqrt(1 - co * co)), E = n.clone().multiplyScalar(m).addScaledVector(J, -l).normalize();
+    q1.premultiply(qs.setFromUnitVectors(D1.normalize(), J)); q2.premultiply(qs.setFromUnitVectors(D2.normalize(), E)); q3.premultiply(eq(0, f.dw)); r['l' + k].quaternion.copy(Q).invert().multiply(q1); r['k' + k].quaternion.copy(q1).invert().multiply(q2); r['f' + k].quaternion.copy(q2).invert().multiply(q3);
+  });
+}
+// падение: тело всегда лежит на самой низкой точке, не висит и не проваливается
+// опорные точки берутся с самой модели: крайние вершины каждой кости, без ножен, ранца и того, что в руках
+const LIE = {}, support = r => LIE[r.key] ||= (() => {
+  const g = r.mesh.geometry, P = g.attributes.position, I = g.attributes.skinIndex, W = g.attributes.skinWeight, back = r.kind === 'capy' ? -.23 : -.19, best = {}, own = r.bones.map(b => ALL.find(k => r[k] === b)), D = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) D.push([x, y, z]);
+  for (let i = 0; i < P.count; i++) { const b = I.getX(i), n = own[b]; if (!n || n === 'hR' || (n === 'eL' && r.hold === 'shield') || W.getX(i) < .55 || P.getZ(i) < back) continue; D.forEach((d, k) => { const v = d[0] * P.getX(i) + d[1] * P.getY(i) + d[2] * P.getZ(i), q = b * 32 + k; if (!best[q] || v > best[q][0]) best[q] = [v, i]; }); }
+  const all = [...new Set(Object.values(best).map(q => q[1]))]; all.body = all.filter(i => !/^[ae]/.test(own[I.getX(i)])); return all; })();
+const vl = V();
+function lie(r, limp) { const b = r.body; b.position.y = 0; r.root.updateMatrixWorld(true); let y = 9; const sy = r.root.scale.y, y0 = r.root.position.y; const S = support(r); for (const i of limp ? S.body : S) y = min(y, r.mesh.getVertexPosition(i, vl).applyMatrix4(r.mesh.matrixWorld).y - y0); b.position.y = -y / sy; }
 // ---------- кадр ----------
-const BL = { slash: .06, die: .05, hit: .05, shoot: .1, run: .16, alert: .2, sneak: .24, idle: .28 }, RATE = { walk: 1.15, run: 4, sneak: 1.5, boxwalk: 1.2 };
+const BL = { slash: .06, die: .05, hit: .05, shoot: .1, run: .16, alert: .2, sneak: .24, idle: .28, haul: .3, hold: .3 }, RATE = { walk: 1.15, run: 4, sneak: 1.5, boxwalk: 1.2, haul: 1.4 };
 export function animate(a, dt, time) {
-  const r = a.r, n = a.anim, C = r.cur; dt = max(dt, 1e-4); a.t += dt;
+  const r = a.r, C = r.cur; let n = a.anim; dt = max(dt, 1e-4); a.t += dt;
   // настоящая скорость по земле: ноги шагают ровно настолько, насколько персонаж сдвинулся
   const gp = a.g.position, o = a.last ||= gp.clone(), jump = hypot(gp.x - o.x, gp.z - o.z), raw = jump > .8 ? 0 : jump / dt; o.copy(gp); const ps = a.spd || 0; a.spd = ps + (raw - ps) * (1 - exp(-12 * dt)); const acc = clamp((a.spd - ps) / dt, -20, 20);
-  if (GAIT[n]) { const act = r.hold === 'pistol' || r.hold === 'rifle' || r.hold === 'shield', c = CLIPS[n === 'walk' && act ? 'swalk' : n === 'run' && act ? 'srun' : GAIT[n][0]], st = c.v * c.d * GAIT[n][1] * r.leg * r.root.scale.y, v = a.spd > .15 ? a.spd : RATE[n]; a.ph += dt * clamp(v / st, .7 / c.d, 2.1 / c.d); }
+  let back = 1; if (a.D && (n === 'idle' || n === 'sneak' || n === 'run' || n === 'crouch')) { const D = a.D; if (D.go < 1) n = 'sneak'; else if (a.drag === D.b) { n = a.spd > (a.was === 'haul' ? .15 : .3) ? 'haul' : 'hold'; back = -1; } }
+  if (GAIT[n]) { const act = r.hold === 'pistol' || r.hold === 'rifle' || r.hold === 'shield', c = CLIPS[n === 'walk' && act ? 'swalk' : n === 'run' && act ? 'srun' : GAIT[n][0]], st = cal(a, n).S * r.root.scale.z, v = a.spd > .15 ? a.spd : RATE[n]; a.ph += back * dt * clamp(v / st, .5 / c.d, 2.6 / c.d); }
   if (a.was !== n) { a.at = 0; if (a.was !== undefined && C.ok) { a.from = Object.fromEntries(ALL.map(k => [k, r[k].quaternion.clone()])); a.fh = r.hips.position.clone(); a.ff = r.body.position.y; a.fw = C.wr; a.bt = 0; } a.was = n; } a.at += dt; a.bt = (a.bt ?? 9) + dt; const w = C.ok && a.from ? ease(a.bt / (BL[n] || .2)) : 1; C.ok = 1;
+  a.mt = n === 'shoot' && r.hold !== 'rifle' && r.hold !== 'pistol' && r.kind !== 'capy' && a.t <= dt * 1.5 ? 0 : (a.mt ?? 9) + dt;
   const p = pose(a, n, n === 'shoot' ? a.t : a.at, time), h = p.h.clone().multiplyScalar(r.leg);
-  if (p.plant && n !== 'die') { const y = min(footAt(p, r, 'L', h).F.y, footAt(p, r, 'R', h).F.y); h.y += -r.leg - y + p.plant; } h.y += r.hipY;
+  if (GAIT[n]) h.y -= cal(a, n).y0; else { const f = footAt(p, r, 'L', h), g = footAt(p, r, 'R', h); h.y += (p.plant || 0) - min(sole(r, f.q, f.F), sole(r, g.q, g.F)); }
   // вес тела: наклон в поворот, рывок и торможение
   let q = a.dirT - a.dir; q = Math.atan2(sin(q), cos(q)); const turn = q * (1 - exp(-10 * dt)); a.dir += turn; a.g.rotation.y = a.dir; const sm = 1 - exp(-9 * dt); a.bank = (a.bank || 0) + (clamp(-turn / dt * a.spd * .012, -.2, .2) - (a.bank || 0)) * sm; a.lean = (a.lean || 0) + (clamp(acc * .012, -.16, .16) - (a.lean || 0)) * sm;
-  const body = p.body || eq(0); if (n !== 'die') body.multiply(eq(a.lean, 0, a.bank)); if (n !== 'die') p.q.head.premultiply(eq(0, clamp(q * .5, -.6, .6)));
+  const body = p.body || eq(0); if (n !== 'die') body.multiply(eq(a.lean, 0, a.bank)); if (n !== 'die' && back > 0) p.q.head.premultiply(eq(0, clamp(q * .5, -.6, .6)));
   p.q.body = body; p.q.hR ||= QN(); for (const k of ALL) w < 1 ? r[k].quaternion.slerpQuaternions(a.from[k], p.q[k], w) : r[k].quaternion.copy(p.q[k]);
   const wr = p.wr || 0, fy = p.fy || 0; if (w < 1) { r.hips.position.lerpVectors(a.fh, h, w); r.body.position.y = a.ff + (fy - a.ff) * w; C.wr = a.fw + (wr - a.fw) * w; } else { r.hips.position.copy(h); r.body.position.y = fy; C.wr = wr; }
-  if (r.wp) r.wp.rotation.x = r.wkind === 'pistol' ? 0 : C.wr; C.ny = eu.setFromQuaternion(r.head.quaternion, 'YXZ').y; eu.order = 'XYZ';
+  if (n === 'die') lie(r); else if (n !== 'win') plant(a, dt, GAIT[n] && cal(a, n), jump);
+  if (r.wp && !r.stowed) r.wp.rotation.x = r.wkind === 'pistol' ? 0 : C.wr; C.ny = eu.setFromQuaternion(r.head.quaternion, 'YXZ').y; eu.order = 'XYZ';
   const v = n === 'run' ? 1 : n === 'sneak' ? .4 : 0; a.v = (a.v || 0) + (v - (a.v || 0)) * (1 - exp(-8 * dt)); for (const f of r.tick) f(time, a.v);
   if (r.weapon?.swing) r.weapon.swing.rotation.x = n === 'slash' ? a.t * 24 : sin(time * 3) * .6;
-  if (r.dog) dogStep(a, r.dog, n, dt, time);
+  if (r.dog) dogStep(a, r.dog, n, dt, time); if (a.D) carry(a, dt);
 }
+// ---------- капибара тащит тело ----------
+// Берёт под мышки, пятится, тело едет за ней на пятках: голова болтается, руки висят, ноги запаздывают на поворотах.
+const wrp = q => Math.atan2(sin(q), cos(q)), BL2 = ['hips', 'torso', 'head', 'aL', 'eL', 'aR', 'eR', 'lL', 'kL', 'fL', 'lR', 'kR', 'fR', 'body'];
+export const chestOf = b => ({ x: b.g.position.x - sin(b.dir) * 1.42 * b.g.scale.y, z: b.g.position.z - cos(b.dir) * 1.42 * b.g.scale.y });
+// сколько до лежащего тела: от ступней до плеч
+export function bodyDist(b, p) { const c = chestOf(b), q = b.g.position, ex = c.x - q.x, ez = c.z - q.z, u = clamp(((p.x - q.x) * ex + (p.z - q.z) * ez) / (ex * ex + ez * ez), 0, 1); return hypot(p.x - q.x - ex * u, p.z - q.z - ez * u); }
+// зовёт игра каждый кадр, пока hero.drag: mx,mz направление шага (или 0), v скорость, push выталкивает точку из стен
+export function dragStep(a, dt, mx, mz, v, push) {
+  const b = a.drag, p = a.g.position; let D = a.D;
+  if (!D || D.b !== b) { if (D) endDrag(a); const rest = fromKeys(TR.die(9), b.r); D = a.D = { b, go: 0, t: 0, k: 0, ph: b.dir, lag: b.dir, lag2: b.dir, w: 0, rest: { ...rest.q, body: rest.body }, side: 1 }; if (b.r.dog && b.r.dog.root.parent === b.g) a.g.parent.attach(b.r.dog.root); }
+  if (D.go < 1) { // обходит тело к голове
+    D.t += dt; const c = chestOf(b), fx = sin(D.ph), fz = cos(D.ph), rx = p.x - c.x, rz = p.z - c.z, al = rx * fx + rz * fz, sd = rx * fz - rz * fx, s = sd < 0 ? -1 : 1; let tx = c.x - fx * .78, tz = c.z - fz * .78; if (al > -.25 && abs(sd) < 1.2) { tx = c.x + fz * s * .85 - fx * .55; tz = c.z - fx * s * .85 - fz * .55; }
+    const dx = tx - p.x, dz = tz - p.z, l = hypot(dx, dz), m = min(l, 3.4 * dt); if (l > 1e-4) { p.x += dx / l * m; p.z += dz / l * m; push(p, .4); } a.dirT = l > .35 ? Math.atan2(dx, dz) : D.ph; if ((l < .12 && al <= -.25 && abs(wrp(D.ph - a.dir)) < .6) || D.t > 1.1) { D.go = 1; if (D.t > 1.1) D.ph = Math.atan2(c.x - p.x, c.z - p.z); } return; }
+  D.k = min(1, D.k + dt / .42); let rate = 0;
+  if (mx || mz) { const e = wrp(Math.atan2(-mx, -mz) - D.ph), q = min(abs(e), 1.3); rate = sin(q) * (e < 0 ? -1 : 1) * v * 1.35; const slow = clamp((abs(e) - .5) * .5, 0, .6) + (1 - ease(D.k)) * .9 - (.24 * sin(a.ph * 12.57)); p.x -= mx * v * dt * min(1, slow); p.z -= mz * v * dt * min(1, slow); if (abs(e) > .3) D.side = e < 0 ? -1 : 1; }
+  D.w += (rate - D.w) * (1 - exp(-7 * dt)); D.ph += D.w * dt;
+  // ступни и таз тела тоже упираются в стены
+  for (const m of [1.95, 1.15]) { const q = { x: p.x + sin(D.ph) * m, z: p.z + cos(D.ph) * m }, x = q.x, z = q.z; push(q, .2, true); if (hypot(q.x - x, q.z - z) > .01) { D.ph += clamp(wrp(Math.atan2(q.x - p.x, q.z - p.z) - D.ph), -4 * dt, 4 * dt); D.w *= .5; } }
+  a.dirT = D.ph + D.side * .22;
+}
+function endDrag(a) { const D = a.D; if (!D) return; a.D = null; stow(a.r, 0); }
+function stow(r, k) { if (!r.wp) return; const on = k > .35, w = r.wp; if (on !== !!r.stowed) { r.stowed = on; (on ? r.torso : r.hR).add(w); w.position.set(0, 0, 0); w.rotation.set(0, 0, 0); if (on) { w.position.set(.2, .5, -.27); w.rotation.set(1.9, 0, -.62, 'ZXY'); if (r.wkind === 'pistol') { w.position.set(-.24, .02, .03); w.rotation.set(0, 0, 0); } else if (r.wkind === 'kunai') w.position.set(.1, .3, -.27); } } }
+const tw = V();
+function carry(a, dt) {
+  const D = a.D, b = D.b, r = a.r, br = b.r, p = a.g.position, q = b.g.position; if (a.drag !== b) { D.k -= dt / .34; if (D.k <= 0 || !b.g.visible || a.anim === 'die') { D.k = 0; pose0(D); lie(br, 1); endDrag(a); return; } } if (D.go < 1) return;
+  const k = ease(D.k), mv = clamp(a.spd / 1.5, 0, 1), st = a.ph * 12.57; D.lag += wrp(D.ph - D.lag) * (1 - exp(-5 * dt)); D.lag2 += wrp(D.lag - D.lag2) * (1 - exp(-6 * dt)); const l1 = clamp(wrp(D.lag - D.ph), -.6, .6), l2 = clamp(wrp(D.lag2 - D.lag), -.5, .5), sw = sin(st / 2) * mv, jolt = sin(st) * mv;
+  const Q = { body: eq(-1.5, 0, 0), hips: eq(.2 + jolt * .02, 0, sw * .04), torso: eq(.5 + jolt * .035, sw * .05, l1 * .25 + sw * .035), head: eq(.95 + jolt * .1, .2 + sw * .12, .28 + sw * .14 - l1 * .3), aL: eq(.42 + jolt * .05, 0, .5 + sw * .08 + l1 * .4), aR: eq(.36 + jolt * .05, 0, -.5 + sw * .08 + l1 * .4), eL: eq(-.3 - jolt * .06), eR: eq(-.22 - jolt * .06), lL: eq(-.22, .2, .1 + l1 * .8 + sw * .05), lR: eq(-.25, -.25, -.12 + l1 * .8 + sw * .05), kL: eq(.12 + abs(l2) * .3, 0, l2 * .6), kR: eq(.2 + abs(l2) * .3, 0, l2 * .6), fL: eq(.35, 0, .1), fR: eq(.4, 0, -.15) };
+  for (const n of BL2) br[n].quaternion.slerpQuaternions(D.rest[n], Q[n], k); if (br.hR) br.hR.scale.setScalar(max(.001, 1 - k)); if (br.sB) br.sB.scale.setScalar(max(.001, 1 - k)); stow(r, D.k);
+  b.dir = b.dirT = b.g.rotation.y = D.ph; lie(br, 1); br.root.updateMatrixWorld(true); r.root.updateMatrixWorld(true);
+  if (a.drag === b) { br.torso.localToWorld(tw.set(0, .46, 0)); const hx = p.x + sin(D.ph) * .69, hz = p.z + cos(D.ph) * .69, e = D.k < 1 ? 1 - exp(-(4 + 22 * k) * dt) : 1; q.x += (hx - tw.x) * e; q.z += (hz - tw.z) * e; br.root.updateMatrixWorld(true); }
+  else { br.head.localToWorld(tw.set(0, .2, 0)); const m = (tw.x - p.x) * sin(D.ph) + (tw.z - p.z) * cos(D.ph); if (m < .62 && m > -.4) { const e = (.62 - m) * (1 - exp(-14 * dt)); q.x += sin(D.ph) * e; q.z += cos(D.ph) * e; } }
+  // кисти держат ровно под мышками
+  const L = r.arm / 2; for (const [n, s] of [['L', 1], ['R', -1]]) { br['a' + n].getWorldPosition(tw); const o = br.torso.localToWorld(V(s * .165, .37, .03)); tw.lerp(o, .8); r.torso.worldToLocal(tw); const [u, e] = bend(r['a' + n].position, tw, L, L + .06, V(s * .75, -.1, -.65), 1); r['a' + n].quaternion.slerp(u, k); r['e' + n].quaternion.slerp(u.clone().invert().multiply(e), k); }
+}
+function pose0(D) { for (const n of BL2) D.b.r[n].quaternion.copy(D.rest[n]); }
 // собака: рысь по диагонали, лапы гнутся и отрываются от земли
 function dogStep(a, d, n, dt, time) {
   const m = n === 'walk' || n === 'run' ? 1 : 0, run = n === 'run'; a.dm = (a.dm || 0) + (m - (a.dm || 0)) * (1 - exp(-8 * dt)); a.dp = (a.dp || 0) + dt * (run ? 14 : 8.2); const k = a.dm, off = run ? [0, .5, 3, 3.5] : [0, 3.14, 3.5, .36];
