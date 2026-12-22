@@ -1,0 +1,2 @@
+import { Game } from '../engine/game'; import { think } from '../engine/search'; import { botById, botMove } from '../engine/bots';
+export function brain(d: any): any { const g = Game.from(d.rules, d.start, d.moves); try { if (d.t === 'bot') return botMove(g, botById(d.bot)); const f = think(g, { depth: d.depth ?? 30, ms: d.ms ?? 900 }); return f && { id: f.id, score: f.score * g.turn, depth: f.depth }; } catch (e) { console.error(e); return d.t === 'bot' ? g.legal()[0]?.id ?? null : null; } }

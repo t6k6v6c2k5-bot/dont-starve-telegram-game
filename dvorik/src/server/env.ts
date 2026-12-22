@@ -1,5 +1,5 @@
 import type { Hub } from './hub'; import type { Room } from './room';
-export interface Env { HUB: DurableObjectNamespace<Hub>; ROOM: DurableObjectNamespace<Room>; ASSETS: Fetcher; BOT_TOKEN?: string }
+export interface Env { HUB: DurableObjectNamespace<Hub>; ROOM: DurableObjectNamespace<Room>; BOT_TOKEN?: string; PUBLIC_ORIGIN?: string; RL?: { limit(o: { key: string }): Promise<{ success: boolean }> } }
 export const hub = (e: Env) => e.HUB.get(e.HUB.idFromName('main'));
 export const room = (e: Env, id: string) => e.ROOM.get(e.ROOM.idFromName(id));
 export const newId = (n = 10) => { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; return [...crypto.getRandomValues(new Uint8Array(n))].map((x) => a[x % 32]).join(''); };

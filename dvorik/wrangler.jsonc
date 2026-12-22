@@ -3,8 +3,13 @@
   "name": "dvorik",
   "main": "src/server/index.ts",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ws/*", "/tg"], "not_found_handling": "single-page-application" },
+  // клиент, картинки и шрифты лежат внутри Worker: build.mjs складывает их в dist/pack
+  "workers_dev": true, "preview_urls": false,
+  "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": true }],
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }, { "name": "ROOM", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub", "Room"] }],
+  // адрес, на который настраивается бот; при своём домене поменяйте здесь
+  "vars": { "PUBLIC_ORIGIN": "https://dvorik.vladgol2284.workers.dev" },
+  "ratelimits": [{ "name": "RL", "namespace_id": "4101", "simple": { "limit": 240, "period": 60 } }],
   "observability": { "enabled": true }
 }

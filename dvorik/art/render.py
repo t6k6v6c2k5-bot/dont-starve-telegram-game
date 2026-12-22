@@ -250,7 +250,7 @@ def card(c, x, y, z=.01, rz=0, tilt=0, s=2.05):
     if not m:
         m = bpy.data.materials.new(f'card{c}'); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links
         p = next(q for q in n if q.type == 'BSDF_PRINCIPLED'); i = n.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(f'{TEX}/{c}.png')
-        l.new(i.outputs[0], p.inputs['Base Color']); p.inputs['Roughness'].default_value = .42; p.inputs['Coat Weight'].default_value = .25
+        l.new(i.outputs[0], p.inputs['Base Color']); p.inputs['Roughness'].default_value = .75; p.inputs['Specular IOR Level'].default_value = .12; p.inputs['Coat Weight'].default_value = 0
     o.data.materials.append(m)
     so = o.modifiers.new('s', 'SOLIDIFY'); so.thickness = .008; so.offset = -1
     return o

@@ -36,26 +36,28 @@ const mayToss = (s: Durak, i: number) => {
   if (i === s.def || !s.hands[i].length) return false; if (i === s.att) return true; if (s.rules.mode === 'simple') return false;
   return s.rules.toss === 'all' || i === nextOf(s, (x) => s.hands[x].length > 0 && x !== s.def, s.def);
 };
+/** в простом дураке атакующий сперва выкладывает все свои карты, потом отвечает защитник */
+const laying = (s: Durak) => s.rules.mode === 'simple' && s.phase === 'play' && s.table.length > 0 && !s.ok[s.att] && s.table.every((x) => x.d === null) && s.table.length < Math.min(s.cap, s.hands[s.def].length) && s.hands[s.att].some((c) => rank(c) === rank(s.table[0].a));
 const open = (s: Durak) => s.table.filter((x) => x.d === null).length;
 function tossable(s: Durak, i: number): number[] {
   if (!mayToss(s, i) || s.table.length >= s.cap) return []; if (s.phase === 'play' && open(s) >= s.hands[s.def].length) return [];
   if (!s.table.length) return i === s.att ? s.hands[i] : [];
-  if (s.rules.mode === 'simple' && (s.phase === 'take' || s.table.some((x) => x.d !== null))) return [];
+  if (s.rules.mode === 'simple' && !laying(s)) return [];
   const rk = new Set<number>(); for (const x of s.table) { rk.add(rank(x.a)); if (x.d !== null) rk.add(rank(x.d)); } return s.hands[i].filter((c) => rk.has(rank(c)));
 }
 export function durakActs(s: Durak, i: number): Act[] {
   if (s.phase === 'over') return []; const o: Act[] = [];
   if (i === s.def) {
-    if (s.phase !== 'play' || !s.table.length) return o; const h = s.hands[i];
+    if (s.phase !== 'play' || !s.table.length || laying(s)) return o; const h = s.hands[i];
     s.table.forEach((x, k) => { if (x.d === null) for (const c of h) if (beats(c, x.a, s.trump)) o.push({ t: 'beat', c, i: k }); });
     if (s.rules.mode === 'pass' && s.table.every((x) => x.d === null)) { const to = nextOf(s, (x) => s.hands[x].length > 0, i); if (to !== i && s.table.length + 1 <= Math.min(s.bouts ? 6 : 5, s.hands[to].length)) for (const c of h) if (rank(c) === rank(s.table[0].a)) o.push({ t: 'pass', c }); }
     if (open(s)) o.push({ t: 'take' }); return o;
   }
   for (const c of tossable(s, i)) o.push({ t: 'play', c });
-  if (s.table.length && !s.ok[i] && mayToss(s, i) && (s.phase === 'take' || !open(s))) o.push({ t: 'done' }); return o;
+  if (s.table.length && !s.ok[i] && mayToss(s, i) && (s.phase === 'take' || !open(s) || laying(s))) o.push({ t: 'done' }); return o;
 }
 export function durakWait(s: Durak): number[] {
-  if (s.phase === 'over') return []; if (!s.table.length) return [s.att]; if (s.phase === 'play' && open(s)) return [s.def];
+  if (s.phase === 'over') return []; if (!s.table.length || laying(s)) return [s.att]; if (s.phase === 'play' && open(s)) return [s.def];
   return s.hands.map((_, i) => i).filter((i) => !s.ok[i] && tossable(s, i).length > 0);
 }
 const same = (a: Act, b: Act) => a.t === b.t && (a as any).c === (b as any).c && (a as any).i === (b as any).i;
@@ -94,7 +96,9 @@ export function newOne(rules: OneRules, r: Rand): One {
   dealOne(s); return s;
 }
 const oneLive = (s: One) => (i: number) => !s.dead.includes(i);
-const oneRand = (s: One) => { const r = rng(s.seed); s.seed = (r() * 2 ** 31) | 0; return rng(s.seed); };
+/** на сервере тасуем криптослучайно, чтобы раздачу нельзя было вычислить по своим картам */
+export const secure: { f: Rand | null } = { f: null };
+const oneRand = (s: One) => { if (secure.f) return secure.f; const r = rng(s.seed); s.seed = (r() * 2 ** 31) | 0; return rng(s.seed); };
 function dealOne(s: One) {
   const r = oneRand(s); s.deck = shuffle(deckOf(36), r); s.hands = Array.from({ length: s.n }, (_, i) => (oneLive(s)(i) ? s.deck.splice(-5) : []));
   let k = s.deck.length - 1; while ([R6, R7, RQ, RA, RK].includes(rank(s.deck[k]))) k--; s.pile = s.deck.splice(k, 1); s.suit = suit(s.pile[0]);
@@ -152,7 +156,7 @@ export function cardView(s: Cards, me: number): CardView {
 }
 export function cleanCards(x: any): CardRules | null {
   if (!x) return null; const players = [2, 3, 4].includes(x.players) ? x.players : 2;
-  if (x.kind === 'durak') return [24, 36, 52].includes(x.deck) && ['simple', 'throw', 'pass'].includes(x.mode) ? { kind: 'durak', deck: x.deck === 24 && players === 4 ? 36 : x.deck, mode: x.mode, toss: x.toss === 'near' ? 'near' : 'all', players } : null;
+  if (x.kind === 'durak') return [24, 36, 52].includes(x.deck) && ['simple', 'throw', 'pass'].includes(x.mode) ? { kind: 'durak', deck: x.deck, mode: x.mode, toss: x.toss === 'near' && players > 2 ? 'near' : 'all', players } : null;
   return x.kind === 'one' ? { kind: 'one', long: !!x.long, players } : null;
 }
 export const cardKey = (r: CardRules) => (r.kind === 'durak' ? `k-${r.deck}-${r.mode}-${r.toss}-${r.players}` : `o-${+r.long}-${r.players}`);

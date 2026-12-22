@@ -3,3 +3,8 @@ await build({ entryPoints: { app: 'src/client/main.tsx', ai: 'src/client/ai.work
 const J = (f, d) => (existsSync(f) ? JSON.parse(readFileSync(f)) : d); writeFileSync('public/puzzles.json', JSON.stringify({ chess: J('src/engine/puzzles-chess.json', []), checkers: J('src/engine/puzzles-checkers.json', []) }));
 writeFileSync('public/manifest.json', JSON.stringify({ name: 'Дворик', short_name: 'Дворик', display: 'standalone', background_color: '#0b2a31', theme_color: '#0b2a31', start_url: '/', icons: [{ src: '/img/icon.png', sizes: '512x512', type: 'image/png' }] }));
 const v = createHash('md5').update(readFileSync('public/app.js')).update(readFileSync('public/app.css')).update(readFileSync('public/ai.js')).digest('hex').slice(0, 8); writeFileSync('public/index.html', readFileSync('src/client/index.html', 'utf8').replaceAll('%V%', v)); console.log('build', v);
+// всё из public упаковывается в Worker
+import { readdirSync, mkdirSync, rmSync } from 'fs'; rmSync('dist/pack', { recursive: true, force: true }); mkdirSync('dist/pack', { recursive: true });
+const all = readdirSync('public', { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${f.parentPath}/${f.name}`.replace(/^public/, '')).sort(); let im = '', mp = '';
+all.forEach((f, i) => { const b = readFileSync('public' + f); writeFileSync(`dist/pack/${i}.bin`, b); im += `import f${i} from './${i}.bin';\n`; mp += `${JSON.stringify(f)}: [f${i}, ${JSON.stringify(createHash('md5').update(b).digest('hex').slice(0, 12))}],\n`; });
+writeFileSync('dist/pack/index.js', `${im}export default {\n${mp}};\n`); writeFileSync('dist/pack/index.d.ts', 'declare const f: Record<string, [ArrayBuffer, string]>; export default f;\n');
