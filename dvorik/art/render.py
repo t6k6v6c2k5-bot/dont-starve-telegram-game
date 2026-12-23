@@ -281,5 +281,5 @@ if what == 'icon':
     s = reset(); world('#1c5560', .9)
     area((-3, -2, 5), (0, 0, .4), 2, 420, '#ffe6bd'); area((3, 2, 3), (0, 0, .4), 2, 160, '#8fdbe8')
     bpy.ops.mesh.primitive_plane_add(size=60); bpy.context.object.data.materials.append(mat('table', '#14505A', None, .5, .2))
-    piece('d', 'b', .33, -.38, 0, .95); piece('q', 'w', -.22, .18, 0, 1.0)
-    cam((0, -6, 3.1), (.03, 0, .55), None, 105); shot('icon', 640, 640)
+    piece('d', 'b', .36, -.38, 0, .95); piece('k', 'w', -.18, .18, 0, 1.0)
+    cam((0, -6, 3.1), (.07, 0, .66), None, 88); shot('icon', 640, 640)

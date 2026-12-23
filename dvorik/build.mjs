@@ -1,7 +1,7 @@
 import { build } from 'esbuild'; import { readFileSync, writeFileSync, existsSync } from 'fs'; import { createHash } from 'crypto';
 await build({ entryPoints: { app: 'src/client/main.tsx', ai: 'src/client/ai.worker.ts' }, outdir: 'public', bundle: true, minify: true, format: 'esm', target: 'es2021', jsx: 'automatic', jsxImportSource: 'preact', external: ['/fonts/*', '/img/*'], logLevel: 'warning', legalComments: 'none' });
 const J = (f, d) => (existsSync(f) ? JSON.parse(readFileSync(f)) : d); writeFileSync('public/puzzles.json', JSON.stringify({ chess: J('src/engine/puzzles-chess.json', []), checkers: J('src/engine/puzzles-checkers.json', []) }));
-writeFileSync('public/manifest.json', JSON.stringify({ name: 'Дворик', short_name: 'Дворик', display: 'standalone', background_color: '#0b2a31', theme_color: '#0b2a31', start_url: '/', icons: [{ src: '/img/icon.png', sizes: '512x512', type: 'image/png' }] }));
+writeFileSync('public/manifest.json', JSON.stringify({ name: 'Kingside', short_name: 'Kingside', display: 'standalone', background_color: '#0b2a31', theme_color: '#0b2a31', start_url: '/', icons: [{ src: '/img/icon.png', sizes: '512x512', type: 'image/png' }] }));
 const v = createHash('md5').update(readFileSync('public/app.js')).update(readFileSync('public/app.css')).update(readFileSync('public/ai.js')).digest('hex').slice(0, 8); writeFileSync('public/index.html', readFileSync('src/client/index.html', 'utf8').replaceAll('%V%', v)); console.log('build', v);
 // всё из public упаковывается в Worker
 import { readdirSync, mkdirSync, rmSync } from 'fs'; rmSync('dist/pack', { recursive: true, force: true }); mkdirSync('dist/pack', { recursive: true });

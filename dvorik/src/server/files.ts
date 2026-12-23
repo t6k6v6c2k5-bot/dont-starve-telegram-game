@@ -1,5 +1,5 @@
 import F from '../../dist/pack/index.js';
-const T: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', webp: 'image/webp', png: 'image/png', woff2: 'font/woff2' };
+const T: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', jpg: 'image/jpeg', json: 'application/json; charset=utf-8', webp: 'image/webp', png: 'image/png', woff2: 'font/woff2' };
 export function file(req: Request, u: URL): Response {
   if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405 });
   let p = u.pathname === '/' ? '/index.html' : u.pathname; if (!Object.hasOwn(F, p)) { if (/\.[a-z0-9]+$/i.test(p)) return new Response('Нет такого файла', { status: 404 }); p = '/index.html'; }

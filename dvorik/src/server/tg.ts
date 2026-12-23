@@ -14,13 +14,15 @@ export async function setupBot(env: Env, origin: string): Promise<{ username: st
   if (!env.BOT_TOKEN) return null; const me = await api(env, 'getMe'); if (!me.ok) return null;
   await api(env, 'setWebhook', { url: origin + '/tg', secret_token: await hookSecret(env), allowed_updates: ['message'] });
   await api(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Играть', web_app: { url: origin } } });
-  await api(env, 'setMyCommands', { commands: [{ command: 'start', description: 'Открыть дворик' }] });
-  await api(env, 'setMyDescription', { description: 'Шахматы, шашки и карты за одним столиком. Играйте с людьми по всему миру, с друзьями по ссылке или с жителями двора.' });
+  await api(env, 'setMyCommands', { commands: [{ command: 'start', description: 'Открыть Kingside' }] });
+  await api(env, 'setMyDescription', { description: 'Шахматы, шашки, дурак, сто одно и косынка за одним столом.\n\nИграйте с людьми по всему миру, с друзьями по ссылке или с ботами. Есть мировой рейтинг и задача дня.' });
+  await api(env, 'setMyShortDescription', { short_description: 'Шахматы, шашки и карты: онлайн, с друзьями и с ботами. Мировой рейтинг.' });
   return { username: me.result.username, main: !!me.result.has_main_web_app };
 }
 export async function onUpdate(env: Env, u: any, origin: string) {
   const m = u.message, id = m?.chat?.id; if (!id || m.chat.type !== 'private' || !m.text) return; const r = /^\/start\s+r_([a-z0-9]{10})$/.exec(m.text);
-  await api(env, 'sendMessage', r ? { chat_id: id, text: 'Вас зовут за столик. Партия ждёт.', reply_markup: { inline_keyboard: [[{ text: 'Сесть за столик', web_app: { url: `${origin}/?room=${r[1]}` } }]] } }
-    : { chat_id: id, text: 'Дворик открыт. Шахматы, шашки и карты: с людьми по всему миру, с друзьями по ссылке или с жителями двора.', reply_markup: { inline_keyboard: [[{ text: 'Играть', web_app: { url: origin } }]] } });
+  const hi = { chat_id: id, reply_markup: { inline_keyboard: [[{ text: 'Играть', web_app: { url: origin } }]] } }, text = 'Это Kingside: шахматы, шашки и карты.\n\nИграйте с людьми по всему миру, зовите друзей по ссылке или разомнитесь с ботом. За победы растёт место в мировом рейтинге.';
+  if (r) await api(env, 'sendMessage', { chat_id: id, text: 'Вас зовут за столик. Партия ждёт.', reply_markup: { inline_keyboard: [[{ text: 'Сесть за столик', web_app: { url: `${origin}/?room=${r[1]}` } }]] } });
+  else if (!(await api(env, 'sendPhoto', { ...hi, photo: origin + '/img/hello.jpg', caption: text })).ok) await api(env, 'sendMessage', { ...hi, text });
 }
 export async function notify(env: Env, tg: number, text: string, url: string) { if (env.BOT_TOKEN) await api(env, 'sendMessage', { chat_id: tg, text, reply_markup: { inline_keyboard: [[{ text: 'Открыть партию', web_app: { url } }]] } }).catch(() => 0); }
