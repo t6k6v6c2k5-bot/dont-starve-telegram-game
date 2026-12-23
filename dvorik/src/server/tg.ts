@@ -1,4 +1,4 @@
-import { type Env, hmac, hex, safeEq, hub } from './env';
+import { type Env, hmac, hex, safeEq, hub, room } from './env'; import { isCards } from '../shared'; import { fullName } from '../engine/game'; import { cardName } from '../engine/cards';
 export interface TgUser { id: number; name: string; photo: string }
 export async function checkInit(init: string, token: string): Promise<TgUser | null> {
   try {
@@ -24,8 +24,10 @@ export async function setupBot(env: Env, origin: string): Promise<{ username: st
 export async function onUpdate(env: Env, u: any, origin: string) {
   const m = u.message, id = m?.chat?.id; if (!id || m.chat.type !== 'private' || !m.text) return; const r = /^\/start\s+r_([a-z0-9]{10})$/.exec(m.text);
   const hi = { chat_id: id, reply_markup: { inline_keyboard: [[{ text: 'Играть', web_app: { url: origin } }]] } }, text = 'Это Kingside: шахматы, шашки и карты.\n\nИграйте с людьми по всему миру, зовите друзей по ссылке или разомнитесь с ботом. За победы растёт место в мировом рейтинге.';
+  const t = r ? await room(env, r[1]).info() : null, by = t?.seats.find((x: any) => x)?.name ?? 'Друг'; if (r && t?.status === 'wait') await hub(env).invite(id, r[1], by, t.rules);
   await menu(env, origin, id).catch(() => 0);
-  if (r) await api(env, 'sendMessage', { chat_id: id, text: 'Вас зовут за столик. Партия ждёт.', reply_markup: { inline_keyboard: [[{ text: 'Сесть за столик', web_app: { url: `${origin}/?room=${r[1]}` } }]] } });
+  if (r && !t) await api(env, 'sendMessage', { ...hi, text: 'Этот столик уже убрали. Попросите новую ссылку или сыграйте сами.' });
+  else if (r) await api(env, 'sendMessage', { chat_id: id, text: t!.status === 'wait' ? `${by} зовёт за столик: ${isCards(t!.rules) ? cardName(t!.rules) : fullName(t!.rules)}. Партия ждёт вас.` : 'Партия за этим столиком уже идёт или закончилась. Можно посмотреть.', reply_markup: { inline_keyboard: [[{ text: t!.status === 'wait' ? 'Сесть за столик' : 'Открыть столик', web_app: { url: `${origin}/?room=${r[1]}` } }]] } });
   else if (!(await api(env, 'sendPhoto', { ...hi, photo: origin + '/img/hello.jpg', caption: text })).ok) await api(env, 'sendMessage', { ...hi, text });
 }
 export async function notify(env: Env, tg: number, text: string, url: string) { if (env.BOT_TOKEN) await api(env, 'sendMessage', { chat_id: tg, text, reply_markup: { inline_keyboard: [[{ text: 'Открыть партию', web_app: { url } }]] } }).catch(() => 0); }

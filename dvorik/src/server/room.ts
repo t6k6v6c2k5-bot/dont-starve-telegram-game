@@ -103,10 +103,10 @@ export class Room extends DurableObject<Env> {
   }
   making = false;
   async again(i: number) {
-    const s = this.s!; if (s.next || this.making) return; if (i >= 0) s.again[i] = true; const live = s.seats.map((x, k) => (x?.uid && this.online(x.uid) && !(i < 0 && s.gone[k]) ? k : -1)).filter((k) => k >= 0);
+    const s = this.s!; if (s.next || this.making) return; if (i >= 0) { const o = s.seats.filter((x, k) => k !== i && x?.uid && !s.again[k] && !this.here(x.uid)); if (!s.rated && !s.again[i]) for (const x of o) this.ctx.waitUntil(hub(this.env).ping(x!.uid!, `${s.seats[i]!.name} зовёт на реванш.`, s.id)); s.again[i] = true; } const live = s.seats.map((x, k) => (x?.uid && this.online(x.uid) && !(i < 0 && s.gone[k]) ? k : -1)).filter((k) => k >= 0);
     const need = isCards(s.rules) ? live : [0, 1]; if (need.length && need.every((k) => s.again[k]) && (need.length > 1 || s.seats.some((x) => x?.bot))) {
       this.making = true; try { const id = newId(), cat = catOf(s.rules); const seats = await Promise.all(s.seats.map((x, k) => (x?.uid ? (need.includes(k) ? hub(this.env).seat(x.uid, cat) : null) : x))); const full = seats.map((x, k) => x ?? (isCards(s.rules) ? this.mkBot(k) : null));
-      if (!isCards(s.rules)) full.reverse(); await room(this.env, id).open({ id, rules: s.rules, tc: s.tc, rated: s.rated, seats: full, host: s.host, start: Math.floor(Math.random() * 960) }); s.next = id; } catch (e) { console.error('again', e); s.again = s.again.map(() => false); } finally { this.making = false; } }
+      if (!isCards(s.rules)) full.reverse(); await room(this.env, id).open({ id, rules: s.rules, tc: s.tc, rated: s.rated, seats: full, host: s.host, start: Math.floor(Math.random() * 960) }); s.next = id; if (!s.rated) for (const k of need) { const x = s.seats[k]!; if (x.uid && k !== i && !this.here(x.uid)) this.ctx.waitUntil(hub(this.env).ping(x.uid, 'Реванш начался, вас ждут.', id)); } } catch (e) { console.error('again', e); s.again = s.again.map(() => false); } finally { this.making = false; } }
     this.cast(); await this.save();
   }
   // ── карты ──

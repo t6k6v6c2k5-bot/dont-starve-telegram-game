@@ -12,7 +12,7 @@ export async function initTg() {
 }
 let backCb: (() => void) | null = null;
 export const setBack = (f: (() => void) | null) => { backCb = f; if (W?.BackButton) f ? W.BackButton.show() : W.BackButton.hide(); };
-export const tgUser = () => W?.initDataUnsafe?.user; export const startParam = () => (W?.initDataUnsafe?.start_param ?? HP.get('tgWebAppStartParam') ?? undefined) as string | undefined;
+export const tgUser = () => W?.initDataUnsafe?.user; export const startParam = () => (W?.initDataUnsafe?.start_param ?? HP.get('tgWebAppStartParam') ?? new URLSearchParams(location.search).get('tgWebAppStartParam') ?? undefined) as string | undefined;
 /** разрешение писать в личку: просим один раз, когда это уже нужно */
 export const askWrite = () => { if (W && !load('wa', 0)) { store('wa', 1); try { W.requestWriteAccess?.(); } catch {} } };
 export const guard = (on: boolean) => { try { on ? W?.enableClosingConfirmation() : W?.disableClosingConfirmation(); } catch {} };

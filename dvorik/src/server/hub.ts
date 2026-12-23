@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'; import { type Env, newId, room, isRoomId, hmac, hex } from './env';
 import { type AnyRules, type Cat, CATS, catOf, isCards, type Me, type Seat, type SeekInfo, type Stat, type TC, FLAGS } from '../shared';
-import { cleanRules, rulesKey, Game, type Rules } from '../engine/game'; import { cardKey, cleanCards, type CardRules } from '../engine/cards'; import { BOTS } from '../engine/bots'; import { setupBot, notify, type TgUser } from './tg';
+import { cleanRules, rulesKey, Game, type Rules } from '../engine/game'; import { cardKey, cleanCards, type CardRules } from '../engine/cards'; import { BOTS } from '../engine/bots'; import { api, setupBot, notify, type TgUser } from './tg';
 export interface Finish { id: string; rules: AnyRules; players: { uid: string; score: number }[]; rated: boolean; plies: number; start: number; moves: string[]; white: string; black: string; wname: string; bname: string; winner: number; reason: string }
 const month = () => new Date().toISOString().slice(0, 7), day = () => new Date().toISOString().slice(0, 10);
 export const cleanAny = (r: any): AnyRules | null => cleanRules(r) ?? cleanCards(r);
@@ -17,7 +17,7 @@ export class Hub extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS season(month TEXT, uid TEXT, pts INTEGER, PRIMARY KEY(month,uid)); CREATE INDEX IF NOT EXISTS sp ON season(month, pts DESC);
       CREATE TABLE IF NOT EXISTS caps(day TEXT, uid TEXT, k TEXT, v INTEGER, PRIMARY KEY(day,uid,k));
       CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, cat TEXT, rules TEXT, start INTEGER, moves TEXT, white TEXT, black TEXT, wname TEXT, bname TEXT, winner INTEGER, reason TEXT, at INTEGER); CREATE INDEX IF NOT EXISTS gw ON games(white, at DESC); CREATE INDEX IF NOT EXISTS gb ON games(black, at DESC);
-      CREATE TABLE IF NOT EXISTS active(id TEXT, uid TEXT, info TEXT, at INTEGER, PRIMARY KEY(id,uid)); CREATE TABLE IF NOT EXISTS done(id TEXT PRIMARY KEY, delta TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT); CREATE TABLE IF NOT EXISTS solo(id TEXT PRIMARY KEY, uid TEXT, k TEXT, at INTEGER);`);
+      CREATE TABLE IF NOT EXISTS active(id TEXT, uid TEXT, info TEXT, at INTEGER, PRIMARY KEY(id,uid)); CREATE TABLE IF NOT EXISTS done(id TEXT PRIMARY KEY, delta TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT); CREATE TABLE IF NOT EXISTS solo(id TEXT PRIMARY KEY, uid TEXT, k TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS invite(tg INTEGER PRIMARY KEY, id TEXT, name TEXT, rules TEXT, at INTEGER);`);
     c.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   one<T = any>(s: string, ...a: any[]): T | undefined { return this.q.exec(s, ...a).toArray()[0] as T; }
@@ -26,8 +26,12 @@ export class Hub extends DurableObject<Env> {
   async bot(origin: string, fresh = false) {
     const t = this.env.BOT_TOKEN; if (!t) return null; const id = hex(await hmac(origin, t)).slice(0, 16), at = +(this.kv('bot_at') ?? 0);
     if (this.kv('bot_id') !== id || Date.now() - at > 3600e3 || fresh) { const b = await setupBot(this.env, origin).catch(() => null); if (b) { this.kv('bot', JSON.stringify(b)); this.kv('bot_id', id); this.kv('origin', origin); } this.kv('bot_at', '' + Date.now()); }
+    // владелец мог включить главное мини-приложение: с ним ссылки открывают столик сразу
+    else if (!JSON.parse(this.kv('bot') ?? 'null')?.main && Date.now() - +(this.kv('main_at') ?? 0) > 3e5) { this.kv('main_at', '' + Date.now()); const me = await api(this.env, 'getMe').catch(() => null); if (me?.ok && me.result.has_main_web_app) this.kv('bot', JSON.stringify({ username: me.result.username, main: true })); }
     return this.kv('bot_id') === id ? JSON.parse(this.kv('bot') ?? 'null') : null;
   }
+  /** друг пришёл по ссылке через бота: запоминаем столик, какую бы кнопку он потом ни нажал */
+  invite(tg: number, id: string, name: string, rules: any) { this.q.exec('INSERT OR REPLACE INTO invite VALUES(?,?,?,?,?)', tg, id, name, JSON.stringify(rules), Date.now()); const u = this.one('SELECT id FROM users WHERE tg=?', tg); if (u) for (const w of this.ctx.getWebSockets(u.id)) try { w.send('{"t":"invite"}'); } catch {} }
   /** tg проверен подписью; uid взят из проверенного токена */
   login(tg: TgUser | null, uid: string | null, name: string, flag: string, ip = ''): string | null {
     const now = Date.now(); let u = tg ? this.one('SELECT id FROM users WHERE tg=?', tg.id) : undefined; if (!u && uid) u = this.one('SELECT id FROM users WHERE id=? AND (tg IS NULL OR ?)', uid, tg ? 0 : 1);
@@ -39,7 +43,8 @@ export class Hub extends DurableObject<Env> {
   me(uid: string): Me | null {
     const u = this.one('SELECT * FROM users WHERE id=?', uid); if (!u) return null; const m = month(), p = this.one('SELECT pts FROM season WHERE month=? AND uid=?', m, uid)?.pts ?? 0;
     const active = this.q.exec('SELECT id,info FROM active WHERE uid=? ORDER BY at DESC LIMIT 6', uid).toArray().map((x: any) => ({ id: x.id, ...JSON.parse(x.info) }));
-    return { id: u.id, name: u.name, photo: u.photo, flag: u.flag, tg: !!u.tg, stats: Object.fromEntries(CATS.map((c) => [c, this.stat(uid, c)])) as any, season: { month: m, pts: p, place: p ? this.one('SELECT count(*) c FROM season WHERE month=? AND pts>?', m, p)!.c + 1 : 0, today: this.one("SELECT v FROM caps WHERE day=? AND uid=? AND k='solo'", day(), uid)?.v ?? 0 }, players: 0, active };
+    const iv = u.tg ? this.one('SELECT id,name,rules FROM invite WHERE tg=? AND at>? AND NOT EXISTS(SELECT 1 FROM active a WHERE a.id=invite.id AND a.uid=?)', u.tg, Date.now() - 864e5, uid) : undefined;
+    return { id: u.id, name: u.name, photo: u.photo, flag: u.flag, tg: !!u.tg, stats: Object.fromEntries(CATS.map((c) => [c, this.stat(uid, c)])) as any, season: { month: m, pts: p, place: p ? this.one('SELECT count(*) c FROM season WHERE month=? AND pts>?', m, p)!.c + 1 : 0, today: this.one("SELECT v FROM caps WHERE day=? AND uid=? AND k='solo'", day(), uid)?.v ?? 0 }, players: 0, active, invite: iv ? { id: iv.id, name: iv.name, rules: JSON.parse(iv.rules) } : null };
   }
   seat(uid: string, cat: Cat): Seat { const u = this.one('SELECT name,photo,flag FROM users WHERE id=?', uid); return { uid, name: u?.name ?? 'Гость', photo: u?.photo ?? '', flag: u?.flag ?? '', r: this.stat(uid, cat).r }; }
   top(kind: string, flag: string, uid: string) {
@@ -50,8 +55,8 @@ export class Hub extends DurableObject<Env> {
   }
   games(uid: string) { return this.q.exec('SELECT id,cat,rules,wname,bname,winner,reason,at,white=? AS mine FROM games WHERE white=? OR black=? ORDER BY at DESC LIMIT 30', uid, uid, uid).toArray().map((g: any) => ({ ...g, rules: JSON.parse(g.rules) })); }
   game(id: string) { const g = this.one('SELECT id,rules,start,moves,wname,bname,winner,reason FROM games WHERE id=?', id); return g ? { ...g, rules: JSON.parse(g.rules), moves: g.moves ? g.moves.split(' ') : [] } : null; }
-  setActive(id: string, l: { uid: string; info: any }[]) { for (const x of l) this.q.exec('INSERT OR REPLACE INTO active VALUES(?,?,?,?)', id, x.uid, JSON.stringify(x.info), Date.now()); for (const x of l) if (!x.info.mine) for (const w of this.ctx.getWebSockets(x.uid)) try { w.send(JSON.stringify({ t: 'active', id })); } catch {} }
-  dropActive(id: string) { this.q.exec('DELETE FROM active WHERE id=?', id); }
+  setActive(id: string, l: { uid: string; info: any }[]) { if (l.some((x) => !x.info.mine)) this.q.exec('DELETE FROM invite WHERE id=?', id); for (const x of l) this.q.exec('INSERT OR REPLACE INTO active VALUES(?,?,?,?)', id, x.uid, JSON.stringify(x.info), Date.now()); for (const x of l) if (!x.info.mine) for (const w of this.ctx.getWebSockets(x.uid)) try { w.send(JSON.stringify({ t: 'active', id })); } catch {} }
+  dropActive(id: string) { this.q.exec('DELETE FROM active WHERE id=?', id); this.q.exec('DELETE FROM invite WHERE id=?', id); }
   addPts(uid: string, n: number) { this.q.exec('INSERT INTO season VALUES(?,?,?) ON CONFLICT(month,uid) DO UPDATE SET pts=pts+excluded.pts', month(), uid, n); }
   capped(uid: string, k: string, n: number, max: number) { const v = this.one('SELECT v FROM caps WHERE day=? AND uid=? AND k=?', day(), uid, k)?.v ?? 0, a = Math.max(0, Math.min(n, max - v)); if (a) this.q.exec('INSERT OR REPLACE INTO caps VALUES(?,?,?,?)', day(), uid, k, v + a); return a; }
   /** итог партии; повторный вызов с тем же id безопасен */
