@@ -1,7 +1,7 @@
 {
   "name": "capybara-stealth",
   "private": true,
-  "description": "Капибара на деле: стелс-игра, мини-приложение Telegram",
+  "description": "Capyblade: стелс-игра, мини-приложение Telegram",
   "scripts": {
     "bake": "node tools/bake.cjs",
     "test": "node tools/check-maps.mjs",
