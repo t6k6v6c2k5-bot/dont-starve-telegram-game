@@ -56,6 +56,12 @@ const TR = {
     [.46, { fall: -1.32, fy: .19, tx: .12, nx: -.55, alx: -1.75, alz: .95, elx: -.35, arx: -1.6, arz: -1.1, llx: -1, klx: .75, lrx: -.6, krx: .5, roll: .1 }],
     [.55, { fall: -1.56, fy: .13, tx: -.1, nx: .2, alx: -.9, arx: -.7, wr: 1.4, llx: -.75, klx: .8, lrx: -.35 }], [.66, { fall: -1.47, fy: .18, tx: .06, nx: -.08, alx: -.35, alz: 1.45, arx: -.35, arz: -1.35, llx: -.5, klx: .95, lrx: -.2, krx: .25 }],
     [.86, { fall: -1.55, fy: .135, tx: 0, nx: .05, nz: .25, ny: .5, alx: .05, aly: .2, alz: 1.45, elx: -.15, arx: .12, ary: -.2, arz: -1.2, erx: -.12, wr: 1.95, llx: -.42, llz: .22, klx: .92, lrx: -.02, lrz: -.12, krx: .08 }]]),
+  // удар в спину: выгибается, подламываются колени, падает вперёд лицом вниз
+  dieF: track([[0, { tx: .05 }], [.07, { tx: -.4, hx: -.08, nx: -.45, alx: .55, alz: .75, elx: -.5, arx: .6, arz: -.8, erx: -.45, llx: -.12, klx: .3, lrx: .12, krx: .35 }],
+    [.24, { fall: .3, tx: .12, hx: 0, nx: -.2, alx: -.9, alz: .6, elx: -.8, arx: -.7, arz: -.55, erx: -.9, llx: -.55, klx: 1.35, lrx: -.3, krx: 1.3, roll: -.04 }],
+    [.45, { fall: 1.25, tx: .1, nx: -.45, alx: -2.1, alz: .55, elx: -.7, arx: -1.7, arz: -.6, erx: -.8, llx: -.25, klx: .9, lrx: -.1, krx: .8 }],
+    [.54, { fall: 1.6, tx: -.12, nx: .1, wr: 1.4, klx: .55, krx: .7 }], [.64, { fall: 1.49, tx: .05, nx: -.1, alx: -2.5, arx: -1, llx: -.05, klx: .3, lrx: .02, krx: .5 }],
+    [.86, { fall: 1.55, roll: 0, tx: 0, nx: -.1, ny: .85, nz: 0, alx: -2.65, alz: .55, elx: -.45, arx: -.12, arz: -.45, erx: -.3, wr: 1.95, llx: 0, llz: .14, klx: .06, lrx: -.12, lrz: -.12, krx: .3 }]]),
   grab: track([[0, { tx: .5, llx: -.8, lrx: -.8, klx: 1.4, krx: 1.4, alx: -.5, arx: -.5, elx: -.9, erx: -.9 }], [.22, { tx: .62, llx: -1.05, lrx: -1.05, klx: 1.8, krx: 1.8, nx: -.3 }], [.42, { tx: -.16, nx: -.35, llx: 0, lrx: 0, klx: .05, krx: .05, alx: -2.95, arx: -2.95, elx: -.12, erx: -.12, alz: .2, arz: -.2, hy: .1, wr: 1.5 }], [.58, { tx: -.05, hy: 0, llx: -.2, lrx: -.1, klx: .4, krx: .3, alx: -2.75, arx: -2.75, elx: -.35, erx: -.35 }], [.8, { llx: -.08, klx: .15, lrx: .02, krx: .08 }]]),
 };
 function fromKeys(o, r) {
@@ -87,7 +93,7 @@ const scan = (t, s) => tanh(sin(t * .8 + s) * 3) * .6;
 const GAIT = { walk: ['walk', 1], run: ['run', 1], sneak: ['swalk', 1.35], boxwalk: ['walk', .9], haul: ['swalk', 1] };
 function pose(a, n, t, time) {
   const r = a.r, capy = r.kind === 'capy', gun = r.hold === 'rifle' || r.hold === 'shield', act = r.hold === 'pistol' || gun, al = n === 'alert' || n === 'shoot'; let p;
-  if (TR[n]) { p = keyed((n === 'slash' && TR[r.wkind] || TR[n])(t), r); if (n === 'grab' && t > .8) { const b = sin((t - .8) * 5); pre(p, 'torso', eq(0, 0, b * .05)); pre(p, 'head', eq(0, 0, -b * .08)); } }
+  if (TR[n]) { p = keyed((n === 'slash' && TR[r.wkind] || TR[n === 'die' && a.fwd ? 'dieF' : n])(t), r); if (n === 'grab' && t > .8) { const b = sin((t - .8) * 5); pre(p, 'torso', eq(0, 0, b * .05)); pre(p, 'head', eq(0, 0, -b * .08)); } }
   else if (n === 'crouch') { p = sample('sidle', time / 2.4); stance(p, r, .42, .55, .02); pre(p, 'torso', eq(.42)); pre(p, 'head', eq(-.4)); mix(p, 'aL', eq(-.75, 0, .25), .85); mix(p, 'aR', eq(-.75, 0, -.25), .85); mix(p, 'eL', eq(-1.35), .85); mix(p, 'eR', eq(-1.35), .85); p.wr = 1.2; }
   else if (n === 'hold') { p = sample('sidle', time / 2.4); stance(p, r, .2, .8, .035); const b = sin(time * 3.1); p.q.torso = eq(.52 + b * .025); p.q.head = eq(-.3 + b * .02, sin(time * .9) * .5); }
   else if (n === 'win') { const u = t * 1.9 % 1, j = u < .55 ? sin(u / .55 * Math.PI) : 0, sq = u >= .55 ? sin((u - .55) / .45 * Math.PI) : 0, sd = Math.floor(t * 1.9) % 2 ? 1 : -1; p = keyed({ tx: sq * .25 - j * .12, tz: sd * j * .1, ty: sd * j * .25, nx: -.2 - j * .15, arx: -2.75 + sq * .9, alx: -1.2 + sq * .5 - j * .5, elx: -1.5, erx: -.3 - sq * .8, arz: -.3, alz: .5, llx: -sq * .75 - j * (sd > 0 ? .7 : 0), lrx: -sq * .75 - j * (sd < 0 ? .7 : 0), klx: sq * 1.4 + j * (sd > 0 ? 1.2 : .1), krx: sq * 1.4 + j * (sd < 0 ? 1.2 : .1), wr: 1.5, hy: j * .2 }, r); }
@@ -178,7 +184,7 @@ export function animate(a, dt, time) {
 // ---------- капибара тащит тело ----------
 // Берёт под мышки, пятится, тело едет за ней на пятках: голова болтается, руки висят, ноги запаздывают на поворотах.
 const wrp = q => Math.atan2(sin(q), cos(q)), BL2 = ['hips', 'torso', 'head', 'aL', 'eL', 'aR', 'eR', 'lL', 'kL', 'fL', 'lR', 'kR', 'fR', 'body'];
-export const chestOf = b => ({ x: b.g.position.x - sin(b.dir) * 1.42 * b.g.scale.y, z: b.g.position.z - cos(b.dir) * 1.42 * b.g.scale.y });
+export const chestOf = b => { const k = (b.fwd ? -1.42 : 1.42) * b.g.scale.y; return { x: b.g.position.x - sin(b.dir) * k, z: b.g.position.z - cos(b.dir) * k }; };
 // сколько до лежащего тела: от ступней до плеч
 export function bodyDist(b, p) { const c = chestOf(b), q = b.g.position, ex = c.x - q.x, ez = c.z - q.z, u = clamp(((p.x - q.x) * ex + (p.z - q.z) * ez) / (ex * ex + ez * ez), 0, 1); return hypot(p.x - q.x - ex * u, p.z - q.z - ez * u); }
 // Тело для столкновений: спина и ноги, два звена с шарниром в тазу. В тесноте ноги сходятся вместе и сгибаются в коленях.
@@ -195,11 +201,15 @@ export function fallDir(near, x, z, dir) { nearBody(near, x, z); let best = dir,
 // зовёт игра каждый кадр, пока hero.drag: mx,mz направление шага (или 0), v скорость, push выталкивает точку из стен, near даёт ближние стены
 export function dragStep(a, dt, mx, mz, v, push, near) {
   const b = a.drag, p = a.g.position; let D = a.D;
-  if (!D || D.b !== b) { if (D) endDrag(a); const rest = b.held || fromKeys(TR.die(9), b.r); D = a.D = { b, near, jam: 0, ps: b.dir, ln: b.ln || 1, wd: 1, go: 0, t: 0, k: 0, ph: b.dir, lag: b.dir, lag2: b.dir, w: 0, rest: { ...rest.q, body: rest.body }, side: 1 }; if (b.r.dog && b.r.dog.root.parent === b.g) a.g.parent.attach(b.r.dog.root); }
+  if (!D || D.b !== b) { if (D) endDrag(a); b.deadT = max(b.deadT, 3); let rest = b.held;
+    if (!rest) { const o = fromKeys(TR[b.fwd ? 'dieF' : 'die'](9), b.r); rest = { ...o.q, body: o.body }; }
+    // лежит лицом вниз: разворачиваем отсчёт на полкруга, вид не меняется, а при подъёме тело перекатывается на спину
+    if (b.fwd) { b.fwd = 0; b.turned = 1; if (b.r.dog && b.r.dog.root.parent === b.g) a.g.parent.attach(b.r.dog.root); b.dir = b.dirT = b.g.rotation.y = b.dir + Math.PI; rest = { ...rest, body: eq(0, Math.PI, 0).multiply(rest.body) }; b.r.body.quaternion.copy(rest.body); }
+    D = a.D = { b, near, jam: 0, ps: b.dir, ln: b.ln || 1, wd: 1, go: 0, t: 0, k: 0, ph: b.dir, lag: b.dir, lag2: b.dir, w: 0, rest: { ...rest }, side: 1 }; if (b.r.dog && b.r.dog.root.parent === b.g) a.g.parent.attach(b.r.dog.root); }
   if (D.go < 1) { // обходит тело к голове
     D.t += dt; const c = chestOf(b), fx = sin(D.ph), fz = cos(D.ph), rx = p.x - c.x, rz = p.z - c.z, al = rx * fx + rz * fz, sd = rx * fz - rz * fx, s = sd < 0 ? -1 : 1; let tx = c.x - fx * .78, tz = c.z - fz * .78; if (al > -.25 && abs(sd) < 1.2) { tx = c.x + fz * s * .85 - fx * .55; tz = c.z - fx * s * .85 - fz * .55; }
     const dx = tx - p.x, dz = tz - p.z, l = hypot(dx, dz), m = min(l, 3.4 * dt); if (l > 1e-4) { p.x += dx / l * m; p.z += dz / l * m; push(p, .4); } a.dirT = l > .35 ? Math.atan2(dx, dz) : D.ph; if ((l < .12 && al <= -.25 && abs(wrp(D.ph - a.dir)) < .6) || D.t > 1.1) { D.go = 1; if (D.t > 1.1) D.ph = Math.atan2(c.x - p.x, c.z - p.z); D.ps = D.ph; D.x = p.x; D.z = p.z; } return; }
-  D.k = min(1, D.k + dt / .42); let rate = 0;
+  D.k = min(1, D.k + dt / .42); if (D.k === 1 && b.turned) { b.turned = 0; const o = fromKeys(TR.die(9), b.r); D.rest = { ...o.q, body: o.body }; } let rate = 0;
   if (mx || mz) { const e = wrp(Math.atan2(-mx, -mz) - D.ph), q = min(abs(e), 1.3); rate = sin(q) * (e < 0 ? -1 : 1) * v * 1.35; const slow = clamp((abs(e) - .5) * .5, 0, .6) + (1 - ease(D.k)) * .9 - (.24 * sin(a.ph * 12.57)); p.x -= mx * v * dt * min(1, slow); p.z -= mz * v * dt * min(1, slow); if (abs(e) > .3) D.side = e < 0 ? -1 : 1; }
   D.w += (rate - D.w) * (1 - exp(-7 * dt)); nearBody(near, p.x, p.z);
   // куда поза хочет сама: ноги тянутся за спиной и распрямляются
@@ -233,7 +243,7 @@ function pose0(D) { for (const n of BL2) D.b.r[n].quaternion.copy(D.rest[n]); }
 const sq0 = QN(), sp0 = V();
 function dropShield(r, k) {
   const o = r.sB, u = o.userData; if (!u.q) { u.q = o.quaternion.clone(); u.p = o.position.clone(); } o.quaternion.copy(u.q); o.position.copy(u.p); if (!k) return;
-  r.root.updateMatrixWorld(true); const Q = eq(-Math.PI / 2, 0, .25), pt = V(-.16, -.12, .3).applyQuaternion(Q).multiplyScalar(-1).add(V(.78, .045, -.75)); r.root.localToWorld(pt); r.eL.worldToLocal(pt);
+  r.root.updateMatrixWorld(true); const Q = eq(-Math.PI / 2, 0, .25), pt = V(-.16, -.12, .3).applyQuaternion(Q).multiplyScalar(-1).add(V(.78, .045, r.fwd ? .75 : -.75)); r.root.localToWorld(pt); r.eL.worldToLocal(pt);
   r.root.getWorldQuaternion(sq0).multiply(Q); const e = r.eL.getWorldQuaternion(QN()).invert().multiply(sq0); o.quaternion.slerp(e, k); o.position.lerp(sp0.copy(pt), k);
 }
 // собака: рысь по диагонали, шаг по настоящей скорости; рвётся с поводка, а без хозяина ложится
