@@ -1,0 +1,5 @@
+node_modules/
+frames/
+render_*.log
+mix.wav
+nohup.out
