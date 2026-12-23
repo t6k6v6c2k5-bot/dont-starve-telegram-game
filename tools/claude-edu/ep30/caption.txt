@@ -1,0 +1,16 @@
+Напиши КЛОД — пришлю ссылки и пошаговую инструкцию к каждому проекту 🎁
+
+Делаешь контент? 8 бесплатных open-source инструментов, с которыми Claude становится твоей студией:
+1. video-use — монтаж: режет «эээ», паузы и неудачные дубли, ставит субтитры — github.com/browser-use/video-use
+2. HyperFrames — ролик с титрами и анимацией по описанию — github.com/heygen-com/hyperframes
+3. Animated Shorts — мультик-шортс на минуту, рендер на твоём ПК — github.com/mromidev/claude-animated-shorts
+4. yovoice — озвучка текста и песни прямо на компьютере — github.com/leemysw/yovoice
+5. Strudel MCP — Claude пишет бит и мелодию в браузере — github.com/williamzujkowski/live-coding-music-mcp
+6. Godot MCP — собирает и запускает игру в движке Godot — github.com/Coding-Solo/godot-mcp
+7. OpenPencil — макет экрана или сайта по описанию — github.com/ZSeven-W/openpencil
+8. Excalidraw MCP — рисует схемы «от руки» для объяснений — github.com/yctimlin/mcp_excalidraw
+
+Сохрани, чтобы не потерять 📌
+Честно: нужен компьютер и Claude Code (подписка Claude); для video-use нужен ключ ElevenLabs, yovoice лучше идёт на Apple Silicon или видеокарте, установка 10–30 минут на проект.
+
+#claude #контент #opensource #нейросети #монтаж

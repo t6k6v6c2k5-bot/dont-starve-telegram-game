@@ -1,0 +1,4 @@
+const {chromium}=require('playwright'),fs=require('fs');(async()=>{const [,,s,fps,dir,w,n]=process.argv;fs.mkdirSync(dir,{recursive:true});const dur=JSON.parse(fs.readFileSync('timeline.json')).dur,N=Math.floor((+process.argv[8]||dur)*fps);
+const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage();p.setDefaultTimeout(120000);await p.goto('http://127.0.0.1:8123/?s='+s);await p.waitForFunction('window.ready');
+for(let i=+w;i<N;i+=+n){const f=`${dir}/${String(i).padStart(5,'0')}.jpg`;if(fs.existsSync(f))continue;const d=await p.evaluate(t=>frame(t,.95),i/fps);fs.writeFileSync(f+'.t',Buffer.from(d.split(',')[1],'base64'));fs.renameSync(f+'.t',f)}
+await b.close();console.log('done',w,N)})()

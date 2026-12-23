@@ -1,0 +1,16 @@
+Напиши КЛОД — пришлю ссылки и пошаговую инструкцию к каждому проекту 🎁
+
+Свет отключили? 8 open-source проектов, с которыми Claude помогает пережить блэкаут:
+1. svitlo-guard — Claude Code знает график твоей очереди и успевает сохранить работу — github.com/kirilpolishchukdev-art/svitlo-guard
+2. Claude Cube — кубик на столе: график света по региону и что делает Claude — github.com/defydef1/claude-cube-smalltv-ultra
+3. deyecloud-skills — спроси инвертор Deye про заряд батареи и генерацию — github.com/DeyeCloudDevelopers/deyecloud-skills
+4. growatt-mcp-server — Claude читает Growatt: сколько дали панели, заряд батареи — github.com/ratoshniuk/growatt-mcp-server
+5. weather-mcp — прогноз солнца на завтра: хватит ли панелям, без ключей — github.com/weather-mcp/weather-mcp
+6. starlink-blade-mcp — Claude проверяет тарелку Starlink: сигнал и помехи — github.com/piersdd/starlink-blade-mcp
+7. meshcore-mcp — сообщения по LoRa-радио без вышек через узел MeshCore — github.com/dpup/meshcore-mcp
+8. claude-code-local — пропал интернет: Claude Code продолжает работу на локальной модели — github.com/nicedreamzapp/claude-code-local
+
+Сохрани, чтобы не потерять 📌
+Честно: сам Claude работает только через интернет (мобильный или Starlink); №8 — это не Claude, а локальная модель (Qwen/Gemma) внутри Claude Code; инверторам нужен облачный аккаунт, кубику — перепрошивка, MeshCore — LoRa-рация; проекты молодые.
+
+#claude #блэкаут #opensource #нейросети #github

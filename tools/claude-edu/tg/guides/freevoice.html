@@ -1,0 +1,50 @@
+<b>🎙 Бесплатная озвучка для роликов (без ElevenLabs)</b>
+
+<b>Что получится</b>
+Файл voice.mp3 с твоим текстом, озвученным нейроголосом. Так мы озвучиваем ролики @ya.promptik: голос Puck из Gemini TTS.
+
+<b>Сложность · время · цена</b>
+Легко · 10–15 минут · $0. Нужен только Google-аккаунт, карта не нужна.
+
+<b>Шаг 0.</b> Впервые работаешь с терминалом? Сначала подготовка: {BASE}
+(Для способа 1 терминал не нужен.)
+
+<b>1. Gemini TTS в браузере (проще всего)</b>
+1. Открой aistudio.google.com/generate-speech и войди в Google-аккаунт.
+2. Вставь текст, выбери голос (попробуй Puck, Kore, Charon) и запусти генерацию.
+3. Послушай результат. Голосов 30, русский текст модель распознаёт сама.
+✅ Голос читает твой текст.
+
+<b>2. Gemini TTS по ключу (для своих скриптов)</b>
+1. aistudio.google.com/api-keys → Create API key. Ключ бесплатный, никому его не показывай.
+2. В терминале (нужны curl, jq, ffmpeg), подставь ключ и текст:
+<pre>export KEY=твой_ключ
+curl -s "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-tts-preview:generateContent" -H "x-goog-api-key: $KEY" -H "Content-Type: application/json" -d '{"contents":[{"parts":[{"text":"Привет! Это бесплатная озвучка."}]}],"generationConfig":{"responseModalities":["AUDIO"],"speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Puck"}}}}}' | jq -r '.candidates[0].content.parts[0].inlineData.data' | base64 -d > voice.pcm
+ffmpeg -f s16le -ar 24000 -ac 1 -i voice.pcm voice.mp3</pre>
+✅ Рядом появится voice.mp3.
+Важно: передавай только текст для озвучки. Указания вроде «читай бодро» модель может прочитать вслух.
+
+<b>3. edge-tts: голоса Microsoft Edge</b>
+<pre>pip install edge-tts
+edge-tts --voice ru-RU-SvetlanaNeural --text "Привет!" --write-media voice.mp3</pre>
+Список голосов: <code>edge-tts --list-voices</code>. Украинский: <code>uk-UA-OstapNeural</code>, <code>uk-UA-PolinaNeural</code>.
+
+<b>4. Без интернета: Vosk TTS или Piper</b>
+Vosk (5 русских голосов, номера 0–4):
+<pre>pip install vosk-tts
+vosk-tts -n vosk-model-tts-ru-0.9-multi -s 2 --input "Привет!" --output voice.wav</pre>
+Piper: <code>pip install piper-tts</code>, потом скачай русский голос (<code>python3 -m piper_tts.download_voices ru_RU-dmitri-medium</code>) и запусти <code>python3 -m piper_tts -m ru_RU-dmitri-medium -f voice.wav -- 'Привет!'</code>
+
+<b>Если не работает</b>
+1. Ошибка 429 от Gemini → кончился лимит, подожди минуту или до завтра, либо возьми другую TTS-модель.
+2. Голос «зачитывает» лишнее → убери из текста всё, кроме слов для озвучки.
+3. edge-tts выдаёт NoAudioReceived → обнови пакет: <code>pip install -U edge-tts</code>.
+4. Числа и имена звучат криво → пиши их словами и по-русски.
+
+<b>Честно об ограничениях</b>
+• У бесплатного Gemini лимит запросов в день, у нас выходило около 10 озвучек на модель.
+• На бесплатном тарифе Google может использовать твои тексты для улучшения своих продуктов. Личное и рабочее туда не отправляй.
+• edge-tts неофициальный: Microsoft может его сломать в любой день.
+• Офлайн-голоса звучат проще, зато текст никуда не уходит.
+
+🔗 Ссылки: <a href="https://ai.google.dev/gemini-api/docs/speech-generation">Gemini TTS</a> · <a href="https://github.com/rany2/edge-tts">edge-tts</a> · <a href="https://github.com/alphacep/vosk-tts">Vosk TTS</a> · <a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a>

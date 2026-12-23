@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<style>
+:root{--bg:#F3F4EE;--ink:#14161A;--mut:#6B7068;--line:#E1E3DA;--card:#FFFFFF;--lime:#C6F432;--lime2:#A9DB12;--yel:#FFE14D;--dark:#14161A;}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-family:Inter,sans-serif;color:var(--ink)}
+#bg{position:absolute;inset:0;background:radial-gradient(900px 700px at 85% 8%,#E9F8B8 0%,transparent 60%),radial-gradient(900px 800px at 0% 100%,#FFF4C9 0%,transparent 55%),var(--bg)}
+#bg:after{content:"";position:absolute;inset:0;background-image:radial-gradient(#14161A14 2px,transparent 2.5px);background-size:44px 44px}
+#cam{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 900px}
+.scene{position:absolute;inset:0;display:none}
+.win{position:absolute;background:var(--card);border:3px solid var(--ink);border-radius:34px;box-shadow:0 14px 0 var(--ink),0 40px 90px #14161A22;overflow:hidden}
+.bar{height:72px;background:#FAFAF6;border-bottom:3px solid var(--ink);display:flex;align-items:center;padding:0 26px;gap:12px}
+.dot{width:20px;height:20px;border-radius:50%;border:2.5px solid var(--ink)}
+.url{flex:1;margin-left:16px;height:44px;border-radius:22px;background:#EEF0E8;display:flex;align-items:center;padding:0 22px;font:600 25px "JetBrains Mono";color:#3B3F3A;white-space:nowrap;overflow:hidden}
+.mono{font-family:"JetBrains Mono",monospace}
+.hl{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 62%/var(--w,100%) 78%;padding:0 10px;border-radius:10px}
+.head{position:absolute;left:60px;right:60px;top:140px;display:flex;align-items:center;gap:22px}
+.chipL{background:var(--lime);border:3px solid var(--ink);border-radius:999px;padding:10px 26px;font:800 40px Inter;white-space:nowrap}
+.headT{font:800 54px/1.05 "Inter Display";letter-spacing:-1px;white-space:nowrap}
+.headM{font:700 46px "JetBrains Mono";white-space:nowrap}
+/* hook */
+#hTop{position:absolute;left:60px;right:60px;top:112px;display:flex;align-items:center;gap:18px}
+#hTop .g{font:700 38px Inter;color:var(--mut)}
+#h1{position:absolute;left:0;right:0;top:196px;text-align:center}
+#h1 div{width:max-content;margin:0 auto;white-space:nowrap;font:900 132px/1.0 "Inter Display";letter-spacing:-4px}
+#h2{position:absolute;left:0;right:0;top:350px;text-align:center;font:700 52px "Inter Display";color:#2A2D28;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(11,76px);gap:8px;justify-content:center}
+.av{width:76px;height:76px;border-radius:50%;border:2.5px solid var(--ink);overflow:hidden;background:#fff}
+.av svg{display:block;width:100%;height:100%}
+.roles{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;padding:0 26px}
+.role{border:2.5px solid var(--ink);border-radius:999px;padding:8px 20px;font:700 28px Inter;background:#fff;white-space:nowrap}
+.role.on{background:var(--lime)}
+#stamp{position:absolute;left:500px;top:1150px;transform:rotate(-9deg);border:7px solid var(--ink);border-radius:18px;padding:12px 28px;background:var(--lime);font:900 60px/1 "Inter Display";letter-spacing:1px;white-space:nowrap;box-shadow:0 10px 0 var(--ink);display:none}
+#stamp small{display:block;font:800 28px Inter;letter-spacing:0;margin-top:6px;text-align:center}
+#lock{position:absolute;left:110px;top:1130px;width:150px;height:170px;display:none}
+/* repo */
+.repoH{padding:26px 34px 10px;font:700 40px Inter}
+.repoH .pub{font:700 24px Inter;border:2.5px solid var(--ink);border-radius:999px;padding:4px 14px;margin-left:12px;vertical-align:6px}
+.stats{display:flex;gap:18px;padding:8px 34px 20px;flex-wrap:wrap}
+.st{border:2.5px solid var(--ink);border-radius:16px;padding:8px 18px;font:800 32px Inter;background:#FAFAF6}
+.st.l{background:var(--lime)}
+.lbox{position:absolute;left:30px;right:30px;top:250px;bottom:30px;border:2.5px solid var(--ink);border-radius:20px;overflow:hidden}
+.lhead{height:62px;background:#FAFAF6;border-bottom:2.5px solid var(--ink);display:flex;align-items:center;padding:0 24px;font:700 28px "JetBrains Mono";gap:14px}
+.lview{position:absolute;left:0;right:0;top:62px;bottom:0;overflow:hidden}
+#lin div{height:66px;display:flex;align-items:center;gap:18px;padding:0 24px;border-bottom:2px solid var(--line);font:600 32px "JetBrains Mono";white-space:nowrap}
+#lin div.on{background:var(--lime);font-weight:800}
+.fold{width:40px;height:30px;border-radius:5px;background:#7FB2FF;border:2.5px solid var(--ink);position:relative;flex:none}
+.fold:before{content:"";position:absolute;left:-2.5px;top:-10px;width:18px;height:9px;background:#7FB2FF;border:2.5px solid var(--ink);border-bottom:none;border-radius:4px 4px 0 0}
+#reel{position:absolute;width:170px;height:300px;border-radius:24px;border:4px solid var(--ink);background:linear-gradient(160deg,#FF8A5C,#B04CFF 60%,#3A2B8C);box-shadow:0 12px 0 var(--ink);display:none;overflow:hidden}
+#reel .pl{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:70px;height:70px;border-radius:50%;background:#fffd;display:flex;align-items:center;justify-content:center;font-size:34px}
+#reel .lb{position:absolute;left:10px;right:10px;bottom:12px;font:800 22px/1.1 Inter;color:#fff;text-align:center}
+#reel .bars{position:absolute;left:14px;top:16px;right:14px;height:6px;border-radius:3px;background:#fff8}
+#ana{position:absolute;right:34px;width:460px;border:3px solid var(--ink);border-radius:20px;background:#fff;box-shadow:0 8px 0 var(--ink);padding:16px 20px;display:none}
+#ana .r{display:flex;justify-content:space-between;font:700 28px Inter;padding:6px 0}
+#ana .r b{font:800 26px "JetBrains Mono";background:var(--lime);padding:0 10px;border-radius:8px}
+/* chain */
+#nodes{position:absolute;left:60px;right:60px;top:300px}
+.nd{position:relative;height:142px;margin-bottom:16px;display:flex;align-items:center;gap:26px;padding:0 26px;border:3px solid var(--ink);border-radius:26px;background:#fff;box-shadow:0 8px 0 var(--ink)}
+.nd .ic{width:92px;height:92px;border-radius:50%;border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font-size:48px;background:#F3F4EE;flex:none}
+.nd .tx b{display:block;font:800 46px/1.1 "Inter Display";letter-spacing:-.5px}
+.nd .tx span{display:block;font:600 27px "JetBrains Mono";color:var(--mut);margin-top:6px}
+.nd .ok{margin-left:auto;width:64px;height:64px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 36px Inter;flex:none}
+.nd .x10{margin-left:auto;font:900 52px "Inter Display";background:var(--lime);border:3px solid var(--ink);border-radius:16px;padding:0 14px}
+.nd.on{background:#F7FFDC}
+.arr{position:absolute;left:73px;width:6px;height:16px;background:var(--ink)}
+/* terminal */
+.term{position:absolute;left:0;right:0;top:72px;bottom:96px;padding:28px 30px;font:29px/46px "JetBrains Mono";color:#D9DED3;white-space:pre-wrap;word-break:break-all;overflow:hidden}
+.term .p{color:var(--lime);font-weight:800}.term .m{color:#8D9388}.term .g{color:var(--lime);font-weight:800}
+.cur{display:inline-block;width:16px;height:34px;background:#D9DED3;vertical-align:-6px}
+.tfoot{position:absolute;left:0;right:0;bottom:0;height:96px;border-top:3px solid #2E322C;display:flex;align-items:center;padding:0 30px;gap:20px;font:700 30px "JetBrains Mono";color:#D9DED3}
+.tfoot .n{margin-left:auto;background:var(--lime);color:var(--ink);padding:6px 18px;border-radius:12px;font-weight:800}
+.prog{flex:1;height:18px;border-radius:9px;background:#2E322C;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--lime)}
+/* honest */
+.hc{position:absolute;left:60px;right:60px;display:flex;gap:26px;align-items:flex-start;border:3px solid var(--ink);border-radius:28px;background:#fff;box-shadow:0 10px 0 var(--ink);padding:30px 32px}
+.hc .ic{font-size:64px;line-height:1;flex:none;width:80px;text-align:center}
+.hc b{display:block;font:800 50px/1.1 "Inter Display";letter-spacing:-.5px}
+.hc span{display:block;font:600 34px/1.3 Inter;color:#3E423C;margin-top:10px}
+.tag{position:absolute;right:26px;top:-24px;font:900 28px Inter;padding:6px 18px;border-radius:999px;border:3px solid var(--ink);background:var(--yel)}
+/* cta */
+#ctaT{position:absolute;left:0;right:0;top:170px;text-align:center}
+#ctaT div{font:900 120px/1.05 "Inter Display";letter-spacing:-3px;white-space:nowrap}
+.cmt{position:absolute;left:60px;right:60px;border:3px solid var(--ink);border-radius:30px;background:#fff;box-shadow:0 10px 0 var(--ink);padding:26px 30px}
+.cav{width:84px;height:84px;border-radius:50%;border:3px solid var(--ink);overflow:hidden;flex:none}
+.inp{flex:1;height:84px;border:3px solid var(--ink);border-radius:42px;display:flex;align-items:center;padding:0 30px;font:900 48px Inter;letter-spacing:2px}
+.snd{width:84px;height:84px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 40px Inter;flex:none}
+.dm{position:absolute;left:150px;right:60px;border:3px solid var(--ink);border-radius:30px 30px 8px 30px;background:var(--lime);box-shadow:0 10px 0 var(--ink);padding:24px 30px;font:700 38px/1.3 Inter}
+.dm small{display:block;font:700 26px Inter;color:#3B4A0A;margin-bottom:6px}
+/* overlays */
+#cap{position:absolute;left:50px;right:50px;top:1330px;height:220px;display:flex;align-items:center;justify-content:center}
+#capB{background:#fff;border:3px solid var(--ink);border-radius:34px;box-shadow:0 10px 0 var(--ink);padding:14px 26px;text-align:center;max-width:980px}
+#capT{font:900 76px/1.12 "Inter Display";letter-spacing:-1px;display:inline-block}
+#capT i{font-style:normal;display:inline-block;padding:0 10px;border-radius:16px;margin:2px 0}
+#capT i.c{background:var(--lime)}
+#capT i.f{color:#B4B8AE}
+#stk{position:absolute;left:50%;top:1580px;transform:translateX(-50%) rotate(-2.5deg);background:var(--yel);color:var(--ink);font:800 44px/1.1 Inter;padding:22px 34px;border-radius:22px;border:4px solid var(--ink);box-shadow:0 10px 0 var(--ink);white-space:nowrap;display:none}
+#stk b{font-weight:900;background:var(--lime);padding:0 10px;border-radius:10px}
+</style></head><body>
+<div id="bg"></div>
+<div id="cam">
+ <!-- HOOK -->
+ <div class="scene" id="s-hook">
+  <div id="hTop"><span class="chipL">Content Skills</span><span class="g">для Claude · open source</span></div>
+  <div id="h1"><div id="h1t"><span class="hl" id="h55">55</span> ИИ-помощников</div></div>
+  <div id="h2">для твоего блога, бесплатно</div>
+  <div class="win" id="hWin" style="left:60px;top:450px;width:960px;height:790px">
+   <div class="bar"><span class="dot" style="background:#FF6B5E"></span><span class="dot" style="background:#FFC93C"></span><span class="dot" style="background:var(--lime)"></span><span class="url">github.com/Ootto-AI/claude-content-skills</span></div>
+   <div class="grid" id="grid" style="margin-top:34px"></div>
+   <div class="roles" id="roles" style="margin-top:34px"></div>
+  </div>
+  <svg id="lock" viewBox="0 0 150 170"><g id="shk"><path d="M40 78 V48 a35 35 0 0 1 70 0 V60" fill="none" stroke="#14161A" stroke-width="16" stroke-linecap="round"/></g><rect x="14" y="74" width="122" height="90" rx="20" fill="#C6F432" stroke="#14161A" stroke-width="7"/><circle cx="75" cy="112" r="12" fill="#14161A"/><rect x="70" y="112" width="10" height="26" rx="4" fill="#14161A"/></svg>
+  <div id="stamp">OPEN SOURCE<small>лицензия MIT · 641 ★</small></div>
+ </div>
+ <!-- REPO -->
+ <div class="scene" id="s-repo">
+  <div class="head"><span class="headM">skills/</span><span class="chipL">55 папок</span><span class="headT" style="font-size:44px;color:var(--mut)">= 55 ролей</span></div>
+  <div class="win" style="left:60px;top:290px;width:960px;height:980px">
+   <div class="bar"><span class="dot" style="background:#FF6B5E"></span><span class="dot" style="background:#FFC93C"></span><span class="dot" style="background:var(--lime)"></span><span class="url">github.com/Ootto-AI/claude-content-skills</span></div>
+   <div class="repoH">Ootto-AI / claude-content-skills<span class="pub">Public</span></div>
+   <div class="stats"><span class="st l">★ 641</span><span class="st">⑂ 107</span><span class="st">MIT</span><span class="st">55 скиллов</span></div>
+   <div class="lbox"><div class="lhead"><span class="fold"></span>claude-content-skills / skills</div><div class="lview"><div id="lin"></div></div></div>
+  </div>
+  <div id="reel"><div class="bars"></div><div class="pl">▶</div><div class="lb">чужой вирусный ролик</div></div>
+  <div id="ana"><div class="r">Хук 0–3 с <b>✓</b></div><div class="r">Темп и кадры <b>✓</b></div><div class="r">Почему зашло <b>✓</b></div></div>
+ </div>
+ <!-- CHAIN -->
+ <div class="scene" id="s-chain">
+  <div class="head"><span class="headM" style="font-size:42px">content-factory/</span><span class="headT" style="font-size:40px;color:var(--mut)">всё по очереди</span></div>
+  <div id="nodes"></div>
+ </div>
+ <!-- TERMINAL -->
+ <div class="scene" id="s-term">
+  <div class="head"><span class="chipL">Установка</span><span class="headT">2 команды</span></div>
+  <div class="win" style="left:60px;top:290px;width:960px;height:980px;background:#14161A">
+   <div class="bar" style="background:#1E211D;border-bottom-color:#2E322C"><span class="dot" style="background:#FF6B5E;border-color:#000"></span><span class="dot" style="background:#FFC93C;border-color:#000"></span><span class="dot" style="background:var(--lime);border-color:#000"></span><span class="url" style="background:#2A2E28;color:#C9CEC2">Терминал · Mac / Linux</span></div>
+   <div class="term" id="term"></div>
+   <div class="tfoot"><span>~/.claude/skills</span><div class="prog"><i id="prog" style="width:0"></i></div><span class="n" id="pn">0/55</span></div>
+  </div>
+ </div>
+ <!-- HONEST -->
+ <div class="scene" id="s-honest">
+  <div class="head"><span class="headT" style="font-size:96px;letter-spacing:-3px"><span class="hl">Честно</span></span></div>
+  <div class="hc" id="hc1" style="top:340px"><div class="ic">💳</div><div><b>Нужен Claude Code</b><span>он есть только на платном тарифе Claude: Pro от $20 в месяц</span></div><span class="tag">платно</span></div>
+  <div class="hc" id="hc2" style="top:640px"><div class="ic">📢</div><div><b>В файлах реклама Ootto</b><span>это их платный сервис, для скиллов он не нужен</span></div></div>
+  <div class="hc" id="hc3" style="top:900px"><div class="ic">✅</div><div><b>Сами скиллы бесплатные</b><span>открытый код, лицензия MIT</span></div></div>
+ </div>
+ <!-- CTA -->
+ <div class="scene" id="s-cta">
+  <div id="ctaGrid" class="grid" style="display:none"></div>
+  <div id="ctaT"><div>Напиши</div><div><span class="hl">«КЛОД»</span></div></div>
+  <div class="cmt" id="cmt" style="top:500px"><div style="font:700 28px Inter;color:var(--mut);margin-bottom:18px">Комментарии</div><div style="display:flex;gap:20px;align-items:center"><div class="cav" id="cav"></div><div class="inp" id="inp"></div><div class="snd">↑</div></div></div>
+  <div class="dm" id="dm" style="top:820px"><small>Директ · @ya.promptik</small>📎 Ссылка на GitHub<br>📖 Инструкция по установке</div>
+ </div>
+</div>
+<div id="cap"><div id="capB"><span id="capT"></span></div></div>
+<div id="stk">🎁 Инструкция бесплатно — пиши <b>КЛОД</b></div>
+<script>
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const out=x=>1-Math.pow(1-clamp(x),3);
+const back=x=>{x=clamp(x);const c=1.7;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+let SK=[];
+// ---- procedural avatars ----
+function rng(seed){let s=seed*9301+49297;return()=>{s=(s*9301+49297)%233280;return s/233280}}
+const BG=['#E3F8A0','#FFE0CC','#D6E7FF','#E6DBFF','#D2F3E2','#FFF0AE','#FFD6E4'];
+const SKIN=['#F6D3B3','#E9B993','#C98E66','#8D5A3B','#F2C9A0','#DDA77E'];
+const HAIR=['#2B2118','#5A3A22','#C9863B','#1D1D1D','#9A9A9A','#B5482F','#E8C46A'];
+const SHIRT=['#14161A','#4C7DFF','#FF7A59','#2FB67C','#9B5CFF','#F2B705','#E2E4DC'];
+function face(i){const r=rng(i*7+3);const p=a=>a[Math.floor(r()*a.length)];
+ const bg=p(BG),sk=p(SKIN),hc=p(HAIR),sh=p(SHIRT),hs=Math.floor(r()*5),gl=r()<.25;
+ let h='';
+ if(hs===0)h=`<path d="M29 44 Q30 22 50 21 Q70 22 71 44 Q66 32 50 31 Q34 32 29 44Z" fill="${hc}"/>`;
+ if(hs===1)h=`<path d="M27 64 Q24 22 50 20 Q76 22 73 64 L66 64 Q68 34 50 32 Q32 34 34 64Z" fill="${hc}"/>`;
+ if(hs===2)h=`<circle cx="50" cy="16" r="9" fill="${hc}"/><path d="M30 42 Q31 23 50 22 Q69 23 70 42 Q63 31 50 31 Q37 31 30 42Z" fill="${hc}"/>`;
+ if(hs===4)h=[[34,30],[42,24],[50,22],[58,24],[66,30],[30,38],[70,38]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="8" fill="${hc}"/>`).join('');
+ return `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="${bg}"/><path d="M14 104 Q16 72 50 70 Q84 72 86 104Z" fill="${sh}"/><rect x="44" y="58" width="12" height="14" fill="${sk}"/><circle cx="50" cy="45" r="20" fill="${sk}"/>${h}<circle cx="43" cy="46" r="2.6" fill="#14161A"/><circle cx="57" cy="46" r="2.6" fill="#14161A"/>${gl?'<circle cx="43" cy="46" r="6" fill="none" stroke="#14161A" stroke-width="2"/><circle cx="57" cy="46" r="6" fill="none" stroke="#14161A" stroke-width="2"/><path d="M49 46 h2" stroke="#14161A" stroke-width="2"/>':''}<path d="M44 54 Q50 59.5 56 54" fill="none" stroke="#14161A" stroke-width="2.4" stroke-linecap="round"/></svg>`}
+const ROLES=['разбор роликов','10 хуков','сценарий','текст в кадре','подпись + хэштеги','ответы в Директ','план на 2 недели'];
+const NODES=[['🎬','Ролик-образец','ссылка на чужой хит'],['🔍','Разбор','reel-analyzer/'],['🪝','10 хуков','viral-hook-writer/'],['📝','Сценарий 30–45 с','reel-scripter/'],['✍️','Подпись + хэштеги','caption-and-hashtags/'],['💬','Ответ + Директ','comment-responder/']];
+window.init=function(sk){SK=sk;
+ $('grid').innerHTML=sk.map((_,i)=>`<div class="av" id="a${i}">${face(i)}</div>`).join('');
+ $('ctaGrid').innerHTML=sk.map((_,i)=>`<div class="av">${face(i)}</div>`).join('');
+ $('cav').innerHTML=face(77);
+ $('roles').innerHTML=ROLES.map((r,i)=>`<span class="role" id="r${i}">${r}</span>`).join('');
+ $('lin').innerHTML=sk.map(n=>`<div id="f-${n}"><span class="fold"></span>${n}/</div>`).join('');
+ $('nodes').innerHTML=NODES.map((n,i)=>`<div class="nd" id="n${i}"><div class="ic">${n[0]}</div><div class="tx"><b>${n[1]}</b><span>${n[2]}</span></div>${i==2?'<span class="x10">×10</span>':'<span class="ok">✓</span>'}</div>`).join('');
+};
+window.fit=function(){$('s-hook').style.display='block';const e=$('h1t');let fs=132;e.style.fontSize=fs+'px';while(e.offsetWidth>960&&fs>70){fs-=2;e.style.fontSize=fs+'px'}$('s-hook').style.display='none'};
+function typed(s,p){return s.slice(0,Math.round(s.length*clamp(p)))}
+const CMD1='git clone --depth 1 https://github.com/Ootto-AI/claude-content-skills.git';
+const CMD2='bash claude-content-skills/install.sh';
+const SC={
+ hook:{el:'s-hook',cam:[1.0,1.03,540,700],draw:(lt,t,d,M)=>{
+   $('h55').style.setProperty('--w',(35+65*out(t/0.35))+'%');
+   const wave=t*7;
+   SK.forEach((_,i)=>{const c=i%11,r=Math.floor(i/11);const k=Math.sin(wave-(c+r)*0.55);const a=$('a'+i);
+     a.style.transform=`translateY(${-6*Math.max(0,k)}px) scale(${1+0.06*Math.max(0,k)})`;
+     a.style.background='';a.style.boxShadow=Math.max(0,k)>.85?'0 0 0 5px #C6F432':'none'});
+   ROLES.forEach((_,i)=>$('r'+i).className='role'+(Math.floor(t*3.2)%ROLES.length===i?' on':''));
+   const sa=M.stamp!=null?M.stamp:d*0.7;const sp=(lt-sa)/0.22;
+   const st=$('stamp'),lk=$('lock');
+   if(lt>=sa){st.style.display='block';const s=1+1.4*(1-out(sp));st.style.transform=`rotate(-9deg) scale(${s})`;st.style.opacity=clamp(sp*2);
+     lk.style.display='block';lk.style.transform=`rotate(-6deg) scale(${0.6+0.4*out(sp)})`;$('shk').setAttribute('transform',`translate(0 ${-26*out((lt-sa-0.15)/0.25)}) rotate(${-22*out((lt-sa-0.15)/0.25)} 110 60)`)}
+   else{st.style.display='none';lk.style.display='none'}
+ }},
+ repo:{el:'s-repo',cam:[1.0,1.05,540,900],draw:(lt,t,d)=>{
+   const idx=SK.indexOf('reel-analyzer');const rowH=66,view=610;
+   const target=Math.max(0,idx*rowH-view/2+rowH/2);const sp=ease(lt/(d*0.42));
+   $('lin').style.transform=`translateY(${-target*sp}px)`;
+   const hit=lt>d*0.55;
+   SK.forEach(n=>{$('f-'+n).className=(n==='reel-analyzer'&&hit)?'on':''});
+   // reel card flies in from right, lands at the row
+   const fp=out((lt-d*0.2)/(d*0.35));const rl=$('reel');rl.style.display=lt>d*0.2?'block':'none';
+   const rowY=290+72+250+62+(idx*rowH-target*sp)+rowH/2;
+   const x0=1120,y0=1300,x1=760,y1=rowY-150;
+   rl.style.left=(x0+(x1-x0)*fp)+'px';rl.style.top=(y0+(y1-y0)*fp)+'px';
+   rl.style.transform=`rotate(${12*(1-fp)}deg) scale(${hit?1-0.25*out((lt-d*0.55)/0.2):1})`;
+   const an=$('ana');const ap=out((lt-d*0.62)/0.25);an.style.display=lt>d*0.62?'block':'none';an.style.top=(rowY+60)+'px';an.style.opacity=ap;an.style.transform=`translateY(${30*(1-ap)}px)`;
+   an.style.left='';an.style.right='300px';
+ }},
+ chain:{el:'s-chain',cam:[1.0,1.04,540,800],draw:(lt,t,d,M)=>{
+   const on=[0,0.25,M.n2!=null?M.n2:d*.3,M.n3!=null?M.n3:d*.5,M.n4!=null?M.n4:d*.65,M.n5!=null?M.n5:d*.8];
+   let curI=0;on.forEach((a,i)=>{if(lt>=a)curI=i});
+   NODES.forEach((_,i)=>{const e=$('n'+i);const k=lt-on[i];const vis=k>=0;
+     e.style.opacity=vis?1:0.28;e.className='nd'+(i===curI?' on':'');
+     const s=vis?1+0.06*Math.exp(-k/0.12)*(k<0.6?1:0):0.97;e.style.transform=`scale(${s})`;
+     const ok=e.querySelector('.ok,.x10');ok.style.opacity=vis?clamp(k/0.15):0;});
+ }},
+ term:{el:'s-term',cam:[1.0,1.04,540,700],draw:(lt,t,d)=>{
+   const a1=d*0.28,a2=a1+d*0.14;const p1=clamp(lt/a1),p2=clamp((lt-a1-0.05)/(a2-a1-0.05));
+   let h=`<span class="p">$</span> ${typed(CMD1,p1)}${p1<1?'<span class="cur"></span>':''}\n`;
+   let n=0;
+   if(p1>=1){h+=`<span class="m">Cloning into 'claude-content-skills'...</span>\n<span class="p">$</span> ${typed(CMD2,p2)}${p2<1?'<span class="cur"></span>':''}\n`}
+   if(p2>=1){h+=`<span class="m">Installing Ootto Content Skills...</span>\n`;
+     n=Math.round(SK.length*clamp((lt-a2-0.05)/(d*0.42)));
+     const shown=SK.slice(Math.max(0,n-7),n);h+=shown.map(s=>`  installed ${s}`).join('\n')+(shown.length?'\n':'');
+     if(n>=SK.length)h+=`<span class="g">Done. Restart Claude Code, then run a skill — e.g. /viral-hook-writer</span>`}
+   $('term').innerHTML=h;$('prog').style.width=(100*n/SK.length)+'%';$('pn').textContent=n+'/'+SK.length;
+ }},
+ honest:{el:'s-honest',cam:[1.0,1.03,540,700],draw:(lt,t,d)=>{
+   [['hc1',0.05],['hc2',d*0.42],['hc3',d*0.66]].forEach(([id,a])=>{const e=$(id);const p=out((lt-a)/0.22);e.style.opacity=p;e.style.transform=`translateY(${60*(1-p)}px) rotate(${id==='hc1'?-1:id==='hc2'?0.8:-0.5}deg)`});
+ }},
+ cta:{el:'s-cta',cam:[1.03,1.0,540,800],draw:(lt,t,d)=>{
+   const w='КЛОД';const tp=clamp((lt-0.2)/0.5);$('inp').innerHTML=w.slice(0,Math.round(w.length*tp))+(tp<1||Math.floor(t*3)%2?'<span class="cur" style="background:#14161A;width:5px;height:50px;vertical-align:-8px;margin-left:4px"></span>':'');
+   const dp=back((lt-0.9)/0.35);const dm=$('dm');dm.style.opacity=clamp((lt-0.9)/0.15);dm.style.transform=`scale(${0.6+0.4*dp})`;dm.style.transformOrigin='100% 100%';
+   const pulse=1+0.04*Math.sin(t*6);$('ctaT').style.transform=`scale(${pulse})`;
+ }},
+};
+// cfg: {scenes:[[name,start,end]], caps:[{w:[[html,start,end]],a,b}], hookEnd, stk:[[a,b]], marks:{scene:{...}}}
+window.render=function(t,cfg){
+  const cur=cfg.scenes.find(s=>t>=s[1]&&t<s[2])||cfg.scenes[cfg.scenes.length-1];
+  const [name,s0,s1]=cur;const S=SC[name];const lt=t-s0,d=s1-s0;
+  document.querySelectorAll('.scene').forEach(e=>e.style.display='none');$(S.el).style.display='block';
+  S.draw(lt,t,d,(cfg.marks&&cfg.marks[name])||{});
+  const [a,b,ox,oy]=S.cam;const zp=ease(lt/d);
+  const punch=0.045*Math.exp(-lt/0.12)*(s0>0?1:0);
+  const c=$('cam');c.style.transformOrigin=`${ox}px ${oy}px`;c.style.transform=`scale(${a+(b-a)*zp+punch})`;
+  // karaoke captions
+  const cp=cfg.caps.find(c=>t>=c.a&&t<c.b);const ce=$('capT'),cb=$('cap');
+  if(cp&&t>=cfg.hookEnd){
+    const key=cp.w.map(w=>w[0]).join(' ');
+    if(ce.dataset.h!==key){ce.dataset.h=key;ce.innerHTML=cp.w.map((w,i)=>`<i id="cw${i}">${w[0]}</i>`).join(' ');let fs=76;ce.style.fontSize=fs+'px';while(ce.offsetHeight>fs*1.12*2+16&&fs>50){fs-=2;ce.style.fontSize=fs+'px'}}
+    let ci=-1;cp.w.forEach((w,i)=>{if(t>=w[1])ci=i});
+    cp.w.forEach((w,i)=>{const e=$('cw'+i);e.className=i===ci?'c':(i>ci?'f':'')});
+    const k=t-cp.a;cb.style.display='flex';$('capB').style.transform=`scale(${0.9+0.1*out(k/0.12)})`;cb.style.opacity=clamp(k/0.06);
+  }else cb.style.display='none';
+  const stk=$('stk');stk.style.display=cfg.stk.some(r=>t>=r[0]&&t<r[1])?'block':'none';
+  stk.style.top=(name==='hook'?1310:1150)+'px';cb.style.top=(name==='cta'?1290:1330)+'px';
+};
+</script></body></html>

@@ -1,0 +1,59 @@
+{
+ "dir": "/home/user/dont-starve-telegram-game/tools/claude-edu/ep27",
+ "text": "Вебкамера за десять долларов и Клод видит, что у тебя в руках. Бесплатная открытая программа даёт ему кнопку «сделать снимок». Покажи деталь из ящика и спроси: что это и зачем? Честно: это один кадр по запросу, не видео. Хочешь так же? Напиши «Клод» в комментариях.",
+ "voice": "out/voice.mp3",
+ "words": "words.json",
+ "scenes": [
+  {
+   "img": "s1.jpg",
+   "start_word": 0,
+   "pan": [
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "img": "s2.jpg",
+   "start_word": 12,
+   "pan": [
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "img": "s3.jpg",
+   "start_word": 20,
+   "pan": [
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "img": "s4.jpg",
+   "start_word": 30,
+   "pan": [
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "img": "s1.jpg",
+   "start_word": 38,
+   "pan": [
+    0.5,
+    0.5
+   ]
+  }
+ ],
+ "subs_style": "yellow",
+ "watermark": "",
+ "tail": 1.2,
+ "out": "out/ep27_raw.mp4",
+ "_todo": "pan values: set after viewing generated images (subject x-share). No music (tools/pro/music.mp3 provenance not documented).",
+ "_prompts": {
+  "s1": "Vertical 9:16 composition, cinematic photo, shallow depth of field, moody practical light, 35mm, ultra detailed, no text, no letters, no logos, laptop screen shows only a soft blurred glow. Night, cozy cluttered maker desk with small electronic parts and a soldering iron, a young man in his late 20s with short dark curly hair and a short beard, wearing a dark olive green hoodie holds a small green circuit board up close in front of a small matte black USB webcam clipped on top of an open silver laptop lid, the webcam's tiny white LED is on, warm desk lamp from the left and cool blue screen glow on his curious face, the result moment",
+  "s2": "Vertical 9:16 composition, cinematic photo, shallow depth of field, moody practical light, 35mm, ultra detailed, no text, no letters, no logos, laptop screen shows only a soft blurred glow. Extreme close-up macro of a small matte black USB webcam clipped on top of an open silver laptop lid, its tiny white status LED glowing, lens reflecting a warm lamp, dark workshop bokeh behind, dust particles in the light",
+  "s3": "Vertical 9:16 composition, cinematic photo, shallow depth of field, moody practical light, 35mm, ultra detailed, no text, no letters, no logos, laptop screen shows only a soft blurred glow. Overhead-angled close shot of an open wooden drawer full of assorted electronic parts, wires, screws and small mysterious components, the hand of a young man in his late 20s with short dark curly hair and a short beard, wearing a dark olive green hoodie picks up one small unknown black component, warm lamp light, deep shadows",
+  "s4": "Vertical 9:16 composition, cinematic photo, shallow depth of field, moody practical light, 35mm, ultra detailed, no text, no letters, no logos, laptop screen shows only a soft blurred glow. Over-the-shoulder view of a young man in his late 20s with short dark curly hair and a short beard, wearing a dark olive green hoodie sitting at the night desk, looking thoughtfully at the laptop with a small matte black USB webcam clipped on top of an open silver laptop lid, a single frozen camera flash moment, warm lamp and cool screen glow, calm moody atmosphere"
+ }
+}

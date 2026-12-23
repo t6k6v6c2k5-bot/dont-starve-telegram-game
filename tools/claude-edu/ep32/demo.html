@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<!-- ep32: copied from ep28/demo.html (same frame, overlays, caption/hook/sticker logic), scenes rewritten for kicad-happy -->
+<style>
+:root{--bg:#07090e;--win:#12151d;--bar:#191d28;--line:#262c3a;--txt:#e9edf5;--mut:#8b93a7;--acc:#7c9cff;--grn:#3ddc84;--red:#ff4d4f;--yel:#ffd43b;--org:#ffa94d}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-family:Inter,sans-serif;color:var(--txt)}
+#bg{position:absolute;inset:0;background:radial-gradient(1200px 900px at 20% 10%,#1a2240 0%,transparent 60%),radial-gradient(1000px 900px at 90% 80%,#10302a 0%,transparent 60%),#07090e}
+#bg:after{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:60px 60px}
+#cam{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 900px}
+.scene{position:absolute;inset:0;display:none}
+.win{position:absolute;background:var(--win);border:2px solid var(--line);border-radius:30px;box-shadow:0 50px 140px rgba(0,0,0,.7),0 0 0 1px #000;overflow:hidden}
+.bar{height:70px;background:var(--bar);border-bottom:2px solid var(--line);display:flex;align-items:center;padding:0 26px;gap:12px;font-weight:600;font-size:28px;color:var(--mut)}
+.dot{width:18px;height:18px;border-radius:50%}
+.bar .t{flex:1;text-align:center;margin-right:80px;color:#c9cfdd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mono{font-family:"JetBrains Mono",monospace}
+/* pcb editor */
+.tools{position:absolute;left:0;top:70px;width:64px;bottom:0;background:#151924;border-right:2px solid var(--line);display:flex;flex-direction:column;align-items:center;padding-top:18px;gap:16px}
+.tools i{width:34px;height:34px;border-radius:8px;background:#232a3b;display:block}
+.layers{position:absolute;right:0;top:70px;width:0}
+#pcb{position:absolute;left:78px;top:84px;width:880px;height:600px}
+.msg{position:absolute;left:78px;right:20px;top:700px;height:200px;background:#0b0e15;border:2px solid var(--line);border-radius:16px;padding:18px 22px;font:25px/1.5 "JetBrains Mono";color:#c9d1e3;overflow:hidden}
+.msg .h{color:var(--mut);font-size:21px;margin-bottom:6px;font-family:Inter;font-weight:600}
+.sev{display:inline-block;padding:0 10px;border-radius:6px;font-weight:800;margin-right:10px}
+.sev.e{background:#4a1418;color:#ff8f91}.sev.w{background:#46330c;color:#ffd166}.sev.p{background:#123a26;color:var(--grn)}
+.rid{color:var(--acc);font-weight:700;margin-right:10px}
+/* terminal (Claude Code style, neutral) */
+.term{position:absolute;left:0;right:0;top:70px;bottom:0;padding:28px 30px;font:30px/48px "JetBrains Mono";color:#c9d1e3;white-space:pre-wrap;word-break:break-word}
+.term .p{color:var(--grn)}.term .m{color:var(--mut)}.term .b{color:#ffb86b}.term .a{color:var(--acc)}.term .g{color:var(--grn)}.term .y{color:var(--yel)}
+.ibox{border:2px solid #3a4360;border-radius:14px;padding:12px 18px;margin-top:18px;color:#e9edf5}
+.cur{display:inline-block;width:14px;height:32px;background:#e9edf5;vertical-align:-5px}
+.spin{display:inline-block;width:22px;height:22px;border:4px solid #445;border-top-color:var(--acc);border-radius:50%;vertical-align:-3px}
+.fl{background:#0d1017;border:2px solid var(--line);border-radius:16px;padding:14px 18px;margin:12px 0;line-height:40px;font-size:27px;word-break:normal;overflow-wrap:break-word}
+/* honest */
+.setrow{display:flex;align-items:center;gap:18px;background:#0d1017;border:2px solid var(--line);border-radius:18px;padding:22px 26px;margin-bottom:16px;font-size:33px}
+.pill{margin-left:auto;font-size:24px;padding:8px 18px;border-radius:999px;background:#123a26;color:var(--grn);font-weight:700;white-space:nowrap}
+.pill.o{background:#46330c;color:#ffd166}
+.cmd{font:25px/1.55 "JetBrains Mono";color:#a5e38b;background:#0b0e15;border:2px solid var(--line);border-radius:14px;padding:16px 20px;margin-bottom:22px}
+.chk{display:flex;align-items:center;gap:20px;font-size:34px;margin:0 0 20px}
+.box{width:44px;height:44px;border:4px solid #5d6680;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--grn);font-size:30px}
+/* overlays */
+#hook{position:absolute;left:40px;right:40px;top:80px;text-align:center;display:none}
+#hook div{width:max-content;margin:0 auto;white-space:nowrap;font:900 104px/1.08 "Inter Display";letter-spacing:-2px;color:#fff;text-shadow:0 8px 30px #000}
+#hook div.y{color:var(--yel)}
+#cap{position:absolute;left:60px;right:60px;top:1300px;height:260px;display:flex;align-items:center;justify-content:center;text-align:center}
+#cap span{font:900 92px/1.05 "Inter Display";letter-spacing:-1px;text-transform:uppercase;color:#fff;paint-order:stroke;-webkit-text-stroke:14px #000;text-shadow:0 10px 30px #000c;display:inline-block}
+#cap em{font-style:normal;color:var(--yel);white-space:nowrap}
+#stk{position:absolute;left:50%;top:1450px;transform:translateX(-50%) rotate(-2deg);background:var(--yel);color:#111;font:800 40px/1.1 Inter;padding:22px 32px;border-radius:20px;white-space:nowrap;box-shadow:0 14px 40px #000a;display:none}
+#stk b{font-weight:900}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+</style></head><body>
+<div id="bg"></div>
+<div id="cam">
+ <!-- PCB EDITOR (cover, hl1, hl2, fix, end) -->
+ <div class="scene" id="s-pcb">
+  <div class="win" style="left:50px;top:320px;width:980px;height:920px;background:#0e1119">
+   <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t">sensor.kicad_pcb — Редактор плат KiCad</span></div>
+   <div class="tools"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+   <svg id="pcb" viewBox="0 0 880 600"></svg>
+   <div class="msg" id="msg"></div>
+  </div>
+ </div>
+ <!-- TERMINAL (chatType, run, findings, pass) -->
+ <div class="scene" id="s-term">
+  <div class="win" style="left:50px;top:300px;width:980px;height:920px;background:#0b0e14">
+   <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t">Терминал — claude</span></div>
+   <div class="term" id="term"></div>
+  </div>
+ </div>
+ <!-- HONEST -->
+ <div class="scene" id="s-honest">
+  <div class="win" style="left:50px;top:300px;width:980px;height:920px">
+   <div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="t" id="hTitle">Что нужно</span></div>
+   <div id="hA" style="position:absolute;left:36px;right:36px;top:104px">
+    <div class="setrow"><b>Claude Code</b><span class="pill o">подписка Claude</span></div>
+    <div class="cmd">/plugin marketplace add aklofas/kicad-happy<br>/plugin install kicad-happy@kicad-happy</div>
+    <div class="setrow"><b>Python 3.10+</b><span class="pill">бесплатно</span></div>
+    <div class="setrow"><b>KiCad</b><span style="font-size:26px;color:var(--mut)" class="mono">.kicad_sch · .kicad_pcb</span><span class="pill">бесплатно</span></div>
+    <div class="setrow"><b>kicad-happy</b><span style="font-size:26px;color:var(--mut)">MIT</span><span class="pill">бесплатно</span></div>
+   </div>
+   <div id="hB" style="position:absolute;left:36px;right:36px;top:104px;display:none">
+    <div class="fl mono" style="font-size:25px;color:#c9d1e3"><span class="rid">DA-001</span>confidence: <span style="color:#ffd166">heuristic</span><br><span class="rid">XV-003</span>confidence: <span style="color:var(--grn)">deterministic</span></div>
+    <div style="font-size:30px;color:var(--mut);margin:26px 0 26px">Перед заказом всё равно сам:</div>
+    <div class="chk"><div class="box" id="b1"></div>Проверь схему глазами</div>
+    <div class="chk"><div class="box" id="b2"></div>Запусти DRC в KiCad</div>
+    <div class="chk"><div class="box" id="b3"></div>Посмотри Gerber перед оплатой</div>
+   </div>
+  </div>
+ </div>
+</div>
+<div id="shade" style="position:absolute;left:0;right:0;top:1180px;bottom:0;background:linear-gradient(transparent,#07090ef0 22%,#07090ef8)"></div>
+<div id="hook"><div id="h1">Claude нашёл 3 проблемы</div><div class="y" id="h2">на плате до заказа</div></div>
+<div id="cap"><span id="capT"></span></div>
+<div id="stk">🎁 Инструкция бесплатно — пиши <b>КЛОД</b></div>
+<div id="flash"></div>
+<script>
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const out=x=>1-Math.pow(1-clamp(x),3);
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function typed(s,p){return s.slice(0,Math.round(s.length*clamp(p)))}
+
+// ---------- KiCad-like PCB (svg coords 880x600) ----------
+const FCU='#c83434',BCU='#4d7fc4',SILK='#f2eda1',EDGE='#d0d2cd',PAD='#c8a03c',BG='#001023';
+function rect(x,y,w,h,f,extra=''){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${extra}/>`}
+function pad(cx,cy,w,h,c=PAD,o=1){return `<rect x="${cx-w/2}" y="${cy-h/2}" width="${w}" height="${h}" rx="${Math.min(w,h)*0.25}" fill="${c}" opacity="${o}"/>`}
+function tr(pts,c=FCU,w=7,o=1){return `<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="${o}"/>`}
+function via(x,y,o=1){return `<g opacity="${o}"><circle cx="${x}" cy="${y}" r="9" fill="#9aa3b3"/><circle cx="${x}" cy="${y}" r="4" fill="${BG}"/></g>`}
+function txt(x,y,s,sz=20,c=SILK,anc='middle',o=1){return `<text x="${x}" y="${y}" font-family="JetBrains Mono" font-size="${sz}" font-weight="700" fill="${c}" text-anchor="${anc}" opacity="${o}">${s}</text>`}
+function silkRect(x,y,w,h,o=1){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${SILK}" stroke-width="3" opacity="${o}"/>`}
+// st: {fix:0..1 (fixes appear), marks:[ids], hl:id|null, pass:0..1, t}
+function board(st){
+  const f=st.fix,t=st.t||0;let s='';
+  s+=`<defs><pattern id="hatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="14" height="14" fill="${BCU}" opacity=".10"/><line x1="0" y1="0" x2="0" y2="14" stroke="${BCU}" stroke-width="2" opacity=".25"/></pattern>
+   <filter id="glow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+  s+=rect(0,0,880,600,BG);
+  // grid dots
+  let g='';for(let x=20;x<880;x+=40)for(let y=20;y<600;y+=40)g+=`<circle cx="${x}" cy="${y}" r="1.4" fill="#3a4a66"/>`;s+=g;
+  // board + GND pour on B.Cu
+  s+=`<rect x="30" y="30" width="820" height="540" rx="24" fill="#0a2a1c"/>`;
+  s+=`<rect x="44" y="44" width="792" height="512" rx="16" fill="url(#hatch)"/>`;
+  s+=`<rect x="30" y="30" width="820" height="540" rx="24" fill="none" stroke="${EDGE}" stroke-width="4"/>`;
+  // mounting holes
+  [[70,70],[810,70],[70,530],[810,530]].forEach(([x,y])=>{s+=`<circle cx="${x}" cy="${y}" r="20" fill="${PAD}"/><circle cx="${x}" cy="${y}" r="11" fill="${BG}"/>`});
+  // ---- B.Cu traces (UART to J2) ----
+  s+=tr([[540,350],[600,410],[600,470],[650,470]],BCU,7);s+=tr([[540,370],[580,410],[580,500],[690,500]],BCU,7);
+  s+=via(540,350);s+=via(540,370);
+  // ---- F.Cu traces ----
+  // VBUS J1 -> U2 in
+  s+=tr([[112,282],[160,282],[178,300],[196,300]],FCU,10);
+  // GND J1
+  s+=tr([[112,318],[150,318]],FCU,10);s+=via(150,318);
+  // U2 out (+3V3) -> U1 left side, and up to U3
+  const ldoOut=[250,310];
+  s+=tr([ldoOut,[300,310],[330,340],[368,340]],FCU,9);
+  s+=tr([[300,310],[300,170],[330,140],[560,140],[590,170],[630,170]],FCU,8); // +3V3 to U3 area / pullups
+  // I2C U1 top-right -> U3
+  s+=tr([[452,262],[452,232],[480,204],[640,204]],FCU,6); // SDA
+  s+=tr([[468,262],[468,240],[490,218],[640,218]],FCU,6); // SCL
+  s+=tr([[540,218],[560,218],[560,190]],FCU,5); // SCL -> R2
+  if(f>0)s+=tr([[520,204],[520,186],[528,178]],FCU,5,f); // SDA -> R1 (after fix)
+  // GPIO to J2 F.Cu
+  s+=tr([[540,410],[620,410],[650,440],[730,440],[730,470]],FCU,6);
+  // ---- J1 USB-C (left edge) ----
+  s+=`<rect x="20" y="250" width="88" height="110" rx="10" fill="#1d2433" stroke="${SILK}" stroke-width="3"/>`;
+  for(let i=0;i<6;i++)s+=pad(112,268+i*15,22,9);
+  s+=txt(64,240,'J1',22);s+=txt(64,384,'USB-C',16,SILK,'middle',.8);
+  // ---- U2 LDO: SOT-23 (wrong) -> SOT-23-5 (fixed) ----
+  const u2x=222,u2y=310;
+  s+=silkRect(u2x-22,u2y-34,44,68);
+  if(f<1){const o=1-f;s+=pad(u2x-26,u2y-10,20,13,PAD,o)+pad(u2x-26,u2y+16,20,13,PAD,o)+pad(u2x+28,u2y+3,20,13,PAD,o)}
+  if(f>0){[-20,0,20].forEach(d=>{s+=pad(u2x-26,u2y+d,20,11,PAD,f)});[-12,12].forEach(d=>{s+=pad(u2x+28,u2y+d,20,11,PAD,f)})}
+  s+=`<circle cx="${u2x-40}" cy="${u2y-30}" r="4" fill="${SILK}"/>`;s+=txt(u2x,u2y-46,'U2',22);
+  // ---- U1 MCU QFN ----
+  const cx=460,cy=330,hw=72;
+  s+=`<rect x="${cx-hw}" y="${cy-hw}" width="${hw*2}" height="${hw*2}" fill="#141a26"/>`;
+  s+=silkRect(cx-hw-10,cy-hw-10,hw*2+20,hw*2+20);
+  for(let i=0;i<8;i++){const o=-56+i*16;s+=pad(cx+o,cy-hw-2,8,18)+pad(cx+o,cy+hw+2,8,18)+pad(cx-hw-2,cy+o,18,8)+pad(cx+hw+2,cy+o,18,8)}
+  s+=pad(cx,cy,70,70,PAD,.85);
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)s+=`<circle cx="${cx+i*20}" cy="${cy+j*20}" r="4" fill="${BG}"/>`;
+  s+=`<circle cx="${cx-hw-20}" cy="${cy-hw-20}" r="5" fill="${SILK}"/>`;s+=txt(cx,cy+hw+48,'U1',24);
+  // ---- U3 sensor ----
+  const sx=700,sy=212;
+  s+=`<rect x="${sx-34}" y="${sy-34}" width="68" height="68" fill="#141a26"/>`;s+=silkRect(sx-44,sy-44,88,88);
+  for(let i=0;i<4;i++){const o=-21+i*14;s+=pad(sx-38,sy+o,14,7)+pad(sx+38,sy+o,14,7)}
+  s+=`<circle cx="${sx-52}" cy="${sy-52}" r="4" fill="${SILK}"/>`;s+=txt(sx,sy+74,'U3',22);
+  // I2C to U3 left pads
+  s+=tr([[640,204],[662,204]],FCU,6);s+=tr([[640,218],[662,218]],FCU,6);
+  // ---- R2 (SCL pull-up, present) ----
+  s+=pad(560,178,16,14)+pad(588,178,16,14);s+=silkRect(546,166,56,24);s+=txt(574,158,'R2',18);
+  s+=tr([[588,178],[610,178],[630,170]],FCU,5);
+  // ---- R1 (SDA pull-up, added by fix) ----
+  if(f>0){s+=`<g opacity="${f}">`+pad(520,110,16,14)+pad(548,110,16,14)+silkRect(506,98,56,24)+txt(534,90,'R1',18)+tr([[548,110],[570,110],[575,140]],FCU,5)+tr([[520,110],[512,110],[512,178],[528,178]],FCU,5)+`</g>`}
+  // ---- C1/C2 decoupling (added by fix) ----
+  if(f>0){s+=`<g opacity="${f}">`+pad(352,250,14,16)+pad(352,276,14,16)+silkRect(340,238,24,52)+txt(330,232,'C1',18)+tr([[352,250],[352,236],[300,236]],FCU,5)
+     +pad(760,286,16,14)+pad(786,286,16,14)+silkRect(746,274,56,24)+txt(774,318,'C2',18)+tr([[760,286],[738,286],[738,246]],FCU,5)+`</g>`}
+  // ---- J2 header (THT) ----
+  for(let i=0;i<4;i++){const x=650+i*40,y=500;s+=i==0?`<rect x="${x-15}" y="${y-15}" width="30" height="30" fill="${PAD}"/>`:`<circle cx="${x}" cy="${y}" r="15" fill="${PAD}"/>`;s+=`<circle cx="${x}" cy="${y}" r="7" fill="${BG}"/>`}
+  s+=silkRect(626,476,168,48);s+=txt(710,462,'J2',22);
+  s+=tr([[650,470],[650,485]],BCU,7);s+=tr([[690,500],[690,500]],BCU,7);
+  // board name silkscreen
+  s+=txt(70,470,'SENSOR-01',26,SILK,'start');s+=txt(70,500,'rev A',20,SILK,'start',.85);
+  // ---- markers ----
+  const M={pr:[534,178,44,'1'],da:[460,330,118,'2'],xv:[222,310,62,'3']};
+  (st.marks||[]).forEach(k=>{const [x,y,r,n]=M[k];const on=st.hl==null||st.hl===k;const pulse=1+0.06*Math.sin(t*8);
+    const ok=st.ok&&st.ok.includes(k);const col=ok?'#3ddc84':'#ff4d4f';
+    s+=`<g opacity="${on?1:.35}" filter="url(#glow)"><circle cx="${x}" cy="${y}" r="${r*pulse}" fill="none" stroke="${col}" stroke-width="6" stroke-dasharray="${ok?'none':'16 10'}"/>
+     <circle cx="${x+r*0.72}" cy="${y-r*0.72}" r="20" fill="${col}"/><text x="${x+r*0.72}" y="${y-r*0.72+8}" font-family="Inter" font-weight="900" font-size="24" fill="#0b0d14" text-anchor="middle">${ok?'✓':n}</text></g>`});
+  if(st.pass>0)s+=`<g opacity="${st.pass}"><rect x="560" y="40" width="270" height="62" rx="14" fill="#123a26" stroke="#3ddc84" stroke-width="3"/><text x="695" y="83" font-family="JetBrains Mono" font-weight="800" font-size="30" fill="#3ddc84" text-anchor="middle">PASS ✓</text></g>`;
+  $('pcb').innerHTML=s;
+}
+const F_PR=['e','PR-001','I2C bus SDA/SCL: SDA missing pull-up'];
+const F_DA=['w','DA-001','Rail +3V3: 0 caps for 2 ICs'];
+const F_XV=['w','XV-003','U2: footprint mismatch — "Package_TO_SOT_SMD:SOT-23-5" vs "Package_TO_SOT_SMD:SOT-23"'];
+const SEV={e:'error',w:'warning',p:'pass'};
+function frow(f){return `<span class="sev ${f[0]}">${SEV[f[0]]}</span><span class="rid">${f[1]}</span>${esc(f[2])}`}
+function msg(h,body){$('msg').innerHTML=`<div class="h">${h}</div>${body}`}
+// ---------- terminal content ----------
+const REQ='Проверь плату в hardware/ перед заказом';
+const CALLS=['python3 analyze_schematic.py sensor.kicad_sch','python3 analyze_pcb.py sensor.kicad_pcb','python3 cross_analysis.py --schematic … --pcb …'];
+function header(){return `<span class="m">~/sensor-board $</span> claude\n`}
+function userMsg(){return `<span class="m">&gt;</span> ${esc(REQ)}\n\n`}
+function callsHtml(lt,d,all){let h='';const step=d*0.26;
+  CALLS.forEach((c,i)=>{const a=i*step;if(!all&&lt<a)return;const done=all||lt>=a+step*0.85;
+    h+=`${done?'<span class="g">●</span>':'<span class="spin" style="transform:rotate('+(lt*720)+'deg)"></span>'} <span class="a">Bash</span>(${esc(c)})\n`;
+    if(done)h+=`  <span class="m">⎿ готово</span>\n`});return h}
+const SC={
+ cover:{el:'s-pcb',draw:(lt,t)=>{board({fix:0,marks:['pr','da','xv'],hl:null,t});msg('Найдено при проверке (пример)',frow(F_PR)+'<br>'+frow(F_DA)+'<br>'+frow(['w','XV-003','U2: footprint mismatch'])) },cam:[1.0,1.03,540,760]},
+ chatType:{el:'s-term',draw:(lt,t,d)=>{const p=clamp((lt-0.15)/(d*0.7));
+   $('term').innerHTML=header()+`<div class="ibox"><span class="m">&gt;</span> ${p<=0?'<span class="m">Напиши сообщение…</span>':esc(typed(REQ,p))}${Math.floor(t*4)%2?'':'<span class="cur" style="width:4px"></span>'}</div>`},cam:[1.0,1.12,540,520]},
+ run:{el:'s-term',draw:(lt,t,d)=>{$('term').innerHTML=header()+userMsg()+`<span class="m">Скилл kicad-happy · kicad</span>\n`+callsHtml(lt,d,false)},cam:[1.0,1.08,540,620]},
+ findings:{el:'s-term',draw:(lt,t,d)=>{let h=header()+userMsg()+`<span class="g">●</span> <span class="a">Bash</span> ×3 <span class="m">analyze_schematic · analyze_pcb · cross_analysis</span>\n  <span class="m">⎿ готово</span>\n\n`;
+   const fs=[F_PR,F_DA,F_XV];const k=Math.floor(clamp(lt/(d*0.6))*3+0.999);
+   h+=`<span class="y" style="font-weight:800">Нашёл 3 проблемы:</span>\n`;
+   fs.slice(0,k).forEach(f=>{h+=`<div class="fl">${frow(f)}</div>`});
+   $('term').innerHTML=h},cam:[1.0,1.0,540,700]},
+ hl1:{el:'s-pcb',draw:(lt,t)=>{board({fix:0,marks:['pr','da','xv'],hl:'da',t});
+   msg('DA-001 · cross_analysis.py',frow(F_DA)+'<br><span style="color:#a5e38b">Add 2 more 100nF caps on +3V3.</span>')},cam:[1.0,1.32,500,700],zoomAt:0.1},
+ hl2:{el:'s-pcb',draw:(lt,t)=>{board({fix:0,marks:['pr','da','xv'],hl:'xv',t});
+   msg('XV-003 · cross_analysis.py',frow(F_XV))},cam:[1.0,1.2,520,640],zoomAt:0.1},
+ fix:{el:'s-pcb',draw:(lt,t,d)=>{const f=ease((lt-0.2)/(d*0.6));const ok=[];if(f>0.35)ok.push('pr');if(f>0.6)ok.push('da');if(f>0.85)ok.push('xv');
+   board({fix:f,marks:['pr','da','xv'],ok,hl:null,t});
+   msg('Исправлено: R1, C1, C2, U2 → SOT-23-5',`<span class="sev p">fixed</span><span class="rid">PR-001</span>R1 4.7k SDA → +3V3<br><span class="sev p">fixed</span><span class="rid">DA-001</span>C1, C2 100nF<br><span class="sev p">fixed</span><span class="rid">XV-003</span>U2 SOT-23-5`)},cam:[1.0,1.06,540,700]},
+ pass:{el:'s-term',draw:(lt,t,d)=>{const k=Math.floor(clamp(lt/(d*0.6))*5);
+   let h=`<span class="m">&gt;</span> Проверь ещё раз — можно заказывать?\n\n<span class="g">●</span> <span class="a">Bash</span>(python3 fab_release_gate.py … --text)\n\n`;
+   h+=`<span class="m">${'='.repeat(40)}</span>\n<span class="g" style="font-weight:800">FABRICATION RELEASE GATE —\nPASS — Ready for fabrication</span>\n<span class="m">${'='.repeat(40)}</span>\n`;
+   const L=['All components have footprints assigned','Design within standard fab capability','Revision marking found','Board name found on silkscreen'];
+   L.slice(0,k).forEach(l=>{h+=`  <span class="g">[PASS]</span> ${l}\n`});$('term').innerHTML=h},cam:[1.0,1.1,540,800]},
+ honestA:{el:'s-honest',draw:()=>{$('hTitle').textContent='Что нужно';$('hA').style.display='block';$('hB').style.display='none'},cam:[1.0,1.08,540,560]},
+ honestB:{el:'s-honest',draw:(lt,t,d)=>{$('hTitle').textContent='Проверка ≠ гарантия';$('hA').style.display='none';$('hB').style.display='block';
+   ['b1','b2','b3'].forEach((id,i)=>{$(id).textContent=lt>0.35+i*0.35?'✓':''})},cam:[1.0,1.08,540,700]},
+ end:{el:'s-pcb',draw:(lt,t)=>{board({fix:1,marks:['pr','da','xv'],ok:['pr','da','xv'],hl:null,pass:1,t});msg('Проверка (пример)','<span class="sev p">PASS</span>Ready for fabrication')},cam:[1.04,1.0,540,760]},
+};
+window.init=function(){};
+// cfg: {scenes:[[name,start,end]], caps:[[html,start,end]], hookEnd, stk:[[a,b]...]}
+window.render=function(t,cfg){
+  let cur=cfg.scenes.find(s=>t>=s[1]&&t<s[2])||cfg.scenes[cfg.scenes.length-1];
+  const [name,s0,s1]=cur;const S=SC[name];const lt=t-s0,d=s1-s0;
+  document.querySelectorAll('.scene').forEach(e=>e.style.display='none');$(S.el).style.display='block';
+  S.draw(lt,t,d);
+  let [a,b,ox,oy]=S.cam;const zp=S.zoomAt!=null?ease((lt-d*S.zoomAt)/(d*0.4)):ease(lt/d);
+  const punch=0.05*Math.exp(-lt/0.12)*(s0>0?1:0);
+  const sc=a+(b-a)*zp+punch;const c=$('cam');c.style.transformOrigin=`${ox}px ${oy}px`;c.style.transform=`scale(${sc})`;
+  $('flash').style.opacity=s0>0?0.18*Math.exp(-lt/0.05):0;
+  const hk=$('hook');hk.style.display=t<cfg.hookEnd?'block':'none';
+  const cp=cfg.caps.find(c=>t>=c[1]&&t<c[2]);const ce=$('capT');
+  if(cp&&t>=cfg.hookEnd){if(ce.dataset.h!==cp[0]){ce.dataset.h=cp[0];ce.innerHTML=cp[0];ce.parentNode.style.display='flex';let fs=92;ce.style.fontSize=fs+'px';while((ce.offsetHeight>fs*1.05*2+8||ce.offsetWidth>960)&&fs>56){fs-=2;ce.style.fontSize=fs+'px'}}const k=t-cp[1];const s=0.82+0.18*out(k/0.12)+0.03*Math.sin(clamp(k/0.2)*Math.PI);ce.style.transform=`scale(${s})`;ce.style.opacity=clamp(k/0.06);ce.parentNode.style.display='flex'}else ce.parentNode.style.display='none';
+  const stk=$('stk');const on=cfg.stk.some(r=>t>=r[0]&&t<r[1]);stk.style.display=on?'block':'none';
+  $('cap').style.top=on?'1170px':'1300px';
+};
+window.fit=function(){$('hook').style.display='block';['h1','h2'].forEach(id=>{const e=$(id);let fs=104;e.style.fontSize=fs+'px';while(e.offsetWidth>990&&fs>60){fs-=2;e.style.fontSize=fs+'px'}})};
+</script></body></html>

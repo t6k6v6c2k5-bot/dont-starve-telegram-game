@@ -1,0 +1,72 @@
+<b>🔦 Свет отключили? 8 проектов, с которыми Claude помогает пережить блэкаут</b>
+
+<b>Что получится</b>
+Claude Code заранее знает график твоей очереди, кубик на столе показывает, когда дадут свет, Claude отвечает про заряд батареи инвертора, солнце на завтра и Starlink, пишет по LoRa-радио, а без интернета работа продолжается на локальной модели.
+
+<b>Сложность · время · цена</b>
+Средне · 10–40 минут на проект · код бесплатный.
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. svitlo-guard (график отключений)</b>
+Нужен Claude Code 2.1.293+. В Claude Code:
+<pre>/plugin install svitlo --marketplace kirilpolishchukdev-art/svitlo-guard</pre>
+Затем <code>/svitlo:setup</code>: область, населённый пункт, очередь (например 3.1).
+
+<b>2. Claude Cube (кубик GeekMagic SmallTV-Ultra)</b>
+Только модель SmallTV-Ultra. На стоковой странице обновления загрузи <code>claude-cube-loader.bin.gz</code>, потом на <code>http://IP-кубика/update</code> — <code>claude-cube.bin.gz</code> (из папки release). Wi-Fi: сеть ClaudeCube → <code>http://192.168.4.1</code>. Хуки (Mac):
+<pre>tools/install_mac.sh claudecube.local</pre>
+Для графиков нужен релей: <code>cd relay && npx wrangler deploy</code>, адрес — в панели, раздел Region.
+
+<b>3. deyecloud-skills (инвертор Deye)</b>
+Получи AppId и AppSecret на developer.deyecloud.com/app. Подключи MCP-сервер:
+<code>https://developer.deyecloud.com/openmcp/mcp</code>
+<pre>git clone https://github.com/DeyeCloudDevelopers/deyecloud-skills.git</pre>
+Папки скиллов положи в <code>~/.claude/skills/</code>.
+
+<b>4. growatt-mcp-server (инвертор Growatt)</b>
+Токен: приложение ShinePhone → профиль → API Token (включи Use Status).
+<pre>claude mcp add growatt -e GROWATT_TOKEN=токен \
+  -e GROWATT_READ_ONLY=1 \
+  -- uvx --from git+https://github.com/ratoshniuk/growatt-mcp-server growatt-mcp</pre>
+
+<b>5. weather-mcp (солнце на завтра)</b>
+Node.js 22.7+, без ключей:
+<pre>claude mcp add weather -- npx -y @dangahagan/weather-mcp@latest</pre>
+
+<b>6. starlink-blade-mcp (тарелка Starlink)</b>
+Компьютер в сети Starlink:
+<pre>claude mcp add starlink -- uvx starlink-blade-mcp</pre>
+Перезагрузка тарелки выключена, пока не задан <code>STARLINK_WRITE_ENABLED=true</code>.
+
+<b>7. meshcore-mcp (радио без вышек)</b>
+Нужен LoRa-узел MeshCore с прошивкой companion:
+<pre>claude mcp add meshcore --env MESHCORE_HOST=IP-узла \
+  -- npx -y @dpup/meshcore-mcp</pre>
+Каждую отправку Claude Code спрашивает у тебя.
+
+<b>8. claude-code-local (без интернета)</b>
+Ставь заранее, пока есть сеть — модель скачивается:
+<pre>curl -fsSL https://raw.githubusercontent.com/nicedreamzapp/claude-code-local/main/install.sh | bash</pre>
+Windows (PowerShell):
+<pre>irm https://raw.githubusercontent.com/nicedreamzapp/claude-code-local/main/install.ps1 | iex</pre>
+Пропал интернет: в Claude Code <code>exit</code>, затем <code>keep going</code>.
+
+<b>Проверка</b>
+<code>claude mcp list</code> → у сервера ✓ Connected.
+
+<b>Если не работает</b>
+1. Сервер не виден → перезапусти Claude Code.
+2. <code>uvx</code>/<code>npx</code> не найдены → вернись к Шагу 0.
+3. Нет данных инвертора → проверь токен и дата-центр.
+
+<b>Честно об ограничениях</b>
+• Сам Claude работает только через интернет (мобильный или Starlink).
+• №8 — локальная модель Qwen/Gemma, слабее Claude; нужно 8–16 ГБ памяти.
+• Аварийные отключения вне графика не предсказать.
+• Прошивка кубика — на свой риск.
+• Токен Growatt даёт полный доступ — держи в секрете.
+• Проекты молодые, бывают ошибки.
+
+<b>Ссылки</b>
+<a href="https://github.com/kirilpolishchukdev-art/svitlo-guard">svitlo-guard</a> · <a href="https://github.com/defydef1/claude-cube-smalltv-ultra">claude-cube</a> · <a href="https://github.com/DeyeCloudDevelopers/deyecloud-skills">deyecloud-skills</a> · <a href="https://github.com/ratoshniuk/growatt-mcp-server">growatt-mcp-server</a> · <a href="https://github.com/weather-mcp/weather-mcp">weather-mcp</a> · <a href="https://github.com/piersdd/starlink-blade-mcp">starlink-blade-mcp</a> · <a href="https://github.com/dpup/meshcore-mcp">meshcore-mcp</a> · <a href="https://github.com/nicedreamzapp/claude-code-local">claude-code-local</a>

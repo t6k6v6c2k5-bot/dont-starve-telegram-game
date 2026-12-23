@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<style>
+:root{--bg:#F3F4EE;--ink:#14161A;--mut:#6B7068;--line:#E1E3DA;--card:#FFFFFF;--lime:#C6F432;--lime2:#A9DB12;--yel:#FFE14D;--dark:#14161A;--cl:#D97757;--out:#E3F8C6}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--bg);font-family:Inter,sans-serif;color:var(--ink)}
+#bg{position:absolute;inset:0;background:radial-gradient(900px 700px at 85% 8%,#E9F8B8 0%,transparent 60%),radial-gradient(900px 800px at 0% 100%,#FFF4C9 0%,transparent 55%),var(--bg)}
+#bg:after{content:"";position:absolute;inset:0;background-image:radial-gradient(#14161A14 2px,transparent 2.5px);background-size:44px 44px}
+#cam{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 900px}
+.scene{position:absolute;inset:0;display:none}
+.win{position:absolute;background:var(--card);border:3px solid var(--ink);border-radius:34px;box-shadow:0 14px 0 var(--ink),0 40px 90px #14161A22;overflow:hidden}
+.bar{height:72px;background:#FAFAF6;border-bottom:3px solid var(--ink);display:flex;align-items:center;padding:0 26px;gap:12px}
+.dot{width:20px;height:20px;border-radius:50%;border:2.5px solid var(--ink)}
+.url{flex:1;margin-left:16px;height:44px;border-radius:22px;background:#EEF0E8;display:flex;align-items:center;padding:0 22px;font:600 25px "JetBrains Mono";color:#3B3F3A;white-space:nowrap;overflow:hidden}
+.hl{background:linear-gradient(var(--lime),var(--lime)) no-repeat 0 62%/var(--w,100%) 78%;padding:0 10px;border-radius:10px}
+.head{position:absolute;left:60px;right:60px;top:140px;display:flex;align-items:center;gap:22px}
+.chipL{background:var(--lime);border:3px solid var(--ink);border-radius:999px;padding:10px 26px;font:800 40px Inter;white-space:nowrap}
+.headT{font:800 54px/1.05 "Inter Display";letter-spacing:-1px;white-space:nowrap}
+.mono{font-family:"JetBrains Mono",monospace}
+.cur{display:inline-block;width:13px;height:28px;background:#D9DED3;vertical-align:-5px}
+/* the fictional barber site (used in hook + result preview) */
+.site{position:absolute;left:0;right:0;top:0;background:#FBF8F1;font-family:Inter}
+.site .hero{background:#1B1C1F;color:#fff;padding:54px 40px 46px;position:relative;overflow:hidden}
+.site .hero:after{content:"";position:absolute;right:-60px;top:-40px;width:260px;height:260px;border-radius:50%;background:repeating-linear-gradient(45deg,#C6F43233 0 18px,transparent 18px 36px)}
+.site .logo{display:inline-flex;align-items:center;gap:14px;font:900 30px Inter;letter-spacing:2px}
+.site .logo i{width:54px;height:54px;border-radius:50%;background:var(--lime);border:3px solid #fff;display:flex;align-items:center;justify-content:center;font:normal 900 30px Inter;color:#14161A}
+.site h2{font:900 86px/0.95 "Inter Display";letter-spacing:-3px;margin-top:34px}
+.site .sub{font:600 28px/1.3 Inter;color:#C9CCC3;margin-top:14px}
+.site .btn{display:inline-block;margin-top:30px;background:var(--lime);color:#14161A;font:800 30px Inter;padding:18px 30px;border-radius:999px;border:3px solid #fff}
+.site .sec{padding:34px 40px 10px}
+.site .sec h3{font:900 40px "Inter Display";letter-spacing:-1px;margin-bottom:16px}
+.site .pr{display:flex;justify-content:space-between;align-items:baseline;font:700 32px Inter;padding:16px 0;border-bottom:2.5px dashed #14161A33}
+.site .pr b{font:900 34px Inter}
+.site .info{display:flex;gap:16px;padding:20px 40px 40px}
+.site .info div{flex:1;border:3px solid #14161A;border-radius:22px;padding:18px 20px;font:700 25px/1.3 Inter;background:#fff}
+.site .info div span{display:block;font:600 21px Inter;color:#6B7068}
+/* hook */
+#h1{position:absolute;left:0;right:0;top:96px;text-align:center}
+#h1 div{width:max-content;margin:0 auto;white-space:nowrap;font:900 118px/1.04 "Inter Display";letter-spacing:-4px}
+#phone{position:absolute;left:190px;top:395px;width:700px;height:885px;border:5px solid var(--ink);border-radius:64px;background:var(--ink);box-shadow:0 16px 0 #14161A,0 40px 90px #14161A33;padding:16px;}
+#scr{position:relative;width:100%;height:100%;border-radius:50px;overflow:hidden;background:#FBF8F1}
+.addr{position:absolute;left:0;right:0;top:0;height:104px;background:#fff;border-bottom:2.5px solid #14161A22;display:flex;align-items:flex-end;justify-content:center;padding-bottom:14px;z-index:3}
+.addr span{background:#EEF0E8;border-radius:999px;padding:8px 26px;font:700 27px "JetBrains Mono";white-space:nowrap}
+#scroll{position:absolute;left:0;right:0;top:104px;bottom:0;overflow:hidden}
+#scroll .site{top:0}
+#zero{position:absolute;left:640px;top:1090px;transform:rotate(-8deg);border:7px solid var(--ink);border-radius:18px;padding:12px 28px;background:var(--lime);font:900 64px/1 "Inter Display";white-space:nowrap;box-shadow:0 10px 0 var(--ink);display:none}
+#zero small{display:block;font:800 28px Inter;margin-top:6px;text-align:center}
+/* describe: Claude chat */
+.clh{display:flex;align-items:center;gap:16px;padding:20px 30px;border-bottom:3px solid var(--ink);background:#FAFAF6}
+.clv{width:64px;height:64px;border-radius:50%;background:var(--cl);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;color:#fff;font:900 40px Inter}
+.clh b{font:800 34px Inter}
+.ub{margin:34px 30px 0 auto;max-width:800px;background:#F1EEE6;border:3px solid var(--ink);border-radius:30px 30px 8px 30px;padding:22px 28px;font:600 33px/1.38 Inter;min-height:120px}
+.chips{display:flex;gap:16px;padding:28px 30px 0;justify-content:flex-end}
+.chip{border:3px solid var(--ink);border-radius:999px;padding:10px 24px;font:800 32px Inter;background:#fff;box-shadow:0 6px 0 var(--ink);opacity:0}
+.chip.on{background:var(--lime)}
+.ab{margin:30px 30px 0;display:flex;gap:18px;align-items:flex-start}
+.ab .t{font:600 30px/1.38 Inter;color:#3E423C;padding-top:10px}
+.inpC{position:absolute;left:30px;right:30px;bottom:28px;height:92px;border:3px solid var(--ink);border-radius:30px;display:flex;align-items:center;padding:0 26px;font:600 28px Inter;color:#9AA096;justify-content:space-between}
+.inpC i{width:60px;height:60px;border-radius:18px;background:var(--cl);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;color:#fff;font:normal 900 32px Inter}
+/* result */
+#code{position:absolute;left:30px;right:30px;top:100px;height:300px;background:#14161A;border-radius:20px;padding:18px 22px;font:600 24px/36px "JetBrains Mono";color:#D9DED3;white-space:pre;overflow:hidden}
+#code .k{color:#F4A97F}#code .s{color:var(--lime)}#code .m{color:#8D9388}
+#prev{position:absolute;left:30px;right:30px;top:425px;height:365px;border:3px solid var(--ink);border-radius:22px;overflow:hidden;background:#FBF8F1}
+#prev .site{transform:scale(.86);transform-origin:0 0;width:116.3%}
+#file{position:absolute;left:80px;top:1140px;display:flex;align-items:center;gap:20px;background:#fff;border:4px solid var(--ink);border-radius:26px;box-shadow:0 10px 0 var(--ink);padding:18px 26px}
+#file .ic{width:70px;height:84px;border:3.5px solid var(--ink);border-radius:10px;background:#FFF4C9;display:flex;align-items:flex-end;justify-content:center;font:900 18px "JetBrains Mono";padding-bottom:10px}
+#file b{display:block;font:800 38px "JetBrains Mono"}
+#file span{display:block;font:600 24px Inter;color:var(--mut)}
+#file .dl{width:66px;height:66px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 36px Inter;margin-left:10px}
+#free{position:absolute;left:650px;top:1135px;transform:rotate(7deg);border:7px solid var(--ink);border-radius:18px;padding:12px 26px;background:var(--yel);font:900 50px/1 "Inter Display";white-space:nowrap;box-shadow:0 10px 0 var(--ink);display:none}
+#free small{display:block;font:800 26px Inter;margin-top:6px;text-align:center}
+/* publish */
+.gh{padding:26px 34px 10px;font:700 36px Inter;display:flex;align-items:center;gap:14px}
+.gh .pub{font:700 22px Inter;border:2.5px solid var(--ink);border-radius:999px;padding:4px 14px}
+.stp{position:relative;margin:22px 34px 0;border:3px solid var(--ink);border-radius:26px;background:#fff;box-shadow:0 8px 0 var(--ink);padding:20px 24px;display:flex;align-items:center;gap:20px}
+.stp .num{width:68px;height:68px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);font:900 36px "Inter Display";display:flex;align-items:center;justify-content:center;flex:none}
+.stp b{display:block;font:800 36px/1.15 Inter;white-space:nowrap}
+.stp span{display:block;font:600 25px Inter;color:var(--mut);margin-top:6px}
+.stp .ok{margin-left:auto;width:56px;height:56px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 30px Inter;flex:none}
+.btnG{display:inline-block;background:#2DA44E;color:#fff;font:800 26px Inter;padding:4px 16px;border-radius:10px;border:2.5px solid var(--ink);vertical-align:3px}
+#live{position:absolute;left:70px;right:70px;top:1010px;background:var(--lime);border:5px solid var(--ink);border-radius:999px;box-shadow:0 12px 0 var(--ink);padding:22px 30px;display:flex;align-items:center;justify-content:center;gap:16px;font:900 46px "JetBrains Mono";white-space:nowrap;opacity:0}
+#live i{font:normal 900 40px Inter;width:62px;height:62px;border-radius:50%;background:#fff;border:3px solid var(--ink);display:flex;align-items:center;justify-content:center}
+/* honest */
+.hc{position:absolute;left:60px;right:60px;display:flex;gap:26px;align-items:flex-start;border:3px solid var(--ink);border-radius:28px;background:#fff;box-shadow:0 10px 0 var(--ink);padding:30px 32px}
+.hc .ic{font-size:64px;line-height:1;flex:none;width:80px;text-align:center}
+.hc b{display:block;font:800 48px/1.1 "Inter Display";letter-spacing:-.5px}
+.hc span{display:block;font:600 33px/1.3 Inter;color:#3E423C;margin-top:10px}
+.tag{position:absolute;right:26px;top:-24px;font:900 28px Inter;padding:6px 18px;border-radius:999px;border:3px solid var(--ink);background:var(--yel)}
+/* cta */
+#ctaT{position:absolute;left:0;right:0;top:170px;text-align:center}
+#ctaT div{font:900 120px/1.05 "Inter Display";letter-spacing:-3px;white-space:nowrap}
+.cmt{position:absolute;left:60px;right:60px;border:3px solid var(--ink);border-radius:30px;background:#fff;box-shadow:0 10px 0 var(--ink);padding:26px 30px}
+.cav{width:84px;height:84px;border-radius:50%;border:3px solid var(--ink);overflow:hidden;flex:none;background:#FFE0CC}
+.inp{flex:1;height:84px;border:3px solid var(--ink);border-radius:42px;display:flex;align-items:center;padding:0 30px;font:900 48px Inter;letter-spacing:2px}
+.snd{width:84px;height:84px;border-radius:50%;background:var(--lime);border:3px solid var(--ink);display:flex;align-items:center;justify-content:center;font:900 40px Inter;flex:none}
+.dm{position:absolute;left:150px;right:60px;border:3px solid var(--ink);border-radius:30px 30px 8px 30px;background:var(--lime);box-shadow:0 10px 0 var(--ink);padding:24px 30px;font:700 38px/1.3 Inter}
+.dm small{display:block;font:700 26px Inter;color:#3B4A0A;margin-bottom:6px}
+/* overlays */
+#cap{position:absolute;left:50px;right:50px;top:1330px;height:220px;display:flex;align-items:center;justify-content:center}
+#capB{background:#fff;border:3px solid var(--ink);border-radius:34px;box-shadow:0 10px 0 var(--ink);padding:14px 26px;text-align:center;max-width:980px}
+#capT{font:900 76px/1.12 "Inter Display";letter-spacing:-1px;display:inline-block}
+#capT i{font-style:normal;display:inline-block;padding:0 10px;border-radius:16px;margin:2px 0}
+#capT i.c{background:var(--lime)}
+#capT i.f{color:#B4B8AE}
+#stk{position:absolute;left:50%;top:1580px;transform:translateX(-50%) rotate(-2.5deg);background:var(--yel);color:var(--ink);font:800 44px/1.1 Inter;padding:22px 34px;border-radius:22px;border:4px solid var(--ink);box-shadow:0 10px 0 var(--ink);white-space:nowrap;display:none}
+#stk b{font-weight:900;background:var(--lime);padding:0 10px;border-radius:10px}
+</style></head><body>
+<template id="siteT">
+ <div class="site">
+  <div class="hero"><div class="logo"><i>✂</i>BARBER MAX</div>
+   <h2>Барбер<br>Макс</h2><div class="sub">Чоловічі стрижки · Львів</div>
+   <div class="btn">Записатися в Telegram →</div></div>
+  <div class="sec"><h3>Ціни</h3>
+   <div class="pr">Стрижка <b>400 ₴</b></div>
+   <div class="pr">Борода <b>250 ₴</b></div>
+   <div class="pr">Стрижка + борода <b>600 ₴</b></div></div>
+  <div class="info"><div><span>Графік</span>Пн–Сб<br>10:00–20:00</div><div><span>Телефон</span>+380 00 000 00 00</div></div>
+ </div>
+</template>
+<div id="bg"></div>
+<div id="cam">
+ <!-- HOOK: finished one-page site on a phone -->
+ <div class="scene" id="s-hook">
+  <div id="h1"><div id="h1a">Сайт для <span class="hl" id="hAg">твоего дела</span></div><div id="h1b">за вечер и 0 ₴</div></div>
+  <div id="phone"><div id="scr">
+   <div class="addr"><span>🔒 <span id="hurl">barbermax.github.io</span></span></div>
+   <div id="scroll"></div>
+  </div></div>
+  <div id="zero">0 ₴<small>хостинг</small></div>
+ </div>
+ <!-- DESCRIBE: chat with Claude -->
+ <div class="scene" id="s-desc">
+  <div class="head"><span class="chipL">Шаг 1</span><span class="headT">Опиши словами</span></div>
+  <div class="win" style="left:60px;top:280px;width:960px;height:660px">
+   <div class="clh"><div class="clv">✳</div><b>Claude</b></div>
+   <div class="ub" id="ub"></div>
+   <div class="chips"><span class="chip" id="c0">✂ услуги</span><span class="chip" id="c1">₴ цены</span><span class="chip" id="c2">☎ телефон</span></div>
+   <div class="ab" id="ab"><div class="clv" style="width:56px;height:56px;font-size:32px;flex:none">✳</div><div class="t">Делаю одностраничный сайт…</div></div>
+   <div class="inpC">Ответить…<i>↑</i></div>
+  </div>
+ </div>
+ <!-- RESULT: code + preview + file -->
+ <div class="scene" id="s-res">
+  <div class="head"><span class="chipL">Шаг 2</span><span class="headT">Готовый сайт</span></div>
+  <div class="win" style="left:60px;top:280px;width:960px;height:820px">
+   <div class="bar"><span class="dot" style="background:#FF6B5E"></span><span class="dot" style="background:#FFC93C"></span><span class="dot" style="background:var(--lime)"></span><span class="url">claude.ai</span></div>
+   <div id="code"></div>
+   <div id="prev"></div>
+  </div>
+  <div id="file"><div class="ic">HTML</div><div><b>index.html</b><span>один файл · скачать</span></div><div class="dl">↓</div></div>
+  <div id="free">FREE ✓<small>бесплатный план</small></div>
+ </div>
+ <!-- PUBLISH: GitHub Pages -->
+ <div class="scene" id="s-pub">
+  <div class="head"><span class="chipL">Шаг 3</span><span class="headT">GitHub Pages</span></div>
+  <div class="win" style="left:60px;top:280px;width:960px;height:700px">
+   <div class="bar"><span class="dot" style="background:#FF6B5E"></span><span class="dot" style="background:#FFC93C"></span><span class="dot" style="background:var(--lime)"></span><span class="url">github.com/barbermax/barbermax.github.io</span></div>
+   <div class="gh">barbermax / barbermax.github.io<span class="pub">Public</span></div>
+   <div class="stp" id="p0"><span class="num">1</span><div><b>Add file → Upload files</b><span class="mono">index.html</span></div><span class="ok">✓</span></div>
+   <div class="stp" id="p1"><span class="num">2</span><div><b>Settings → Pages</b><span>бесплатно для публичного репозитория</span></div><span class="ok">✓</span></div>
+   <div class="stp" id="p2"><span class="num">3</span><div><b>Deploy from a branch</b><span>main · /(root) · <span class="btnG">Save</span></span></div><span class="ok">✓</span></div>
+  </div>
+  <div id="live"><i>✓</i>barbermax.github.io</div>
+ </div>
+ <!-- HONEST -->
+ <div class="scene" id="s-honest">
+  <div class="head"><span class="headT" style="font-size:96px;letter-spacing:-3px"><span class="hl">Честно</span></span></div>
+  <div class="hc" id="hc1" style="top:330px"><div class="ic">🛒</div><div><b>Магазин с оплатой</b><span>нужен другой хостинг: GitHub Pages не для онлайн-продаж</span></div><span class="tag">мало</span></div>
+  <div class="hc" id="hc2" style="top:600px"><div class="ic">🌐</div><div><b>Свой домен — платно</b><span>.com около $11 в год, по желанию</span></div></div>
+  <div class="hc" id="hc3" style="top:850px"><div class="ic">✅</div><div><b>Сайт-визитка — 0 ₴</b><span>Claude Free + GitHub Pages, у бесплатного плана есть лимиты</span></div></div>
+ </div>
+ <!-- CTA -->
+ <div class="scene" id="s-cta">
+  <div id="ctaT"><div>Напиши</div><div><span class="hl">«КЛОД»</span></div></div>
+  <div class="cmt" id="cmt" style="top:500px"><div style="font:700 28px Inter;color:var(--mut);margin-bottom:18px">Комментарии</div><div style="display:flex;gap:20px;align-items:center"><div class="cav"><svg viewBox="0 0 100 100" width="84" height="84"><rect width="100" height="100" fill="#FFE0CC"/><path d="M14 104 Q16 72 50 70 Q84 72 86 104Z" fill="#4C7DFF"/><rect x="44" y="58" width="12" height="14" fill="#E9B993"/><circle cx="50" cy="45" r="20" fill="#E9B993"/><path d="M29 44 Q30 22 50 21 Q70 22 71 44 Q66 32 50 31 Q34 32 29 44Z" fill="#5A3A22"/><circle cx="43" cy="46" r="2.6" fill="#14161A"/><circle cx="57" cy="46" r="2.6" fill="#14161A"/><path d="M44 54 Q50 59.5 56 54" fill="none" stroke="#14161A" stroke-width="2.4" stroke-linecap="round"/></svg></div><div class="inp" id="inp"></div><div class="snd">↑</div></div></div>
+  <div class="dm" id="dm" style="top:820px"><small>Директ · @ya.promptik</small>📎 Пример запроса для Claude<br>📖 Инструкция: GitHub Pages по шагам</div>
+ </div>
+</div>
+<div id="cap"><div id="capB"><span id="capT"></span></div></div>
+<div id="stk">🎁 Инструкция бесплатно — пиши <b>КЛОД</b></div>
+<script>
+const $=id=>document.getElementById(id);
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const out=x=>1-Math.pow(1-clamp(x),3);
+const back=x=>{x=clamp(x);const c=1.7;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+window.init=function(){const t=$('siteT').innerHTML;$('scroll').innerHTML=t;$('prev').innerHTML=t;};
+window.fit=function(){$('s-hook').style.display='block';['h1a','h1b'].forEach(id=>{const e=$(id);let fs=118;e.style.fontSize=fs+'px';while(e.offsetWidth>980&&fs>70){fs-=2;e.style.fontSize=fs+'px'}});$('s-hook').style.display='none'};
+const REQ='Я барбер Макс, Львов. Стрижка 400 ₴, борода 250 ₴, запись через Telegram, телефон… Сделай сайт-визитку.';
+const CODE=[['<span class="m">&lt;!doctype html&gt;</span>',47],['<span class="k">&lt;h1&gt;</span>Барбер Макс<span class="k">&lt;/h1&gt;</span>',38],['<span class="k">&lt;p&gt;</span>Чоловічі стрижки · Львів',30],['<span class="k">&lt;a</span> <span class="s">class="btn"</span><span class="k">&gt;</span>Записатися',32],['<span class="k">&lt;li&gt;</span>Стрижка <span class="s">400 ₴</span>',22],['<span class="k">&lt;li&gt;</span>Борода <span class="s">250 ₴</span>',21],['<span class="k">&lt;style&gt;</span> .hero{background:#1B1C1F}',38]];
+const SC={
+ hook:{el:'s-hook',cam:[1.0,1.03,540,700],draw:(lt,t,d)=>{
+   $('hAg').style.setProperty('--w',(30+70*out(t/0.45))+'%');
+   // site scrolls from frame 0
+   const s=$('scroll').firstElementChild;s.style.transform=`translateY(${-230*ease(t/Math.max(1.5,d-0.2))}px)`;
+   const ph=back(t/0.3);$('phone').style.transform=`rotate(${-1.2+0.6*Math.sin(t*1.6)}deg) scale(${0.9+0.1*ph})`;
+   const sa=1.25,sp=(t-sa)/0.22,z=$('zero');
+   if(t>=sa){z.style.display='block';z.style.transform=`rotate(-8deg) scale(${1+1.4*(1-out(sp))})`;z.style.opacity=clamp(sp*2)}else z.style.display='none';
+ }},
+ desc:{el:'s-desc',cam:[1.0,1.04,540,700],draw:(lt,t,d,M)=>{
+   const tEnd=M.c0!=null?M.c0+0.6:d*0.6;$('ub').innerHTML=REQ.slice(0,Math.round(REQ.length*clamp((lt+0.15)/tEnd)))+(lt<tEnd?'<span class="cur" style="background:#14161A;width:4px"></span>':'');
+   [M.c0,M.c1,M.c2].forEach((a,i)=>{a=a!=null?a:d*(0.4+0.15*i);const e=$('c'+i);const k=lt-a;const p=back(k/0.25);e.style.opacity=k>=0?1:0;e.style.transform=`scale(${k>=0?0.6+0.4*p:0.6})`;e.className='chip'+(k>=0?' on':'')});
+   const ab=$('ab');const ak=lt-(d-0.9);ab.style.opacity=clamp(ak/0.2);
+ }},
+ res:{el:'s-res',cam:[1.0,1.04,540,760],draw:(lt,t,d,M)=>{
+   const tot=CODE.reduce((s,c)=>s+c[1],0);let ch=clamp(lt/(d*0.7))*tot;let h='';
+   CODE.forEach(([html,n],i)=>{if(ch<=0)return;h+=(ch<n?html.replace(/<[^>]*>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').slice(0,Math.round(ch)).replace(/</g,'&lt;'):html)+'\n';ch-=n});
+   $('code').innerHTML=h;
+   const pv=$('prev').firstElementChild;const pp=out(lt/0.6);pv.style.opacity=0.3+0.7*pp;pv.style.clipPath=`inset(0 0 ${100-100*clamp(lt/(d*0.75))}% 0)`;
+   const f=$('file');const fp=back((lt-0.35)/0.3);f.style.opacity=clamp((lt-0.35)/0.1);f.style.transform=`translateY(${60*(1-fp)}px)`;
+   const fa=M.free!=null?M.free:d*0.6,sp=(lt-fa)/0.22,z=$('free');
+   if(lt>=fa){z.style.display='block';z.style.transform=`rotate(7deg) scale(${1+1.4*(1-out(sp))})`;z.style.opacity=clamp(sp*2)}else z.style.display='none';
+ }},
+ pub:{el:'s-pub',cam:[1.0,1.04,540,700],draw:(lt,t,d,M)=>{
+   const a=[0,M.s1!=null?M.s1:d*0.3,M.s2!=null?M.s2:d*0.5];
+   a.forEach((x,i)=>{const e=$('p'+i);const k=lt-x;const vis=k>=0;e.style.opacity=vis?1:0.3;e.style.background=vis&&(i==2||lt<a[i+1])?'#F7FFDC':'#fff';
+     e.style.transform=vis?`scale(${1+0.04*Math.exp(-k/0.12)})`:'scale(0.98)';e.querySelector('.ok').style.opacity=(i<2?lt>=a[i+1]:lt>=(M.live!=null?M.live:d*0.75))?1:0});
+   const la=M.live!=null?M.live:d*0.75;const lp=back((lt-la)/0.3);const L=$('live');L.style.opacity=clamp((lt-la)/0.1);L.style.transform=`scale(${0.5+0.5*lp}) rotate(${-2*lp}deg)`;
+ }},
+ honest:{el:'s-honest',cam:[1.0,1.03,540,700],draw:(lt,t,d,M)=>{
+   const h2=M.h2!=null?M.h2:d*0.55;
+   [['hc1',0.05],['hc2',h2],['hc3',Math.min(d-0.35,h2+0.5)]].forEach(([id,a])=>{const e=$(id);const p=out((lt-a)/0.22);e.style.opacity=p;e.style.transform=`translateY(${60*(1-p)}px) rotate(${id==='hc1'?-1:id==='hc2'?0.8:-0.5}deg)`});
+ }},
+ cta:{el:'s-cta',cam:[1.03,1.0,540,800],draw:(lt,t,d)=>{
+   const w='КЛОД';const tp=clamp((lt-0.2)/0.5);$('inp').innerHTML=w.slice(0,Math.round(w.length*tp))+(tp<1||Math.floor(t*3)%2?'<span class="cur" style="background:#14161A;width:5px;height:50px;vertical-align:-8px;margin-left:4px"></span>':'');
+   const dp=back((lt-0.9)/0.35);const dm=$('dm');dm.style.opacity=clamp((lt-0.9)/0.15);dm.style.transform=`scale(${0.6+0.4*dp})`;dm.style.transformOrigin='100% 100%';
+   const pulse=1+0.04*Math.sin(t*6);$('ctaT').style.transform=`scale(${pulse})`;
+ }},
+};
+window.render=function(t,cfg){
+  const cur=cfg.scenes.find(s=>t>=s[1]&&t<s[2])||cfg.scenes[cfg.scenes.length-1];
+  const [name,s0,s1]=cur;const S=SC[name];const lt=t-s0,d=s1-s0;
+  document.querySelectorAll('.scene').forEach(e=>e.style.display='none');$(S.el).style.display='block';
+  S.draw(lt,t,d,(cfg.marks&&cfg.marks[name])||{});
+  const [a,b,ox,oy]=S.cam;const zp=ease(lt/d);
+  const punch=0.045*Math.exp(-lt/0.12)*(s0>0?1:0);
+  const c=$('cam');c.style.transformOrigin=`${ox}px ${oy}px`;c.style.transform=`scale(${a+(b-a)*zp+punch})`;
+  const cp=cfg.caps.find(c=>t>=c.a&&t<c.b);const ce=$('capT'),cb=$('cap');
+  if(cp&&t>=cfg.hookEnd){
+    const key=cp.w.map(w=>w[0]).join(' ');
+    if(ce.dataset.h!==key){ce.dataset.h=key;ce.innerHTML=cp.w.map((w,i)=>`<i id="cw${i}">${w[0]}</i>`).join(' ');let fs=76;ce.style.fontSize=fs+'px';while(ce.offsetHeight>fs*1.12*2+16&&fs>50){fs-=2;ce.style.fontSize=fs+'px'}}
+    let ci=-1;cp.w.forEach((w,i)=>{if(t>=w[1])ci=i});
+    cp.w.forEach((w,i)=>{const e=$('cw'+i);e.className=i===ci?'c':(i>ci?'f':'')});
+    const k=t-cp.a;cb.style.display='flex';$('capB').style.transform=`scale(${0.9+0.1*out(k/0.12)})`;cb.style.opacity=clamp(k/0.06);
+  }else cb.style.display='none';
+  const stk=$('stk');stk.style.display=cfg.stk.some(r=>t>=r[0]&&t<r[1])?'block':'none';
+  stk.style.top=(name==='hook'?1310:1150)+'px';cb.style.top=(name==='cta'?1290:1330)+'px';
+};
+</script></body></html>

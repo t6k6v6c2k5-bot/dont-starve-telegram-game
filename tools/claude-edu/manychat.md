@@ -258,3 +258,139 @@ Claude Desktop: Настройки → Developer → Edit Config:
 Честно: проект маленький, а каждый ход Claude тратит лимит сообщений.
 Пошагово для новичков: https://telegra.ph/6-nastolnyh-igr-protiv-Claude--besplatno-12-02
 Все инструкции: t.me/ya_promptik
+
+## ep29 — шпаргалка «Свет отключили? Claude поможет пережить блэкаут» (Директ, ≤1000 симв.)
+Привет! Держи 8 проектов на блэкаут с Claude 👇
+1. График отключений в Claude Code: github.com/kirilpolishchukdev-art/svitlo-guard
+2. Кубик с графиком света: github.com/defydef1/claude-cube-smalltv-ultra
+3. Инвертор Deye: github.com/DeyeCloudDevelopers/deyecloud-skills
+4. Инвертор Growatt: github.com/ratoshniuk/growatt-mcp-server
+5. Солнце на завтра: github.com/weather-mcp/weather-mcp
+6. Тарелка Starlink: github.com/piersdd/starlink-blade-mcp
+7. Радио без вышек: github.com/dpup/meshcore-mcp
+8. Без интернета: github.com/nicedreamzapp/claude-code-local
+Сам Claude работает через интернет (мобильный или Starlink); №8 — локальная модель, ставь её заранее.
+Пошагово для новичков: https://telegra.ph/Svet-otklyuchili-8-proektov-s-kotorymi-Claude-pomogaet-perezhit-blehkaut-12-03
+Все инструкции: t.me/ya_promptik
+
+## ep30 — шпаргалка «Делаешь контент? Claude станет твоей студией» (Директ, ≤1000 симв.)
+Привет! Держи 8 бесплатных инструментов для контента с Claude 👇
+1. Монтаж видео: github.com/browser-use/video-use
+2. Ролики с титрами: github.com/heygen-com/hyperframes
+3. Мультик-шортсы: github.com/mromidev/claude-animated-shorts
+4. Озвучка и песни: github.com/leemysw/yovoice
+5. Музыка в браузере: github.com/williamzujkowski/live-coding-music-mcp
+6. Игры в Godot: github.com/Coding-Solo/godot-mcp
+7. Дизайн макетов: github.com/ZSeven-W/openpencil
+8. Схемы «от руки»: github.com/yctimlin/mcp_excalidraw
+Нужен компьютер и Claude Code; для монтажа — ключ ElevenLabs.
+Пошагово для новичков: https://telegra.ph/Delaesh-kontent-8-besplatnyh-instrumentov-s-kotorymi-Claude-stanovitsya-tvoej-studiej-12-03
+Все инструкции: t.me/ya_promptik
+
+## ep31 — шпаргалка «Паяешь или собираешь электронику? Claude на рабочем столе» (Директ, ≤1000 симв.)
+Привет! Держи 8 open-source проектов для электроники с Claude 👇
+1. ESP32 на стенде: github.com/SensorsIot/Embedded-AI-Harness
+2. Прошивка STM32: github.com/zhinkgit/embeddedskills
+3. Отладка зависаний: github.com/Adancurusul/embedded-debugger-mcp
+4. Общий UART-терминал: github.com/akira-init1/ChannelTerm
+5. Симулятор платы: github.com/w1ne/labwired-core
+6. Схема кодом → KiCad: github.com/circuit-synth/circuit-synth
+7. Проверка платы: github.com/aklofas/kicad-happy
+8. Настройка 3D-печати: github.com/MaxEllis/orcaslicer-mcp
+Нужен компьютер и Claude Code; для №1 — Raspberry Pi.
+Пошагово для новичков: https://telegra.ph/Payaesh-ili-sobiraesh-ehlektroniku-8-open-source-proektov-gde-Claude-pomogaet-na-rabochem-stole-12-03
+Все инструкции: t.me/ya_promptik
+
+## ep28 — Claude ведёт стрим в OBS (Директ)
+Привет! Вот как подключить Claude к OBS 🎬
+1. Нужен компьютер, бесплатная OBS Studio 31+, Node.js (nodejs.org) и Claude Desktop.
+2. В OBS: Сервис → Настройки сервера WebSocket → «Включить», скопируй пароль.
+3. Claude Desktop: Настройки → Developer → Edit Config, добавь сервер obs: команда npx, аргументы -y obs-mcp@latest, пароль в OBS_WEBSOCKET_PASSWORD (готовый блок — в инструкции).
+4. Перезапусти Claude и напиши: «Переключи на камеру и начни запись».
+Честно: проект любительский (обновлялся в августе 2025), каждая команда тратит лимит сообщений.
+Пошагово для новичков: https://telegra.ph/Claude-vedyot-tvoj-strim-v-OBS-obs-mcp-12-04
+Все инструкции: t.me/ya_promptik
+
+## ep32 — Claude проверяет плату до заказа (Директ)
+Привет! Вот как научить Claude проверять плату KiCad 🔍
+1. Нужны: компьютер, KiCad с твоим проектом, Python 3.10+ и Claude Code (платная подписка Claude или API-ключ).
+2. В Claude Code введи по очереди:
+/plugin marketplace add aklofas/kicad-happy
+/plugin install kicad-happy@kicad-happy
+3. Открой Claude Code в папке проекта и попроси проверить плату перед заказом.
+4. Исправь найденное в KiCad и попроси проверить ещё раз.
+Честно: это подсказки, не гарантия — DRC и Gerber всё равно проверь сам.
+Пошагово для новичков: https://telegra.ph/Claude-proveryaet-tvoyu-platu-do-zakaza-kicad-happy-12-04
+Все инструкции: t.me/ya_promptik
+
+## ep33 — 55 скиллов «контент-команда» для Claude (Директ)
+Привет! Вот набор Claude Content Skills 🎬
+github.com/Ootto-AI/claude-content-skills (MIT, бесплатно)
+1. Нужен Claude Code (платный тариф Claude, Pro от $20/мес).
+2. Mac/Linux, в терминале:
+git clone --depth 1 https://github.com/Ootto-AI/claude-content-skills.git
+bash claude-content-skills/install.sh
+3. Перезапусти Claude Code и попробуй: /viral-hook-writer, /reel-analyzer, /reel-scripter, /caption-and-hashtags, /content-calendar.
+Честно: в файлах есть реклама их сервиса Ootto, он не нужен.
+Пошагово для новичков (и для Windows): https://telegra.ph/55-II-pomoshchnikov-dlya-bloga-v-Claude-Claude-Content-Skills-12-04
+Все инструкции: t.me/ya_promptik
+
+## ep34 — свой ИИ-агент в Telegram на Claude (NanoClaw) (Директ)
+Привет! Вот NanoClaw 🤖
+github.com/nanocoai/nanoclaw (MIT, бесплатно)
+1. В Telegram открой @BotFather → /newbot → скопируй токен.
+2. Mac/Linux (Windows через WSL2), в терминале:
+git clone https://github.com/nanocoai/nanoclaw.git
+cd nanoclaw
+bash nanoclaw.sh
+3. В мастере выбери Claude и Telegram, вставь токен, отправь боту код из 6 цифр.
+Нужно: подписка Claude (Pro от $20/мес) или API-ключ и компьютер, который не выключается.
+Пошагово для новичков: https://telegra.ph/Svoj-II-agent-v-Telegram-na-Claude-NanoClaw-12-04
+Все инструкции: t.me/ya_promptik
+
+## ep36 — бесплатная озвучка для роликов без ElevenLabs (Директ)
+Привет! Вот бесплатная озвучка 🎙
+1. Gemini TTS от Google: открой aistudio.google.com/generate-speech, вставь текст, выбери голос (у нас Puck) и запусти генерацию (нужен вход в Google-аккаунт). Ключ для программ: aistudio.google.com/api-keys → Create API key, бесплатно.
+2. edge-tts (голоса Microsoft Edge, неофициально):
+pip install edge-tts
+edge-tts --voice ru-RU-SvetlanaNeural --text "Привет" --write-media voice.mp3
+3. Без интернета: Vosk TTS (github.com/alphacep/vosk-tts) или Piper (github.com/OHF-Voice/piper1-gpl).
+Честно: у Gemini лимит в день, а тексты на бесплатном тарифе Google может использовать для улучшения продуктов.
+Пошагово для новичков: https://telegra.ph/Besplatnaya-ozvuchka-dlya-rolikov-bez-ElevenLabs-12-04
+Все инструкции: t.me/ya_promptik
+
+## ep35 — канал на YouTube Shorts без съёмок (MoneyPrinterTurbo) (Директ)
+Привет! Вот MoneyPrinterTurbo 🎬
+github.com/harry0703/MoneyPrinterTurbo (MIT, бесплатно)
+1. Возьми бесплатный ключ: pexels.com/api
+2. Скачай приложение для Mac/Windows из Releases или в терминале:
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install mpt
+mpt webui
+3. В «Основных настройках» вставь ключ Pexels, выбери провайдера LLM (Anthropic Claude или Claude Code), язык сценария русский. Впиши тему → «Создать видео».
+Озвучка Edge TTS бесплатная. Claude: API-ключ или подписка Pro от $20/мес.
+Пошагово для новичков: https://telegra.ph/Kanal-na-YouTube-Shorts-bez-syomok-MoneyPrinterTurbo-12-04
+Все инструкции: t.me/ya_promptik
+
+## ep37 — сайт для своего дела: Claude + GitHub Pages (Директ)
+Привет! Вот как сделать сайт-визитку бесплатно 🌐
+1. В claude.ai опиши дело словами: услуги, цены, график, телефон, где записаться. Попроси сайт одним файлом index.html и скачай его.
+2. На github.com: + → New repository → имя твой-логин.github.io, Public → Create repository.
+3. Add file → Upload files → index.html → Commit changes.
+4. Settings → Pages → Deploy from a branch → main, /(root) → Save. Через 1–10 минут сайт откроется: твой-логин.github.io
+Цена: 0 ₴. Свой домен по желанию, около $11 в год.
+Пошагово для новичков: https://telegra.ph/Sajt-dlya-svoego-dela-za-vecher-Claude-pishet-GitHub-Pages-hostit-besplatno-12-04
+Все инструкции: t.me/ya_promptik
+
+## ep38 — 5 бесплатных замен платных подписок (Директ)
+Привет! Вот замены подпискам, всё бесплатно и с открытым кодом 💸
+1. Photoshop → GIMP: gimp.org/downloads
+2. CapCut Pro → Kdenlive: kdenlive.org/download
+3. Canva Pro → Penpot (в браузере): penpot.app
+4. Notion → AppFlowy: appflowy.com/download (есть импорт из Notion)
+5. Microsoft 365 → LibreOffice: libreoffice.org/download
+Вместе это $807.86 в год по официальным ценам, около 36 444 ₴.
+Сначала скачай свои файлы, потом отменяй подписку. Застрял — спроси Claude, где нужная кнопка.
+Пошагово с советами: https://telegra.ph/Hvatit-platit-za-podpiski-5-besplatnyh-zamen-s-otkrytym-kodom-12-07
+Все инструкции: t.me/ya_promptik

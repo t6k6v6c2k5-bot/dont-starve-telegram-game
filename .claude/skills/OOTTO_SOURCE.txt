@@ -1,0 +1,2 @@
+https://github.com/Ootto-AI/claude-content-skills (MIT)
+commit 691875ac3eafaf84ec0bdb0283728c85d2cb3413

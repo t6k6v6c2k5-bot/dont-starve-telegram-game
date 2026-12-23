@@ -1,0 +1,5 @@
+<b>🔍 Claude проверяет твою плату KiCad до заказа</b>
+
+📖 <a href="https://telegra.ph/Claude-proveryaet-tvoyu-platu-do-zakaza-kicad-happy-12-04">Пошаговая инструкция для новичков</a>
+🧰 Впервые? <a href="https://t.me/ya_promptik/11">Шаг 0: подготовка компьютера</a>
+#инструкция

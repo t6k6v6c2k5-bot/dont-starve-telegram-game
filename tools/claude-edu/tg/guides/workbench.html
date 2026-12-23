@@ -1,0 +1,82 @@
+<b>🔧 Паяешь или собираешь электронику? 8 open-source проектов, где Claude помогает на рабочем столе</b>
+
+<b>Что получится</b>
+Claude Code прошивает и тестирует ESP32 и STM32, ищет причину зависания, читает UART вместе с тобой, гоняет плату в симуляторе, рисует схему кодом, проверяет KiCad-проект до заказа и настраивает 3D-печать.
+
+<b>Сложность · время · цена</b>
+Средне · 10–40 минут на проект · код бесплатный, нужна подписка Claude.
+
+<b>Шаг 0: {BASE}</b>
+
+<b>1. Embedded Harness (ESP32 на стенде)</b>
+Нужен Raspberry Pi с Raspberry Pi OS Lite (64-bit) и плата ESP32 в USB. На Pi:
+<pre>git clone https://github.com/SensorsIot/Embedded-AI-Harness.git
+cd Embedded-AI-Harness/pi
+sudo bash install.sh</pre>
+Затем скопируй папку <code>.claude/skills/</code> из репозитория в свой проект и запускай фазы <code>/define</code> → <code>/harness</code> → <code>/commission</code> → <code>/build</code>.
+
+<b>2. embeddedskills (STM32: сборка и прошивка)</b>
+Работает с Keil или CMake, J-Link / OpenOCD / probe-rs.
+<pre>npx skills add https://github.com/zhinkgit/embeddedskills -g -y</pre>
+Открой Claude Code в папке проекта — он сам найдёт тип проекта.
+
+<b>3. Debugger MCP (почему плата зависла)</b>
+Нужны Rust и отладчик ST-Link / J-Link / DAPLink.
+<pre>git clone https://github.com/adancurusul/embedded-debugger-mcp.git
+cd embedded-debugger-mcp
+cargo build --release
+./target/release/embedded-debugger-mcp doctor
+./target/release/embedded-debugger-mcp skill install --target claude</pre>
+
+<b>4. ChannelTerm (общий UART-терминал)</b>
+Скачай архив из Releases, распакуй и запусти <code>./channelterm install</code> (Windows: <code>.\channelterm.exe install</code>). Потом:
+<pre>channelterm init --mcp
+channelterm attach COM8 --baud 115200 --label board</pre>
+На Linux порт <code>/dev/ttyUSB0</code>, на macOS <code>/dev/cu.usbserial-…</code>.
+
+<b>5. LabWired (симулятор без железа)</b>
+<pre>claude mcp add --transport http labwired https://api.labwired.com/mcp
+claude plugin marketplace add w1ne/labwired-core
+claude plugin install labwired@labwired</pre>
+При первом запуске откроется браузер для входа.
+
+<b>6. circuit-synth (схема кодом → KiCad)</b>
+Нужен KiCad 8+.
+<pre>pip install circuit-synth
+uv run cs-new-project my_first_board
+cd my_first_board
+uv run python main.py</pre>
+
+<b>7. kicad-happy (проверка платы до заказа)</b>
+В Claude Code:
+<pre>/plugin marketplace add aklofas/kicad-happy
+/plugin install kicad-happy@kicad-happy</pre>
+Потом попроси проанализировать папку с KiCad-проектом.
+
+<b>8. OrcaSlicer MCP (настройка печати)</b>
+Нужен OrcaSlicer 2.5. В меню Plugins → Install local plugin поставь файл <code>orcaslicer_mcp_plugin.py</code> из Releases. Поставь uv:
+<pre>curl -LsSf https://astral.sh/uv/install.sh | sh</pre>
+Готовую команду для Claude Code возьми во вкладке Config панели плагина.
+
+<b>Проверка</b>
+<code>claude mcp list</code> → у сервера ✓ Connected.
+
+<b>Если не работает</b>
+1. Сервер не виден → перезапусти Claude Code.
+2. <code>npx</code>/<code>uv</code>/<code>cargo</code> не найдены → вернись к Шагу 0.
+3. Порт занят → закрой Arduino IDE или другой монитор порта.
+
+<b>Безопасность</b>
+• Всё здесь — для низковольтных плат (USB, 3,3–12 В). С сетевым 220 В и блоками питания без корпуса не работай.
+• API стенда Harness без пароля — держи его только в домашней сети.
+• Радиомодуль 433 МГц в Harness необязателен; передавай только по правилам своей страны.
+
+<b>Честно об ограничениях</b>
+• Нужен компьютер и Claude Code (подписка Claude).
+• Harness требует Raspberry Pi и аккаунт GitHub (прошивка собирается в GitHub Actions).
+• LabWired — облачный MCP с бесплатным дневным лимитом.
+• OrcaSlicer MCP в режиме поддержки: в OrcaSlicer 2.6 будет встроенный MCP.
+• OrcaSlicer MCP под AGPL-3.0, ChannelTerm под Apache-2.0, остальные MIT.
+
+<b>Ссылки</b>
+<a href="https://github.com/SensorsIot/Embedded-AI-Harness">Embedded-AI-Harness</a> · <a href="https://github.com/zhinkgit/embeddedskills">embeddedskills</a> · <a href="https://github.com/Adancurusul/embedded-debugger-mcp">embedded-debugger-mcp</a> · <a href="https://github.com/akira-init1/ChannelTerm">ChannelTerm</a> · <a href="https://github.com/w1ne/labwired-core">labwired-core</a> · <a href="https://github.com/circuit-synth/circuit-synth">circuit-synth</a> · <a href="https://github.com/aklofas/kicad-happy">kicad-happy</a> · <a href="https://github.com/MaxEllis/orcaslicer-mcp">orcaslicer-mcp</a>

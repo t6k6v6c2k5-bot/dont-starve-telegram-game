@@ -1,0 +1,5 @@
+<b>🔧 Паяешь или собираешь электронику? 8 open-source проектов, где Claude помогает на рабочем столе</b>
+
+📖 <a href="https://telegra.ph/Payaesh-ili-sobiraesh-ehlektroniku-8-open-source-proektov-gde-Claude-pomogaet-na-rabochem-stole-12-03">Пошаговая инструкция для новичков</a>
+🧰 Впервые? <a href="https://telegra.ph/SHag-0-podgotovka-kompyutera-11-29">Шаг 0: подготовка компьютера</a>
+#инструкция #шпаргалка
