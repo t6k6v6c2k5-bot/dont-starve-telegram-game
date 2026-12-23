@@ -56,7 +56,8 @@ export class Hub extends DurableObject<Env> {
   games(uid: string) { return this.q.exec('SELECT id,cat,rules,wname,bname,winner,reason,at,white=? AS mine FROM games WHERE white=? OR black=? ORDER BY at DESC LIMIT 30', uid, uid, uid).toArray().map((g: any) => ({ ...g, rules: JSON.parse(g.rules) })); }
   game(id: string) { const g = this.one('SELECT id,rules,start,moves,wname,bname,winner,reason FROM games WHERE id=?', id); return g ? { ...g, rules: JSON.parse(g.rules), moves: g.moves ? g.moves.split(' ') : [] } : null; }
   setActive(id: string, l: { uid: string; info: any }[]) { if (l.some((x) => !x.info.mine)) this.q.exec('DELETE FROM invite WHERE id=?', id); for (const x of l) this.q.exec('INSERT OR REPLACE INTO active VALUES(?,?,?,?)', id, x.uid, JSON.stringify(x.info), Date.now()); for (const x of l) if (!x.info.mine) for (const w of this.ctx.getWebSockets(x.uid)) try { w.send(JSON.stringify({ t: 'active', id })); } catch {} }
-  dropActive(id: string) { this.q.exec('DELETE FROM active WHERE id=?', id); this.q.exec('DELETE FROM invite WHERE id=?', id); }
+  /** партии больше нет: у тех, кто сидит в меню, пропадает «Вернуться в партию» */
+  dropActive(id: string) { const l = this.q.exec('DELETE FROM active WHERE id=? RETURNING uid', id).toArray(); this.q.exec('DELETE FROM invite WHERE id=?', id); for (const x of l) for (const w of this.ctx.getWebSockets(x.uid as string)) try { w.send(JSON.stringify({ t: 'ended', id })); } catch {} }
   addPts(uid: string, n: number) { this.q.exec('INSERT INTO season VALUES(?,?,?) ON CONFLICT(month,uid) DO UPDATE SET pts=pts+excluded.pts', month(), uid, n); }
   capped(uid: string, k: string, n: number, max: number) { const v = this.one('SELECT v FROM caps WHERE day=? AND uid=? AND k=?', day(), uid, k)?.v ?? 0, a = Math.max(0, Math.min(n, max - v)); if (a) this.q.exec('INSERT OR REPLACE INTO caps VALUES(?,?,?,?)', day(), uid, k, v + a); return a; }
   /** итог партии; повторный вызов с тем же id безопасен */
@@ -106,6 +107,8 @@ export class Hub extends DurableObject<Env> {
     if (d.t === 'away') { a.away = !!d.v; ws.serializeAttachment(a); return; }
     if (d.t === 'unseek') { delete a.seek; ws.serializeAttachment(a); return this.soon(); }
     if (d.t === 'seek') {
+      // связь пропала, пока подбирали соперника: он уже сидит за столом, второй раз искать не нужно
+      if (d.ms > 0) { const x = this.q.exec('SELECT id,info FROM active WHERE uid=? AND at>? ORDER BY at DESC', a.uid, now - Math.min(d.ms, 36e5)).toArray().find((x: any) => JSON.parse(x.info).rated); if (x) return ws.send(JSON.stringify({ t: 'match', id: x.id })); }
       const rules = cleanAny(d.rules); if (!rules) return; if (isCards(rules)) rules.players = 2; const tc = isCards(rules) ? null : cleanTC(d.tc) ?? [5, 3], cat = catOf(rules), key = (isCards(rules) ? cardKey(rules) : rulesKey(rules)) + '|' + tc, r = this.stat(a.uid, cat).r;
       for (const s of this.socks()) if (s.ws !== ws && s.a.uid === a.uid && s.a.seek) { delete s.a.seek; s.ws.serializeAttachment(s.a); try { s.ws.send('{"t":"unseek"}'); } catch {} }
       const c = this.socks().filter((x) => x.a.seek?.key === key && x.a.uid !== a.uid && this.awake(x.ws, x.a)).sort((x, y) => Math.abs(x.a.seek!.r - r) - Math.abs(y.a.seek!.r - r))[0]; if (c) return this.pair(ws, a, c.ws, c.a, rules, tc);

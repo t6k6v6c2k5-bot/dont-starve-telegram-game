@@ -21,7 +21,7 @@ export class Room extends DurableObject<Env> {
   async info() { const s = this.s; return s ? { id: s.id, rules: s.rules, tc: s.tc, status: s.status, seats: s.seats.map((x) => x && { name: x.name, photo: x.photo, r: x.r, flag: x.flag }) } : null; }
   async begin() {
     const s = this.s!; s.status = 'play'; s.last = Date.now(); if (isCards(s.rules)) { s.cards = newCards(s.rules as CardRules, crand); this.timer(); } await this.save();
-    const mine = s.seats.filter((x) => x?.uid).map((x) => ({ uid: x!.uid!, info: { rules: s.rules, opp: s.seats.filter((y) => y && y !== x).map((y) => y!.name).join(', '), mine: false } })); await hub(this.env).setActive(s.id, mine).catch((e: any) => console.error('active', e));
+    const mine = s.seats.filter((x) => x?.uid).map((x) => ({ uid: x!.uid!, info: { rules: s.rules, opp: s.seats.filter((y) => y && y !== x).map((y) => y!.name).join(', '), mine: false, rated: s.rated } })); await hub(this.env).setActive(s.id, mine).catch((e: any) => console.error('active', e));
   }
   async save() { const s = this.s!; await this.ctx.storage.put('s', s); const t = this.nextAlarm(); if (t) await this.ctx.storage.setAlarm(Math.max(Date.now() + 5, t)); else await this.ctx.storage.deleteAlarm(); }
   nextAlarm() {
@@ -58,8 +58,10 @@ export class Room extends DurableObject<Env> {
   async fetch(req: Request) {
     const u = new URL(req.url), uid = u.searchParams.get('uid')!; const p = new WebSocketPair(); this.ctx.acceptWebSocket(p[1], [uid]); p[1].serializeAttachment({ uid });
     if (!this.s) { p[1].send(JSON.stringify({ t: 'nogame' })); p[1].close(4004, 'gone'); return new Response(null, { status: 101, webSocket: p[0] }); }
-    const i = this.seatOf(uid); if (i >= 0 && this.s.gone[i]) { this.s.gone[i] = 0; await this.save(); } if (i >= 0 && this.s.cards && this.s.status === 'play' && this.s.seats[i]!.auto) { this.s.seats[i]!.auto = false; this.s.miss[i] = 0; this.timer(); await this.save(); p[1].send(JSON.stringify({ t: 'note', text: 'Пока вас не было, играл бот. Вы снова в игре' })); } this.cast(); return new Response(null, { status: 101, webSocket: p[0] });
+    const i = this.seatOf(uid); if (i >= 0 && this.s.gone[i]) { this.s.gone[i] = 0; await this.save(); } if (i >= 0 && this.s.cards && this.s.status === 'play' && this.s.seats[i]!.auto) { this.back(i); await this.save(); p[1].send(JSON.stringify({ t: 'note', text: 'Пока вас не было, играл бот. Вы снова в игре' })); } this.cast(); return new Response(null, { status: 101, webSocket: p[0] });
   }
+  /** человек снова играет сам; чужие часы и готовность к новому кону не трогаем */
+  back(i: number) { const s = this.s!, c = s.cards!; s.seats[i]!.auto = false; s.miss[i] = 0; if ((c.phase as any) !== 'round' && cardWait(c).includes(i)) this.timer(); }
   seatOf(uid: string) { return this.s!.seats.findIndex((x) => x?.uid === uid); }
   online(uid: string | null) { return !!uid && this.ctx.getWebSockets(uid).some((w) => w.readyState === 1); }
   /** смотрит ли человек на стол прямо сейчас: свёрнутое приложение не в счёт */
@@ -125,7 +127,7 @@ export class Room extends DurableObject<Env> {
   /** следующий кон, когда готовы все, кто за столом и ещё играет */
   async allReady() { const s = this.s!, c = s.cards!; const need = s.seats.map((x, k) => (x?.uid && !x.auto && this.online(x.uid) && !(c as any).dead?.includes(k) ? k : -1)).filter((k) => k >= 0); if (!need.every((k) => s.ready?.[k])) return false; cardDo(c, 0, { t: 'next' }); await this.after(); return true; }
   async cardMsg(i: number, uid: string, d: any) {
-    const s = this.s!; if (d.t === 'auto' && s.status === 'play' && s.cards) { s.seats[i]!.auto = true; if ((s.cards.phase as any) === 'round') await this.allReady(); else this.timer(); this.cast(); return this.save(); } if (d.t === 'bots' && s.status === 'wait' && s.host === uid) { s.seats.forEach((x, k) => { if (!x) s.seats[k] = this.mkBot(k); }); await this.begin(); this.cast(); return this.save(); }
+    const s = this.s!; if (d.t === 'here' && s.status === 'play' && s.cards) { if (s.seats[i]!.auto) this.back(i); this.cast(); return this.save(); } if (d.t === 'auto' && s.status === 'play' && s.cards) { s.seats[i]!.auto = true; if ((s.cards.phase as any) === 'round') await this.allReady(); else this.timer(); this.cast(); return this.save(); } if (d.t === 'bots' && s.status === 'wait' && s.host === uid) { s.seats.forEach((x, k) => { if (!x) s.seats[k] = this.mkBot(k); }); await this.begin(); for (const x of s.seats) if (x?.uid && x.uid !== uid && !this.here(x.uid)) this.ctx.waitUntil(hub(this.env).ping(x.uid, 'Партия началась, вас ждут за столом.', s.id)); this.cast(); return this.save(); }
     if (d.t !== 'act' || s.status !== 'play' || !s.cards || !d.a) return; const x = d.a, a: any = { t: String(x.t) }; for (const k of ['c', 'i', 's']) if (Number.isInteger(x[k])) a[k] = x[k];
     if ((s.cards.phase as any) === 'round') { if (a.t !== 'next') return; (s.ready ??= [])[i] = true; await this.allReady(); this.cast(); return this.save(); }
     if (!cardDo(s.cards, i, a)) return this.cast(); s.seats[i]!.auto = false; s.miss[i] = 0; await this.after(); this.cast(); await this.save();

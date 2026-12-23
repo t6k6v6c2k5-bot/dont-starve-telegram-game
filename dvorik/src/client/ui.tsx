@@ -23,7 +23,10 @@ export const ExpertSw = () => { useStore(); return <Sw t="Режим экспе�
 export const Sw = ({ on, set, t, s }: { on: boolean; set: (v: boolean) => void; t: string; s?: string }) => <button class="swrow" role="switch" aria-checked={on} onClick={tap(() => set(!on))}><span>{t}{s && <small>{s}</small>}</span><i class={'sw' + (on ? ' on' : '')} /></button>;
 // ── навигация ──
 export interface Route { n: string; p?: any; k: number } let rk = 1; export const nav: { st: Route[]; toast: string } = { st: [{ n: 'home', k: 0 }], toast: '' }; const backs: (() => void)[] = [];
-const upd = () => { setBack(backs.length ? () => backs[backs.length - 1]() : nav.st.length > 1 ? back : nav.st[0].n !== 'home' ? () => home() : null); bump(); };
+/** столик остаётся в адресе, пока он на экране: перезагрузка вернёт за него, а не в меню. Доигранный из адреса уходит */
+const past = new Set<string>(); export const closeRoom = (id: string) => { past.add(id); mark(); };
+const mark = () => { const r = nav.st.filter((x) => x.n !== 'review').pop(), u = new URL(location.href), id = r?.n === 'room' && !past.has(r.p.id) ? r.p.id : null; if (u.searchParams.get('room') === id) return; id ? u.searchParams.set('room', id) : u.searchParams.delete('room'); history.replaceState(null, '', u); };
+const upd = () => { mark(); setBack(backs.length ? () => backs[backs.length - 1]() : nav.st.length > 1 ? back : nav.st[0].n !== 'home' ? () => home() : null); bump(); };
 export const pushBack = (f: () => void) => { backs.push(f); upd(); }; export const popBack = (f: () => void) => { const i = backs.lastIndexOf(f); if (i >= 0) backs.splice(i, 1); upd(); };
 export const go = (n: string, p?: any) => { nav.st.push({ n, p, k: rk++ }); upd(); }; export const swap = (n: string, p?: any) => { nav.st[nav.st.length - 1] = { n, p, k: rk++ }; upd(); }; export const back = () => { if (nav.st.length > 1) nav.st.pop(); upd(); }; export const home = (n = 'home') => { nav.st = [{ n, k: rk++ }]; upd(); };
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') backs.length ? backs[backs.length - 1]() : back(); });
