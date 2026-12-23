@@ -181,31 +181,50 @@ const wrp = q => Math.atan2(sin(q), cos(q)), BL2 = ['hips', 'torso', 'head', 'aL
 export const chestOf = b => ({ x: b.g.position.x - sin(b.dir) * 1.42 * b.g.scale.y, z: b.g.position.z - cos(b.dir) * 1.42 * b.g.scale.y });
 // сколько до лежащего тела: от ступней до плеч
 export function bodyDist(b, p) { const c = chestOf(b), q = b.g.position, ex = c.x - q.x, ez = c.z - q.z, u = clamp(((p.x - q.x) * ex + (p.z - q.z) * ez) / (ex * ex + ez * ez), 0, 1); return hypot(p.x - q.x - ex * u, p.z - q.z - ez * u); }
-// зовёт игра каждый кадр, пока hero.drag: mx,mz направление шага (или 0), v скорость, push выталкивает точку из стен
-export function dragStep(a, dt, mx, mz, v, push) {
+// Тело для столкновений: спина и ноги, два звена с шарниром в тазу. В тесноте ноги сходятся вместе и сгибаются в коленях.
+const HIP = 1.09, LEG = 1.07, TOE = .1, segL = [], pdist = (x, z, s) => { const ex = s.x1 - s.x0, ez = s.z1 - s.z0, u = clamp(((x - s.x0) * ex + (z - s.z0) * ez) / (ex * ex + ez * ez || 1), 0, 1); return hypot(x - s.x0 - ex * u, z - s.z0 - ez * u); }, side3 = (ax, az, bx, bz, x, z) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+// насколько полоса толщиной r от (ax,az) до (bx,bz) заходит в стены: 0 и меньше значит свободно
+function dig(ax, az, bx, bz, r) { let m = -9; const L = { x0: ax, z0: az, x1: bx, z1: bz }; for (const s of segL) { const c = side3(ax, az, bx, bz, s.x0, s.z0) * side3(ax, az, bx, bz, s.x1, s.z1) < 0 && side3(s.x0, s.z0, s.x1, s.z1, ax, az) * side3(s.x0, s.z0, s.x1, s.z1, bx, bz) < 0; const d = c ? -.3 : min(pdist(ax, az, s), pdist(bx, bz, s), pdist(s.x0, s.z0, L), pdist(s.x1, s.z1, L)); m = max(m, r - d); } return m; }
+function digBody(x, z, ph, ps, ln, wd) { const hx = x + sin(ph) * HIP, hz = z + cos(ph) * HIP, l = LEG * ln + TOE; return max(dig(x + sin(ph) * .66, z + cos(ph) * .66, hx, hz, .24), dig(hx, hz, hx + sin(ps) * l, hz + cos(ps) * l, .2 + .1 * wd)); }
+const nearBody = (near, x, z) => { near(x, z, 2.7, segL); let k = 0; for (const s of segL) if (!s.open && !s.door) segL[k++] = s; segL.length = k; };
+// пробы вокруг прошлой позы, от самых незаметных к заметным
+const TRY = []; for (const i of [-6, -3, -1, 0, 1, 3, 6]) for (const j of [-9, -5, -2, 0, 2, 5, 9]) for (const f of [0, .08, -.05]) for (const w of [0, -1]) TRY.push({ p: i * .035, s: j * .05, f, w, c: abs(i) * .05 + abs(j) * .05 + abs(f) * 1.1 - w * .12 }); TRY.sort((a, b) => a.c - b.c);
+function settle(D, x, z, tol) { let best = null, bd = 9; for (const t of TRY) { const ph = D.ph + t.p, ps = D.ps + t.s, ln = D.ln - t.f, wd = max(0, D.wd + t.w); if (ln < .4 || ln > 1 || abs(wrp(ps - ph)) > 1.25) continue; const d = digBody(x, z, ph, ps, ln, wd); if (d <= tol) return { ph, ps, ln, wd, d }; if (d < bd - .004) { bd = d; best = { ph, ps, ln, wd, d }; } } return best; }
+// куда упасть, чтобы не лечь сквозь стену или предмет: ближайшее к dir свободное направление
+export function fallDir(near, x, z, dir) { nearBody(near, x, z); let best = dir, bd = 9; for (let i = 0; i < 25; i++) { const a = dir + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .26, d = max(0, dig(x, z, x - sin(a) * 2.05, z - cos(a) * 2.05, .27)); if (d < bd - .02) { bd = d; best = a; } if (d <= 0) break; } return best; }
+// зовёт игра каждый кадр, пока hero.drag: mx,mz направление шага (или 0), v скорость, push выталкивает точку из стен, near даёт ближние стены
+export function dragStep(a, dt, mx, mz, v, push, near) {
   const b = a.drag, p = a.g.position; let D = a.D;
-  if (!D || D.b !== b) { if (D) endDrag(a); const rest = fromKeys(TR.die(9), b.r); D = a.D = { b, go: 0, t: 0, k: 0, ph: b.dir, lag: b.dir, lag2: b.dir, w: 0, rest: { ...rest.q, body: rest.body }, side: 1 }; if (b.r.dog && b.r.dog.root.parent === b.g) a.g.parent.attach(b.r.dog.root); }
+  if (!D || D.b !== b) { if (D) endDrag(a); const rest = b.held || fromKeys(TR.die(9), b.r); D = a.D = { b, near, jam: 0, ps: b.dir, ln: b.ln || 1, wd: 1, go: 0, t: 0, k: 0, ph: b.dir, lag: b.dir, lag2: b.dir, w: 0, rest: { ...rest.q, body: rest.body }, side: 1 }; if (b.r.dog && b.r.dog.root.parent === b.g) a.g.parent.attach(b.r.dog.root); }
   if (D.go < 1) { // обходит тело к голове
     D.t += dt; const c = chestOf(b), fx = sin(D.ph), fz = cos(D.ph), rx = p.x - c.x, rz = p.z - c.z, al = rx * fx + rz * fz, sd = rx * fz - rz * fx, s = sd < 0 ? -1 : 1; let tx = c.x - fx * .78, tz = c.z - fz * .78; if (al > -.25 && abs(sd) < 1.2) { tx = c.x + fz * s * .85 - fx * .55; tz = c.z - fx * s * .85 - fz * .55; }
-    const dx = tx - p.x, dz = tz - p.z, l = hypot(dx, dz), m = min(l, 3.4 * dt); if (l > 1e-4) { p.x += dx / l * m; p.z += dz / l * m; push(p, .4); } a.dirT = l > .35 ? Math.atan2(dx, dz) : D.ph; if ((l < .12 && al <= -.25 && abs(wrp(D.ph - a.dir)) < .6) || D.t > 1.1) { D.go = 1; if (D.t > 1.1) D.ph = Math.atan2(c.x - p.x, c.z - p.z); } return; }
+    const dx = tx - p.x, dz = tz - p.z, l = hypot(dx, dz), m = min(l, 3.4 * dt); if (l > 1e-4) { p.x += dx / l * m; p.z += dz / l * m; push(p, .4); } a.dirT = l > .35 ? Math.atan2(dx, dz) : D.ph; if ((l < .12 && al <= -.25 && abs(wrp(D.ph - a.dir)) < .6) || D.t > 1.1) { D.go = 1; if (D.t > 1.1) D.ph = Math.atan2(c.x - p.x, c.z - p.z); D.ps = D.ph; D.x = p.x; D.z = p.z; } return; }
   D.k = min(1, D.k + dt / .42); let rate = 0;
   if (mx || mz) { const e = wrp(Math.atan2(-mx, -mz) - D.ph), q = min(abs(e), 1.3); rate = sin(q) * (e < 0 ? -1 : 1) * v * 1.35; const slow = clamp((abs(e) - .5) * .5, 0, .6) + (1 - ease(D.k)) * .9 - (.24 * sin(a.ph * 12.57)); p.x -= mx * v * dt * min(1, slow); p.z -= mz * v * dt * min(1, slow); if (abs(e) > .3) D.side = e < 0 ? -1 : 1; }
-  D.w += (rate - D.w) * (1 - exp(-7 * dt)); D.ph += D.w * dt;
-  // ступни и таз тела тоже упираются в стены
-  for (const m of [1.95, 1.15]) { const q = { x: p.x + sin(D.ph) * m, z: p.z + cos(D.ph) * m }, x = q.x, z = q.z; push(q, .2, true); if (hypot(q.x - x, q.z - z) > .01) { D.ph += clamp(wrp(Math.atan2(q.x - p.x, q.z - p.z) - D.ph), -4 * dt, 4 * dt); D.w *= .5; } }
+  D.w += (rate - D.w) * (1 - exp(-7 * dt)); nearBody(near, p.x, p.z);
+  // куда поза хочет сама: ноги тянутся за спиной и распрямляются
+  const ph = D.ph + D.w * dt, ps = D.ps + wrp(ph + clamp(wrp(D.lag - ph), -.6, .6) - D.ps) * (1 - exp(-9 * dt)), ln = min(1, D.ln + 1.6 * dt), wd = min(1, D.wd + 2.5 * dt), take = o => { D.ph = o.ph; D.ps = o.ps; D.ln = o.ln; D.wd = o.wd; };
+  const free = digBody(p.x, p.z, ph, ps, ln, wd) <= 0; if (free) D.esc = 0; else if (D.jam > .8) D.esc = 1;
+  if (free || D.esc) { take({ ph, ps, ln, wd }); D.jam = max(0, D.jam - dt * 2); }
+  else if (digBody(p.x, p.z, ph, D.ps, D.ln, D.wd) <= 0) D.ph = ph;
+  else { // упёрлись: ищем ближайшую свободную позу, не вышло — скользим вдоль стены или стоим
+    const x = p.x, z = p.z, go = hypot(x - D.x, z - D.z), tol = clamp((D.jam - .35) * .9, 0, .6); let o = null; for (const [i, j] of [[x, z], [x, D.z], [D.x, z], [D.x, D.z]]) { const e = settle(D, i, j, tol); if (e && (!o || e.d < o.d - .003)) { o = e; o.x = i; o.z = j; } if (o && o.d <= tol) break; }
+    if (o) { take(o); p.x = o.x; p.z = o.z; D.jam = hypot(o.x - D.x, o.z - D.z) < go * .3 ? D.jam + dt : tol && o.d > 0 ? D.jam : max(0, D.jam - dt * .5); } D.w *= .5; }
+  D.x = p.x; D.z = p.z;
   a.dirT = D.ph + D.side * .22;
 }
-function endDrag(a) { const D = a.D; if (!D) return; a.D = null; stow(a.r, 0); }
+function endDrag(a) { const D = a.D; if (!D) return; a.D = null; stow(a.r, 0); D.b.held = D.rest; D.b.ln = D.ln; }
 function stow(r, k) { if (!r.wp) return; const on = k > .35, w = r.wp; if (on !== !!r.stowed) { r.stowed = on; (on ? r.torso : r.hR).add(w); w.position.set(0, 0, 0); w.rotation.set(0, 0, 0); if (on) { w.position.set(.2, .5, -.27); w.rotation.set(1.9, 0, -.62, 'ZXY'); if (r.wkind === 'pistol') { w.position.set(-.24, .02, .03); w.rotation.set(0, 0, 0); } else if (r.wkind === 'kunai') w.position.set(.1, .3, -.27); } } }
 const tw = V();
 function carry(a, dt) {
   const D = a.D, b = D.b, r = a.r, br = b.r, p = a.g.position, q = b.g.position; if (a.drag !== b) { D.k -= dt / .34; if (D.k <= 0 || !b.g.visible || a.anim === 'die') { D.k = 0; pose0(D); lie(br, 1); endDrag(a); return; } } if (D.go < 1) return;
   const k = ease(D.k), mv = clamp(a.spd / 1.5, 0, 1), st = a.ph * 12.57; D.lag += wrp(D.ph - D.lag) * (1 - exp(-5 * dt)); D.lag2 += wrp(D.lag - D.lag2) * (1 - exp(-6 * dt)); const l1 = clamp(wrp(D.lag - D.ph), -.6, .6), l2 = clamp(wrp(D.lag2 - D.lag), -.5, .5), sw = sin(st / 2) * mv, jolt = sin(st) * mv;
-  const Q = { body: eq(-1.5, 0, 0), hips: eq(.2 + jolt * .02, 0, sw * .04), torso: eq(.5 + jolt * .035, sw * .05, l1 * .25 + sw * .035), head: eq(.95 + jolt * .1, .2 + sw * .12, .28 + sw * .14 - l1 * .3), aL: eq(.42 + jolt * .05, 0, .5 + sw * .08 + l1 * .4), aR: eq(.36 + jolt * .05, 0, -.5 + sw * .08 + l1 * .4), eL: eq(-.3 - jolt * .06), eR: eq(-.22 - jolt * .06), lL: eq(-.22, .2, .1 + l1 * .8 + sw * .05), lR: eq(-.25, -.25, -.12 + l1 * .8 + sw * .05), kL: eq(.12 + abs(l2) * .3, 0, l2 * .6), kR: eq(.2 + abs(l2) * .3, 0, l2 * .6), fL: eq(.35, 0, .1), fR: eq(.4, 0, -.15) };
+  const g = wrp(D.ps - D.ph), fold = Math.acos(clamp(D.ln, .3, 1)), nar = (1 - D.wd) * .11, leg = (x, y, z) => eq(0, 0, g + sw * .04).multiply(eq(x - fold, y, z)); const Q = { body: eq(-1.5, 0, 0), hips: eq(.2 + jolt * .02, 0, sw * .04), torso: eq(.5 + jolt * .035, sw * .05, l1 * .25 + sw * .035), head: eq(.95 + jolt * .1, .2 + sw * .12, .28 + sw * .14 - l1 * .3), aL: eq(.42 + jolt * .05, 0, .5 + sw * .08 + l1 * .4), aR: eq(.36 + jolt * .05, 0, -.5 + sw * .08 + l1 * .4), eL: eq(-.3 - jolt * .06), eR: eq(-.22 - jolt * .06), lL: leg(-.22, .2, .1 - nar), lR: leg(-.25, -.25, -.12 + nar), kL: eq(.12 + abs(l2) * .3 + fold * 2, 0, l2 * .15), kR: eq(.2 + abs(l2) * .3 + fold * 2, 0, l2 * .15), fL: eq(.35, 0, .1), fR: eq(.4, 0, -.15) };
+  if (a.drag !== b && !D.off) { D.off = 1; for (const n of ['lL', 'lR', 'kL', 'kR', 'fL', 'fR']) D.rest[n] = br[n].quaternion.clone(); }
   for (const n of BL2) br[n].quaternion.slerpQuaternions(D.rest[n], Q[n], k); if (br.hR) br.hR.scale.setScalar(max(.001, 1 - k)); if (br.sB) br.sB.scale.setScalar(max(.001, 1 - k)); stow(r, D.k);
   b.dir = b.dirT = b.g.rotation.y = D.ph; lie(br, 1); br.root.updateMatrixWorld(true); r.root.updateMatrixWorld(true);
   if (a.drag === b) { br.torso.localToWorld(tw.set(0, .46, 0)); const hx = p.x + sin(D.ph) * .69, hz = p.z + cos(D.ph) * .69, e = D.k < 1 ? 1 - exp(-(4 + 22 * k) * dt) : 1; q.x += (hx - tw.x) * e; q.z += (hz - tw.z) * e; br.root.updateMatrixWorld(true); }
-  else { br.head.localToWorld(tw.set(0, .2, 0)); const m = (tw.x - p.x) * sin(D.ph) + (tw.z - p.z) * cos(D.ph); if (m < .62 && m > -.4) { const e = (.62 - m) * (1 - exp(-14 * dt)); q.x += sin(D.ph) * e; q.z += cos(D.ph) * e; } }
+  else { br.head.localToWorld(tw.set(0, .2, 0)); const m = (tw.x - p.x) * sin(D.ph) + (tw.z - p.z) * cos(D.ph); if (m < .62 && m > -.4) { const e = (.62 - m) * (1 - exp(-14 * dt)), x = D.x + sin(D.ph) * e, z = D.z + cos(D.ph) * e; nearBody(D.near, x, z); if (digBody(x, z, D.ph, D.ps, D.ln, D.wd) <= .02) { D.x = x; D.z = z; q.x += sin(D.ph) * e; q.z += cos(D.ph) * e; } } }
   // кисти держат ровно под мышками
   const L = r.arm / 2; for (const [n, s] of [['L', 1], ['R', -1]]) { br['a' + n].getWorldPosition(tw); const o = br.torso.localToWorld(V(s * .165, .37, .03)); tw.lerp(o, .8); r.torso.worldToLocal(tw); const [u, e] = bend(r['a' + n].position, tw, L, L + .06, V(s * .75, -.1, -.65), 1); r['a' + n].quaternion.slerp(u, k); r['e' + n].quaternion.slerp(u.clone().invert().multiply(e), k); }
 }
