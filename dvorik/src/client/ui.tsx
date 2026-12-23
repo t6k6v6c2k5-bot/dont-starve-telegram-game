@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks'; import { render } from 'preact'; import type { ComponentChildren as C } from 'preact';
-import { buzz, bump, sub, setBack, W } from './tg'; import { play } from './sound'; import { botById } from '../engine/bots'; import { flagOf } from '../shared';
+import { buzz, bump, opts, setOpt, sub, setBack, W } from './tg'; import { play } from './sound'; import { botById } from '../engine/bots'; import { flagOf } from '../shared';
 export const useStore = () => { const [, f] = useReducer((x: number) => x + 1, 0); useEffect(() => sub(() => f(0)), []); };
 export const useForce = () => useReducer((x: number) => x + 1, 0)[1] as unknown as (a: number) => void;
 const PATHS: Record<string, string> = {
@@ -18,6 +18,8 @@ export function Sheet({ close, children }: { close: () => void; children: C }) {
 /** один и тот же вопрос перед всем, что нельзя вернуть */
 export interface Ask { t: string; s: string; yes: string; no?: string; f: () => void }
 export const Confirm = ({ q, close }: { q: Ask; close: () => void }) => <Sheet close={close}><h2>{q.t}</h2><p class="mut" style="margin:6px 0 18px">{q.s}</p><div class="row"><button class="btn grow" onClick={tap(close)}>{q.no ?? 'Играю дальше'}</button><button class="btn red grow" onClick={tap(() => { close(); q.f(); })}>{q.yes}</button></div></Sheet>;
+/** Режим эксперта: игра ничего не подсвечивает и не советует */
+export const ExpertSw = () => { useStore(); return <Sw t="Режим эксперта" s="Без подсветки ходов, подсказок и советов" on={opts.expert} set={(v) => setOpt('expert', v)} />; };
 export const Sw = ({ on, set, t, s }: { on: boolean; set: (v: boolean) => void; t: string; s?: string }) => <button class="swrow" role="switch" aria-checked={on} onClick={tap(() => set(!on))}><span>{t}{s && <small>{s}</small>}</span><i class={'sw' + (on ? ' on' : '')} /></button>;
 // ── навигация ──
 export interface Route { n: string; p?: any; k: number } let rk = 1; export const nav: { st: Route[]; toast: string } = { st: [{ n: 'home', k: 0 }], toast: '' }; const backs: (() => void)[] = [];

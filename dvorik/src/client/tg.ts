@@ -24,6 +24,6 @@ export function buzz(k: 'tap' | 'move' | 'hit' | 'win' | 'lose' | 'bad') {
 // ── настройки и локальные данные ──
 export const load = <T>(k: string, d: T): T => { try { const v = localStorage.getItem('dv.' + k); return v ? JSON.parse(v) : d; } catch { return d; } };
 export const store = (k: string, v: any) => { try { v === null ? localStorage.removeItem('dv.' + k) : localStorage.setItem('dv.' + k, JSON.stringify(v)); } catch {} };
-export const opts = { sound: true, haptic: true, theme: 'lak' as 'lak' | 'club' | 'more', coords: true, dots: true, mute: false, speed: 1, ...load<any>('opts', {}) }; export const setOpt = (k: string, v: any) => { (opts as any)[k] = v; store('opts', opts); bump(); };
+export const opts = { sound: true, haptic: true, theme: 'lak' as 'lak' | 'club' | 'more', coords: true, dots: true, expert: false, mute: false, speed: 1, ...load<any>('opts', {}) }; export const setOpt = (k: string, v: any) => { (opts as any)[k] = v; store('opts', opts); bump(); };
 // ── крошечное хранилище ──
 const subs = new Set<() => void>(); export const bump = () => subs.forEach((f) => f()); export const sub = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
