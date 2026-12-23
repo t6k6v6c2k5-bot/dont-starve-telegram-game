@@ -10,7 +10,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 :focus-visible{outline:2px solid var(--br);outline-offset:2px}img{display:block;-webkit-user-drag:none}
 #app{height:100%;max-width:520px;margin:0 auto;position:relative;background:radial-gradient(120% 60% at 50% 0,#154a54,var(--bg) 55%,var(--deep));overflow:hidden;box-shadow:0 0 90px #04151a}
 h1,h2,h3,.d{font-family:var(--disp);font-weight:800;letter-spacing:-.005em;line-height:1.05}h2{font-size:26px}h3{font-size:20px}.mut{color:var(--mut)}.num{font-variant-numeric:tabular-nums}
-.scr{position:absolute;inset:0;display:flex;flex-direction:column;padding-top:var(--st)}.scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column;padding-top:var(--st)}.scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
 .pad{padding:0 18px}
 .enter{animation:enter .3s cubic-bezier(.2,.8,.2,1)}@keyframes enter{from{opacity:0;transform:translateX(22px)}}
 /* кнопки: лаковая плашка с нижней кромкой */

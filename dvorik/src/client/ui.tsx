@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'preact/hooks'; import type { ComponentChildren as C } from 'preact';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks'; import { render } from 'preact'; import type { ComponentChildren as C } from 'preact';
 import { buzz, bump, sub, setBack, W } from './tg'; import { play } from './sound'; import { botById } from '../engine/bots'; import { flagOf } from '../shared';
 export const useStore = () => { const [, f] = useReducer((x: number) => x + 1, 0); useEffect(() => sub(() => f(0)), []); };
 export const useForce = () => useReducer((x: number) => x + 1, 0)[1] as unknown as (a: number) => void;
@@ -12,7 +12,9 @@ export function Av({ name = '', photo = '', bot, on, size, p }: { name?: string;
   return <div class="av" style={{ background: bg, ...(size ? { width: size, height: size } : {}) }}>{fig ? <span class="fig"><Img p={fig} style={'dm'.includes(fig[1]) ? 'width:96%;left:2%;bottom:0' : ''} /></span> : photo && !bad ? <img class="ph" src={photo} alt="" onError={() => setBad(true)} /> : (name[0] ?? '?').toUpperCase()}{on !== undefined && <i class={'on' + (on ? ' y' : '')} />}</div>;
 }
 export const Fl = ({ f }: { f?: string }) => (f ? <span aria-label={f}>{flagOf(f)}</span> : null);
-export function Sheet({ close, children }: { close: () => void; children: C }) { useEffect(() => { pushBack(close); return () => popBack(close); }, []); return <><div class="shade" onClick={close} /><div class="sheet" role="dialog"><div class="grab" />{children}</div></>; }
+/** Шторки живут прямо в #app: на iOS прокручиваемый блок создаёт свой слой, и всё внутри него оказывается под нижним меню */
+export function Layer({ children }: { children: C }) { const r = useRef<HTMLDivElement | null>(null); if (!r.current) r.current = document.createElement('div'); const d = r.current; useLayoutEffect(() => { document.getElementById('app')!.appendChild(d); return () => { render(null, d); d.remove(); }; }, []); useLayoutEffect(() => { render(<>{children}</>, d); }); return null; }
+export function Sheet({ close, children }: { close: () => void; children: C }) { useEffect(() => { pushBack(close); return () => popBack(close); }, []); return <Layer><div class="shade" onClick={close} /><div class="sheet" role="dialog"><div class="grab" />{children}</div></Layer>; }
 /** один и тот же вопрос перед всем, что нельзя вернуть */
 export interface Ask { t: string; s: string; yes: string; no?: string; f: () => void }
 export const Confirm = ({ q, close }: { q: Ask; close: () => void }) => <Sheet close={close}><h2>{q.t}</h2><p class="mut" style="margin:6px 0 18px">{q.s}</p><div class="row"><button class="btn grow" onClick={tap(close)}>{q.no ?? 'Играю дальше'}</button><button class="btn red grow" onClick={tap(() => { close(); q.f(); })}>{q.yes}</button></div></Sheet>;
