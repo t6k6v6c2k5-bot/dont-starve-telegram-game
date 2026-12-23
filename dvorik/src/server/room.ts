@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'; import { type Env, hub, newId, room } from './env';
 import { type AnyRules, type BoardMsg, type CardMsg, catOf, isCards, type Seat, type TC, REACTS, PHRASES } from '../shared';
-import { Game, type Rules } from '../engine/game'; import { type CardRules, type Cards, cardActs, cardBot, cardDo, cardOver, cardPlaces, cardView, cardWait, newCards, cardName, secure } from '../engine/cards'; import { BOTS } from '../engine/bots';
+import { Game, type Rules } from '../engine/game'; import { type CardRules, type Cards, cardActs, cardBot, cardDo, cardOver, cardPlaces, cardView, cardWait, laying, newCards, cardName, secure } from '../engine/cards'; import { BOTS } from '../engine/bots';
 export interface Open { id: string; rules: AnyRules; tc: TC; rated: boolean; seats: (Seat | null)[]; host: string; start: number; count?: boolean }
 interface St { id: string; rules: AnyRules; tc: TC; rated: boolean; host: string; start: number; seats: (Seat | null)[]; status: 'wait' | 'play' | 'over'; at: number;
   moves: string[]; clock: [number, number]; last: number; result: BoardMsg['result']; draw: number; back: number; again: boolean[]; next: string | null; delta: number[] | null; gone: number[]; reported: boolean;
@@ -117,7 +117,7 @@ export class Room extends DurableObject<Env> {
   skill(i: number) { const b = this.s!.seats[i]?.bot ?? 3; return b <= 1 ? 0 : b <= 4 ? 1 : 2; }
   timer() {
     const s = this.s!, c = s.cards!, now = Date.now(); s.due = 0; s.botAt = 0; if (cardOver(c)) return; if (c.phase === ('round' as any)) { s.ready = s.seats.map(() => false); s.due = now + ROUND; return; }
-    const w = cardWait(c); if (w.some((i) => s.seats[i]?.bot || s.seats[i]?.auto)) s.botAt = now + 1000 + Math.random() * 800; const hm = w.filter((i) => !s.seats[i]?.bot); if (hm.length) s.due = now + (!s.rated ? 864e5 : hm.some((i) => this.online(s.seats[i]?.uid ?? null) || !s.gone[i]) ? TURN : OFF);
+    const w = cardWait(c); if (w.some((i) => s.seats[i]?.bot || s.seats[i]?.auto)) s.botAt = now + 1000 + Math.random() * 800 + (c.kind === 'durak' && !s.seats[c.att]?.bot && laying(c) ? 3200 : 0); const hm = w.filter((i) => !s.seats[i]?.bot); if (hm.length) s.due = now + (!s.rated ? 864e5 : hm.some((i) => this.online(s.seats[i]?.uid ?? null) || !s.gone[i]) ? TURN : OFF);
     s.turnAt = now; if (!s.rated) for (const i of hm) { const x = s.seats[i]!; if (x.uid && !x.auto && !s.pinged?.[i] && !this.here(x.uid)) { (s.pinged ??= [])[i] = true; this.ctx.waitUntil(hub(this.env).ping(x.uid, 'Ваш ход: карты ждут вас.', s.id)); } }
   }
   async after() { const s = this.s!; if (cardOver(s.cards!)) { s.status = 'over'; s.at = Date.now(); s.due = s.botAt = 0; await this.report(); } else this.timer(); }

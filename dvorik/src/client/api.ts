@@ -11,7 +11,10 @@ export const called = (cur = '') => [S.me?.invite, S.me?.pal].find((v) => v && v
 export const answer = (id: string) => { store('inv', id); home(); go('room', { id }); };
 /** приглашение, с которым человек пришёл через бота: открываем один раз, дальше оно ждёт кнопкой в меню */
 export const takeInvite = () => { const v = S.me?.invite; if (!v || load('inv', '') === v.id) return false; const t = nav.st[nav.st.length - 1]; if (t.n === 'room' && t.p?.id === v.id) return false; if (S.live) { if (told !== v.id) toast(`${v.name} зовёт за столик. Доиграйте, приглашение подождёт`); told = v.id; return true; } net('invite', { from: t.n, id: v.id }); if (nav.st.some((x) => x.n === 'room')) answer(v.id); else { store('inv', v.id); go('room', { id: v.id }); } return true; }; let told = '';
-export const refresh = () => api<Me>('me').then((m) => { S.me = m; bump(); takeInvite(); }).catch(() => 0);
+/** вышла новая версия: Телеграм держит старую страницу часами, поэтому обновляемся сами, но только в меню */
+const mine = /[?&]v=(\w+)/.exec(document.querySelector<HTMLScriptElement>('script[src*="app.js"]')?.src ?? '')?.[1];
+const fresh = (v?: string) => { if (!v || !mine || v === mine || load('upd', '') === v || S.live || S.seek || nav.st.length > 1 || nav.st[0].n === 'room' || document.querySelector('.sheet') || document.activeElement instanceof HTMLInputElement) return; store('upd', v); location.reload(); };
+export const refresh = () => api<Me>('me').then((m) => { S.me = m; bump(); if (!takeInvite()) fresh(m.v); }).catch(() => 0);
 /** номер одиночной партии выдаёт сервер: без него победа не даёт очков сезона */
 export const soloId = (p: any, k: string) => { if (!p.gid && S.token) api<{ id: string }>('solo', { t: 'start', k }).then((r) => { if (r.id) p.gid = r.id; }).catch(() => 0); };
 export const solo = async (b: any) => { try { const r = await api<{ add: number }>('solo', b); if (r.add) refresh(); return r.add; } catch { return 0; } };

@@ -14,6 +14,9 @@ for (const ru of all) for (let g = 0; g < 60; g++) {
   } if (!cardOver(s)) stuck++; steps += k; games++;
 }
 ok('все карточные режимы доигрываются', !stuck && !lost, `${games} партий, ${steps} действий, застряло ${stuck}, потеряно карт ${lost}, ${Date.now() - t0} мс`);
+{ // простой дурак: у ходящего пара, защитник отвечает сразу и никого не ждёт
+  let g = 0, seen = 0, good = 0; while (seen < 50 && g++ < 5000) { const s = newDurak({ kind: 'durak', deck: 36, mode: 'simple', toss: 'all', players: 2 }, rng(g)), h = s.hands[s.att], c = h.find((x) => h.some((y) => y !== x && y % 13 === x % 13)); if (c === undefined) continue; seen++; const at = s.att, d = s.def; cardDo(s, at, { t: 'play', c }); const add = cardActs(s, at).some((a) => a.t === 'play'); if (cardWait(s).join() === '' + d && cardActs(s, d).some((a) => a.t === 'take') && add && cardDo(s, d, { t: 'take' }) && !s.table.length) good++; }
+  ok('простой дурак: защитник не ждёт соперника', seen === 50 && good === 50, good); }
 const duel = (a: number, b: number) => { let w = 0, l = 0; for (let g = 0; g < 300; g++) { const r = rng(g + 1), s = newDurak({ kind: 'durak', deck: 36, mode: 'throw', toss: 'all', players: 2 }, r); let k = 0; while (!cardOver(s) && k++ < 900) { const i = cardWait(s)[0]; cardDo(s, i, cardBot(s, i, (i === 0) === (g % 2 === 0) ? a : b, r) ?? cardActs(s, i).at(-1)!); } const A = g % 2 === 0 ? 0 : 1; if (s.loser === A) l++; else if (s.loser! >= 0) w++; } return w / (w + l); };
 const x = duel(1, 0), y = duel(2, 1); ok('дурак: обычный против новичка', x > .6, x.toFixed(2)); ok('дурак: сильный против обычного', y > .52, y.toFixed(2));
 if (process.env.SEEDS) { for (const d of [1, 3] as const) { const o: number[] = []; const e = Date.now() + 25000; for (let i = 1; o.length < 500 && Date.now() < e; i++) if (solvable(i, d, 40)) o.push(i); console.log('решаемых раскладов', d, o.length, o.at(-1)); writeFileSync(`src/engine/deals${d}.json`, JSON.stringify(o)); } }

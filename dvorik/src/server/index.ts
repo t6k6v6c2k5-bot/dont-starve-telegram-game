@@ -1,4 +1,4 @@
-import { file } from './files'; import { type Env, hub, room, newId, isRoomId, hmac, hex, safeEq } from './env'; import { cleanAny, cleanTC } from './hub'; import { checkInit, hookSecret, onUpdate } from './tg'; import { catOf, isCards } from '../shared';
+import { file, V } from './files'; import { type Env, hub, room, newId, isRoomId, hmac, hex, safeEq } from './env'; import { cleanAny, cleanTC } from './hub'; import { checkInit, hookSecret, onUpdate } from './tg'; import { catOf, isCards } from '../shared';
 export { Hub } from './hub'; export { Room } from './room';
 let KEY: string | null = null; const key = async (e: Env) => (KEY ??= await hub(e).key());
 const sign = async (e: Env, uid: string) => uid + '.' + hex(await hmac(await key(e), uid)).slice(0, 40);
@@ -18,7 +18,7 @@ export default {
     if (p === '/ws/hub' || p.startsWith('/ws/room/')) {
       if (req.headers.get('upgrade') !== 'websocket') return J({}, 426); const t = new URL('https://do/'); t.searchParams.set('uid', uid); const r = new Request(t.toString(), req as any) as any; if (p === '/ws/hub') return H.fetch(r); const id = p.slice(9); return isRoomId(id) ? room(env, id).fetch(r) : J({}, 404);
     }
-    if (p === '/api/me') { const m = await H.me(uid); return m ? J(m) : J({ error: 'auth' }, 401); }
+    if (p === '/api/me') { const m = await H.me(uid); return m ? J({ ...m, v: V }) : J({ error: 'auth' }, 401); }
     if (p === '/api/edit' && body) return J(await H.edit(uid, body.name, body.flag));
     if (p === '/api/top') return J(await H.top(u.searchParams.get('kind') ?? 'chess', u.searchParams.get('flag') ?? '', uid));
     if (p === '/api/games') return J(await (H as any).games(uid));

@@ -36,8 +36,8 @@ const mayToss = (s: Durak, i: number) => {
   if (i === s.def || !s.hands[i].length) return false; if (i === s.att) return true; if (s.rules.mode === 'simple') return false;
   return s.rules.toss === 'all' || i === nextOf(s, (x) => s.hands[x].length > 0 && x !== s.def, s.def);
 };
-/** в простом дураке атакующий сперва выкладывает все свои карты, потом отвечает защитник */
-const laying = (s: Durak) => s.rules.mode === 'simple' && s.phase === 'play' && s.table.length > 0 && !s.ok[s.att] && s.table.every((x) => x.d === null) && s.table.length < Math.min(s.cap, s.hands[s.def].length) && s.hands[s.att].some((c) => rank(c) === rank(s.table[0].a));
+/** в простом дураке атакующий может добавить карты того же достоинства, пока защитник не ответил. Защитник его не ждёт */
+export const laying = (s: Durak) => s.rules.mode === 'simple' && s.phase === 'play' && s.table.length > 0 && !s.ok[s.att] && s.table.every((x) => x.d === null) && s.table.length < Math.min(s.cap, s.hands[s.def].length) && s.hands[s.att].some((c) => rank(c) === rank(s.table[0].a));
 const open = (s: Durak) => s.table.filter((x) => x.d === null).length;
 function tossable(s: Durak, i: number): number[] {
   if (!mayToss(s, i) || s.table.length >= s.cap) return []; if (s.phase === 'play' && open(s) >= s.hands[s.def].length) return [];
@@ -48,7 +48,7 @@ function tossable(s: Durak, i: number): number[] {
 export function durakActs(s: Durak, i: number): Act[] {
   if (s.phase === 'over') return []; const o: Act[] = [];
   if (i === s.def) {
-    if (s.phase !== 'play' || !s.table.length || laying(s)) return o; const h = s.hands[i];
+    if (s.phase !== 'play' || !s.table.length) return o; const h = s.hands[i];
     s.table.forEach((x, k) => { if (x.d === null) for (const c of h) if (beats(c, x.a, s.trump)) o.push({ t: 'beat', c, i: k }); });
     if (s.rules.mode === 'pass' && s.table.every((x) => x.d === null)) { const to = nextOf(s, (x) => s.hands[x].length > 0, i); if (to !== i && s.table.length + 1 <= Math.min(s.bouts ? 6 : 5, s.hands[to].length)) for (const c of h) if (rank(c) === rank(s.table[0].a)) o.push({ t: 'pass', c }); }
     if (open(s)) o.push({ t: 'take' }); return o;
@@ -57,7 +57,7 @@ export function durakActs(s: Durak, i: number): Act[] {
   if (s.table.length && !s.ok[i] && mayToss(s, i) && (s.phase === 'take' || !open(s) || laying(s))) o.push({ t: 'done' }); return o;
 }
 export function durakWait(s: Durak): number[] {
-  if (s.phase === 'over') return []; if (!s.table.length || laying(s)) return [s.att]; if (s.phase === 'play' && open(s)) return [s.def];
+  if (s.phase === 'over') return []; if (!s.table.length) return [s.att]; if (s.phase === 'play' && open(s)) return [s.def];
   return s.hands.map((_, i) => i).filter((i) => !s.ok[i] && tossable(s, i).length > 0);
 }
 const same = (a: Act, b: Act) => a.t === b.t && (a as any).c === (b as any).c && (a as any).i === (b as any).i;

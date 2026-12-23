@@ -7,4 +7,4 @@ const v = createHash('md5').update(readFileSync('public/app.js')).update(readFil
 import { readdirSync, mkdirSync, rmSync } from 'fs'; rmSync('dist/pack', { recursive: true, force: true }); mkdirSync('dist/pack', { recursive: true });
 const all = readdirSync('public', { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${f.parentPath}/${f.name}`.replace(/^public/, '')).sort(); let im = '', mp = '';
 all.forEach((f, i) => { const b = readFileSync('public' + f); writeFileSync(`dist/pack/${i}.bin`, b); im += `import f${i} from './${i}.bin';\n`; mp += `${JSON.stringify(f)}: [f${i}, ${JSON.stringify(createHash('md5').update(b).digest('hex').slice(0, 12))}],\n`; });
-writeFileSync('dist/pack/index.js', `${im}export default {\n${mp}};\n`); writeFileSync('dist/pack/index.d.ts', 'declare const f: Record<string, [ArrayBuffer, string]>; export default f;\n');
+writeFileSync('dist/pack/index.js', `${im}export const V = '${v}';\nexport default {\n${mp}};\n`); writeFileSync('dist/pack/index.d.ts', 'export const V: string; declare const f: Record<string, [ArrayBuffer, string]>; export default f;\n');

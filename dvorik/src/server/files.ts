@@ -1,4 +1,4 @@
-import F from '../../dist/pack/index.js';
+export { V } from '../../dist/pack/index.js'; import F from '../../dist/pack/index.js';
 const T: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', jpg: 'image/jpeg', json: 'application/json; charset=utf-8', webp: 'image/webp', png: 'image/png', woff2: 'font/woff2' };
 export function file(req: Request, u: URL): Response {
   if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405 });
