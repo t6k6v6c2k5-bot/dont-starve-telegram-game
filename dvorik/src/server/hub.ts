@@ -17,7 +17,7 @@ export class Hub extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS season(month TEXT, uid TEXT, pts INTEGER, PRIMARY KEY(month,uid)); CREATE INDEX IF NOT EXISTS sp ON season(month, pts DESC);
       CREATE TABLE IF NOT EXISTS caps(day TEXT, uid TEXT, k TEXT, v INTEGER, PRIMARY KEY(day,uid,k));
       CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, cat TEXT, rules TEXT, start INTEGER, moves TEXT, white TEXT, black TEXT, wname TEXT, bname TEXT, winner INTEGER, reason TEXT, at INTEGER); CREATE INDEX IF NOT EXISTS gw ON games(white, at DESC); CREATE INDEX IF NOT EXISTS gb ON games(black, at DESC);
-      CREATE TABLE IF NOT EXISTS active(id TEXT, uid TEXT, info TEXT, at INTEGER, PRIMARY KEY(id,uid)); CREATE TABLE IF NOT EXISTS done(id TEXT PRIMARY KEY, delta TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT); CREATE TABLE IF NOT EXISTS solo(id TEXT PRIMARY KEY, uid TEXT, k TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS invite(tg INTEGER PRIMARY KEY, id TEXT, name TEXT, rules TEXT, at INTEGER);`);
+      CREATE TABLE IF NOT EXISTS active(id TEXT, uid TEXT, info TEXT, at INTEGER, PRIMARY KEY(id,uid)); CREATE TABLE IF NOT EXISTS done(id TEXT PRIMARY KEY, delta TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT); CREATE TABLE IF NOT EXISTS solo(id TEXT PRIMARY KEY, uid TEXT, k TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS invite(tg INTEGER PRIMARY KEY, id TEXT, name TEXT, rules TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS pals(uid TEXT, opp TEXT, at INTEGER, PRIMARY KEY(uid,opp)); CREATE TABLE IF NOT EXISTS msgs(tg INTEGER PRIMARY KEY, mid INTEGER);`);
     c.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   one<T = any>(s: string, ...a: any[]): T | undefined { return this.q.exec(s, ...a).toArray()[0] as T; }
@@ -30,6 +30,10 @@ export class Hub extends DurableObject<Env> {
     else if (!JSON.parse(this.kv('bot') ?? 'null')?.main && Date.now() - +(this.kv('main_at') ?? 0) > 3e5) { this.kv('main_at', '' + Date.now()); const me = await api(this.env, 'getMe').catch(() => null); if (me?.ok && me.result.has_main_web_app) this.kv('bot', JSON.stringify({ username: me.result.username, main: true })); }
     return this.kv('bot_id') === id ? JSON.parse(this.kv('bot') ?? 'null') : null;
   }
+  /** в чате с ботом живёт одна кнопка со столиком: старая ведёт в давно законченную партию */
+  async lastMsg(tg: number, mid: number) { const p = this.one('SELECT mid FROM msgs WHERE tg=?', tg)?.mid; this.q.exec('INSERT OR REPLACE INTO msgs VALUES(?,?)', tg, mid); if (p && p !== mid) await api(this.env, 'deleteMessage', { chat_id: tg, message_id: p }).catch(() => 0); }
+  /** с кем недавно играли по-дружески: пусть сразу видят, что накрыт или убран новый столик */
+  poke(uids: string[]) { for (const u of new Set(uids)) for (const p of this.q.exec('SELECT uid FROM pals WHERE opp=? AND at>?', u, Date.now() - 108e5).toArray()) for (const w of this.ctx.getWebSockets(p.uid as string)) try { w.send('{"t":"invite"}'); } catch {} }
   /** друг пришёл по ссылке через бота: запоминаем столик, какую бы кнопку он потом ни нажал */
   invite(tg: number, id: string, name: string, rules: any) { this.q.exec('INSERT OR REPLACE INTO invite VALUES(?,?,?,?,?)', tg, id, name, JSON.stringify(rules), Date.now()); const u = this.one('SELECT id FROM users WHERE tg=?', tg); if (u) for (const w of this.ctx.getWebSockets(u.id)) try { w.send('{"t":"invite"}'); } catch {} }
   /** tg проверен подписью; uid взят из проверенного токена */
@@ -44,7 +48,8 @@ export class Hub extends DurableObject<Env> {
     const u = this.one('SELECT * FROM users WHERE id=?', uid); if (!u) return null; const m = month(), p = this.one('SELECT pts FROM season WHERE month=? AND uid=?', m, uid)?.pts ?? 0;
     const active = this.q.exec('SELECT id,info FROM active WHERE uid=? ORDER BY at DESC LIMIT 6', uid).toArray().map((x: any) => ({ id: x.id, ...JSON.parse(x.info) }));
     const iv = u.tg ? this.one('SELECT id,name,rules FROM invite WHERE tg=? AND at>? AND NOT EXISTS(SELECT 1 FROM active a WHERE a.id=invite.id AND a.uid=?)', u.tg, Date.now() - 864e5, uid) : undefined;
-    return { id: u.id, name: u.name, photo: u.photo, flag: u.flag, tg: !!u.tg, stats: Object.fromEntries(CATS.map((c) => [c, this.stat(uid, c)])) as any, season: { month: m, pts: p, place: p ? this.one('SELECT count(*) c FROM season WHERE month=? AND pts>?', m, p)!.c + 1 : 0, today: this.one("SELECT v FROM caps WHERE day=? AND uid=? AND k='solo'", day(), uid)?.v ?? 0 }, players: 0, active, invite: iv ? { id: iv.id, name: iv.name, rules: JSON.parse(iv.rules) } : null };
+    const pl = this.one("SELECT a.id,a.info,u.name FROM active a JOIN pals p ON p.opp=a.uid JOIN users u ON u.id=a.uid WHERE p.uid=? AND p.at>? AND a.at>? AND json_extract(a.info,'$.mine')=1 ORDER BY a.at DESC LIMIT 1", uid, Date.now() - 108e5, Date.now() - 108e5);
+    return { id: u.id, name: u.name, photo: u.photo, flag: u.flag, tg: !!u.tg, stats: Object.fromEntries(CATS.map((c) => [c, this.stat(uid, c)])) as any, season: { month: m, pts: p, place: p ? this.one('SELECT count(*) c FROM season WHERE month=? AND pts>?', m, p)!.c + 1 : 0, today: this.one("SELECT v FROM caps WHERE day=? AND uid=? AND k='solo'", day(), uid)?.v ?? 0 }, players: 0, active, invite: iv ? { id: iv.id, name: iv.name, rules: JSON.parse(iv.rules) } : null, pal: pl ? { id: pl.id, name: pl.name, rules: JSON.parse(pl.info).rules } : null };
   }
   seat(uid: string, cat: Cat): Seat { const u = this.one('SELECT name,photo,flag FROM users WHERE id=?', uid); return { uid, name: u?.name ?? 'Гость', photo: u?.photo ?? '', flag: u?.flag ?? '', r: this.stat(uid, cat).r }; }
   top(kind: string, flag: string, uid: string) {
@@ -55,9 +60,10 @@ export class Hub extends DurableObject<Env> {
   }
   games(uid: string) { return this.q.exec('SELECT id,cat,rules,wname,bname,winner,reason,at,white=? AS mine FROM games WHERE white=? OR black=? ORDER BY at DESC LIMIT 30', uid, uid, uid).toArray().map((g: any) => ({ ...g, rules: JSON.parse(g.rules) })); }
   game(id: string) { const g = this.one('SELECT id,rules,start,moves,wname,bname,winner,reason FROM games WHERE id=?', id); return g ? { ...g, rules: JSON.parse(g.rules), moves: g.moves ? g.moves.split(' ') : [] } : null; }
-  setActive(id: string, l: { uid: string; info: any }[]) { if (l.some((x) => !x.info.mine)) this.q.exec('DELETE FROM invite WHERE id=?', id); for (const x of l) this.q.exec('INSERT OR REPLACE INTO active VALUES(?,?,?,?)', id, x.uid, JSON.stringify(x.info), Date.now()); for (const x of l) if (!x.info.mine) for (const w of this.ctx.getWebSockets(x.uid)) try { w.send(JSON.stringify({ t: 'active', id })); } catch {} }
+  setActive(id: string, l: { uid: string; info: any }[]) { if (l.some((x) => !x.info.mine)) this.q.exec('DELETE FROM invite WHERE id=?', id); for (const x of l) this.q.exec('INSERT OR REPLACE INTO active VALUES(?,?,?,?)', id, x.uid, JSON.stringify(x.info), Date.now()); for (const x of l) if (!x.info.mine) for (const w of this.ctx.getWebSockets(x.uid)) try { w.send(JSON.stringify({ t: 'active', id })); } catch {}
+    const f = l.filter((x) => !x.info.mine && x.info.rated === false); for (const a of f) for (const b of f) if (a !== b) this.q.exec('INSERT OR REPLACE INTO pals VALUES(?,?,?)', a.uid, b.uid, Date.now()); this.poke(l.map((x) => x.uid)); }
   /** партии больше нет: у тех, кто сидит в меню, пропадает «Вернуться в партию» */
-  dropActive(id: string) { const l = this.q.exec('DELETE FROM active WHERE id=? RETURNING uid', id).toArray(); this.q.exec('DELETE FROM invite WHERE id=?', id); for (const x of l) for (const w of this.ctx.getWebSockets(x.uid as string)) try { w.send(JSON.stringify({ t: 'ended', id })); } catch {} }
+  dropActive(id: string) { const l = this.q.exec('DELETE FROM active WHERE id=? RETURNING uid', id).toArray(); this.q.exec('DELETE FROM invite WHERE id=?', id); for (const x of l) for (const w of this.ctx.getWebSockets(x.uid as string)) try { w.send(JSON.stringify({ t: 'ended', id })); } catch {} this.poke(l.map((x) => x.uid as string)); }
   addPts(uid: string, n: number) { this.q.exec('INSERT INTO season VALUES(?,?,?) ON CONFLICT(month,uid) DO UPDATE SET pts=pts+excluded.pts', month(), uid, n); }
   capped(uid: string, k: string, n: number, max: number) { const v = this.one('SELECT v FROM caps WHERE day=? AND uid=? AND k=?', day(), uid, k)?.v ?? 0, a = Math.max(0, Math.min(n, max - v)); if (a) this.q.exec('INSERT OR REPLACE INTO caps VALUES(?,?,?,?)', day(), uid, k, v + a); return a; }
   /** итог партии; повторный вызов с тем же id безопасен */
@@ -87,7 +93,7 @@ export class Hub extends DurableObject<Env> {
     } else if (b?.t === 'cards') n = 5; else if (b?.t === 'klon') n = 4; else if (b?.t === 'puzzle') n = 1; else if (b?.t === 'daily') { if (!this.capped(uid, 'daily' + (b.kind === 'chess' ? 1 : 2), 1, 1)) return { add: 0 }; n = 10; }
     const own = b?.t === 'bot' ? n : this.capped(uid, 'free', n, 40), add = this.capped(uid, 'solo', own, 120); if (add) this.addPts(uid, add); return { add };
   }
-  async ping(uid: string, text: string, id: string) { if (this.ctx.getWebSockets(uid).some((w) => { const a = w.deserializeAttachment() as At; return w.readyState === 1 && !a?.away && this.awake(w, a); })) return; const u = this.one('SELECT tg FROM users WHERE id=?', uid), o = this.kv('origin'); if (u?.tg && o) await notify(this.env, u.tg, text, `${o}/?room=${id}`); }
+  async ping(uid: string, text: string, id: string) { if (this.ctx.getWebSockets(uid).some((w) => { const a = w.deserializeAttachment() as At; return w.readyState === 1 && !a?.away && this.awake(w, a); })) return; const u = this.one('SELECT tg FROM users WHERE id=?', uid), o = this.kv('origin'); if (u?.tg && o) { const x = await notify(this.env, u.tg, text, `${o}/?room=${id}`); if (x?.ok) await this.lastMsg(u.tg, x.result.message_id); } }
 
   // ── лобби ──
   async fetch(req: Request) {

@@ -24,10 +24,12 @@ export default {
     if (p === '/api/games') return J(await (H as any).games(uid));
     if (p.startsWith('/api/game/')) { const g = await (H as any).game(p.slice(10)); return g ? J(g) : J({}, 404); }
     if (p.startsWith('/api/room/')) { const id = p.slice(10), r = isRoomId(id) ? await room(env, id).info() : null; return r ? J(r) : J({}, 404); }
+    // сетевой журнал клиента: обрывы, задержки, ошибки. Без имён и содержимого партий
+    if (p === '/api/net' && body && Array.isArray(body.e)) { for (const x of body.e.slice(0, 40)) console.log(JSON.stringify({ net: String(x?.k).slice(0, 12), u: uid.slice(0, 4), v: String(body.v ?? '').slice(0, 12), ...Object.fromEntries(Object.entries(x?.d ?? {}).slice(0, 8).map(([k, v]) => [k.slice(0, 10), typeof v === 'number' ? v : String(v).slice(0, 240)])), ago: +x?.ago || 0 })); return J({}); }
     if (p === '/api/solo' && body) return J(await H.solo(uid, body));
     if (p === '/api/rooms' && body) {
       const rules = cleanAny(body.rules); if (!rules) return J({ error: 'rules' }, 400); const id = newId(), me = await H.seat(uid, catOf(rules)); let k = 0; if (!isCards(rules)) k = body.color === 1 ? 0 : body.color === -1 ? 1 : Math.random() < .5 ? 0 : 1;
-      const seats: any[] = [null, null]; seats[k] = me; await room(env, id).open({ id, rules, tc: isCards(rules) ? null : cleanTC(body.tc), rated: false, seats, host: uid, start: Math.floor(Math.random() * 960) }); return J({ id });
+      const seats: any[] = [null, null]; seats[k] = me; await room(env, id).open({ id, rules, tc: isCards(rules) ? null : cleanTC(body.tc), rated: false, count: body.count !== false, seats, host: uid, start: Math.floor(Math.random() * 960) }); return J({ id });
     }
     return J({}, 404);
   },
