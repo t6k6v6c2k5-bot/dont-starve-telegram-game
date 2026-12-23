@@ -44,6 +44,8 @@ function evalChess(g: Chess): number {
     else if (p === 6 && ph > 10) { for (let d = -9; d <= -7; d++) if (s + d >= 0 && b[s + d] === 1) v += 9; } else if (p === -6 && ph > 10) { for (let d = 7; d <= 9; d++) if (s + d < 64 && b[s + d] === -1) v -= 9; }
   }
   if (wb > 1) v += 30; if (bb > 1) v -= 30;
+  // у соперника голый король: гоним его к краю и подводим своего
+  if (ph < 13 && goal === 'mate') { let w = 0, k = 0; for (let s = 0; s < 64; s++) if (b[s] > 0) w++; else if (b[s] < 0) k++; if ((w === 1) !== (k === 1) && ph > 1) { const st = k === 1 ? 1 : -1, lk = g.ksq[k === 1 ? 1 : 0], sk = g.ksq[k === 1 ? 0 : 1], md = Math.abs((lk >> 3) - (sk >> 3)) + Math.abs((lk & 7) - (sk & 7)); v += st * (CENTER[lk] * 45 + (14 - md) * 14); } }
   if (goal === 'hill') v += (CENTER[g.ksq[1]] - CENTER[g.ksq[0]]) * 55;
   if (goal === 'checks') v += [0, 90, 280, 0][g.checks[0]] - [0, 90, 280, 0][g.checks[1]];
   return (v * us | 0) + 10;

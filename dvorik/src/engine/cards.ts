@@ -150,7 +150,7 @@ export function cardPlaces(s: Cards): number[][] {
 /** Что видит игрок: чужие карты заменены количеством */
 export interface CardView { kind: 'durak' | 'one'; me: number; hand: number[]; counts: number[]; deckN: number; acts: Act[]; wait: number[]; ev: Ev[]; s: any }
 export function cardView(s: Cards, me: number): CardView {
-  const { hands, deck, ev, ...rest } = s as any; delete rest.seed; if (rest.pile) { rest.pileN = rest.pile.length; rest.pile = rest.pile.slice(-4); } if (rest.gone) { rest.goneN = rest.gone.length; delete rest.gone; }
+  const { hands, deck, ev, ...rest } = s as any; delete rest.seed; if (rest.pile) { rest.pileN = rest.pile.length; rest.pile = rest.pile.slice(-4); } if (rest.gone) { rest.goneN = rest.gone.length; delete rest.gone; } if (rest.table) rest.table = rest.table.map((x: any) => ({ ...x }));
   // чужие взятые из колоды карты в событиях не раскрываются: там только количество
   return { kind: s.kind, me, hand: hands[me]?.slice() ?? [], counts: hands.map((h: number[]) => h.length), deckN: deck.length, acts: me >= 0 ? cardActs(s, me) : [], wait: cardWait(s), ev, s: { ...rest, open: s.phase === 'over' || (s.kind === 'one' && s.phase === 'round') ? hands : null } };
 }

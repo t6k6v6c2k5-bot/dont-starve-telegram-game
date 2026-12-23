@@ -14,12 +14,16 @@ export const BOTS: Bot[] = [
 ];
 export const botById = (id: number) => BOTS.find((b) => b.id === id) ?? BOTS[2];
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+/** против голого короля даже слабый бот доводит партию до мата */
+const bare = (g: Game) => { if (!g.isChess || (g.rules as any).goal !== 'mate') return false; let foe = 0, big = 0; for (const p of g.board) { if (p * g.turn < 0) foe++; else if (Math.abs(p) >= 4 && Math.abs(p) < 6) big++; } return foe === 1 && big > 0; };
 export function botMove(game: Game, b: Bot): string | null {
   const l = game.legal(); if (!l.length) return null; if (l.length === 1) return l[0].id;
   // в дебюте добавляем разнообразия даже сильным
-  const early = game.moves.length < 6 ? 14 : 0, noise = Math.max(b.noise, early);
-  const f = think(game, { depth: b.depth + (game.isChess ? 0 : b.id > 2 ? 2 : 0), ms: b.ms }, noise > 0); if (!f) return null;
+  const early = game.moves.length < 6 ? 14 : 0, fin = bare(game), noise = fin ? 0 : Math.max(b.noise, early);
+  const f = think(game, { depth: fin ? Math.max(7, b.depth) : b.depth + (game.isChess ? 0 : b.id > 2 ? 2 : 0), ms: fin ? Math.max(500, b.ms) : b.ms }, noise > 0); if (!f) return null;
   if (!noise) return f.id;
+  // самые младшие могут не заметить победу в один ход
+  if (b.id < 3 && f.score > MATE - 10 && Math.random() < .5) { const ok = f.lines.filter((x) => x.score < MATE - 10); if (ok.length) return ok[Math.random() * Math.min(4, ok.length) | 0].id; }
   if (Math.random() < b.slip) { const ok = f.lines.filter((x) => x.score > f.score - 420 && x.score > -MATE + 300); if (ok.length) return ok[Math.random() * ok.length | 0].id; }
   let best = f.id, bs = -1e9; for (const x of f.lines) { const s = Math.max(-3000, Math.min(3000, x.score)) + gauss() * noise; if (s > bs) { bs = s; best = x.id; } }
   return best;

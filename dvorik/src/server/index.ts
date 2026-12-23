@@ -10,11 +10,11 @@ export default {
     if (p === '/tg' && req.method === 'POST') { if (!env.BOT_TOKEN || !safeEq(req.headers.get('x-telegram-bot-api-secret-token') ?? '', await hookSecret(env))) return J({}, 403); const b = await req.json().catch(() => null); if (b) ctx.waitUntil(onUpdate(env, b, env.PUBLIC_ORIGIN ?? u.origin)); return J({}); }
     if (!p.startsWith('/api/') && !p.startsWith('/ws/')) return file(req, u);
     const tok = req.headers.get('authorization')?.slice(7) ?? u.searchParams.get('token'), H = hub(env) as any;
-    const ip = req.headers.get('cf-connecting-ip') ?? ''; if (ip && env.RL && !(await env.RL.limit({ key: ip })).success) return J({ error: 'slow' }, 429);
+    const uid0 = await who(env, tok), ip = req.headers.get('cf-connecting-ip') ?? '', lk = uid0 ?? ip; if (lk && env.RL && !(await env.RL.limit({ key: lk })).success) return J({ error: 'slow' }, 429);
     if (p === '/api/config') return J({ bot: await H.bot(env.PUBLIC_ORIGIN ?? u.origin), country: (req.cf?.country as string) ?? '' });
     const body: any = req.method === 'POST' ? await req.text().then((t) => (t.length > 20000 ? null : JSON.parse(t))).catch(() => null) : null; if (req.method === 'POST' && !body) return J({ error: 'bad' }, 400);
-    if (p === '/api/auth' && body) { const tg = env.BOT_TOKEN && body.init ? await checkInit(String(body.init), env.BOT_TOKEN) : null; const uid = await H.login(tg, await who(env, tok), body.name, '', ip ? hex(await hmac(await key(env), 'ip' + ip)).slice(0, 20) : ''); if (!uid) return J({ error: 'slow' }, 429); return J({ token: await sign(env, uid), me: await H.me(uid) }); }
-    const uid = await who(env, tok); if (!uid) return J({ error: 'auth' }, 401);
+    if (p === '/api/auth' && body) { const tg = env.BOT_TOKEN && body.init ? await checkInit(String(body.init), env.BOT_TOKEN) : null; const uid = await H.login(tg, uid0, body.name, '', ip ? hex(await hmac(await key(env), 'ip' + ip)).slice(0, 20) : ''); if (!uid) return J({ error: 'slow' }, 429); return J({ token: await sign(env, uid), me: await H.me(uid) }); }
+    const uid = uid0; if (!uid) return J({ error: 'auth' }, 401);
     if (p === '/ws/hub' || p.startsWith('/ws/room/')) {
       if (req.headers.get('upgrade') !== 'websocket') return J({}, 426); const t = new URL('https://do/'); t.searchParams.set('uid', uid); const r = new Request(t.toString(), req as any) as any; if (p === '/ws/hub') return H.fetch(r); const id = p.slice(9); return isRoomId(id) ? room(env, id).fetch(r) : J({}, 404);
     }

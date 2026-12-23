@@ -132,6 +132,11 @@ export class Checkers {
     const lim = !ru.flying ? 80 : ru.size === 10 ? 50 : ru.max ? 40 : 30;
     return this.quiet >= lim ? 'quiet' : null;
   }
+  /** сколько полуходов осталось до ничьей по счётчику */
+  drawLeft(): number | null {
+    const ru = this.rules, k = this.kings, q = this.quiet; if (ru.goal === 'lose') return 60 - q; const l = [(!ru.flying ? 80 : ru.size === 10 ? 50 : ru.max ? 40 : 30) - q];
+    if (!this.men[0] && !this.men[1] && ru.flying) { if (k[0] >= 1 && k[1] >= 1 && k[0] + k[1] <= 3) l.push(10 - q); if (this.road) l.push(10 - this.road); if (this.size === 10 && Math.min(k[0], k[1]) === 1 && k[0] + k[1] === 4) l.push(32 - q); } return Math.min(...l);
+  }
   result(): Result {
     if (!this.legal().length) {
       const l = -this.stm as 1 | -1, i = this.stm > 0 ? 0 : 1, none = !(this.men[i] + this.kings[i]);
@@ -144,7 +149,7 @@ export class Checkers {
   id(m: CMove) { return m.path.map((s) => this.name(s)).join(m.caps.length ? 'x' : '-'); }
   find(id: string) { return this.legal().find((m) => this.id(m) === id); }
   san(m: CMove) {
-    const num = this.size === 10 || !this.rules.flying, q = (s: number) => (num ? '' + this.num(s) : this.name(s)); const a = q(m.path[0]), z = q(m.path[m.path.length - 1]);
+    const num = this.size === 10, q = (s: number) => (num ? '' + this.num(s) : this.name(s)); const a = q(m.path[0]), z = q(m.path[m.path.length - 1]);
     return m.caps.length ? a + (num ? 'x' : ':') + z : a + '-' + z;
   }
 }

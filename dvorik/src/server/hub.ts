@@ -6,7 +6,7 @@ const month = () => new Date().toISOString().slice(0, 7), day = () => new Date()
 export const cleanAny = (r: any): AnyRules | null => cleanRules(r) ?? cleanCards(r);
 export const cleanTC = (t: any): TC => (Array.isArray(t) && [1, 3, 5, 10, 15].includes(t[0]) && [0, 2, 3, 5, 10].includes(t[1]) ? [t[0], t[1]] : null);
 const cleanName = (s: any) => (typeof s === 'string' ? s : '').replace(/[\p{C}\p{Zl}\p{Zp}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
-interface At { uid: string; seek?: { id: string; rules: AnyRules; tc: TC; key: string; r: number; at: number } ; n?: number; w?: number; at?: number }
+interface At { uid: string; seek?: { id: string; rules: AnyRules; tc: TC; key: string; r: number; at: number } ; n?: number; w?: number; at?: number; away?: boolean }
 
 export class Hub extends DurableObject<Env> {
   q: SqlStorage;
@@ -17,7 +17,7 @@ export class Hub extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS season(month TEXT, uid TEXT, pts INTEGER, PRIMARY KEY(month,uid)); CREATE INDEX IF NOT EXISTS sp ON season(month, pts DESC);
       CREATE TABLE IF NOT EXISTS caps(day TEXT, uid TEXT, k TEXT, v INTEGER, PRIMARY KEY(day,uid,k));
       CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, cat TEXT, rules TEXT, start INTEGER, moves TEXT, white TEXT, black TEXT, wname TEXT, bname TEXT, winner INTEGER, reason TEXT, at INTEGER); CREATE INDEX IF NOT EXISTS gw ON games(white, at DESC); CREATE INDEX IF NOT EXISTS gb ON games(black, at DESC);
-      CREATE TABLE IF NOT EXISTS active(id TEXT, uid TEXT, info TEXT, at INTEGER, PRIMARY KEY(id,uid)); CREATE TABLE IF NOT EXISTS done(id TEXT PRIMARY KEY, delta TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);`);
+      CREATE TABLE IF NOT EXISTS active(id TEXT, uid TEXT, info TEXT, at INTEGER, PRIMARY KEY(id,uid)); CREATE TABLE IF NOT EXISTS done(id TEXT PRIMARY KEY, delta TEXT, at INTEGER); CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT); CREATE TABLE IF NOT EXISTS solo(id TEXT PRIMARY KEY, uid TEXT, k TEXT, at INTEGER);`);
     c.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   one<T = any>(s: string, ...a: any[]): T | undefined { return this.q.exec(s, ...a).toArray()[0] as T; }
@@ -32,7 +32,7 @@ export class Hub extends DurableObject<Env> {
   login(tg: TgUser | null, uid: string | null, name: string, flag: string, ip = ''): string | null {
     const now = Date.now(); let u = tg ? this.one('SELECT id FROM users WHERE tg=?', tg.id) : undefined; if (!u && uid) u = this.one('SELECT id FROM users WHERE id=? AND (tg IS NULL OR ?)', uid, tg ? 0 : 1);
     if (u) { if (tg) this.q.exec('UPDATE users SET tg=?, photo=?, seen=? WHERE id=?', tg.id, tg.photo, now, u.id); else this.q.exec('UPDATE users SET seen=? WHERE id=?', now, u.id); return u.id; }
-    if (ip && !tg && !this.capped('ip:' + ip, 'acc', 1, 60)) return null; const id = newId(12); this.q.exec('INSERT INTO users(id,tg,name,photo,flag,created,seen) VALUES(?,?,?,?,?,?,?)', id, tg?.id ?? null, cleanName(tg?.name || name) || 'Гость ' + (100 + Math.floor(Math.random() * 900)), tg?.photo ?? '', FLAGS.includes(flag) ? flag : '', now, now); return id;
+    if (ip && !tg && !this.capped('ip:' + ip, 'acc', 1, 1000)) return null; const id = newId(12); this.q.exec('INSERT INTO users(id,tg,name,photo,flag,created,seen) VALUES(?,?,?,?,?,?,?)', id, tg?.id ?? null, cleanName(tg?.name || name) || 'Гость ' + (100 + Math.floor(Math.random() * 900)), tg?.photo ?? '', FLAGS.includes(flag) ? flag : '', now, now); return id;
   }
   edit(uid: string, name: any, flag: any) { const n = cleanName(name); if (n.length >= 2) this.q.exec('UPDATE users SET name=? WHERE id=?', n, uid); if (flag === '' || FLAGS.includes(flag)) this.q.exec('UPDATE users SET flag=? WHERE id=?', flag, uid); return this.me(uid); }
   stat(uid: string, cat: Cat): Stat { const s = this.one('SELECT * FROM stats WHERE uid=? AND cat=?', uid, cat) ?? { r: 1200, n: 0, w: 0, l: 0, d: 0, peak: 1200 }; return { r: Math.round(s.r), n: s.n, w: s.w, l: s.l, d: s.d, peak: Math.round(s.peak), place: s.n ? this.one('SELECT count(*) c FROM stats WHERE cat=? AND n>0 AND r>?', cat, s.r)!.c + 1 : 0 }; }
@@ -50,7 +50,7 @@ export class Hub extends DurableObject<Env> {
   }
   games(uid: string) { return this.q.exec('SELECT id,cat,rules,wname,bname,winner,reason,at,white=? AS mine FROM games WHERE white=? OR black=? ORDER BY at DESC LIMIT 30', uid, uid, uid).toArray().map((g: any) => ({ ...g, rules: JSON.parse(g.rules) })); }
   game(id: string) { const g = this.one('SELECT id,rules,start,moves,wname,bname,winner,reason FROM games WHERE id=?', id); return g ? { ...g, rules: JSON.parse(g.rules), moves: g.moves ? g.moves.split(' ') : [] } : null; }
-  setActive(id: string, l: { uid: string; info: any }[]) { for (const x of l) this.q.exec('INSERT OR REPLACE INTO active VALUES(?,?,?,?)', id, x.uid, JSON.stringify(x.info), Date.now()); }
+  setActive(id: string, l: { uid: string; info: any }[]) { for (const x of l) this.q.exec('INSERT OR REPLACE INTO active VALUES(?,?,?,?)', id, x.uid, JSON.stringify(x.info), Date.now()); for (const x of l) if (!x.info.mine) for (const w of this.ctx.getWebSockets(x.uid)) try { w.send(JSON.stringify({ t: 'active', id })); } catch {} }
   dropActive(id: string) { this.q.exec('DELETE FROM active WHERE id=?', id); }
   addPts(uid: string, n: number) { this.q.exec('INSERT INTO season VALUES(?,?,?) ON CONFLICT(month,uid) DO UPDATE SET pts=pts+excluded.pts', month(), uid, n); }
   capped(uid: string, k: string, n: number, max: number) { const v = this.one('SELECT v FROM caps WHERE day=? AND uid=? AND k=?', day(), uid, k)?.v ?? 0, a = Math.max(0, Math.min(n, max - v)); if (a) this.q.exec('INSERT OR REPLACE INTO caps VALUES(?,?,?,?)', day(), uid, k, v + a); return a; }
@@ -62,7 +62,7 @@ export class Hub extends DurableObject<Env> {
       delta = f.players.map((p, i) => { let e = 0, s = 0; f.players.forEach((q, j) => { if (i === j) return; e += 1 / (1 + 10 ** ((st[j].r - st[i].r) / 400)); s += p.score > q.score ? 1 : p.score < q.score ? 0 : .5; }); return ((st[i].n < 20 ? 40 : 24) / (f.players.length - 1)) * (s - e); });
       const fresh = f.players.map((p, i) => f.players.some((q, j) => j !== i && st[j].n < 10 && !this.one('SELECT tg FROM users WHERE id=?', q.uid)?.tg)), pair = f.players.map((p) => p.uid).sort().join();
       // защита от накрутки: повторы одной пары и победы над новыми гостями ограничены за день
-      const again = !this.capped(pair, 'pair', 1, 8); delta = delta.map((d, i) => (d <= 0 ? d : again ? 0 : fresh[i] ? this.capped(f.players[i].uid, 'fresh', Math.round(d), 120) : d)); if (again) delta = delta.map(() => 0);
+      const again = !this.capped(pair, 'pair', 1, 8); delta = delta.map((d, i) => (d <= 0 ? d : again ? 0 : fresh[i] ? this.capped(f.players[i].uid, 'fresh', Math.round(d), 80) : d)); if (again) delta = delta.map(() => 0);
       const mx = Math.max(...f.players.map((p) => p.score)), mn = Math.min(...f.players.map((p) => p.score));
       f.players.forEach((p, i) => { const s = st[i], r = Math.max(100, s.r + delta[i]), w = mx !== mn && p.score === mx ? 1 : 0, l = mx !== mn && p.score === mn ? 1 : 0; delta[i] = Math.round(r) - Math.round(s.r); this.q.exec('INSERT OR REPLACE INTO stats VALUES(?,?,?,?,?,?,?,?)', p.uid, cat, r, s.n + 1, s.w + w, s.l + l, s.d + (w || l ? 0 : 1), Math.max(s.peak, r));
         if (f.plies >= 6) { const opp = f.players.filter((q) => q !== p).map((q) => q.uid).sort().join(); this.addPts(p.uid, this.capped(p.uid, 'online', this.capped(p.uid, 'vs' + opp, w ? 30 : l ? 8 : 15, 120), fresh[i] ? 150 : 400)); } });
@@ -72,13 +72,16 @@ export class Hub extends DurableObject<Env> {
   }
   /** очки сезона за одиночную игру: партия с ботом переигрывается на сервере */
   solo(uid: string, b: any) {
+    if (b?.t === 'start') { if (!['bot', 'cards', 'klon'].includes(b.k) || !this.capped(uid, 'start', 1, 300)) return { add: 0 }; const id = newId(12); this.q.exec('DELETE FROM solo WHERE at<?', Date.now() - 864e5 * 14); this.q.exec('INSERT INTO solo VALUES(?,?,?,?)', id, uid, b.k, Date.now()); return { id, add: 0 }; }
+    // партия засчитывается один раз и не быстрее, чем её можно сыграть
+    if (['bot', 'cards', 'klon'].includes(b?.t)) { const g = typeof b.id === 'string' ? this.one('SELECT at FROM solo WHERE id=? AND uid=? AND k=?', b.id, uid, b.t) : null; if (!g || Date.now() - g.at < { bot: 12e3, cards: 25e3, klon: 40e3 }[b.t as 'bot']) return { add: 0 }; this.q.exec('DELETE FROM solo WHERE id=?', b.id); }
     let n = 0; if (b?.t === 'bot') {
       const rules = cleanRules(b.rules), bot = BOTS.find((x) => x.id === b.bot), me = b.color === -1 ? -1 : 1; if (!rules || !bot || !Array.isArray(b.moves) || b.moves.length > 500 || b.moves.length < 4 || !b.moves.every((x: any) => typeof x === 'string')) return { add: 0 };
-      const g = Game.from(rules as Rules, (b.start | 0) || 518, b.moves.map(String)); if (g.moves.length !== b.moves.length || g.result()?.winner !== me) return { add: 0 }; n = bot.pts; let h = 7; for (const c of b.moves.join()) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; if (!this.capped(uid, 'g' + h, 1, 1)) return { add: 0 };
+      const g = Game.from(rules as Rules, (b.start | 0) || 518, b.moves.map(String)); if (g.moves.length !== b.moves.length || g.result()?.winner !== me) return { add: 0 }; n = b.help ? Math.ceil(bot.pts / 2) : bot.pts; let h = 7; for (const c of b.moves.join()) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; if (!this.capped(uid, 'g' + h, 1, 1)) return { add: 0 };
     } else if (b?.t === 'cards') n = 5; else if (b?.t === 'klon') n = 4; else if (b?.t === 'puzzle') n = 1; else if (b?.t === 'daily') { if (!this.capped(uid, 'daily' + (b.kind === 'chess' ? 1 : 2), 1, 1)) return { add: 0 }; n = 10; }
     const own = b?.t === 'bot' ? n : this.capped(uid, 'free', n, 40), add = this.capped(uid, 'solo', own, 120); if (add) this.addPts(uid, add); return { add };
   }
-  async ping(uid: string, text: string, id: string) { if (this.ctx.getWebSockets(uid).length) return; const u = this.one('SELECT tg FROM users WHERE id=?', uid), o = this.kv('origin'); if (u?.tg && o) await notify(this.env, u.tg, text, `${o}/?room=${id}`); }
+  async ping(uid: string, text: string, id: string) { if (this.ctx.getWebSockets(uid).some((w) => { const a = w.deserializeAttachment() as At; return w.readyState === 1 && !a?.away && this.awake(w, a); })) return; const u = this.one('SELECT tg FROM users WHERE id=?', uid), o = this.kv('origin'); if (u?.tg && o) await notify(this.env, u.tg, text, `${o}/?room=${id}`); }
 
   // ── лобби ──
   async fetch(req: Request) {
@@ -95,10 +98,11 @@ export class Hub extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, m: string | ArrayBuffer) {
     if (typeof m !== 'string' || m.length > 2000) return; const a = ws.deserializeAttachment() as At, now = Date.now(); if (now - (a.w ?? 0) > 5000) { a.w = now; a.n = 0; } if ((a.n = (a.n ?? 0) + 1) > 30) return ws.close(1008, 'flood'); ws.serializeAttachment(a);
     let d: any; try { d = JSON.parse(m); } catch { return; }
+    if (d.t === 'away') { a.away = !!d.v; ws.serializeAttachment(a); return; }
     if (d.t === 'unseek') { delete a.seek; ws.serializeAttachment(a); return this.soon(); }
     if (d.t === 'seek') {
       const rules = cleanAny(d.rules); if (!rules) return; if (isCards(rules)) rules.players = 2; const tc = isCards(rules) ? null : cleanTC(d.tc) ?? [5, 3], cat = catOf(rules), key = (isCards(rules) ? cardKey(rules) : rulesKey(rules)) + '|' + tc, r = this.stat(a.uid, cat).r;
-      for (const s of this.socks()) if (s.ws !== ws && s.a.uid === a.uid && s.a.seek) { delete s.a.seek; s.ws.serializeAttachment(s.a); }
+      for (const s of this.socks()) if (s.ws !== ws && s.a.uid === a.uid && s.a.seek) { delete s.a.seek; s.ws.serializeAttachment(s.a); try { s.ws.send('{"t":"unseek"}'); } catch {} }
       const c = this.socks().filter((x) => x.a.seek?.key === key && x.a.uid !== a.uid && this.awake(x.ws, x.a)).sort((x, y) => Math.abs(x.a.seek!.r - r) - Math.abs(y.a.seek!.r - r))[0]; if (c) return this.pair(ws, a, c.ws, c.a, rules, tc);
       a.seek = { id: newId(), rules, tc, key, r, at: now }; ws.serializeAttachment(a); return this.soon();
     }
