@@ -196,10 +196,40 @@ def h():      # morning
         c(P(t,(CUT['h'][0],(.12,-1.0,.62)),(s-.2,(.10,-.85,.62)),(V[19]+1.2,(.10,-.62,.60)),(V[20]+.2,(-.16,-.72,.48)),(CUT['h'][1],(-.12,-.45,.50))),P(t,(CUT['h'][0],(.16,1.3,.42)),(V[19]+1.2,(.16,1.3,.43)),(V[20]+.2,(-.18,1.2,.33)),(CUT['h'][1],(-.14,1.2,.40))),P(t,(CUT['h'][0],35),(V[19]+1.2,38),(V[20]+.2,38),(CUT['h'][1],42)),None,t)
     actors((K,k,True),(G,g));return u,c.objs+robjs(R)+[MKY['root'],MKY['head'],B['root'],B['head'],T['root'],T['head'],m0]
 SHOTS=dict(a=a,b=b,c=cc,d=d,e=e,f=f,g=gg,h=h)
+def patch(shot,f0,f1,i,n,out,yaw0,only):   # re-render only the talking heads on in-between frames
+    from film import FPS
+    import time as tm,json
+    from bpy_extras.object_utils import world_to_camera_view as wv
+    r=C.scene.render;W_,H_=r.resolution_x,r.resolution_y;J=[]
+    def dv(f,w):return max(abs(talk((f+1)/FPS,w)-talk((f-1)/FPS,w)),2*abs(talk(f/FPS,w)-.5*(talk((f+1)/FPS,w)+talk((f-1)/FPS,w))))
+    for f in range(f0+1,f1-1):
+        if os.path.exists(f'{out}/{f:05d}.png'):continue
+        w=[A_ for A_ in UPD if dv(f,'G' if isinstance(A_[0],Gena) else 'K')>.08]
+        if w:J.append((f,w))
+    print('PATCH',shot,len(J),flush=True);os.makedirs(out+'p',exist_ok=True)
+    if only:J=[j for j in J if j[0]>=int(only[0])][:1]
+    for f,w in J[i::n]:
+        p=f'{out}p/{f:05d}.png'
+        if os.path.exists(p):continue
+        t0=tm.time();C.scene.frame_set(f);t=f/FPS
+        for A_ in UPD:
+            fn=lambda q,A_=A_:{k:v for k,v in A_[1](q).items() if k!='yaw' and v is not None};A_[0].set(t,fn);y=A_[1](t).get('yaw')
+            if y is not None:A_[0].root.rotation_euler.z=yaw0[id(A_[0])]+y
+        C.view_layer.update();P_=[]
+        for A_ in w:
+            K_=A_[0];R_,h_=K_.hM;M=K_.root.matrix_world;g_=isinstance(K_,Gena)
+            for x in(-1.75,1.75):
+                for yy in(-1.3,2.9 if g_ else 1.8):
+                    for z in(-2.6 if g_ else -2.35,.9 if g_ else 1.1):v=wv(C.scene,C.scene.camera,M@Vector((R_@np.array([x,yy,z])+h_).tolist()));P_.append((v.x,v.y))
+        P_=np.array(P_);a,b=np.clip(P_.min(0)-.02,0,1),np.clip(P_.max(0)+.02,0,1)
+        if b[0]-a[0]<.02 or b[1]-a[1]<.02:continue
+        r.use_border=True;r.use_crop_to_border=False;r.border_min_x,r.border_min_y=a;r.border_max_x,r.border_max_y=b;r.filepath=p+'.tmp.png';bpy.ops.render.render(write_still=True)
+        json.dump([a[0]*W_,(1-b[1])*H_,b[0]*W_,(1-a[1])*H_],open(p[:-4]+'.json','w'));os.replace(p+'.tmp.png',p);print('PT',shot,f,round((b[0]-a[0])*(b[1]-a[1]),2),round(tm.time()-t0,1),flush=True)
 def go3():
     from film import FPS
     a_=sys.argv;shot=a_[1];w=int(a_[2]);spp=int(a_[3]);out=a_[4];ts=a_[5:];import time as tm;reset(w,w*16//9,spp);t0=tm.time();u,ob=SHOTS[shot]();f0,f1=bake(shot,u,ob);C.scene.render.use_motion_blur=True;os.makedirs(out,exist_ok=True)
     yaw0={id(A_[0]):A_[0].root.rotation_euler.z for A_ in UPD}
+    if ts[0]=='patch':return patch(shot,f0,f1,int(ts[1]),int(ts[2]),out,yaw0,ts[3:])
     if ts[0]=='plan':
         i,n=int(ts[1]),int(ts[2]);F=FULL.get(shot,[]);fr=[f for f in range(f0,f1) if f%2==0 or f==f1-1 or f==f0 or F=='all' or any(p<=f/FPS<=q for p,q in F)][i::n]
     else:fr=[int(round(float(x)*FPS)) for x in ts]
