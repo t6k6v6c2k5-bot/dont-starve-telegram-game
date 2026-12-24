@@ -67,7 +67,7 @@ arm('R',h+V((-.13,-.33,-.27)),(-.6,.3,-1)); hand('R',(.62,-.15,.75),(-.75,.1,.6)
 for fi,dg in ((2,(38,28,12)),(3,(41,30,13)),(4,(44,33,14)),(5,(47,36,15))): curl('R',fi,dg)
 def spread(fi,dg):
     f=(P['finger3-1.R'].head-P['wrist.R'].head).normalized(); u=(P['finger2-1.R'].head-P['finger5-1.R'].head).normalized(); rot('finger%d-1.R'%fi,u.cross(f),dg)
-for fi,dg in((2,-4),(4,7),(5,13)): spread(fi,dg*float(os.environ.get('SG',1)))
+for fi,dg in((2,-4),(4,7),(5,13)): spread(fi,dg*float(os.environ.get('SG',-1)))
 tip=P['finger1-3.R'].tail.copy(); idx=P['finger2-3.R'].tail.copy(); print('thumb-index',(tip-idx).length,tip-h,idx-h)
 # eyes aim at bill
 pc=(tip+idx)/2+V((.05,0,.07))
