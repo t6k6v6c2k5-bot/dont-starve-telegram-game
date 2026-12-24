@@ -40,13 +40,13 @@ def proc(i):
     im+=.55*(im-cv2.GaussianBlur(im,(0,0),1.6))
     w=max(1-S(22.8,24.3,t) if t>=22.8 else 0, (1-S(16.6,16.95,t)) if t>=16.6 else 0)
     if w>.01:
-        k=26*w;mx=xx+k*nzx*np.sin(t*5+1)+k*.4*nzy;my=yy+k*nzy+ (0 if t<20 else 60*w*(t-22.8)*0);
+        k=11*w;mx=xx+k*nzx*np.sin(t*5+1)+k*.4*nzy;my=yy+k*nzy+ (0 if t<20 else 60*w*(t-22.8)*0);
         if t>20:
             for dx,dy,r,v in dl:
                 q=t-22.95;cy=dy+v*max(0,q)**1.6;r2=r*min(1,w*1.6);
                 if r2<3 or cy>H-r-2:continue
                 x0,x1,y0,y1=int(max(0,dx-r2)),int(min(W,dx+r2)),int(max(0,cy-r2)),int(min(H,cy+r2));X=xx[y0:y1,x0:x1]-dx;Y=yy[y0:y1,x0:x1]-cy;d=np.clip(1-(X*X+Y*Y)/(r2*r2),0,1);mx[y0:y1,x0:x1]-=X*d*3.2;my[y0:y1,x0:x1]-=Y*d*3.2
-        im=cv2.remap(im,mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT)
+        im=cv2.remap(im,mx.astype(np.float32),my.astype(np.float32),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT)
     fl=max(math.exp(-((t-16.62)/.06)**2),math.exp(-((t-22.8)/.05)**2));im=im+(np.array([238,240,226],np.float32)-im)*fl*.8
     im=im*vig;x=np.clip(im/255,0,1);x=x+.10*(x*x*(3-2*x)-x)*2;im=x*255
     im=lids(im,o);im+=GR[(i*3)%7][...,None]*(.45+.55*(o>.05))
