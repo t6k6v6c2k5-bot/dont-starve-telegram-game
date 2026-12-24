@@ -15,5 +15,5 @@ echo "$M  $S/dl/mpfb.zip" | sha256sum -c -
 unzip -qo $S/dl/mpfb.zip -d $S/bp; I=$(find $S/bp -name blender_manifest.toml | head -1); cp -r "$(dirname "$I")"/. $R/
 for z in $S/dl/z/*.zip; do unzip -qo $z -d $S/dl/data; done   # по черзі, не паралельно
 export BLENDER_USER_RESOURCES=$S/ext; cd $H; P=$S/v/bin/python
-$P bill.py $S/test/bill.png; $P make_body.py >$S/test/body.log 2>&1; $P dress.py >$S/test/dress.log 2>&1
-ls -la $S/test/b.blend; echo SETUP_OK
+$P labels.py $S/test/lab; $P cast.py >$S/test/cast.log 2>&1
+ls -la $S/test/cast.blend; echo SETUP_OK

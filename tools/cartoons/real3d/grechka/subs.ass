@@ -1,0 +1,14 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: C,Inter Display,80,&H00FFFFFF,&H00FFFFFF,&H00181410,&H78000000,-1,0,0,0,100,100,0,0,1,6,3,2,70,70,360,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:12.90,0:00:15.40,C,,0,0,0,,{\fad(60,120)\fs104\c&H1FD2FF&}НЕ КЛІПАТИ
+Dialogue: 0,0:00:25.70,0:00:28.80,C,,0,0,1640,,{\fad(100,100)}Ці тримають ціну {\c&H1FD2FF&}зранку
+Dialogue: 0,0:00:39.15,0:00:39.95,C,,0,0,330,,{\fad(60,0)}Ну таке…
