@@ -1,0 +1,76 @@
+# Збирає персонажів у cast.blend: S=… python cast.py [did baba santa]
+from lib import *
+import glob,numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from bl_ext.user_default.mpfb.services.faceservice import FaceService as F
+V=Vector; M=bpy.data.materials
+ud=L.get_user_data(); os.makedirs(ud,exist_ok=True)
+for d in os.listdir(D):
+    if not os.path.exists(ud+'/'+d): os.symlink(D+d,ud+'/'+d)
+SP=dict(
+ did=dict(m=dict(gender=1.,age=.93,muscle=.42,weight=.66,height=.5,proportions=.4),skin='old_caucasian_male',brow='eyebrow009',hair='short02',grey=(2.6,4.5),iris=((.16,.22,.24),(.07,.09,.08)),
+   wear=['rehmanpolanski_moustache_viking','jujube_newsboy_cap','male_casualsuit05','shoes01'],hat='jujube_newsboy_cap',hatcol='tweed'),
+ baba=dict(m=dict(gender=0.,age=.95,muscle=.35,weight=.74,height=.36,proportions=.4),skin='old_caucasian_female',brow='eyebrow005',hair='rehmanpolanski_hair_bun_brown',grey=(2.2,3.0),iris=((.20,.30,.36),(.08,.13,.16)),
+   wear=['female_elegantsuit01','shoes04','aethelraed_unraed_cloche_hat','kwnet_at_optical_glasses'],hat='aethelraed_unraed_cloche_hat',hatcol=(.16,.02,.035)),
+ santa=dict(m=dict(gender=1.,age=.80,muscle=.45,weight=1.0,height=.56,proportions=.45),skin='middleage_caucasian_male',brow='eyebrow008',hair='short04',grey=None,iris=((.13,.07,.03),(.05,.03,.015)),
+   wear=['male_casualsuit01','shoes02','joepal_xmas_cap'],hat='joepal_xmas_cap',hatcol=None))
+def pixels(o,fn):
+    for m in o.data.materials:
+        for q in m.node_tree.nodes:
+            if q.bl_idname=='ShaderNodeTexImage' and q.image and 'diffuse' in q.name:
+                im=q.image; a=np.empty(len(im.pixels),'f'); im.pixels.foreach_get(a); a=a.reshape(-1,4); fn(a); im.pixels.foreach_set(a.ravel()); im.update(); im.pack()
+def grey(gain):
+    def f(a):
+        l=np.clip((a[:,:3]@np.array((.3,.6,.1),'f'))*gain+.06,0,.93)
+        for i,t in enumerate((1,.98,.95)): a[:,i]=l*t
+    return f
+def cloth(name,col):
+    m=M.new(name); m.use_nodes=True; t=m.node_tree; N=t.nodes; p=N['Principled BSDF']; tx=N.new('ShaderNodeTexCoord'); ns=N.new('ShaderNodeTexNoise'); ns.inputs['Scale'].default_value=900; t.links.new(tx.outputs['Object'],ns.inputs['Vector'])
+    cr=N.new('ShaderNodeValToRGB'); e=cr.color_ramp.elements
+    if col=='tweed':
+        ck=N.new('ShaderNodeTexWave'); ck.inputs['Scale'].default_value=60; ck.inputs['Distortion'].default_value=3; ck.inputs['Detail Scale'].default_value=20; t.links.new(tx.outputs['Object'],ck.inputs['Vector']); mx=N.new('ShaderNodeMath'); mx.operation='MULTIPLY'; t.links.new(ns.outputs[0],mx.inputs[0]); t.links.new(ck.outputs[1],mx.inputs[1]); t.links.new(mx.outputs[0],cr.inputs[0]); e[0].color=(.018,.017,.017,1); e[1].color=(.13,.115,.10,1); e[1].position=.6
+    else: t.links.new(ns.outputs[0],cr.inputs[0]); e[0].color=tuple(c*.55 for c in col)+(1,); e[1].color=tuple(c*1.3 for c in col)+(1,)
+    t.links.new(cr.outputs[0],p.inputs['Base Color']); p.inputs['Roughness'].default_value=.95; p.inputs['Sheen Weight'].default_value=.35; bu=N.new('ShaderNodeBump'); bu.inputs['Distance'].default_value=.0006; t.links.new(ns.outputs[0],bu.inputs['Height']); t.links.new(bu.outputs[0],p.inputs['Normal']); return m
+def build(nm):
+    s=SP[nm]; mi=T.get_default_macro_info_dict(); mi.update(s['m']); mi['race']={'asian':0,'african':0,'caucasian':1}
+    before=set(bpy.data.objects); b=H.create_human(macro_detail_dict=mi); b.name=nm+'.body'; r=H.add_builtin_rig(b,'default'); r.name=nm
+    fd=D+'targets/faceunits/'
+    for f in sorted(os.listdir(fd)): T.load_target(b,fd+f,weight=0,name=f[:-7])
+    H.set_character_skin(D+'skins/%s/%s.mhmat'%(s['skin'],s['skin']),b,skin_type='ENHANCED_SSS')
+    A={}
+    def add(p,t,mt='MAKESKIN'): A[p.split('/')[-1]]=o=H.add_mhclo_asset(glob.glob(D+p+'/*.mhclo')[0],b,asset_type=t,subdiv_levels=1,material_type=mt); o.name=nm+'.'+p.split('/')[-1]; return o
+    e=add('eyes/high-poly','Eyes','PROCEDURAL_EYES'); br=add('eyebrows/'+s['brow'],'Eyebrows'); add('eyelashes/eyelashes01','Eyelashes'); add('teeth/teeth_base','Teeth'); ha=add('hair/'+s['hair'],'Hair')
+    for w in s['wear']: add('clothes/'+w,'Clothes')
+    g=[m for m in b.data.materials][0].node_tree.nodes
+    g=[n for n in g if n.bl_idname=='ShaderNodeGroup'][0].inputs
+    for k,v in {'Pore strength':.45,'Pore scale':1500,'Roughness':.5,'SSS strength':.07,'Contrast':.12,'Brightness':-.04,'colorMixIn':(.62,.50,.44,1),'colorMixInStrength':.22}.items():
+        for m in b.data.materials:
+            for n in m.node_tree.nodes:
+                if n.bl_idname=='ShaderNodeGroup' and k in n.inputs: n.inputs[k].default_value=v
+    y=e.data.materials[0].node_tree.nodes['EnhancedEye'].inputs; a,c=s['iris']
+    y['IrisMajorColor'].default_value=a+(1,); y['IrisMinorColor'].default_value=c+(1,); y['IrisSection4Color'].default_value=(.02,.025,.03,1); y['EyeWhiteColor'].default_value=(.80,.74,.70,1); y['PupilSize'].default_value=.36
+    if s['grey']:
+        pixels(ha,grey(s['grey'][0])); pixels(br,grey(s['grey'][1]))
+        if nm=='did': pixels(A['rehmanpolanski_moustache_viking'],grey(1.7))
+    if nm=='baba':
+        def sw(a): r=a[:,0].copy(); a[:,0]=a[:,1]*.9+.02; a[:,1]=r*.55+a[:,1]*.4; a[:,2]=r*.9+.05
+        pixels(A['female_elegantsuit01'],sw)
+    cap=A[s['hat']]
+    if s['hatcol']: cap.data.materials.clear(); cap.data.materials.append(cloth(nm+'.hat',s['hatcol']))
+    # волосся підтиснути під шапку
+    bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); ce=cap.evaluated_get(dg); cv=[ce.matrix_world@v.co for v in ce.data.vertices]; bv=BVHTree.FromPolygons(cv,[tuple(q.vertices) for q in ce.data.polygons]); zc=min(v.z for v in cv); cc=sum(cv,V())/len(cv); hp=r.data.bones['head'].tail_local
+    o0=V((0,cc.y,(max(v.z for v in cv)+zc)/2-.07)) if nm!='did' else V((0,cc.y,zc-.05)); iw=ha.matrix_world.inverted(); n=0
+    for v in ha.data.vertices:
+        q=ha.matrix_world@v.co; d=q-o0; ln=d.length; d.normalize(); hit=bv.ray_cast(o0,d)
+        if hit[0] and ln>hit[3]-.004: v.co=iw@(o0+d*(hit[3]-.004-.25*min(.02,max(0,ln-hit[3])))); n+=1
+    F.interpolate_targets(b)
+    for o in [r]+[o for o in bpy.data.objects if o not in before]:
+        for x in getattr(o,'modifiers',[]):
+            if x.type=='SUBSURF': x.levels=0; x.render_levels=2
+    sb=b.modifiers.new('sub','SUBSURF'); sb.levels=0; sb.render_levels=1
+    print('CAST',nm,'hair tucked',n,'keys',{o.name:len(o.data.shape_keys.key_blocks) for o in A.values() if o.data.shape_keys})
+if __name__=='__main__':
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+    for i,nm in enumerate(sys.argv[1:] or SP): build(nm); bpy.data.objects[nm].location.x=i*.75
+    bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=S+'/test/cast.blend')
