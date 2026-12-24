@@ -119,5 +119,6 @@ h1,h2,h3,.d{font-family:var(--disp);font-weight:800;letter-spacing:-.005em;line-
 .rv>div{background:#0b2a3180;border-radius:14px;padding:8px 10px;min-width:0}.rc{display:grid;gap:1px;font-size:13px;margin-top:3px}
 .how{display:flex;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.how p{font-size:14px;line-height:1.35}.hg{display:grid;grid-template-columns:repeat(5,18px);flex:none;border-radius:4px;overflow:hidden;box-shadow:0 0 0 2px #5a1f16}.hg i{width:18px;height:18px;position:relative;background:#e6cfa0}.hg i.k{background:#a9633c}.hg i.go:after,.hg i.hit:after{content:'';position:absolute;inset:5px;border-radius:50%;background:#1d7a5e}.hg i.hit:after{background:#c8301c}.hg img{position:absolute;width:23px;max-width:none;left:-2.5px;bottom:0;z-index:1}
 .card>.cov{z-index:2}
-@media (max-width:360px){.tbl{padding-left:84px}.deckz{left:6px}.mode{font-size:14px;padding-left:10px}}
+@media (max-width:360px){.tbl{padding-left:88px}.deckz{left:8px;transform:scale(.8);transform-origin:0 50%}.mode{font-size:14px;padding-left:10px}}
 @media (orientation:landscape) and (max-height:430px) and (pointer:coarse){#app:after{content:'Поверните телефон';position:absolute;inset:0;z-index:200;display:grid;place-items:center;background:var(--deep);font:800 26px var(--disp)}}
+.card.h.sel .face{box-shadow:0 0 0 3px var(--br),0 10px 22px #04151a}.pair.tg,.passz{cursor:pointer}.pair.tg:after{animation:tgp .7s infinite alternate ease-in-out}@keyframes tgp{to{opacity:.35}}

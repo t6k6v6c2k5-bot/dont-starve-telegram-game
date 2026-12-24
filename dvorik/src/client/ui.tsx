@@ -35,3 +35,6 @@ export const plural = (n: number, a: string, b: string, c: string) => { const x 
 export const pickOf = <T,>(l: T[]) => l[(Math.random() * l.length) | 0];
 export function Confetti() { const l = useRef(Array.from({ length: 46 }, (_, i) => ({ l: Math.random() * 100, d: Math.random() * .7, t: 1.9 + Math.random() * 1.6, x: (Math.random() - .5) * 160, r: Math.random() * 1400 - 700, c: ['#eeb84b', '#f8ebcf', '#c8452f', '#86cf95', '#6fb3c9'][i % 5] }))).current; return <div class="conf">{l.map((c) => <i style={`left:${c.l}%;background:${c.c};--x:${c.x}px;--r:${c.r}deg;animation-duration:${c.t}s;animation-delay:${c.d}s`} />)}</div>; }
 export const Top = ({ t, s, r, onBack }: { t: C; s?: C; r?: C; onBack?: () => void }) => <div class="gtop">{W?.BackButton ? <span style="width:44px" /> : <button class="icb" aria-label="Назад" onClick={tap(onBack ?? back)}><Ic n="back" /></button>}<div class="t"><b class="ell">{t}</b>{s && <small>{s}</small>}</div>{r ?? <span style="width:44px" />}</div>;
+
+/** Окно открылось под пальцем: на Android то же касание присылает ещё и click, он не должен закрыть окно или нажать кнопку */
+export const calm = (e: HTMLElement | null) => { if (!e) return; const f = (x: Event) => { x.stopImmediatePropagation(); x.preventDefault(); }; e.addEventListener('click', f, true); setTimeout(() => e.removeEventListener('click', f, true), 350); };
