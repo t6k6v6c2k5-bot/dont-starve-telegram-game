@@ -3,7 +3,8 @@ from PIL import Image,ImageDraw,ImageFont
 import sys,os,random,math
 O=sys.argv[1]; os.makedirs(O,exist_ok=True); f=lambda s,b=1,k='Sans':ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVu%s%s.ttf'%(k,'-Bold' if b else ''),s)
 def ctr(d,W,y,t,ft,c): d.text(((W-d.textlength(t,font=ft))/2,y),t,font=ft,fill=c)
-def stamp(im,x,y,r,t1,t2,c=(40,60,170),a=-14):
+def stamp(im,x,y,r,t1,t2,c=(40,60,170),a=-14,r2=None):
+    r=r2 or r
     L=Image.new('RGBA',(r*2+20,)*2,(0,0,0,0)); d=ImageDraw.Draw(L); m=r+10
     for q,w in((0,7),(16,3)): d.ellipse((10+q,10+q,2*r+10-q,2*r+10-q),outline=c+(225,),width=w)
     for i,t in enumerate((t1,t2)):
@@ -16,22 +17,22 @@ def doc(n,head,lines,st=None,small=None):
     while d.textlength(head,font=f(s))>880: s-=2
     ctr(d,1000,110,head,f(s),(20,20,22)); d.line((60,270,940,270),fill=(20,20,22),width=5); y=330
     for t in lines:
-        s=84
+        s=128
         while d.textlength(t,font=f(s))>900: s-=2
-        ctr(d,1000,y,t,f(s),(25,25,28)); y+=int(s*1.45)
+        ctr(d,1000,y,t,f(s),(25,25,28)); y+=int(s*1.4)
     random.seed(n)
     if small: ctr(d,1000,1290,small,f(44,0),(60,60,60))
     d.line((90,1230,430,1230),fill=(60,60,60),width=3); d.line([(110+i*7,1205+22*math.sin(i*.9)*random.random()) for i in range(38)],fill=(30,40,140),width=5)
     if st: stamp(im,720,1080,170,*st)
     im.save(f'{O}/{n}.png')
 doc('z1','ЗАЯВА',['Прошу видати','довідку'])
-doc('z2','ДОВІДКА',['про те, що','потрібна довідка'],('ДОВІДКА','№ 1'))
-doc('z3','ДОВІДКА',['перерву','скасовано'],('СКАСОВАНО','назавжди'))
-doc('z4','ДОВІДКА',['видано.','Дійсна до:'],('ВИДАНО','нарешті'))
-doc('z4b','ДОВІДКА',['видано.','Дійсна до:'])
+doc('z2','ДОВІДКА',['про те, що','потрібна','довідка'],('ДОВІДКА','№ 1'))
+doc('z3','ДОВІДКА',['перерву','скасовано'],('СКАСОВАНО','назавжди',(24,40,150),-14,225))
+doc('z4','ДОВІДКА',['видана.','Дійсна до:'],('ВИДАНО','нарешті'))
+doc('z4b','ДОВІДКА',['видана.','Дійсна до:'])
 for q in('z4b','z4'):
-    im=Image.open(O+'/%s.png'%q); d=ImageDraw.Draw(im); d.line((250,800,750,800),fill=(60,60,60),width=4); im.save(O+'/%s.png'%(q if q=='z4b' else 'z4s'))
-im=Image.open(O+'/z4.png'); d=ImageDraw.Draw(im); ctr(d,1000,610,'ВЧОРА',f(210),(190,24,24)); im.save(O+'/z4.png')
+    im=Image.open(O+'/%s.png'%q); d=ImageDraw.Draw(im); d.line((250,850,750,850),fill=(60,60,60),width=4); im.save(O+'/%s.png'%(q if q=='z4b' else 'z4s'))
+im=Image.open(O+'/z4.png'); d=ImageDraw.Draw(im); ctr(d,1000,680,'ВЧОРА',f(200),(190,24,24)); im.save(O+'/z4.png')
 doc('zz','ДОВІДКА',['про довідку'],('ДОВІДКА','№ 47'))
 def sign(n,W,H,bg,fg,rows,br=None):
     im=Image.new('RGB',(W,H),bg); d=ImageDraw.Draw(im); d.rectangle((12,12,W-13,H-13),outline=br or fg,width=9)

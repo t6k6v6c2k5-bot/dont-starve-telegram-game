@@ -50,6 +50,7 @@ def build(nm):
         for m in b.data.materials:
             for n in m.node_tree.nodes:
                 if n.bl_idname=='ShaderNodeGroup' and k in n.inputs: n.inputs[k].default_value=v
+    for v in te.data.vertices: v.co.y+=.0045 if nm=='kasa' else 0
     for m in te.data.materials:
         for q in list(m.node_tree.nodes):
             if q.bl_idname=='ShaderNodeBsdfPrincipled':
@@ -61,7 +62,7 @@ def build(nm):
         pixels(ha,grey(s['grey'][0])); pixels(br,grey(s['grey'][1]))
         if nm=='did': pixels(A['rehmanpolanski_moustache_viking'],grey(1.7))
     if nm=='kasa':
-        def pl(a): g=a[:,:3].mean(1); a[:,0]=g*1.5+.05; a[:,1]=g*.35+.01; a[:,2]=g*.75+.03
+        def pl(a): g=a[:,:3].mean(1); a[:,0]=.10+g*.12; a[:,1]=.34+g*.30; a[:,2]=.37+g*.30
         pixels(A['female_elegantsuit01'],pl)
     if nm=='baba':
         def sw(a): r=a[:,0].copy(); a[:,0]=a[:,1]*.9+.02; a[:,1]=r*.55+a[:,1]*.4; a[:,2]=r*.9+.05

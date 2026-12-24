@@ -23,7 +23,7 @@ g_glass.append(obj(quad('gl',.92,zt-1.24,gl),(0,YW,(zt+1.24)/2))); g_glass.appen
 swin=obj(quad('sw',.72,.24,mat('sw',im='s_win',r=.4,e=.1)),(0,YW+.066,2.08)); g_wall.append(swin)
 sneed=obj(quad('sn',.42,.467,mat('sn',im='s_need',r=.6,e=.1)),(-.80,YW+.066,1.56)); g_wall.append(sneed)
 CK=V((.86,YW+.085,1.80)); disc=lathe('ck',[(0,-.02),(.175,-.02),(.175,.025),(.158,.025),(.158,.008),(0,.008)],[black],K=48); co=obj(disc,CK); co.rotation_euler=(-math.pi/2,0,0); g_wall.append(co)
-face=obj(quad('cf',.312,.312,mat('cf',im='clock',r=.5,e=.15)),CK+V((0,.012,0))); g_wall.append(face)
+_a=[(math.cos(TAU*i/64),math.sin(TAU*i/64)) for i in range(64)]; face=obj(mesh('cf',[(-.157*x,0,.157*z) for x,z in _a],[tuple(range(64))],[mat('cf',im='clock',r=.5,e=.15)],uv=[[(.5+.46*x,.5+.46*z) for x,z in _a]]),CK+V((0,.012,0))); g_wall.append(face)
 def hand_(n,l,w): return obj(mesh(n,[(-w,0,-.02),(w,0,-.02),(w*.6,0,l),(-w*.6,0,l)],[(1,0,3,2)],[black]),CK+V((0,.018,0)))
 hh,mh=hand_('hh',.075,.0055),hand_('mh',.118,.0038); mh.location.y+=.003; g_wall+= [hh,mh]
 lunch=obj(quad('ln',.56,.324,mat('ln',im='s_lunch',r=.5,e=.12)),(0,YW+.02,1.50))
@@ -58,21 +58,21 @@ for k in('z1','z2','z3','z4','z4b','z4s'): DOC[k]=obj(sheet(k,PW*.8,PH*.8,mat(k,
 stk=[]
 for i in range(52): stk.append((obj(box('st',.17,.24,.0034,paper) if i<51 else sheet('stt',.17,.24,mat('zz',im='zz',r=.75)),(0,9,0)),rnd.uniform(-.012,.012),rnd.uniform(-.012,.012),rnd.uniform(-.09,.09)))
 SH=.0036
-st=lathe('stamp',[(0,0),(.024,0),(.026,.004),(.026,.018),(.012,.026),(.009,.040),(.012,.062),(.017,.078),(.015,.092),(0,.098)],[wood],K=28); stp=obj(st)
+st=lathe('stamp',[(0,0),(.028,0),(.030,.004),(.030,.016),(.013,.024),(.0085,.036),(.0085,.080),(.012,.090),(.011,.101),(0,.106)],[wood],K=28); stp=obj(st)
 # --- герої
 did=Human('did',(0,0,0)); kas=Human('kasa',(0,-1.24,-.13),180); ALL=[did,kas]
-did.hang(.175); did.keep(); kas.hang(.2); kas.keep()
+did.hang(.175); did.keep(); kas.hang(.2); kas.keep(); RR=did.W(did.P['wrist.R'].head); RL=kas.W(kas.P['wrist.L'].head)
 ke=kas.eyept(); print('kasa eye',ke,'did eye',did.eyept())
 C=bpy.data.cameras.new('c'); cam=obj(C); sc.camera=cam; C.dof.use_dof=True; C.sensor_fit='VERTICAL'; C.sensor_height=32; C.clip_start=.02
 def shot(loc,tg,lens,fd,fs=2.0):
     loc,tg=V(loc),V(tg); cam.location=loc; cam.rotation_euler=(tg-loc).to_track_quat('-Z','Y').to_euler(); C.lens=lens; C.dof.focus_distance=(V(fd)-loc).length; C.dof.aperture_fstop=fs
 DUR=40.
-SHOTS=[(0,'wide'),(2.1,'p1'),(4.0,'kf1'),(6.8,'need'),(8.5,'df1'),(10.2,'ck1'),(11.4,'p2'),(13.6,'kf2'),(16.2,'df2'),(17.5,'ck2'),(18.6,'stack'),(20.4,'kf3'),(22.3,'df3'),(23.7,'st1'),(25.0,'ck3'),(26.1,'lunch'),(27.7,'df4'),(30.3,'p3'),(32.5,'kf4'),(34.0,'st2'),(35.0,'df5'),(36.2,'z4'),(38.2,'df6')]
+SHOTS=[(0,'wide'),(2.1,'p1'),(4.0,'kf1'),(6.8,'need'),(8.5,'df1'),(10.2,'ck1'),(11.4,'p2'),(13.6,'kf2'),(16.2,'df2'),(17.5,'ck2'),(18.6,'stack'),(20.4,'kf3'),(22.3,'df3'),(23.7,'st1'),(25.0,'ck3'),(26.1,'lunch'),(27.7,'df4'),(30.3,'p3'),(32.5,'kf4'),(34.0,'st2'),(35.0,'df5'),(36.2,'z4'),(37.8,'df6')]
 def push(h,cx,y,t):     # рука діда штовхає аркуш: кінчики пальців на папері
-    w=V((cx-.045,y+.185,ZC+.040)); h.arm('R',w,(-.8,.3,-.6)); h.hand('R',(.12,-1,-.10),(1,.1,.05)); h.curl('R',{2:(4,8,4),3:(5,9,4),4:(6,10,5),5:(8,10,5)}); scene.miss=h.miss; scene.flex=h.flex
+    w=V((cx-.055,y+.150,ZC+.038)); h.arm('R',w,(-.8,.3,-.6)); h.hand('R',(.24,-1,-.12),(1,.1,.05),48); h.curl('R',{2:(4,8,4),3:(5,9,4),4:(6,10,5),5:(8,10,5)}); scene.miss=h.miss; scene.flex=h.flex
 def stampat(z,t):        # рука з печаткою: низ печатки на висоті z
-    kas.arm('R',scene.sw+V((0,0,z)),(-1,.25,-.12)); kas.hand('R',(.66,-.74,-.08),(.04,0,1)); kas.curl('R',{2:(50,62,34),3:(52,62,34),4:(54,64,34),5:(56,66,34)}); kas.thumb('R',1,.80,.62,-.10); kas.curl('R',{1:(0,28,42)})
-    f,u,N=kas.frame('R'); a=(kas.P['finger3-1.R'].head+kas.P['finger4-1.R'].head)/2-f*.016+N*.027; p=kas.W(a); stp.location=(p.x,p.y,p.z-.055); stp.hide_render=False; scene.miss=kas.miss; scene.flex=kas.flex; return p.z-.055
+    kas.arm('R',scene.sw+V((0,0,z)),(-1,.25,-.12)); kas.hand('R',(.66,-.74,-.08),(.04,0,1),45); kas.curl('R',{2:(50,62,34),3:(52,62,34),4:(54,64,34),5:(56,66,34)}); kas.thumb('R',1,.35,.92,.0); kas.curl('R',{1:(0,-34,-42)})
+    f,u,N=kas.frame('R'); a=(kas.P['finger3-1.R'].head+kas.P['finger4-1.R'].head)/2-f*.012+N*.030; p=kas.W(a); stp.location=(p.x,p.y,p.z-.063); stp.hide_render=False; scene.miss=kas.miss; scene.flex=kas.flex; return p.z-.063
 scene=None
 def _scene(t):
     s=[n for a,n in SHOTS if a<=t][-1]; t0=[a for a,n in SHOTS if a<=t][-1]; nxt=[a for a,n in SHOTS if a>t]; u=t-t0; du=(nxt[0] if nxt else DUR)-t0; k=u/du
@@ -80,44 +80,46 @@ def _scene(t):
     br=math.sin(t*1.8); did.rot('spine03','X',2+.35*br); kas.rot('spine03','X',2+.35*math.sin(t*1.6+1))
     for d in DOC.values(): d.location.y=9
     for o,_,_,_ in stk: o.location.y=9
+    if t>=23.7:
+        for i,(o,a,b_,r) in enumerate(stk): o.location=(.37+a,-.42+b_,ZC+.001+i*SH); o.rotation_euler=(0,0,math.pi+r)
     stp.hide_render=True; lunch.hide_render=not(26.1<=t<32.3); scene.miss=scene.flex=0
     # годинник: хвилини від 0:00
     m=lerp(9*60+5,11*60+40,ss(0,1,k)) if s=='ck1' else lerp(11*60+40,12*60+57,ss(0,1,k)) if s=='ck2' else (12*60+59+(1 if u>.45 else 0)+(.18*math.exp(-(u-.45)*9)*math.sin((u-.45)*50) if u>.45 else 0)) if s=='ck3' else 545 if t<10.2 else 700 if t<17.5 else 777 if t<25 else 780+(t-25)*.05
-    mh.rotation_euler=(0,-(m%60)/60*TAU*-1,0); hh.rotation_euler=(0,(m/720)*TAU,0)
+    mh.rotation_euler=(0,-(m%60)/60*TAU,0); hh.rotation_euler=(0,-(m/720)*TAU,0)
     KE=ke; DE=V((0,-.12,1.62)); need=V((-.80,YW,1.56)); D=dict(brow=.15,frown=.2,down=.05,jaw=.02); K=dict(brow=0,browD=.25,press=.3,frown=.35,down=.05); dl=KE; kl=DE; dh=.55; kh=.5
-    bd=max(pulse(t,1.3,.1),pulse(t,9.15,.12),pulse(t,9.55,.12),pulse(t,16.75,.1),pulse(t,28.6,.22)*1.4,pulse(t,35.3,.1),pulse(t,39.1,.25)*1.4)
-    bk=max(pulse(t,5.1,.12),pulse(t,14.6,.12),pulse(t,21.0,.1),pulse(t,33.0,.1),pulse(t,33.3,.1))
+    bd=max(pulse(t,1.3,.1),pulse(t,9.15,.12),pulse(t,9.55,.12),pulse(t,16.75,.1),pulse(t,28.6,.22)*1.4,pulse(t,35.3,.1),pulse(t,39.0,.25)*1.4)
+    bk=max(pulse(t,5.1,.12),pulse(t,14.6,.12),pulse(t,21.0,.1),pulse(t,33.0,.1))
     if s in('wide','p1'):
-        y=lerp(-.33,-.60,ss(1.0,3.0,t)); DOC['z1'].location=(0,y,ZC+.004); push(did,.02,y+.055,t); dl=V((0,y,ZC)) if t<1.6 else KE; kl=V((0,y,ZC)) if t>1.4 else DE
+        y=lerp(-.33,-.60,ss(1.0,3.0,t)); DOC['z1'].location=(0,y,ZC+.004); push(did,.02,y+.055,t); dl=V((0,y,ZC)).lerp(KE,ss(1.35,1.75,t)); kl=DE.lerp(V((0,y,ZC)),ss(1.2,1.6,t))
     elif s=='kf1':
-        DOC['z1'].location=(0,-.84,ZC+.004); r=ss(4.9,5.3,t); kl=V((0,-.84,ZC)).lerp(DE,r); p=ss(5.5,6.1,t); K.update(brow=.7*r*(1-p*.4),browD=.3*(1-r),browO=.5*r,squint=.35*r,press=.6,frown=.45,down=.05*r)
+        DOC['z1'].location=(0,-.84,ZC+.004); r=ss(4.9,5.3,t); kl=V((0,-.84,ZC)).lerp(DE,r); p=ss(5.5,6.1,t); K.update(brow=.7*r*(1-p*.4),browD=.3*(1-r),browO=.5*r,squint=.35*r,press=.25,frown=.3,down=.05*r)
         if p>0:
-            kas.arm('L',V((-.26,-1.18,.80)).lerp(V((-.20,-1.03,KE.z-.12)),p),(.8,.3,-.7)); kas.hand('L',V((.1,-.2,-1)).lerp(V((.93,-.30,.20)),p),V((.0,-1,.1)).lerp(V((-.1,.1,1)),p)); kas.curl('L',{2:(2,3,2),3:(64*p,76*p,32*p),4:(66*p,78*p,32*p),5:(66*p,78*p,32*p)}); kas.thumb('L',.8*p); scene.miss=kas.miss; scene.flex=kas.flex
-            if t>6.2: kl=DE.lerp(need,.0)
+            kas.arm('L',RL.lerp(V((-.27,-1.00,KE.z-.13)),p),(.8,.3,-.7)); kas.hand('L',V((.1,-.2,-1)).lerp(V((.95,-.32,.0)),p),V((.0,-1,.1)).lerp(V((-.1,.1,1)),p),42); kas.curl('L',{2:(2,3,2),3:(64*p,76*p,32*p),4:(66*p,78*p,32*p),5:(66*p,78*p,32*p)}); kas.thumb('L',.8*p); scene.miss=kas.miss; scene.flex=kas.flex
+            kl=kl.lerp(need,.75*ss(6.15,6.45,t))
     elif s=='df1': a=ss(8.9,9.0,t); dl=need.lerp(KE,ss(9.6,9.9,t)); D.update(brow=.9,browO=.2,browD=.35,squint=.25,jaw=.12+.06*math.sin(t*5),funnel=.2,frown=.25)
     elif s=='p2': y=lerp(-.33,-.60,ss(11.5,13.0,t)); DOC['z2'].location=(0,y,ZC+.004); push(did,.02,y+.055,t)
     elif s=='kf2':
-        DOC['z2'].location=(0,-.84,ZC+.004); r=ss(14.3,14.6,t); kl=V((0,-.84,ZC)).lerp(DE,r); n=ss(14.9,15.1,t); kas.rot('head','Z',9*math.sin((t-14.9)*8.5)*n*(1-ss(15.8,16.1,t))); K.update(brow=.75*(1-r)+.2,browO=.8*(1-r)+.3*n,browD=.1,smile=.65*n,press=.35,frown=.1*(1-n),squint=.55*n)
+        DOC['z2'].location=(0,-.84,ZC+.004); r=ss(14.3,14.6,t); kl=V((0,-.84,ZC)).lerp(DE,r); n=ss(14.9,15.1,t); kas.rot('head','Z',9*math.sin((t-14.9)*8.5)*n*(1-ss(15.8,16.1,t))); K.update(brow=.75*(1-r)+.2,browO=.8*(1-r)+.3*n,browD=.1,smile=.55*n,press=.1,frown=.1*(1-n),squint=.55*n)
     elif s=='df2': tw=.55*(math.sin(t*31)>.2)*ss(16.5,16.7,t); D.update(brow=.25,browD=.5,wide=.35,press=.7,frown=.5); D['eyeSquintRight']=tw; D['cheekSquintRight']=tw
-    elif s in('stack','kf3','df3','st1'):
+    elif s in('stack','kf3','df3'):
         dz=0 if t>19.2 else lerp(.26,0,min(1,(ss(18.6,19.2,t))**2.2)); y=-.42 if t<19.6 else -.42
         yy=-.42 if s=='stack' else -.45
         for i,(o,a,b_,r) in enumerate(stk): sq=1-.10*math.exp(-(t-19.2)*9)*(t>=19.2); o.location=(a,yy+b_,ZC+.001+dz+i*SH*sq); o.rotation_euler=(0,0,math.pi+r)
         if s!='st1':
-            for sd,q in(('R',-1),('L',1)): zz=ZC+.075+dz+(.0 if t<19.3 else 0); did.arm(sd,V((q*.130,yy+.10,zz)),(q*.8,.3,-.5)); did.hand(sd,(-q*.10,-1,-.05),(-q*.12,0,1)); did.curl(sd,{2:(6,8,4),3:(7,9,4),4:(8,9,5),5:(9,10,5)}); did.thumb(sd,.4,.8,.3)
+            for sd,q in(('R',-1),('L',1)): zz=ZC+lerp(.075,.035,ss(0,.12,dz))+dz+(.0 if t<19.3 else 0); did.arm(sd,V((q*.140,yy+.10,zz)),(q*.8,.3,-.5)); did.hand(sd,(-q*.10,-1,-.05),(-q*.12,0,1)); did.curl(sd,{2:(6,8,4),3:(7,9,4),4:(8,9,5),5:(9,10,5)}); did.thumb(sd,.4,.8,.3)
             scene.miss=did.miss; scene.flex=did.flex
-        if s=='stack': dl=V((0,yy,ZC+.18)) if t<19.4 else KE; D.update(browD=.55,press=.7,frown=.4,wide=.2); kl=V((0,yy,ZC+.15)); K.update(brow=.8,browO=.9,wide=.9,jaw=.25)
-        if s=='kf3': q=pop(20.4,20.9,t)*1; g=ss(21.3,21.7,t); kl=V((0,yy,lerp(ZC+.22,ZC+.02,ss(20.5,21.2,t)))).lerp(DE,g); K.update(brow=.8*(1-g)+.2,browO=.9*(1-g),browD=.1,wide=1.0*(1-g),jaw=.28*(1-g)+.02,press=.5*g,puff=.6*pulse(t,21.75,.35),frown=.35)
-        if s=='df3': q=ss(22.4,22.9,t); D.update(brow=.15,browO=.9*q,smile=1.6*q,cheek=1.1*q,frown=0,wide=.5*q,jaw=.16*q); dl=KE+V((0,0,-.03))
+        if s=='stack': dl=V((0,yy,ZC+.18)).lerp(KE,ss(19.35,19.7,t)); D.update(browD=.55,press=.7,frown=.4,wide=.2); kl=V((0,yy,ZC+.15)); K.update(brow=1.2,browO=.4,browD=0,frown=0,wide=.9,jaw=.18,press=0)
+        if s=='kf3': q=pop(20.4,20.9,t)*1; g=ss(21.3,21.7,t); kl=V((0,yy,lerp(ZC+.22,ZC+.02,ss(20.5,21.2,t)))).lerp(DE,g); K.update(brow=1.2*(1-g)+.2,browO=.45*(1-g),browD=.12*g,wide=1.0*(1-g),jaw=.20*(1-g),press=.2*g,puff=.6*pulse(t,21.75,.35),frown=.15*g)
+        if s=='df3': q=ss(22.4,22.9,t); D.update(brow=.15,browO=.9*q,smile=1.0*q,cheek=.6*q,frown=0,wide=.5*q,jaw=.16*q); dl=KE+V((0,0,-.03))
     elif s in('df4','p3'):
-        a=ss(29.0,29.4,t); dl=V((0,YW,1.50)); D.update(brow=.1+.1*a,browD=.15+.35*a,down=.1,frown=.6*(1-a),press=.5,jaw=.0,smile=.0,wide=.0,squint=.45*a); D['browOuterUpLeft']=1.2*a; D['mouthSmileLeft']=1.5*a; D['cheekSquintLeft']=1.0*a
+        a=ss(29.0,29.4,t); dl=V((0,YW,1.50)); D.update(brow=.1+.1*a,browD=.15+.35*a,down=.1,frown=.6*(1-a),press=.5,jaw=.0,smile=.0,wide=.0,squint=.25*a); D['browOuterUpLeft']=1.2*a; D['mouthSmileLeft']=1.1*a; D['cheekSquintLeft']=1.0*a
         did.rot('head','Y',7*a)
         if s=='df4' and t>28.9: # рука до внутрішньої кишені
-            p=ss(28.95,29.5,t); did.arm('R',V((-.345,-.05,.90)).lerp(V((-.055,-.205,1.22)),p),(-.8,-.1,-.6)); did.hand('R',V((.05,-.12,-1)).lerp(V((.85,.12,.35)),p),V((.25,-1,0)).lerp(V((-.35,-.1,.9)),p)); did.curl('R',{2:(12,12,8),3:(14,14,8),4:(16,14,8),5:(18,14,8)}); scene.miss=did.miss; scene.flex=did.flex
+            p=ss(28.95,29.5,t); did.arm('R',RR.lerp(V((-.30,-.36,1.02)),p).lerp(V((-.30,-.36,1.02)).lerp(V((-.075,-.225,1.21+.012*math.sin(t*9)*(t>29.5))),p),p),(-.8,-.1,-.6)); did.hand('R',V((.05,-.12,-1)).lerp(V((.85,.12,.35)),p),V((.25,-1,0)).lerp(V((-.35,-.1,.9)),p)); did.curl('R',{2:(12,12,8),3:(14,14,8),4:(16,14,8),5:(18,14,8)}); scene.miss=did.miss; scene.flex=did.flex
         if s=='p3': y=lerp(-.33,-.52,ss(30.4,31.6,t)); DOC['z3'].location=(0,y,ZC+.004); push(did,.02,y+.055,t)
-    elif s=='kf4': DOC['z3'].location=(0,-.80,ZC+.004); kl=V((0,-.80,ZC)).lerp(DE,ss(33.1,33.35,t)); q=pop(32.55,33.0,t); K.update(brow=.95*q,browO=1.1*q,browD=0,wide=1.35*q,jaw=.42*q,press=0,frown=.1)
-    elif s=='df5': q=ss(35.0,35.4,t); D.update(brow=0,browO=.8*q,smile=1.7*q,cheek=1.3*q,squint=.25*q,frown=0,jaw=.18*q); dl=KE
-    elif s=='df6': q=ss(38.5,39.0,t); dl=V((0,-.55,1.22)); D.update(brow=.2+.6*q,browD=.1,smile=1.5*(1-q),cheek=1.0*(1-q),frown=.85*q,shrug=.4*q,press=.3*q,jaw=.02); dh=.35
+    elif s=='kf4': DOC['z3'].location=(0,-.80,ZC+.004); kl=V((0,-.80,ZC)).lerp(DE,ss(33.1,33.35,t)); q=pop(32.55,33.0,t); K.update(brow=1.35*q,browO=.5*q,browD=0,wide=1.3*q,jaw=.27*q,press=0,frown=0)
+    elif s=='df5': q=ss(35.0,35.4,t); D.update(brow=0,browO=.8*q,smile=1.05*q,cheek=.65*q,squint=.25*q,frown=0,jaw=.18*q); dl=KE
+    elif s=='df6': q=ss(38.0,38.5,t); dl=V((0,-.55,1.22)); D.update(brow=.2+.6*q,browD=.1,smile=1.0*(1-q),cheek=.6*(1-q),frown=.85*q,shrug=.4*q,press=.3*q,jaw=.02); dh=.35
     if s in('st1','st2'):
         top='z4' if s=='st2' else None
         if s=='st1': DOC['z1'].location=(.0,-.86,ZC+.004); z=lerp(.16,.026,ss(23.9,24.6,t))+.0025*math.sin(t*40)*ss(24.6,24.7,t); 
@@ -136,10 +138,10 @@ def _scene(t):
     # --- камери
     vis=dict(w=True,g=True,d=True,k=True)
     if s=='wide': shot((lerp(.78,.72,k),lerp(1.02,.94,k),1.78),(-.10,-.62,1.44),31,(0,-.6,1.45),4.0)
-    elif s in('p1','p2'): shot((.14,-.10,1.62),(.055,lerp(-.42,-.47,k),ZC),36,(0,-.47,ZC),5.6); vis['d']='hand'
-    elif s=='p3': shot((.14,-.06,1.62),(.055,lerp(-.38,-.42,k),ZC),36,(0,-.44,ZC),5.6); vis['d']='hand'
-    elif s in('kf1','kf2','kf3','kf4'): shot((-.30 if s!='kf1' else -.36,-.42 if s!='kf1' else -.34,KE.z+.03),(0 if s!='kf1' else -.055,-1.14,KE.z-.045),lerp(44,49,k) if s!='kf1' else 37,kas.eyept(),2.4); vis.update(w=False,g=False,d=False)
-    elif s in('df1','df2','df3','df4','df5','df6'): x=-.30 if s in('df2','df5') else .30; q=s=='df4'; shot((x,-.98,1.56 if s!='df6' else 1.47),(-.0,-.13,1.575 if not q else 1.51),lerp(52,57,k) if not q else 43,did.eyept(),2.4); vis.update(w=False,g=False,k=False)
+    elif s in('p1','p2'): shot((.14,-.10,1.62),(.055,lerp(-.42,-.485,k),ZC),44,(0,-.47,ZC),5.6); vis['d']='hand'
+    elif s=='p3': shot((.14,-.06,1.62),(.055,lerp(-.38,-.43,k),ZC),44,(0,-.44,ZC),5.6); vis['d']='hand'
+    elif s in('kf1','kf2','kf3','kf4'): shot((.30,-.42 if s!='kf1' else -.30,KE.z+.03),(0 if s!='kf1' else -.150,-1.14,KE.z-.045),lerp(44,49,k) if s!='kf1' else 33,kas.eyept(),2.4); vis.update(w=False,g=False,d=False)
+    elif s in('df1','df2','df3','df4','df5','df6'): x=.30; q=s=='df4'; shot((x,-.98,1.56 if s!='df6' else 1.47),(-.0,-.13,1.575 if not q else 1.51),lerp(52,57,k) if not q else 43,did.eyept(),2.4); vis.update(w=False,g=False,k=False)
     elif s=='need': shot((-.70,.62,1.58),(-.80,YW,1.555),lerp(40,43,k),(-.80,YW,1.56),5.6); vis['d']=False
     elif s[:2]=='ck': shot((.80,.42,1.80),(.86,YW,1.80),lerp(45,50,k),CK,5.6); vis['d']=False
     elif s=='stack': shot((.74,.42,1.72),(.02,-.40,1.34),28,(0,-.38,1.35),4.5)

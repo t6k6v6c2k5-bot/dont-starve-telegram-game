@@ -29,8 +29,8 @@ class Human:
         s.aim('upperarm01.'+sd,el,E); s.aim('lowerarm01.'+sd,P['wrist.'+sd].head.copy(),sh+u*L); s.miss=max(0,d.length-L); return s.miss
     def frame(s,sd):
         P=s.P; f=(P['finger3-1.'+sd].head-P['wrist.'+sd].head).normalized(); u=P['finger2-1.'+sd].head-P['finger5-1.'+sd].head; u=(u-f*u.dot(f)).normalized(); return f,u,(u.cross(f) if sd=='R' else f.cross(u))   # пальці, до великого, долоня
-    def hand(s,sd,F,U,k=1):    # F — куди пальці, U — куди бік великого (у системі тіла)
-        f,u,_=s.frame(sd); F=V(F).normalized(); U=V(U); U=(U-F*U.dot(F)).normalized(); R=Matrix((F,U,F.cross(U))).transposed()@Matrix((f,u,f.cross(u)))
+    def hand(s,sd,F,U,lim=180):    # F — куди пальці, U — куди бік великого (у системі тіла)
+        f,u,_=s.frame(sd); F=V(F).normalized(); x0=(s.P['wrist.'+sd].head-s.P['lowerarm01.'+sd].head).normalized(); g=math.degrees(x0.angle(F)); F=(Matrix.Rotation(math.radians(lim),3,x0.cross(F).normalized())@x0) if g>lim else F; U=V(U); U=(U-F*U.dot(F)).normalized(); R=Matrix((F,U,F.cross(U))).transposed()@Matrix((f,u,f.cross(u)))
         q=R.to_quaternion(); q=q.slerp(q,1); P=s.P; ax=(P['wrist.'+sd].head-P['lowerarm01.'+sd].head).normalized(); tw=2*math.atan2(V((q.x,q.y,q.z)).dot(ax),q.w); tw=((tw+math.pi)%(2*math.pi)-math.pi); T=lambda x:Matrix.Rotation(x,3,ax)
         s.flex=math.degrees(ax.angle(F)); s.tw=math.degrees(tw); s.rq('lowerarm01.'+sd,T(tw*.35)); s.rq('lowerarm02.'+sd,T(tw*.4)); s.rq('wrist.'+sd,R@T(-tw*.75))
     def curl(s,sd,d):          # d={палець:(а,б,в)}; великий — 1
