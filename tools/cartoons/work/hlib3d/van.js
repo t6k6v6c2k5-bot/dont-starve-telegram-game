@@ -48,7 +48,7 @@ function paintMat(hl,uIn,dirt){const m=new THREE.MeshPhysicalMaterial({color:0xf
   float tl=step(n.z,-.45)*step(p.z,-2.6)*step(ax,.94)*step(.83,ax)*smoothstep(a,-a,rr(vec2(ax,p.y),vec2(.885,1.28),vec2(.05,.27),.03));tM=tl;
   // зазоры панелей
   float ln=1e3;ln=min(ln,abs(rr(s,vec2(.36,1.40),vec2(.64,.88),.08)));                                  // сдвижная дверь
-  if(p.x>0.)ln=1e3;
+  if(p.x>0.)ln=1e3;float seal=side*smoothstep(.019,.016,ln);
   float fd=rr(s,vec2(1.57,1.38),vec2(.52,.86),.08);fd=max(fd,(s.x-(2.42-(s.y-1.42)*.8))*.78);fd=max(fd,-(ar-.53));ln=min(ln,abs(fd));
   float gap=side*smoothstep(.0075,.0035,ln);
   gap=max(gap,step(.2,n.z)*step(2.0,p.z)*smoothstep(.007,.003,abs(p.y-(1.13+.0*ax)))*step(ax,.95)*step(p.y,1.3));
@@ -58,7 +58,7 @@ function paintMat(hl,uIn,dirt){const m=new THREE.MeshPhysicalMaterial({color:0xf
   float dn=fbm(s*vec2(2.,3.)+p.x*3.);float di=${dirt.toFixed(2)}*(smoothstep(1.25,.45,p.y+dn*.35)*.75+smoothstep(.75,.45,ar)*.35);
   c=mix(c,vec3(.36,.30,.23),clamp(di,0.,.8)*.6);
   c=mix(c,vec3(.045,.047,.05)+.02*dn,pM);c=mix(c,vec3(.012),gri*mix(1.,.6,slat));c=mix(c,vec3(.10),gri*slat);
-  c=mix(c,vec3(.02),max(gap,max(rail*.95,rub)));c=mix(c,vec3(.010,.014,.018),gM);
+  c=mix(c,vec3(.018),seal);c=mix(c,vec3(.02),max(gap,max(rail*.95,rub)));c=mix(c,vec3(.010,.014,.018),gM);
   vec3 lens=mix(vec3(.30,.32,.34),vec3(.75,.78,.8),smoothstep(.02,-.02,bulb));lens*=.75+.25*sin(p.x*220.);c=mix(c,lens,hM);c=mix(c,vec3(.02),step(2.2,p.z)*smoothstep(a,-a,abs(hd)-.006));
   c=mix(c,vec3(.42,.02,.015)*(.7+.3*step(.5,fract(p.y*30.))),tl);
   c=mix(c,vec3(.55,.42,.28)*(.75+.35*vn(vec2(p.z*3.,p.y*60.)))*uIn,iM);

@@ -92,7 +92,7 @@ put(coin(98),37.95);put(coin(101),38.03)
 put(gasp(.26),43.25);put(gasp(.18),43.4,1,.4)
 for i in range(8):put(whoosh(.4,.17),44.35+i*.045,1,(i-4)/8);put(rustle(.7,.26),44.8+i*.05,1,(i-4)/8)
 put(clunk(.12),44.9)
-put(rustle(1.0,.10),47.55);put(rustle(.35,.22),48.55);put(rustle(.4,.24),48.9)
+put(rustle(1.0,.10),47.55);put(rustle(.35,.22),48.6);put(rustle(.4,.26),49.0)
 # лёгкая реверберация двора на SFX и музыку
 def rev(x,g,d=.7):
     n=int(d*SR);ir=rng.standard_normal((n,2))*np.exp(-np.arange(n)/SR*7)[:,None];ir/=np.sqrt((ir**2).sum(0));L=2**int(np.ceil(np.log2(N+n)))

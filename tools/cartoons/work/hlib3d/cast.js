@@ -7,4 +7,4 @@ export const CAST={
  m4:{key:'d',tone:0xe3a57f,stub:1,hat:null,hair:false,brow:0x2a1c12,top:'jacket',topCol:0x1f2a3e,pantCol:0x33496b,shoeCol:0xc8c4bc,w:1.16,belly:.2,chub:1.08,jaw:1.18},
  m5:{key:'e',tone:0xedbd9c,stub:.1,hat:'beanie',hatCol:0xc2542a,hairCol:0x6a4424,eye:0x4a6a86,top:'hoodie',topCol:0x6d6f76,pantCol:0x23262c,jeans:false,shoeCol:0xb03a30,w:.9,jaw:.92,nose:.9},
  m6:{key:'f',tone:0xd69c78,stub:.8,hat:'panama',hatCol:0xa89a72,hairCol:0x3a2616,top:'plaid',topCol:0x2f6a78,pantCol:0x6a5c44,jeans:false,shoeCol:0x4a3a2a,w:1.04,belly:.6,chub:1.1,nose:1.05},
- baker:{key:'k',tone:0xe8a884,stub:.2,hat:'baker',hairCol:0x5a3318,top:'apron',topCol:0xd8d6d0,pantCol:0x5a6470,jeans:false,shoeCol:0x3a3634,w:1.15,belly:.85,chub:1.18,must:1.35,nose:1.2}};
+ baker:{key:'k',tone:0xe8a884,stub:.2,hat:'baker',hairCol:0x5a3318,top:'apron',topCol:0x7d9dbb,pantCol:0x5a6470,jeans:false,shoeCol:0x3a3634,w:1.15,belly:.85,chub:1.18,must:1.35,nose:1.2}};
