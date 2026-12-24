@@ -45,8 +45,8 @@ spy(11.4,1,1);spy(14.6,2,1);spy(19.4,1,0)
 for i,m in enumerate([64,67,71,76]):M.m(M.brass(m,.9),21.6,.12)
 spy(24.0,2,0)
 # дрон
-def drone(a,b,gs):
-    d=b-a;t=T(d);f=190+12*np.sin(2*np.pi*.7*t);ph=2*np.pi*np.cumsum(f)/SR;y=sum(np.sin(ph*k*(1+.004*j))/k for k in(1,2,3,4) for j in(0,1,2))*.3+band(M.noise(d),900,4200)*.25;M.put(y*np.interp(t,*gs),a,fi=.2,fo=.2)
+def drone(a,b,gs):  # тихе дзижчання іграшкового квадрокоптера, без низького гулу
+    d=b-a;t=T(d);f=760+40*np.sin(2*np.pi*.7*t);ph=2*np.pi*np.cumsum(f)/SR;y=sum(np.sin(ph*k*(1+.004*j))/k for k in(1,2,3,4) for j in(0,1,2))*.3+band(M.noise(d),900,4200)*.25;M.put(hi(y,600)*.42*np.interp(t,*gs),a,fi=.2,fo=.2)
 drone(8.0,11.4,([0,1.2,3.4],[.0,.07,.13]));drone(14.6,19.4,([0,2.4,2.5,4.8],[.13,.13,.07,.07]));drone(44.9,49,([0,1.2,4.1],[0,.10,.12]))
 def sip():t=T(.4);return band(M.noise(.4),1800,5000)*np.sin(np.pi*t/.4)**2*.14
 M.put(sip(),8.55);M.put(M.gasp(.26,.45),10.52)
