@@ -22,7 +22,7 @@ def openness(t):
     if t>42:o=min(o,1-.35*S(43.9,44.2,t)+.2*S(44.25,44.45,t)-.85*S(44.5,45.3,t))if t<46.2 else S(46.3,46.9,t)
     return max(0,o)
 yy,xx=np.mgrid[0:H,0:W].astype(np.float32);nx=(xx-W/2)/(W/2);ny=(yy-H*.47)/(H/2);R2=nx*nx*.55+ny*ny
-vig=(1-.26*np.clip(R2-.25,0,1)**1.1)[...,None]
+vig=(1-.15*np.clip(R2-.25,0,1)**1.1)[...,None]
 rng=np.random.default_rng(1);GR=[cv2.GaussianBlur(rng.standard_normal((H,W)).astype(np.float32),(0,0),.8)*5.2 for _ in range(7)]
 nzx=cv2.GaussianBlur(rng.standard_normal((H,W)).astype(np.float32),(0,0),38);nzx/=nzx.std();nzy=cv2.GaussianBlur(rng.standard_normal((H,W)).astype(np.float32),(0,0),30);nzy/=nzy.std()
 drop=np.zeros((H,W,2),np.float32);dl=[]
