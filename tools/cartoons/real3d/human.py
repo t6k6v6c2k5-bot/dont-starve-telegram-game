@@ -44,6 +44,8 @@ class Human:
         for sd,q in(('L',1),('R',-1)):
             sh=s.P['upperarm01.'+sd].head.copy(); w=s.W(sh+V((out*q,-.05,-.49))); s.arm(sd,w,(q*.6,.8,0)); s.hand(sd,(-.08*q,-.12,-1),(-.25*q,-1,0)); s.curl(sd,{2:(10,12,8),3:(14,14,8),4:(17,16,9),5:(20,17,9)})
             for fi,g in((2,5),(4,-6),(5,-13)): s.rot('finger%d-1.%s'%(fi,sd),s.frame(sd)[2],g*(1 if sd=='R' else -1))
+    def legs(s,d):   # звести ноги з широкої стійки: d градусів на кожну, стопи рівно
+        for sd,q in(('L',1),('R',-1)): s.rot('upperleg01.'+sd,'Y',d*q); s.rot('foot.'+sd,'Y',-d*q)
     def look(s,pt,head=.55,lim=30):   # повернути голову частково, решту — очима
         c=(s.P['eye.L'].head+s.P['eye.R'].head)/2; d=(s.L(pt)-c); yaw=math.degrees(math.atan2(d.x,-d.y)); pit=math.degrees(math.atan2(-d.z,math.hypot(d.x,d.y)))
         # d.x>0 => поворот довкола Z додатний (обличчя дивиться в -Y)

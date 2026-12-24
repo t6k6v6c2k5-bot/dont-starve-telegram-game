@@ -15,13 +15,25 @@ SP=dict(
    wear=['female_elegantsuit01','shoes04','aethelraed_unraed_cloche_hat','kwnet_at_optical_glasses'],hat='aethelraed_unraed_cloche_hat',hatcol=(.16,.02,.035)),
  kasa=dict(m=dict(gender=0.,age=.74,muscle=.4,weight=.86,height=.45,proportions=.45),skin='middleage_caucasian_female',brow='eyebrow007',hair='rehmanpolanski_hair_bun_brown',grey=None,iris=((.10,.16,.07),(.05,.07,.02)),
    wear=['female_elegantsuit01','spamrakuen_tbm_glasses_frames_01'],hat=None,hatcol=None),
+ didh=dict(m=dict(gender=1.,age=.93,muscle=.42,weight=.66,height=.5,proportions=.4),skin='old_caucasian_male',brow='eyebrow009',hair='short02',grey=(2.6,4.5),iris=((.16,.22,.24),(.07,.09,.08)),
+   wear=['rehmanpolanski_moustache_viking','male_casualsuit05','shoes01','spamrakuen_sagerfrogs_glasses_01'],hat=None,hatcol=None,tint=('male_casualsuit05',(1.25,.42,.30))),
+ hlop=dict(m=dict(gender=1.,age=.52,muscle=.5,weight=.5,height=.56,proportions=.55),skin='young_caucasian_male',brow='eyebrow009',hair='short01',grey=None,iris=((.10,.055,.025),(.04,.022,.01)),
+   wear=['male_casualsuit02','shoes02'],hat=None,hatcol=None),
+ sus=dict(m=dict(gender=0.,age=.90,muscle=.35,weight=.92,height=.42,proportions=.4),skin='old_caucasian_female',brow='eyebrow005',hair='toigo_curled_under_bob',grey=(1.6,3.0),iris=((.16,.10,.05),(.07,.04,.02)),
+   wear=['female_elegantsuit01','shoes04','kwnet_at_optical_glasses'],hat=None,hatcol=None,tint=('female_elegantsuit01',(.95,.30,.62))),
+ did2=dict(m=dict(gender=1.,age=.96,muscle=.38,weight=.5,height=.54,proportions=.45),skin='old_caucasian_male',brow='eyebrow008',hair='short02',grey=(2.6,4.5),iris=((.12,.17,.22),(.05,.07,.09)),
+   wear=['rehmanpolanski_beard_viking','male_elegantsuit01','shoes01','frankyaye_glasses_library_male','fedora01'],hat='fedora01',hatcol=(.10,.065,.04),tint=('male_elegantsuit01',(1.5,1.05,.70))),
+ tato=dict(m=dict(gender=1.,age=.76,muscle=.5,weight=.86,height=.55,proportions=.45),skin='middleage_caucasian_male',brow='eyebrow009',hair='short04',grey=None,iris=((.14,.20,.24),(.06,.08,.10)),
+   wear=['male_casualsuit05','shoes02','jujube_newsboy_cap'],hat='jujube_newsboy_cap',hatcol=(.02,.03,.055),tint=('male_casualsuit05',(.45,.75,1.7))),
+ prod=dict(m=dict(gender=0.,age=.84,muscle=.4,weight=.86,height=.45,proportions=.42),skin='middleage_caucasian_female',brow='eyebrow007',hair='rehmanpolanski_hair_bun_brown',grey=None,iris=((.10,.16,.07),(.05,.07,.02)),
+   wear=['male_casualsuit05','shoes02','aethelraed_unraed_cloche_hat'],hat='aethelraed_unraed_cloche_hat',hatcol=(.05,.13,.07),tint=('male_casualsuit05',(2.6,.55,.42))),
  santa=dict(m=dict(gender=1.,age=.80,muscle=.45,weight=1.0,height=.56,proportions=.45),skin='middleage_caucasian_male',brow='eyebrow008',hair='short04',grey=None,iris=((.13,.07,.03),(.05,.03,.015)),
    wear=['male_casualsuit01','shoes02','joepal_xmas_cap'],hat='joepal_xmas_cap',hatcol=None))
 def pixels(o,fn):
     for m in o.data.materials:
         for q in m.node_tree.nodes:
             if q.bl_idname=='ShaderNodeTexImage' and q.image and 'diffuse' in q.name:
-                im=q.image; a=np.empty(len(im.pixels),'f'); im.pixels.foreach_get(a); a=a.reshape(-1,4); fn(a); im.pixels.foreach_set(a.ravel()); im.update(); im.pack()
+                im=q.image=q.image.copy(); a=np.empty(len(im.pixels),'f'); im.pixels.foreach_get(a); a=a.reshape(-1,4); fn(a); im.pixels.foreach_set(a.ravel()); im.update(); im.pack()
 def grey(gain):
     def f(a):
         l=np.clip((a[:,:3]@np.array((.3,.6,.1),'f'))*gain+.06,0,.93)
@@ -60,7 +72,16 @@ def build(nm):
     y['IrisMajorColor'].default_value=a+(1,); y['IrisMinorColor'].default_value=c+(1,); y['IrisSection4Color'].default_value=(.02,.025,.03,1); y['EyeWhiteColor'].default_value=(.80,.74,.70,1); y['PupilSize'].default_value=.36
     if s['grey']:
         pixels(ha,grey(s['grey'][0])); pixels(br,grey(s['grey'][1]))
-        if nm=='did': pixels(A['rehmanpolanski_moustache_viking'],grey(1.7))
+        if nm=='did2': pixels(A['rehmanpolanski_beard_viking'],grey(1.7))
+        if nm in('did','didh'): pixels(A['rehmanpolanski_moustache_viking'],grey(1.7))
+    if s.get('tint'):
+        def tn(a,m=s['tint'][1]):
+            g=a[:,:3].mean(1); k=(a[:,2]<a[:,0]*1.12) if 'suit05' in s['tint'][0] else np.ones(len(a),bool)   # джинси лишити синіми
+            for i in range(3): a[k,i]=np.clip(g[k]*m[i]*1.15,0,1)
+        pixels(A[s['tint'][0]],tn)
+    if nm=='hlop':   # футболка без емблеми
+        def nl(a): q=a.reshape(2048,2048,4); y0,y1,x0,x1=2048-int(163/700*2048),2048-int(74/700*2048),int(349/700*2048),int(437/700*2048); d=y1-y0; q[y0:y1,x0:x1]=q[y0-d:y1-d,x0:x1].copy()
+        pixels(A['male_casualsuit02'],nl)
     if nm=='kasa':
         def pl(a): g=a[:,:3].mean(1); a[:,0]=.10+g*.12; a[:,1]=.34+g*.30; a[:,2]=.37+g*.30
         pixels(A['female_elegantsuit01'],pl)
@@ -73,7 +94,7 @@ def build(nm):
         if s['hatcol']: cap.data.materials.clear(); cap.data.materials.append(cloth(nm+'.hat',s['hatcol']))
         # волосся підтиснути під шапку
         bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); ce=cap.evaluated_get(dg); cv=[ce.matrix_world@v.co for v in ce.data.vertices]; bv=BVHTree.FromPolygons(cv,[tuple(q.vertices) for q in ce.data.polygons]); zc=min(v.z for v in cv); cc=sum(cv,V())/len(cv); hp=r.data.bones['head'].tail_local
-        o0=V((0,cc.y,(max(v.z for v in cv)+zc)/2-.07)) if nm!='did' else V((0,cc.y,zc-.05)); iw=ha.matrix_world.inverted(); n=0
+        o0=V((0,cc.y,(max(v.z for v in cv)+zc)/2-.07)) if s['hat']!='jujube_newsboy_cap' else V((0,cc.y,zc-.05)); iw=ha.matrix_world.inverted(); n=0
         for v in ha.data.vertices:
             q=ha.matrix_world@v.co; d=q-o0; ln=d.length; d.normalize(); hit=bv.ray_cast(o0,d)
             if hit[0] and ln>hit[3]-.004: v.co=iw@(o0+d*(hit[3]-.004-.25*min(.02,max(0,ln-hit[3])))); n+=1
