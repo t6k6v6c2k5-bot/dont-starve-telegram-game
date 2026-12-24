@@ -18,12 +18,12 @@ const cav=(x,y,z)=>smax(rbox(x,y,z,0,1.45,-.84,1.2,.93,1.86,.03),Math.abs(x)-hw(
 const opn=(x,y,z,g)=>rbox(x,y,z,-1.0,(DOOR.y0+DOOR.y1)/2,(DOOR.z0+DOOR.z1)/2,.26,(DOOR.y1-DOOR.y0)/2-g,(DOOR.z1-DOOR.z0)/2-g,.07);
 const NG=`float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return vn(p)*.5+vn(p*2.3)*.3+vn(p*5.1)*.2;}float rr(vec2 p,vec2 c,vec2 b,float r){vec2 q=abs(p-c)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}`;
-function paintMat(hl,uIn,dirt){const m=new THREE.MeshPhysicalMaterial({color:0xffffff,roughness:.3,clearcoat:.8,clearcoatRoughness:.08,envMapIntensity:1.0});
+function paintMat(hl,uIn,dirt,col=[.80,.80,.785]){const m=new THREE.MeshPhysicalMaterial({color:0xffffff,roughness:.3,clearcoat:.8,clearcoatRoughness:.08,envMapIntensity:1.0});
  m.onBeforeCompile=s=>{s.uniforms.hl=hl;s.uniforms.uIn=uIn;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vP,vNl;').replace('#include <begin_vertex>','#include <begin_vertex>\nvP=position;vNl=normal;');
  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vP,vNl;uniform float hl,uIn;float gM,pM,eM,tM,iM;'+NG)
  .replace('#include <color_fragment>',`{vec3 p=vP,n=normalize(vNl);float ax=abs(p.x);vec2 s=p.zy;float side=step(.55,abs(n.x));float right=step(p.x,0.);
   float a=.004;gM=0.;pM=0.;eM=0.;tM=0.;iM=0.;
-  vec3 c=vec3(.80,.80,.785);
+  vec3 c=vec3(${col.join(',')});
   // салон
   iM=step(ax,1.-.15*smoothstep(1.3,2.6,p.y)-.035*smoothstep(.95,.4,p.y)-.055)*step(.5,p.y)*step(p.y,2.42)*step(p.z,1.04)*step(-2.75,p.z);
   // стёкла бортов
@@ -69,7 +69,7 @@ function paintMat(hl,uIn,dirt){const m=new THREE.MeshPhysicalMaterial({color:0xf
  .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vec3(1.,.93,.78)*eM*hl+vec3(1.,.03,.02)*tM*hl*.25;')
  .replace('#include <clearcoat_normal_fragment_begin>','#include <clearcoat_normal_fragment_begin>')
  .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.clearcoat*=1.-pM;')};
- m.customProgramCacheKey=()=>'van'+dirt;return m}
+ m.customProgramCacheKey=()=>'van'+dirt+col.join();return m}
 let G=null;const geos=()=>{if(G)return G;const lo=[-1.12,.3,-3.02],hi=[1.12,2.66,3.02],h=.019;
  const body=mesh((x,y,z)=>{const d=hull(x,y,z);if(d>.06)return d;return smax(smax(d,-cav(x,y,z),.012),-opn(x,y,z,0),.01)},lo,hi,h);
  const door=mesh((x,y,z)=>smax(smax(hull(x,y,z),-cav(x,y,z)-.0,.01),opn(x,y,z,.008),.02),[-1.12,.42,-.4],[-.7,2.4,1.12],.011);
@@ -82,7 +82,7 @@ function wheel(){const g=new THREE.Group(),R=WB.R;const tyre=new THREE.Mesh(new 
  const hub=new THREE.Mesh(new THREE.CylinderGeometry(.055,.065,.05,24),st);hub.position.y=.095;g.add(hub);for(let i=0;i<5;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.01,.01,.02,6),st);b.position.set(Math.cos(i*1.2566)*.085,.085,Math.sin(i*1.2566)*.085);g.add(b)}
  g.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});return g} // ось колеса = y, наружу +y
 const canvasTex=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t};
-export function van({plate=null,bread=false,dirt=.5}={}){const g=new THREE.Group(),B=new THREE.Group();g.add(B);g.body=B;const hl={value:0};g.hl=hl;const uIn={value:.015},pm=paintMat(hl,uIn,dirt);const inside=[];g.setInside=k=>{uIn.value=mix(.015,1,k);inside.forEach(o=>{o.visible=k>.02})};const geo=geos();
+export function van({plate=null,bread=false,dirt=.5,col}={}){const g=new THREE.Group(),B=new THREE.Group();g.add(B);g.body=B;const hl={value:0};g.hl=hl;const uIn={value:.015},pm=paintMat(hl,uIn,dirt,col);const inside=[];g.setInside=k=>{uIn.value=mix(.015,1,k);inside.forEach(o=>{o.visible=k>.02})};const geo=geos();
  const add=(ge,m,x=0,y=0,z=0,p=B)=>{const o=new THREE.Mesh(ge,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o};
  add(geo.body,pm);const door=add(geo.door,pm);g.door=door;
  const blk=new THREE.MeshStandardMaterial({color:0x141517,roughness:.55}),glass=new THREE.MeshPhysicalMaterial({color:0x223038,roughness:.05,metalness:.6});

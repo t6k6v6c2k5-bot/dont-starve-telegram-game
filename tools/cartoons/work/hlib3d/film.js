@@ -1,8 +1,8 @@
 // «Вийшов по хліб» — полный фильм. Всё — чистая функция времени t. Взгляды считаются из мировых координат целей.
 import * as THREE from 'three';
-import {core} from './core.js';import {person,gait} from './people.js';import {CAST} from './cast.js';import {van,WB} from './van.js';import {loaf} from './props.js';import {L,rnd,cv} from './world.js';
+import {core} from './core.js';import {person,gait} from './people.js';import {CAST} from './cast.js';import {van,WB} from './van.js';import {loaf} from './props.js';import {L,rnd,cv,world} from './world.js';
 import {ss,mix,clamp,mesh,rbox,smin,smax,len} from './sdf.js';
-const C=core(),{scene,cam,W}=C;window.C=C;const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),PI=Math.PI;window.DUR=50;
+const C=core({world}),{scene,cam,W}=C;window.C=C;const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),PI=Math.PI;window.DUR=50;
 const at=(t,a,b)=>clamp((t-a)/(b-a)),E=(t,a,b)=>ss(a,b,t),eo=x=>1-Math.pow(1-clamp(x),3),back=x=>{x=clamp(x);return 1+2.4*Math.pow(x-1,3)+1.4*Math.pow(x-1,2)};
 const key=(t,K)=>{if(t<=K[0][0])return K[0][1];for(let i=1;i<K.length;i++)if(t<K[i][0]){const a=K[i-1],b=K[i];return mix(a[1],b[1],ss(a[0],b[0],t))}return K[K.length-1][1]};
 /* ---- кинематика буса: передняя ось идёт по траектории, задняя тянется за ней (велосипедная модель) ---- */
