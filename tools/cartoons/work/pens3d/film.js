@@ -35,13 +35,13 @@ const swag=(d,s)=>{const Q=WALK(d);const a=Math.sin(d/1.18*2*PI);Q.hr=[-.02,Q.hr
 function walker(p,seg,t,o={}){const x=wk[seg](t),z=-1.0;place(p,x,0,z,PI/2);let Q=swag(x+seg*3.1,0);if(o.up){const h=o.palm?V(x+.34,1.24,z+.30):V(x+.30,1.42,z+.30);Q=reach(p,Q,1,h,1,o.palm?[0,1.5,0]:[-2.2,0,0],o.palm?0:1,[-1,-.5,-.2])}const g=gaze(p,o.look||V(x+6,1.75,z+.4));put(p,Q,g,{ba:.2,sm:.7,bl:blink(3,t),tilt:.05*Math.sin(x*5),...o.f});return x}
 function on(t,x0,z0,ry,p,s,tgt,f){place(p,x0,0,z0,ry);put(p,STAND(s,t),gaze(p,tgt),{op:.25,wide:.7,bu:.8,bl:blink(s,t),...f})}
 function update(t){pi=0;ALL.forEach(p=>p.visible=false);puffs.forEach(s=>s.visible=false);S.fan.visible=S.pill.visible=S.egg.visible=S.mand.visible=S.mand2.visible=S.scroll.visible=false;S.fly.b.forEach(b=>b.visible=false);pants.visible=t>31.2&&t<T.w4+.01;
- S.gar.color.setScalar(1.9+.7*Math.sin(t*3));const cx=t<T.pha?-6.5:t<T.mkt?-1:t<T.w3?4:t<T.w4?8:t<T.seat?13.5:X.home;S.snowfall(t,cx,0,cam.position);
+ S.gar.color.setScalar(1.9+.7*Math.sin(t*3));const cx=t<T.pha?-6.5:t<T.mkt?-1:t<T.w3?4:t<T.w4?8:t<T.seat?13.5:X.home;S.snowfall(t,cx,0,t>=T.face&&t<T.rich?V(X.atm-.42,1.45,FZ+.22):cam.position);
  S.drawA_=S.drawA_??-1;const ak=E(t,.35,1.5);if(S.drawA_!==ak){S.drawA(ak);S.drawA_=ak}S.slotL.emissiveIntensity=t>1.5&&t<4.6?2.5+2*Math.sin(t*20):.6;
  /* 1. банкомат */
- if(t<T.rich){place(A,X.atm+(t<T.face?.52:0),0,FZ+(t<T.face?.95:.90),PI+(t<T.face?.5:0));let Q=STAND(2,t);const out=E(t,1.5,2.0),tk=E(t,T.face+.1,T.face+.6);const slot=V(X.atm,1.185,FZ+.30+.05*out);
+ if(t<T.rich){place(A,X.atm+(t<T.face?.52:0),0,FZ+(t<T.face?.95:.90),PI+(t<T.face?.5:.50));let Q=STAND(2,t);const out=E(t,1.5,2.0),tk=E(t,T.face+.1,T.face+.6);const slot=V(X.atm,1.185,FZ+.30+.05*out);
   if(t<T.face){Q=reach(A,Q,1,V(X.atm+.10,1.0,FZ+.42),1,[-1.0,0,0],0);S.fan.visible=out>0;S.fan.position.copy(V(X.atm,1.185,FZ+.19+.09*out));S.fan.rotation.set(-PI/2,0,0,'YXZ');S.fan.b.forEach((m,k)=>{m.visible=k<6;m.rotation.set(0,0,PI/2);m.position.set(0,0,k*.0012)})}
-  else{const w=V(X.atm+.02,1.20,FZ+.52);Q=reach(A,Q,1,w.clone().add(V(.13,-.05,.02)),1,[-1.2,.4,0],1,[-1,-.6,-.2]);Q=reach(A,Q,0,w.clone().add(V(-.15,-.05,.02)),1,[-1.2,-.4,0],0,[1,-.6,-.2])}
-  const c=V(X.atm,1.5,FZ+.2);put(A,Q,gaze(A,t<T.face+.2?c:V(X.atm+.02,1.33,FZ+.5)),{wide:E(t,.8,1.4),op:t>1.4?(t<T.face+1.2?.5:.25):0,bu:E(t,.8,1.4),sm:E(t,T.face+.9,T.face+1.4)*1.0,bl:t>T.face+.9&&t<T.face+1.02?1:0});if(t>=T.face){A.updateMatrixWorld(true);fan(A,1,Math.round(mix(1,9,tk)),{ry:0,rx:-.1});S.fan.position.set(X.atm+.05,1.21,FZ+.49)}breath(A,t)}
+  else{const w=V(X.atm-.16,1.20,FZ+.57);Q=reach(A,Q,1,w.clone().add(V(.13,-.05,.02)),1,[-1.2,.4,0],1,[-1,-.6,-.2]);Q=reach(A,Q,0,w.clone().add(V(-.15,-.05,.02)),1,[-1.2,-.4,0],0,[1,-.6,-.2])}
+  const c=V(X.atm,1.5,FZ+.2);put(A,Q,gaze(A,t<T.face+.2?c:V(X.atm-.16,1.29,FZ+.55)),{wide:E(t,.8,1.4),op:t>1.4?(t<T.face+1.2?.5:.25):0,bu:E(t,.8,1.4),sm:E(t,T.face+.9,T.face+1.4)*1.0,bl:t>T.face+.9&&t<T.face+1.02?1:0});if(t>=T.face){A.updateMatrixWorld(true);fan(A,1,Math.round(mix(1,9,tk)),{ry:0,rx:-.1});S.fan.position.set(X.atm-.16,1.20,FZ+.55);S.fan.rotation.y=.45}breath(A,t)}
  /* 2. перевтілення */
  if(t>=T.rich&&t<T.w1){const u=t-T.rich;place(B,-8.2,0,-1.0,PI/2);let Q=STAND(3,t);Q.cr=[-.10,0,0];Q.feet=[{p:[.16,.09,.04],r:0,ku:0},{p:[-.16,.09,-.03],r:0,ku:0}];const th=E(u,.9,1.3);Q=reach(B,Q,1,V(-7.90,1.45,-.70),th,[-2.2,0,0],1,[-1,-.5,-.2]);put(B,Q,gaze(B,V(0,1.9,.3)),{ba:.4,sm:.8,tilt:.06});if(th>.02)fan(B,1,Math.max(1,Math.round(9*th)));breath(B,t)}
  /* 3. хода перша */
@@ -77,13 +77,13 @@ const c=(p,l,f,foc,a=.004,fill=0,sun)=>({p,l,f,foc,a,fill,sun});const sX=x=>[x,-
 const wc=(k,o={})=>(t,u)=>{const x=wk[k](t);return c(V(x+(o.d||2.7),o.y||1.12,-1.0+(o.z??.55)),V(x,o.ly||1.14,-1.0+(o.lz??.12)),o.f||46,(o.d||2.7),.005,.5,sX(x))};
 const SH=[
  [0,(t,u)=>c(V(X.atm-.05,1.44,FZ+1.62-.10*u),V(X.atm+.02,1.40,FZ+.2),52,1.4,.005,.3,sX(-9))],
- [T.face,(t,u)=>c(V(X.atm-.36,1.46,FZ+.30),V(X.atm+.03,1.44,FZ+.95),64,.68,.006,.55,sX(-9))],
+ [T.face,(t,u)=>c(V(X.atm-.42,1.45,FZ+.22),V(X.atm-.02,1.39,FZ+.84),66,.76,.006,.55,sX(-9))],
  [T.rich,(t,u)=>{const k=ss(.05,1.15,u);return c(V(-8.2+1.75,mix(.35,1.35,k),-.62),V(-8.2,mix(.22,1.42,k),-.95),44,1.75,.006,.5,sX(-8))}],
  [T.w1,wc(1,{d:3.0,y:.95,ly:1.20,f:50})],
  [T.pha,(t,u)=>c(V(X.pha-.62,1.72,FZ-1.45),V(X.pha+.14,1.36,FZ+.4),54,2.1,.004,.75,sX(X.pha))],
  [T.ph2,(t,u)=>c(V(X.pha+.36,1.52,FZ+1.55-.10*u),V(X.pha-.0,1.50,FZ-.6),44,2.1,.005,.5,sX(X.pha))],
  [T.w2,wc(2,{z:1.1,lz:.0,d:2.5,y:1.2,ly:1.2,f:46})],
- [T.mkt,(t,u)=>c(V(X.mkt-1.75+.1*u,1.58,-.70),V(X.mkt+.20,1.24,-2.05),62,2.0,.004,.45,sX(X.mkt))],
+ [T.mkt,(t,u)=>c(V(X.mkt-1.75+.1*u,1.58,-.70),V(X.mkt+.42,1.22,-1.98),72,2.0,.004,.45,sX(X.mkt))],
  [T.mk2,(t,u)=>c(V(X.mkt+.30,1.72,-1.0-.05*u),V(X.mkt+.10,1.42,-2.7),48,1.8,.005,.5,sX(X.mkt))],
  [T.w3,wc(3,{z:1.1,lz:.0,d:2.5,y:1.2,ly:1.18,f:46})],
  [T.com,(t,u)=>c(V(X.com-.55,1.70,FZ-1.40),V(X.com+.24,1.34,FZ+.6),54,2.2,.004,.75,sX(X.com))],
