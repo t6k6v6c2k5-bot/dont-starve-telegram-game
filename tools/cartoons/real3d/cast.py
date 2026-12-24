@@ -76,7 +76,8 @@ def build(nm):
         if nm in('did','didh'): pixels(A['rehmanpolanski_moustache_viking'],grey(1.7))
     if s.get('tint'):
         def tn(a,m=s['tint'][1]):
-            g=a[:,:3].mean(1); k=(a[:,2]<a[:,0]*1.12) if 'suit05' in s['tint'][0] else np.ones(len(a),bool)   # джинси лишити синіми
+            g=a[:,:3].mean(1); k=(a[:,2]<a[:,0]*1.12) if 'suit05' in s['tint'][0] else (g<.30) if 'male_elegant' in s['tint'][0] and nm=='did2' else np.ones(len(a),bool)
+            if nm=='did2': n_=len(a); g=g.copy(); g[:int(n_*.53)]*=.72   # штани темніші за піджак, сорочка біла   # джинси лишити синіми
             for i in range(3): a[k,i]=np.clip(g[k]*m[i]*1.15,0,1)
         pixels(A[s['tint'][0]],tn)
     if nm=='hlop':   # футболка без емблеми

@@ -23,16 +23,18 @@ ng=mat('ng',(.030,.045,.095),1,e=1.); lws=[mat('lw%d'%i,c,.5,e=e) for i,(c,e) in
 for q in(-1,1):
     B(q*7-.02,q*7+.02,-9,16,-2,6,ng)
     for i in range(46): y=rnd.uniform(-6,14); z=rnd.uniform(.5,3.6); r_=rnd.uniform(.04,.09); B(q*6.9-.02,q*6.9+.02,y-r_,y+r_,z-r_,z+r_,rnd.choice(lws))
+B(-7,-1.32,-9,16,-.36,-.30,mat('snow',(.75,.80,.88),.8)); bar((-2.55,-1.35,-.3),(-2.55,-1.35,2.0),.022,mat('stp',(.5,.5,.52),.4,met=.6)); zu=obj(quad('zu',.42,.588,mat('zum',im='zup',r=.4,e=.5)),(-2.515,-1.35,1.72),-math.pi/2); area((-2.4,-1.0,3.2),(-2.5,-1.0,0),.8,.8,38,(1,.78,.50))
+for i in range(9): B(-6.0,-5.9,-4+i*.9,-3.55+i*.9,-.3,1.1+.2*(i%2),mat('zab%d'%i,(.10,.11,.14),.9))
 gl=mat('glass',(.75,.85,.95),.25); gp=gl.node_tree.nodes['Principled BSDF'].inputs; gp['Alpha'].default_value=.16
 for q in(-1,1): obj(mesh('gls',[(q*XW,-.05 if q<0 else YF,.86),(q*XW,YE,.86),(q*XW,YE,1.86),(q*XW,-.05 if q<0 else YF,1.86)],[(0,1,2,3)],[gl]))
 # передня стінка (кабіна) — за спиною діда; двері ліворуч
 B(-XW,XW,YF-.03,YF+.03,0,.95,wh); B(-XW,XW,YF-.03,YF+.03,1.88,HC,wh); B(-.03,.03,YF-.03,YF+.03,.95,1.88,gr); obj(quad('cab',2.5,.93,mat('cabg',(.03,.04,.06),.15)),(0,YF-.01,1.415))
-sfree=obj(quad('sf',.86,.30,mat('sfm',im='free',r=.5,e=.25)),(0,YF+.036,2.04)); B(-.36,.36,1.52,1.58,1.965,2.145,blk,.01); led=obj(quad('led',.68,.136,mat('ledm',im='kinc',r=.4,e=3.)),(0,1.517,2.055),math.pi)
-dfr=[B(-XW-.03,-XW+.03,-1.62,-1.55,0,1.95,gr),B(-XW-.03,-XW+.03,-.17,-.10,0,1.95,gr),B(-XW-.03,-XW+.03,-1.62,-.10,1.88,HC,wh)]
+sfree=obj(quad('sf',.80,.27,mat('sfm',im='free',r=.5,e=.25)),(-.02,YF+.036,2.065)); B(-.36,.36,1.52,1.58,1.965,2.145,blk,.01); led=obj(quad('led',.68,.136,mat('ledm',im='kinc',r=.4,e=3.)),(0,1.517,2.055),math.pi); led2=obj(quad('led2',.70,.14,mat('ledn',im='kolo',r=.4,e=3.)),(0,1.517,2.055),math.pi)
+dfr=[B(-XW-.03,-XW+.03,-1.62,-1.55,0,1.95,gr),B(-XW-.03,-XW+.03,-.17,-.10,0,1.95,gr)]
 dr=[B(-XW-.02,-XW+.02,-1.55,-.865,.02,1.88,gr),B(-XW-.02,-XW+.02,-.855,-.17,.02,1.88,gr)]
 # валідатор
 VP=V((.40,-.62,0)); vpo=bar((.40,-.62,0),(.40,-.62,HC),.016,yel); vb=B(.33,.47,-.60,-.54,1.08,1.34,blu2,.012); vs_=obj(quad('vs',.115,.161,mat('vsm',im='valid',r=.35,e=.5)),(.40,-.538,1.235)); vl=mat('vl',(.1,1,.2),.4,e=0); vlo=obj(lathe('vl',[(0,0),(.009,0),(.009,.004),(0,.004)],[vl]),(.40,-.540,1.115)); vlo.rotation_euler=(-math.pi/2,0,0)
-card=obj(box('card',.054,.0012,.0856,mat('cardm',(.75,.30,.05),.3)))
+card=obj(mesh('card',[(-.0428,.0006,-.027),(.0428,.0006,-.027),(.0428,.0006,.027),(-.0428,.0006,.027),(-.0428,-.0006,-.027),(.0428,-.0006,-.027),(.0428,-.0006,.027),(-.0428,-.0006,.027)],[(1,0,3,2),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],[mat('cardm',(.06,.30,.16),.3)])); st_=obj(box('cs',.0856,.0004,.010,blk),(0,.0010,.008)); st_.parent=card; ch_=obj(box('cc',.012,.0006,.010,mat('chp',(.8,.55,.15),.3,met=.8)),(.025,.0010,-.012)); ch_.parent=card
 # крісла: два ряди з кожного боку
 def seat(x,y):
     o=B(x-.22,x+.22,y-.22,y+.20,.40,.47,blu,.03); p=obj(box('sb',.44,.07,.62,blu),(x,y+.235,.44)); p.rotation_euler=(-.13,0,0); p.modifiers.new('b','BEVEL').width=.03; B(x-.18,x+.18,y+.27,y+.29,.5,1.0,gr); B(x-.03,x+.03,y-.02,y+.04,0,.40,gr)
@@ -43,7 +45,7 @@ for q in(-1,1):
 # килим на вікні праворуч, фіранка й вазон ліворуч
 o=obj(mesh('ky',[(XW-.045,.05,.72),(XW-.045,1.36,.72),(XW-.045,1.36,1.90),(XW-.045,.05,1.90)],[(3,2,1,0)],[mat('kym',im='kylym',r=.95)],uv=[[(1,1),(1,0),(0,0),(0,1)]]))
 cur=mat('cur',(.86,.80,.62),.9); vs=[];fs=[]
-for k,(y0,y1) in enumerate(((.0,.42),(1.0,1.38))):
+for k,(y0,y1) in enumerate(((.16,.46),(1.04,1.38))):
     n=len(vs); N=26
     for j in range(2):
         for i in range(N+1): vs.append((-XW+.07+.016*math.sin(i*1.5),lerp(y0,y1,i/N),.80 if j==0 else 1.90))
@@ -71,7 +73,7 @@ def cloth_(n,poly,x,m,w=0):
 tsh=[(-.10,0),(-.20,-.04),(-.27,-.15),(-.20,-.20),(-.155,-.15),(-.155,-.50),(.155,-.50),(.155,-.15),(.20,-.20),(.27,-.15),(.20,-.04),(.10,0),(.05,-.035),(-.05,-.035)]; sock=[(-.04,0),(-.04,-.20),(-.045,-.25),(-.13,-.27),(-.13,-.32),(.0,-.33),(.04,-.28),(.04,0)]; short=[(-.17,0),(-.20,-.30),(-.03,-.30),(0,-.13),(.03,-.30),(.20,-.30),(.17,0)]
 cloth_('ts',tsh,-.72,mat('c1',(.72,.74,.78),.9)); cloth_('sh',short,.98,mat('c2',(.08,.20,.45),.9)); cloth_('so1',sock,.52,mat('c3',(.62,.10,.08),.95)); cloth_('so2',sock,.70,mat('c4',(.62,.10,.08),.95)); cloth_('so3',sock,-.25,mat('c5',(.75,.60,.12),.95))
 # взуття біля дверей, табличка, килимок
-B(-1.12,-.62,-.02,.42,.0,.012,mat('kmk',(.16,.10,.06),.95)); sh_=obj(quad('ssh',.38,.27,mat('sshm',im='s_shoes',r=.7)),(-1.02,.02,1.38),math.pi)
+B(-1.14,-.48,-.02,.42,.0,.012,mat('kmk',(.16,.10,.06),.95)); sh_=obj(quad('ssh',.38,.27,mat('sshm',im='s_shoes',r=.7)),(-.985,-.01,1.40),math.pi); [bar((-.985+q*.15,-.008,1.53),(-.985+q*.15,-.008,HC),.0022,blk,6) for q in(-1,1)]
 def boot(x,y,m,h=.13,r=0):   # черевик носом у -Y
     vs=[];fs=[]; P=[(-.045,.13,0),(-.05,.05,0),(-.042,-.05,0),(-.030,-.13,0),(0,-.155,0),(.030,-.13,0),(.042,-.05,0),(.05,.05,0),(.045,.13,0),(0,.145,0)]
     for z,k,yk in((0,1,1),(.03,1.04,1.02),(.065,.95,.92)): vs+=[(a*k,b*yk,z if b>-.0 or z<.05 else z-.012) for a,b,_ in P]
@@ -100,7 +102,15 @@ for q in o_: q.thickness=.005
 for y in(-.9,.7,2.3,3.9): area((0,y,HC-.03),(0,y,0),1.3,.5,17,(1,.95,.86))
 area((0,.55,1.95),(0,-.6,1.4),.8,.5,9,(1,.93,.82)); area((0,-1.0,2.0),(0,1.3,1.1),1.0,.5,13,(1,.92,.80)); area((-2.4,.8,1.7),(0,.8,1.0),1.0,1.,14,(.45,.60,1)); Z.BG[0].default_value=(.5,.6,.9,1); Z.BG[1].default_value=.04
 # --- мешканці
-did=Human('did2',(-.02,-.62,0),180); bab=Human('baba',(.68,1.12,0),4); san=Human('santa',(-1.02,1.12,0),4); kas=Human('kasa',(-.12,1.72,0),200); ALL=[did,bab,san,kas]
+import bmesh
+def roll_up(nm,suit,zc,zk):
+    b=bpy.data.objects[nm+'.body']
+    for m in b.modifiers:
+        if m.type=='MASK' and m.name.startswith('Delete') and m.vertex_group in b.vertex_groups: b.vertex_groups[m.vertex_group].remove([v.index for v in b.data.vertices if v.co.z<zk])
+    o=bpy.data.objects[nm+'.'+suit]; bm_=bmesh.new(); bm_.from_mesh(o.data); bmesh.ops.delete(bm_,geom=[v for v in bm_.verts if v.co.z<zc],context='VERTS'); bm_.to_mesh(o.data); bm_.free()
+roll_up('santa','male_casualsuit01',.34,.40)
+bh_=[o for o in bpy.data.objects if o.name.startswith('baba.') and 'cloche' in o.name][0]; bh_.data.materials.clear(); bh_.data.materials.append(knit('kb',(.80,.74,.66),(.10,.22,.42))); 
+did=Human('did2',(-.02,-.62,0),180); bab=Human('baba',(.68,1.12,0),4); san=Human('santa',(-1.02,1.12,0),4); kas=Human('kasa',(-.12,1.72,0),200); ALL=[did,bab,san,kas]; POM=pompon(bab,bh_,mat('pomb',(.12,.26,.50),.95))
 def relax(h,o=.12):
     h.legs(6); h.hang(o)
     for q in 'LR': h.curl(q,{2:(5,8,6),3:(7,10,7),4:(9,12,8),5:(10,12,8)}); h.thumb(q,1,.92,.22,.30)
@@ -137,7 +147,7 @@ def ribbon(pts,w,n='rib',wd=None):    # стрічка вздовж точок, 
         for i in range(5): vs.append(p+x*(i/4-.5)*w)
     fs=[(j*5+i,j*5+i+1,(j+1)*5+i+1,(j+1)*5+i) for j in range(len(pts)-1) for i in range(4)]; uv=[[(i/4,ls[j]),((i+1)/4,ls[j]),((i+1)/4,ls[j+1]),(i/4,ls[j+1])] for j in range(len(pts)-1) for i in range(4)]
     o=obj(mesh(n,vs,fs,[yarn],uv=uv,sm=True)); q=o.modifiers.new('s','SOLIDIFY'); q.thickness=.010; q=o.modifiers.new('d','SUBSURF'); q.levels=1; q.render_levels=2; return o
-zt=LP.z+.125; pts=[KN+V((0,-.085,.075)),KN+V((0,-.105,.02)),V((KN.x,KN.y-.12,zt+.045)),V((KN.x,LP.y,zt)),V((KN.x,LP.y-.09,zt-.015)),V((KN.x,LP.y-.150,zt-.08)),V((KN.x-.01,LP.y-.165,.28)),V((KN.x-.02,LP.y-.175,.08)),V((KN.x-.05,LP.y-.24,.022)),V((KN.x-.16,LP.y-.36,.018)),V((KN.x-.36,LP.y-.42,.020)),V((KN.x-.55,LP.y-.30,.018)),V((KN.x-.62,LP.y-.02,.018)),V((KN.x-.60,LP.y+.45,.018)),V((KN.x-.66,LP.y+.95,.018))]
+zt=LP.z+.125; pts=[KN+V((0,-.066,.082)),KN+V((0,-.092,.05)),KN+V((0,-.105,.01)),V((KN.x,KN.y-.12,zt+.045)),V((KN.x,LP.y,zt)),V((KN.x,LP.y-.09,zt-.015)),V((KN.x,LP.y-.150,zt-.08)),V((KN.x-.01,LP.y-.165,.28)),V((KN.x-.02,LP.y-.175,.08)),V((KN.x-.05,LP.y-.24,.022)),V((KN.x-.16,LP.y-.36,.018)),V((KN.x-.36,LP.y-.42,.020)),V((KN.x-.55,LP.y-.30,.018)),V((KN.x-.62,LP.y-.02,.018)),V((KN.x-.60,LP.y+.45,.018)),V((KN.x-.66,LP.y+.95,.018))]
 def smooth(p,n=5):
     o=[]
     for i in range(len(p)-1):
@@ -148,7 +158,7 @@ SP=smooth(pts); SCR=ribbon(SP,.17,wd=lambda j:V((1,0,0)) if SP[j].z>.05 else (V(
 ND=[obj(lathe('nd',[(0,-.02),(.0065,-.018),(.0065,-.010),(.0028,-.008),(.0028,.27),(0,.285)],[met,redm],lambda j,i:1 if j<3 else 0,K=10)) for _ in(0,1)]
 ball=obj(lathe('kl',[(0,-.055)]+[(.055*math.cos(b),.055*math.sin(b)) for b in [math.radians(-75+i*15) for i in range(11)]]+[(0,.055)],[yarn],K=24),(LP.x+.17,LP.y+.02,LP.z+.17))
 # таз із водою під ногами сантехніка-сусіда
-FT=san.W((san.P['foot.L'].head+san.P['foot.R'].head)/2); wat=mat('wat',(.45,.62,.70),.06); basin=obj(lathe('taz',[(0,.004),(.19,.004),(.235,.15),(.245,.155),(.240,.145),(.200,.012),(0,.012)],[mat('tazm',(.05,.30,.55),.3)],K=48),(FT.x,FT.y-.09,0)); obj(lathe('wtr',[(0,0),(.222,0)],[wat],K=40),(FT.x,FT.y-.09,.112)); cupm=mat('cupm',(.12,.42,.20),.3); cupi=mat('cupi',(.85,.84,.80),.4)
+FT=san.W((san.P['foot.L'].head+san.P['foot.R'].head)/2); wat=mat('wat',(.55,.75,.82),.05); wat.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value=.45; basin=obj(lathe('taz',[(0,.004),(.19,.004),(.235,.15),(.245,.155),(.240,.145),(.200,.012),(0,.012)],[mat('tazm',(.05,.30,.55),.3)],K=48),(FT.x,FT.y-.09,0)); obj(lathe('wtr',[(0,0),(.222,0)],[wat],K=40),(FT.x,FT.y-.09,.112)); cupm=mat('cupm',(.12,.42,.20),.3); cupi=mat('cupi',(.85,.84,.80),.4)
 def cup(m): 
     o=obj(lathe('cup',[(0,0),(.028,0),(.031,.004),(.036,.075),(.0365,.078),(.0345,.077),(.0300,.008),(0,.008)],[m,cupi],lambda j,i:1 if j>4 else 0,K=36)); q=obj(lathe('te',[(0,0),(.0345,0)],[mat('tea',(.30,.09,.015),.12)],K=30)); q.parent=o; q.location=(0,0,.066); return o
 c1,c2=cup(cupm),cup(redm)
@@ -156,7 +166,7 @@ sm=mat('smk',(1,1,1),1); sp=sm.node_tree.nodes['Principled BSDF'].inputs; t=sm.n
 def steam(p,t,k0,n,g=1.,wd=.0):
     for i in range(n): o=smk[k0+i]; u=(t*.45+i/n)%1; o.location=V(p)+V((wd*math.sin(i*2.4)+.012*math.sin(t*1.3+i*2)*u,-.004*i,.03+.13*u)); q=(.35+.9*u)*g; o.scale=(q,1,q); o.hide_render=g<.1
 DE=did.eyept(); BE,SE,KE=bab.eyept(),san.eyept(),kas.eyept(); print('eyes',DE,BE,SE,KE,'LP',LP,'FT',FT,'SITZ',SITZ)
-SHOTS=[(0,'in'),(2.2,'val'),(3.5,'f1'),(5.4,'see'),(8.2,'kn'),(9.9,'sign'),(11.2,'f2'),(12.9,'sl'),(14.4,'feet'),(16.0,'end')]
+SHOTS=[(0,'in'),(2.2,'val'),(3.5,'f1'),(5.4,'see'),(8.2,'kn'),(9.9,'sign'),(11.2,'f2'),(12.9,'sl'),(14.4,'feet'),(16.0,'end'),(17.3,'door'),(18.8,'end')]
 Ri=lambda h,v:h.r.matrix_world.to_3x3().inverted()@V(v)
 def cupat(h,sd,o,p,q,F):
     up=grip(h,sd,p,Ri(h,F),Ri(h,(0,0,1))+V((0,.55*q,0)),.034,(.6,.3,-.8),48); o.location=p-up*.031; o.rotation_mode='QUATERNION'; o.rotation_quaternion=V((0,0,1)).rotation_difference(up)
@@ -166,12 +176,24 @@ def open_(h,q):
         if b.name.startswith('finger') and b.name.endswith(q): b.matrix_basis.identity()
     h.up()
     for fi,g in((2,6),(4,-7),(5,-15)): h.rot('finger%d-1.%s'%(fi,q),h.frame(q)[2],g*(1 if q=='R' else -1))
+SN=[]
+def snow_on():
+    from mathutils.bvhtree import BVHTree
+    did.base=STAND; did.r.location=(-.02,-.62,0); did.r.rotation_euler=(0,0,math.pi); did.reset(); did.up(); dg=bpy.context.evaluated_depsgraph_get(); vs=[];fs=[]
+    for o in did.meshes:
+        if any(x in o.name for x in('fedora','suit')): e=o.evaluated_get(dg); me=e.to_mesh(); n=len(vs); vs+=[e.matrix_world@v.co for v in me.vertices]; fs+=[tuple(n+i for i in p_.vertices) for p_ in me.polygons]; e.to_mesh_clear()
+    bv=BVHTree.FromPolygons(vs,fs); sm_=mat('snf',(.90,.93,1),.8); pv=[];pf=[]; q_=random.Random(3)
+    for i in range(1500):
+        x,y=did.r.location.x+q_.gauss(0,.16),did.r.location.y+q_.gauss(.02,.07); h=bv.ray_cast(V((x,y,2.2)),V((0,0,-1)),1.0)
+        if not h[0] or h[1].z<.45 or h[0].z<1.36: continue
+        k_=q_.uniform(.003,.0075); n=len(pv); c=h[0]; pv+=[tuple(c+V((k_*math.cos(TAU*j/6),k_*math.sin(TAU*j/6),0))) for j in range(6)]+[tuple(c+V((0,0,k_*.8)))]; pf+=[(n+j,n+(j+1)%6,n+6) for j in range(6)]
+    SN.append(obj(mesh('snw',pv,pf,[sm_],sm=True)))
 def scene(t):
-    s,u,k,i=seg(SHOTS,t,DUR); Z.miss=Z.flex=0; END=s=='end'
+    s,u,k,i=seg(SHOTS,t,DUR); Z.miss=Z.flex=0; END=s in('end','door')
     did.base=SITP if END else STAND; did.r.location=(.0,.0,0) if 0 else ((.70,.10,0) if 0 else (-.02,-.62,0)); did.r.rotation_euler=(0,0,math.pi)
     if END: did.r.location=(-1.03+.0,1.12,SITZ); did.r.rotation_euler=(0,0,0); did.r.location=(-.62,1.12,SITZ)
     if s=='see': did.r.location=(-.36,-.62,0)
-    if s=='val': did.r.location=(.34,-.12,0); did.r.rotation_euler=(0,0,0)
+    if s=='val': did.r.location=(.40,-.08,0); did.r.rotation_euler=(0,0,0)
     if s=='feet': did.r.location=(-.30,.10,0); did.r.rotation_euler=(0,0,math.pi*0)
     bpy.context.view_layer.update()
     for h in ALL: h.reset()
@@ -179,30 +201,24 @@ def scene(t):
     # бабуся плете
     w=t*7.5; 
     for q,sg_ in(('R',-1),('L',1)):
-        p=KN+V((sg_*.075,.0,.03+.008*math.sin(w+(0 if sg_<0 else math.pi)))); d=V((-sg_*.62,-.55+.06*math.sin(w),.42+.10*math.sin(w+sg_))).normalized(); grip(bab,q,p,Ri(bab,(-sg_*.55,-.80,.05)),Ri(bab,(-sg_*.55,-.10,.80)),.006,(.75,.25,-.6),50); n_=ND[0 if sg_<0 else 1]; n_.location=p-d*.05; n_.rotation_mode='QUATERNION'; n_.rotation_quaternion=V((0,0,1)).rotation_difference(d)
+        p=KN+V((sg_*.112,-.022,.055+.007*math.sin(w+(0 if sg_<0 else math.pi)))); d=V((-sg_*.90,-.36+.05*math.sin(w),.20+.07*math.sin(w+sg_))).normalized(); grip(bab,q,p,Ri(bab,(-sg_*.40,-.90,.0)),d.copy() if 0 else Ri(bab,(-sg_*.62,-.20,.72)),.006,(.75,.25,-.6),40); n_=ND[0 if sg_<0 else 1]; n_.location=p-d*.05; n_.rotation_mode='QUATERNION'; n_.rotation_quaternion=V((0,0,1)).rotation_difference(d)
     # сусід із чаєм, ноги в тазу
-    sip=ss(6.6,7.1,t)*(1-ss(7.8,8.2,t))+ss(20.2,20.7,t)*(1-ss(21.5,21.9,t)); ps=san.W(san.P['spine01'].head)*0+V((san.r.location.x+.02,FT.y+.10,1.02)); cupat(san,'R',c1,ps.lerp(lips(san,.056,-.050),sip),sip,(.74,-.66,.02)); steam(c1.location+V((0,0,.06)),t,0,3,1-sip); steam((FT.x,FT.y-.09,.10),t+.3,3,3,1.6,.10)
+    sip=ss(6.6,7.1,t)*(1-ss(7.8,8.2,t)); ps=san.W(san.P['spine01'].head)*0+V((san.r.location.x+.02,FT.y+.10,1.02)); cupat(san,'R',c1,ps.lerp(lips(san,.050,-.036),sip),sip,(.74,-.66,.02)); steam(c1.location+V((0,0,.06)),t,0,3,1-sip); steam((FT.x,FT.y-.09,.10),t+.3,3,3,1.6,.10)
     # тітка розвішує прання: руки до мотузки
     for q,x in(('R',.02),('L',-.24)): kas.arm(q,V((x,RY-.09,1.70+.012*math.sin(t*3+x*9))),(.7 if q=='L' else -.7,.5,-.5)); kas.hand(q,Ri(kas,(0,.35,.94)),Ri(kas,(.9 if q=='L' else -.9,.1,0)) ,45); kas.curl(q,{2:(30,38,20),3:(34,40,22),4:(38,42,24),5:(42,44,24)}); kas.thumb(q,1,.7,.6,.0); Z.miss=max(Z.miss,kas.miss)
-    for j,q in enumerate('RL'): f=kas.W(kas.P['foot.'+q].head); KS[j].location=(f.x-.052*math.sin(kas.r.rotation_euler.z),f.y+.052,.004); KS[j].rotation_euler=(0,0,kas.r.rotation_euler.z)
+    for j,q in enumerate('RL'): f=kas.W(kas.P['foot.'+q].head); yw=kas.r.rotation_euler.z+math.radians(9 if q=='L' else -9); KS[j].location=(f.x+.052*math.sin(yw),f.y-.052*math.cos(yw),.004); KS[j].rotation_euler=(0,0,yw)
     DE_=did.W((did.P['eye.L'].head+did.P['eye.R'].head)/2)
     # --- гра
     D=dict(brow=.1,frown=.1,press=.1); G=dict(down=.05,press=.15,smile=.15); N_=dict(smile=.3,press=.1); K=dict(press=.15); lk=V((0,3,1.5)); bl_=KN; sl_=V((-.5,-1.2,1.3)); kl=V((-.12,RY,1.8)); hh=.55; bh=.35; sh=.45; kh=.4
     bd=max(pulse(t,1.1,.1),pulse(t,4.0,.1),pulse(t,11.5,.1),pulse(t,12.3,.22)*1.2,pulse(t,17.2,.1),pulse(t,19.5,.1),pulse(t,21.6,.25)*1.2); bb=max(pulse(t,8.5,.1),pulse(t,18.4,.1)); bs=max(pulse(t,6.2,.1),pulse(t,18.9,.1)); bk=pulse(t,6.9,.1)
-    for o in(card,c2,SCE,*SL): o.hide_render=True
+    for o in(card,st_,ch_,c2,SCE,*SL): o.hide_render=True
     if s=='in':      # змерз: тре долоні
         sv=math.sin(t*15)*.5+math.sin(t*22)*.4; D.update(brow=.6,browD=.35,squint=.5,stretch=.45,press=.45,frown=.35); lk=V((.40,-.54,1.24)).lerp(V((.2,2.,1.5)),1-ss(1.5,1.8,t)); did.rot('spine03','Y',.5*sv)
         for q,g in(('R',1),('L',-1)): rb=.022*math.sin(t*13)*g; c=did.r.location+V((0,.300+rb,1.18)); open_(did,q); did.arm(q,c+V((g*.070,-.085,-.045)),(-.8 if q=='R' else .8,.2,-.55)); did.hand(q,V((g*.10,-.80,.62)),V((0,.62,.80)),50); did.thumb(q,1,.95,.10,.25); Z.miss=max(Z.miss,did.miss); Z.flex=max(Z.flex,did.flex)
     if s=='val':
-        a=ss(2.3,2.75,t)*(1-ss(3.25,3.6,t)); p=V((.40,lerp(-.40,-.5345,a),1.125)); card.hide_render=False
-        card.location=p; w_=p+V((-.02,.12,-.15)); open_(did,'R'); q0={b.name:b.matrix_basis.copy() for b in did.P}
-        for _ in range(4):
-            for b in did.P: b.matrix_basis=q0[b.name]
-            did.up(); did.arm('R',w_,(-.6,.2,-.8)); did.hand('R',(.05,-.30,.95),(1,0,.0),52); a_=(did.W(did.P['finger3-3.R'].head)+did.W(did.P['finger4-3.R'].head))/2; e=p+V((-.012,.0125,-.008))-a_
-            if e.length<.001: break
-            w_+=e
-        did.thumb('R',1,.75,.12,.50); Z.miss=max(Z.miss,did.miss); Z.flex=max(Z.flex,did.flex)
-        ok=2.78<t<3.4; vl.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=14 if ok else .2; lk=p
+        a=ss(2.3,2.75,t)*(1-ss(3.25,3.6,t)); p=V((.385,lerp(-.40,-.510,a),1.105)); card.hide_render=False
+        pn=V((0,.97,-.22)).normalized(); card.location=p; card.rotation_euler=(-.223,0,0); pinch(did,'R',p+V((-.030,0,.0)),pn,F=(.93,-.10,.12),fs=(2,3),pole=(.8,.5,-.5),lim=50,fk=.0,nk=.027)
+        ok=2.78<t<3.4; vl.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=14 if ok else .2; bpy.data.materials['vsm'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=1.6 if ok and int(t*12)%4<2 else .5; st_.hide_render=ch_.hide_render=False; lk=p
     if s=='f1':
         a=ss(4.35,4.6,t); D.update(brow=.15+1.2*a,browO=.95*a,wide=1.2*a,smile=.75*(1-a),cheek=.45*(1-a),jaw=.03+.10*a,press=0,frown=0); lk=V((.40,-.54,1.24)).lerp(V((.1,2.2,1.45)),ss(4.1,4.35,t)); lk+=V((.5*math.sin((t-4.6)*3)*ss(4.7,4.9,t),0,0))
     if s=='see': did.rot('spine03','X',0); lk=V((.3*math.sin(t*2),2,1.3))
@@ -214,8 +230,11 @@ def scene(t):
         a=ss(12.95,13.4,t); hp=did.r.location+V((.02,.33,1.16)); p=V((.0,-.36,.95)).lerp(hp,a); 
         did.reset()
         for j,(q,o) in enumerate(zip('RL',SL)):
-            g=1 if q=='R' else -1; c=p+V((g*.075,0,0)); grip(did,q,c,Ri(did,(-g*.55,.80,.12)),Ri(did,(-g*.1,-.15,1)),.016,(.55,.3,-.8),50); eu=(math.radians(-24),0,math.pi-g*.10); o.hide_render=False; o.rotation_euler=eu; o.location=c-Matrix.LocRotScale(None,__import__('mathutils').Euler(eu),None).to_3x3()@V((0,.105,.012))
-        lk=p.lerp(V((.6,1.2,1.35)),ss(13.75,14.0,t)); hh=.5; D.update(brow=.3,smile=.75*ss(13.6,13.9,t),cheek=.45*ss(13.6,13.9,t),press=.2,frown=0)
+            if q=='L': continue
+            c=p+V((-.02,0,0)); u_=grip(did,'R',c,Ri(did,(-.75,.62,.10)),Ri(did,(-.05,-.05,1)),.017,(.55,.3,-.8),50)
+            t_=V((-.93,.33,-.02)).normalized(); n_=V((.18,.42,.88)); n_=(n_-t_*n_.dot(t_)).normalized(); x_=(-t_).cross(n_); R2=Matrix((x_,-t_,n_)).transposed()
+            for j2,o2 in enumerate(SL): o2.hide_render=False; o2.rotation_euler=R2.to_euler(); o2.location=c-R2@V((.054*(j2*2-1),.108,.012))
+        lk=(p+V((0,.25,.18))).lerp(V((.7,1.6,1.62)),ss(13.6,13.85,t)); hh=.5; D.update(brow=.5,smile=.85*ss(13.6,13.9,t),cheek=.45*ss(13.6,13.9,t),press=.2,frown=0)
     if s=='feet':
         for o in did.meshes:
             if 'shoes' in o.name: o.hide_render=True
@@ -224,28 +243,34 @@ def scene(t):
         for j,q in enumerate('RL'):
             f=did.W(did.P['foot.'+q].head); tw=.10*math.sin(t*5+j*1.5)*ss(15.0,15.2,t)*(1-ss(15.7,15.9,t)) if s=='feet' else 0; o=SL[j]; o.hide_render=False; o.rotation_euler=(0,0,did.r.rotation_euler.z+(-.10 if q=='R' else .10)); o.location=(f.x,f.y-.052,.004+max(0,tw)*.15)
     if END:
-        sp_=ss(18.6,19.1,t)*(1-ss(19.9,20.3,t)); c2.hide_render=False; cupat(did,'R',c2,V((-.66,FT.y+.13,1.04)).lerp(lips(did,.056,-.050),sp_),sp_,(.74,-.66,.02)); steam(c2.location+V((0,0,.06)),t+.7,6,3,1-sp_); SCE.hide_render=False
-        led_=t>=17.0; dv=V((-.9,-1.3,1.5)); a=ss(17.15,17.4,t)*(1-ss(18.3,18.6,t)); b=ss(20.6,20.85,t)*(1-ss(21.3,21.6,t)); lk=V((-.2,-1.6,1.45)).lerp(dv,a).lerp(SE,b); sl_=V((-.3,-1.6,1.4)).lerp(dv,a).lerp(DE_,b*(1-sip)); bl_=KN.lerp(dv,ss(17.25,17.5,t)*(1-ss(18.1,18.4,t))); kl=V((-.12,RY,1.8)); hh=sh=.5
-        D.update(smile=.55*(1-a)*(1-sp_),cheek=.4*(1-a),brow=.15+.5*a,press=.15,frown=0,shrug=.5*pulse(t,21.8,.5)); N_.update(brow=.5*a)
+        sp_=ss(19.5,20.0,t)*(1-ss(20.7,21.1,t)); c2.hide_render=False; cupat(did,'R',c2,V((-.66,FT.y+.13,1.04)).lerp(lips(did,.050,-.036),sp_),sp_,(.74,-.66,.02)); steam(c2.location+V((0,0,.06)),t+.7,6,3,1-sp_); SCE.hide_render=False
+        kn_=did.W(did.P['lowerleg01.L'].head); did.arm('L',V((kn_.x+.012,kn_.y+.175,kn_.z+.115)),(.75,.55,-.3)); did.hand('L',(-.10,-1,-.06),(-1,0,.12),50); Z.miss=max(Z.miss,did.miss)
+        led_=16.6<=t<21.4; dv=V((-.9,-1.3,1.5)); a=ss(16.7,16.95,t)*(1-ss(19.2,19.45,t)); b=ss(21.55,21.75,t)*(1-ss(22.3,22.6,t)); lk=V((-.2,-1.6,1.45)).lerp(dv,a).lerp(SE,b); sl_=V((-.3,-1.6,1.4)).lerp(dv,a).lerp(DE_,b*(1-sip)); bl_=KN.lerp(dv,ss(16.8,17.05,t)*(1-ss(19.3,19.6,t))); kl=V((-.12,RY,1.8)); hh=sh=.5
+        D.update(smile=.55*(1-a)*(1-sp_),cheek=.4*(1-a),brow=.15+.5*a,press=.15,frown=0,shrug=.7*pulse(t,22.0,.5)); N_.update(brow=.5*a)
     else: led_=False
-    led.hide_render=not led_
-    op=ss(17.05,17.5,t)*(1-ss(21.0,21.5,t)) if END else 0; dr[0].location.y=-1.2075-.62*op; dr[1].location.y=-.5125+.0*op; dr[1].location.y=-.5125; dr[0].location.x=-XW+(-.05*op); 
+    led.hide_render=not led_; led2.hide_render=not(END and t>=21.4)
+    op=ss(17.45,17.95,t)*(1-ss(20.4,20.9,t)) if END else 0; dr[0].location.y=-1.2075-.64*op; dr[1].location.y=-.5125+.64*op; dr[0].location.x=dr[1].location.x=-XW-.06*op; 
     for o in MY: o.hide_render=t<14.4
+    SN[0].hide_render=s!='in'
+    if s=='in': b_=(t*.55)%1; steam(DE_+V((0,.12,-.10)),t*1.3,6,3,1.3*max(0,math.sin(t*4.2)),.01)
     did.look(lk,hh); D['blink']=bd; did.face(**D); bab.look(bl_,bh); G['blink']=bb; bab.face(**G); san.look(sl_,sh); N_['blink']=bs; san.face(**N_); kas.look(kl,kh); K['blink']=bk; kas.face(**K)
+    POM().hide_render=s in('val','sign')
     # --- камери
-    if s=='in': shot((.16,lerp(1.02,.95,k),1.52),(-.02,-.7,1.38),32,did.eyept(),2.8)
+    if s=='in': shot((.16,lerp(1.02,.95,k),1.76),(-.02,-.7,1.42),32,did.eyept(),2.8)
     elif s=='val': shot((.80,-.06,1.42),(.385,-.56,1.195),38,(.40,-.54,1.2),4)
     elif s=='f1': shot((.20,.30,1.62),DE_+V((.02,.05,-.05)),lerp(46,51,k),did.eyept(),2.4)
     elif s=='see': shot((lerp(.30,.20,k),lerp(-1.42,-1.22,k),1.70),(lerp(-.02,-.08,k),1.3,1.12),24,(0,1.3,1.2),5.6)
     elif s=='kn': shot((.36,lerp(.12,.16,k),1.30),(.70,1.05,lerp(.98,1.02,k)),37,bab.eyept(),3.6)
-    elif s=='sign': shot((-.62,-.86,1.36),(-.98,.10,lerp(1.34,.40,ss(.5,1.0,u))),30,(-.95,.05,lerp(1.35,.3,ss(.5,1.,u))),6)
+    elif s=='sign': shot((-.62,-.86,1.36),(-.98,.10,lerp(1.34,.40,ss(.80,1.2,u))),30,(-.95,.05,lerp(1.35,.3,ss(.8,1.2,u))),6)
     elif s=='f2': shot((-.18,.32,1.60),DE_+V((.0,.05,-.05)),lerp(47,51,k),did.eyept(),2.4)
-    elif s=='sl': shot((.12,.72,1.50),(.0,-.6,1.30),34,did.eyept(),3.2)
+    elif s=='sl': shot((.12,.84,1.80),(-.02,-.6,1.43),32,did.eyept(),3.2)
     elif s=='feet': shot((-.36,-1.05,.62),(-.42,.14,.10),36,(-.4,.1,.1),5)
+    elif s=='door': shot((.42,lerp(.72,.62,k),1.52),(-1.26,-.86,1.02),30,(-1.26,-.86,1.0),5.6)
     else: shot((lerp(.20,.12,k),lerp(-1.52,-1.40,k),1.60),(-.20,1.3,1.02),24,(-.5,1.0,1.1),5.6)
     for o in did.meshes:
         o.hide_render=s in('kn','sign','see') or ('shoes' in o.name and not sh_vis)
         if s=='feet' and not any(x in o.name for x in('suit','body')): o.hide_render=True
+    sh_.hide_render=s=='door'
     for o in(vpo,vb,vs_,vlo): o.hide_render=s in('see','end','kn')
     for h in(bab,san,kas):
         for o in h.meshes: o.hide_render=s in('val','sign') and h is not san or (h is not kas and 'shoes' in o.name)
@@ -256,5 +281,5 @@ def scarf_end():
     for i in range(41): a=TAU*i/40*1.0; P.append(c+V((.088*math.sin(a),-.098*math.cos(a)+.012,.016*math.cos(a)*-1)))
     f=[c+V((.03,-.155,-.05)),c+V((.045,-.185,-.14)),c+V((.05,-.20,-.24)),c+V((.05,-.215,-.34))]
     Q=P+smooth(f,4); SCE=ribbon(Q,.115,'sce',wd=lambda j:V((0,0,1)) if j<40 else V((0,0,1)).lerp(V((-1,0,0)),min(1,(j-39)/4)))
-scarf_end()
+snow_on(); scarf_end()
 if __name__=='__main__': run(scene,SHOTS,DUR)

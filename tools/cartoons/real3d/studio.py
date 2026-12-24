@@ -31,6 +31,43 @@ def grip(h,sd,c,F,U,r,pole=(0,.4,-.8),lim=50,a1=None,th=(1,.35,.92,0),n=4):   # 
         if i<n-1: w+=e
     h.curl(sd,{2:(a1,a2,a3),3:(a1,a2,a3),4:(a1,a2,a3),5:(a1+3,a2,a3)}); h.thumb(sd,*th); h.curl(sd,{1:(0,-22,-30)}); Z.miss=max(Z.miss,h.miss,e.length); Z.flex=max(Z.flex,h.flex)
     u=h.frame(sd)[1]; return (h.r.matrix_world.to_3x3()@u).normalized()
+def pinch(did,sd,c,pn,F=None,fs=(2,3,4,5),pole=(.55,.25,-.8),lim=45,fk=-.004,nk=.029):    # край паперу: чотири пальці ззовні, великий — з боку діда; кожен кінчик доведено до площини паперу
+    q=-1 if sd=='R' else 1; w=V(c); F_=F is not None; pn=V(pn).normalized(); RI=did.r.matrix_world.to_3x3().inverted(); pl=RI@pn
+    for b in did.P:
+        if b.name.startswith('finger') and b.name.endswith(sd): b.matrix_basis.identity()
+    did.up()
+    for fi,g in((2,7),(4,-8),(5,-17)): did.rot('finger%d-1.%s'%(fi,sd),did.frame(sd)[2],g*(1 if sd=='R' else -1))
+    q0={b.name:b.matrix_basis.copy() for b in did.P}
+    for i in range(4):
+        for b in did.P: b.matrix_basis=q0[b.name]
+        did.up(); did.arm(sd,w,(q*pole[0],pole[1],pole[2])); F=V(F or (-q*.74,-.50,.30)); F=RI@F if F_ else F; F=F-pl*F.dot(pl); did.hand(sd,F,F.cross(pl)*(1 if sd=='R' else -1),lim); f,u,N=did.frame(sd); a=(did.P['finger2-1.'+sd].head+did.P['finger3-1.'+sd].head)/2+f*fk+N*nk; e=V(c)-did.W(a)
+        if e.length<.0015: break
+        if i<3: w+=e
+    dist=lambda fi:(did.W(did.P['finger%d-3.%s'%(fi,sd)].tail)-V(c)).dot(pn)
+    def solve(fi,fn,want,lo,hi):
+        names=['finger%d-%d.%s'%(fi,j,sd) for j in(1,2,3)]; s0={n:did.P[n].matrix_basis.copy() for n in names}
+        for _ in range(7):
+            g=(lo+hi)/2
+            for n in names: did.P[n].matrix_basis=s0[n]
+            did.up(); fn(g)
+            if dist(fi)<want: lo=g
+            else: hi=g
+    for fi in fs: solve(fi,lambda g:did.curl(sd,{fi:(g,g*.8,g*.5)}),-.0085,-25,40)
+    for fi in(2,3,4,5):
+        if fi not in fs: did.curl(sd,{fi:(62,80,50)})
+    solve(1,lambda g:did.thumb(sd,1,.95,g,-.42),.0095,-.6,1.4)
+    Z.miss=max(Z.miss,did.miss,e.length); Z.flex=max(Z.flex,did.flex); Z.pd=[round(dist(i)*1000,1) for i in(1,2,3,4,5)]
+def knit(n,c1,c2,k=.03):     # в'язана тканина смугами
+    m=mat(n,c1,.95); t=m.node_tree; tc=t.nodes.new('ShaderNodeTexCoord'); wv=t.nodes.new('ShaderNodeTexWave'); wv.bands_direction='Z'; wv.inputs['Scale'].default_value=42; wv.inputs['Distortion'].default_value=1.2; bu=t.nodes.new('ShaderNodeBump'); bu.inputs['Distance'].default_value=.006; t.links.new(tc.outputs['Object'],wv.inputs['Vector']); t.links.new(wv.outputs[1],bu.inputs['Height']); p=t.nodes['Principled BSDF']; t.links.new(bu.outputs[0],p.inputs['Normal']); cr=t.nodes.new('ShaderNodeValToRGB'); e=cr.color_ramp.elements; e[0].color=tuple(c2)+(1,); e[1].color=tuple(c1)+(1,); e[0].position=.30; e[1].position=.36
+    sz=t.nodes.new('ShaderNodeSeparateXYZ'); mz=t.nodes.new('ShaderNodeMath'); mz.operation='PINGPONG'; mz.inputs[1].default_value=k; dv=t.nodes.new('ShaderNodeMath'); dv.operation='DIVIDE'; dv.inputs[1].default_value=k; t.links.new(tc.outputs['Object'],sz.inputs[0]); t.links.new(sz.outputs[2],mz.inputs[0]); t.links.new(mz.outputs[0],dv.inputs[0]); t.links.new(dv.outputs[0],cr.inputs[0]); t.links.new(cr.outputs[0],p.inputs['Base Color']); return m
+def pompon(h,hat,m,seed=1):   # помпон, що їде за головою; викликати pom() щокадру
+    from mathutils import Matrix
+    top=max((hat.matrix_world@v.co for v in hat.data.vertices),key=lambda v:v.z); r=random.Random(seed); vs=[];fs=[]
+    for i in range(900):
+        d=V((r.gauss(0,1),r.gauss(0,1),r.gauss(0,1))).normalized(); s_=d.orthogonal().normalized()*.0016; o=len(vs); vs+=[tuple(d*.012-s_),tuple(d*.012+s_),tuple(d*r.uniform(.036,.045))]; fs.append((o,o+1,o+2))
+    o=obj(mesh('pom',vs,fs,[m])); P=h.P['head'].bone.matrix_local.inverted()@h.L(top+V((0,0,.018)))
+    def pom(): o.matrix_world=h.r.matrix_world@h.P['head'].matrix@Matrix.Translation(P); return o
+    return pom
 def bbox(objs):   # рамка рухомих об'єктів у кадрі (0..1), None — поза кадром
     sc,cam=Z.sc,Z.cam; dg=bpy.context.evaluated_depsgraph_get(); xs=[];ys=[]
     for o in objs:
