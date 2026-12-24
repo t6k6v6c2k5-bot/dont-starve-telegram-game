@@ -37,8 +37,8 @@ class Human:
         for fi,dg in d.items():
             f,u,N=s.frame(sd); ax=f.cross(N)
             for j,g in enumerate(dg): s.rot('finger%d-%d.%s'%(fi,j+1,sd),ax,g)
-    def thumb(s,sd,k,a=.75,b=.55):   # великий палець притиснути до долоні
-        f,u,N=s.frame(sd); p=s.P['finger1-1.'+sd]; d=(s.P['finger1-3.'+sd].tail-p.head).normalized(); t=(f*a+N*b+u*.12).normalized(); q=d.rotation_difference(t); s.rq('finger1-1.'+sd,Matrix.Rotation(q.angle*k,3,q.axis))
+    def thumb(s,sd,k,a=.75,b=.55,c=.12):   # великий палець притиснути до долоні
+        f,u,N=s.frame(sd); p=s.P['finger1-1.'+sd]; d=(s.P['finger1-3.'+sd].tail-p.head).normalized(); t=(f*a+N*b+u*c).normalized(); q=d.rotation_difference(t); s.rq('finger1-1.'+sd,Matrix.Rotation(q.angle*k,3,q.axis))
     def eyept(s): return s.W((s.P['eye.L'].tail+s.P['eye.R'].tail)/2)
     def hang(s,out=.17):               # руки вздовж тіла
         for sd,q in(('L',1),('R',-1)):

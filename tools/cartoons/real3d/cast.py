@@ -13,6 +13,8 @@ SP=dict(
    wear=['rehmanpolanski_moustache_viking','jujube_newsboy_cap','male_casualsuit05','shoes01'],hat='jujube_newsboy_cap',hatcol='tweed'),
  baba=dict(m=dict(gender=0.,age=.95,muscle=.35,weight=.74,height=.36,proportions=.4),skin='old_caucasian_female',brow='eyebrow005',hair='rehmanpolanski_hair_bun_brown',grey=(2.2,3.0),iris=((.20,.30,.36),(.08,.13,.16)),
    wear=['female_elegantsuit01','shoes04','aethelraed_unraed_cloche_hat','kwnet_at_optical_glasses'],hat='aethelraed_unraed_cloche_hat',hatcol=(.16,.02,.035)),
+ kasa=dict(m=dict(gender=0.,age=.74,muscle=.4,weight=.86,height=.45,proportions=.45),skin='middleage_caucasian_female',brow='eyebrow007',hair='rehmanpolanski_hair_bun_brown',grey=None,iris=((.10,.16,.07),(.05,.07,.02)),
+   wear=['female_elegantsuit01','spamrakuen_tbm_glasses_frames_01'],hat=None,hatcol=None),
  santa=dict(m=dict(gender=1.,age=.80,muscle=.45,weight=1.0,height=.56,proportions=.45),skin='middleage_caucasian_male',brow='eyebrow008',hair='short04',grey=None,iris=((.13,.07,.03),(.05,.03,.015)),
    wear=['male_casualsuit01','shoes02','joepal_xmas_cap'],hat='joepal_xmas_cap',hatcol=None))
 def pixels(o,fn):
@@ -52,23 +54,28 @@ def build(nm):
         for q in list(m.node_tree.nodes):
             if q.bl_idname=='ShaderNodeBsdfPrincipled':
                 l=q.inputs['Base Color'].links
-                if l: m.node_tree.links.new(l[0].from_socket,q.inputs['Emission Color']); q.inputs['Emission Strength'].default_value=.16
+                if l: m.node_tree.links.new(l[0].from_socket,q.inputs['Emission Color']); q.inputs['Emission Strength'].default_value=.28
     y=e.data.materials[0].node_tree.nodes['EnhancedEye'].inputs; a,c=s['iris']
     y['IrisMajorColor'].default_value=a+(1,); y['IrisMinorColor'].default_value=c+(1,); y['IrisSection4Color'].default_value=(.02,.025,.03,1); y['EyeWhiteColor'].default_value=(.80,.74,.70,1); y['PupilSize'].default_value=.36
     if s['grey']:
         pixels(ha,grey(s['grey'][0])); pixels(br,grey(s['grey'][1]))
         if nm=='did': pixels(A['rehmanpolanski_moustache_viking'],grey(1.7))
+    if nm=='kasa':
+        def pl(a): g=a[:,:3].mean(1); a[:,0]=g*1.5+.05; a[:,1]=g*.35+.01; a[:,2]=g*.75+.03
+        pixels(A['female_elegantsuit01'],pl)
     if nm=='baba':
         def sw(a): r=a[:,0].copy(); a[:,0]=a[:,1]*.9+.02; a[:,1]=r*.55+a[:,1]*.4; a[:,2]=r*.9+.05
         pixels(A['female_elegantsuit01'],sw)
-    cap=A[s['hat']]
-    if s['hatcol']: cap.data.materials.clear(); cap.data.materials.append(cloth(nm+'.hat',s['hatcol']))
-    # волосся підтиснути під шапку
-    bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); ce=cap.evaluated_get(dg); cv=[ce.matrix_world@v.co for v in ce.data.vertices]; bv=BVHTree.FromPolygons(cv,[tuple(q.vertices) for q in ce.data.polygons]); zc=min(v.z for v in cv); cc=sum(cv,V())/len(cv); hp=r.data.bones['head'].tail_local
-    o0=V((0,cc.y,(max(v.z for v in cv)+zc)/2-.07)) if nm!='did' else V((0,cc.y,zc-.05)); iw=ha.matrix_world.inverted(); n=0
-    for v in ha.data.vertices:
-        q=ha.matrix_world@v.co; d=q-o0; ln=d.length; d.normalize(); hit=bv.ray_cast(o0,d)
-        if hit[0] and ln>hit[3]-.004: v.co=iw@(o0+d*(hit[3]-.004-.25*min(.02,max(0,ln-hit[3])))); n+=1
+    n=0
+    if s['hat']:
+        cap=A[s['hat']]
+        if s['hatcol']: cap.data.materials.clear(); cap.data.materials.append(cloth(nm+'.hat',s['hatcol']))
+        # волосся підтиснути під шапку
+        bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); ce=cap.evaluated_get(dg); cv=[ce.matrix_world@v.co for v in ce.data.vertices]; bv=BVHTree.FromPolygons(cv,[tuple(q.vertices) for q in ce.data.polygons]); zc=min(v.z for v in cv); cc=sum(cv,V())/len(cv); hp=r.data.bones['head'].tail_local
+        o0=V((0,cc.y,(max(v.z for v in cv)+zc)/2-.07)) if nm!='did' else V((0,cc.y,zc-.05)); iw=ha.matrix_world.inverted(); n=0
+        for v in ha.data.vertices:
+            q=ha.matrix_world@v.co; d=q-o0; ln=d.length; d.normalize(); hit=bv.ray_cast(o0,d)
+            if hit[0] and ln>hit[3]-.004: v.co=iw@(o0+d*(hit[3]-.004-.25*min(.02,max(0,ln-hit[3])))); n+=1
     F.interpolate_targets(b)
     for o in [r]+[o for o in bpy.data.objects if o not in before]:
         for x in getattr(o,'modifiers',[]):
@@ -77,5 +84,5 @@ def build(nm):
     print('CAST',nm,'hair tucked',n,'keys',{o.name:len(o.data.shape_keys.key_blocks) for o in A.values() if o.data.shape_keys})
 if __name__=='__main__':
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
-    for i,nm in enumerate(sys.argv[1:] or SP): build(nm); bpy.data.objects[nm].location.x=i*.75
-    bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=S+'/test/cast.blend')
+    for i,nm in enumerate(sys.argv[1:] or ('did','baba','santa')): build(nm); bpy.data.objects[nm].location.x=i*.75
+    bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=S+'/test/%s.blend'%os.environ.get('OUT','cast'))
