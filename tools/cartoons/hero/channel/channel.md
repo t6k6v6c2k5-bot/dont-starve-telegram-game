@@ -63,3 +63,31 @@
 Музика: Investigations, Scheming Weasel, Merry Go — Kevin MacLeod (incompetech.com), CC BY 4.0
 Коментар: Довідка дійсна. Була. Вчора.
 Опубліковано 24.12: Гречка media 18121573046122313, Довідка media 18116181908244905
+
+## «Ліфт» (real3d/lift/lift.mp4, cover_lift.png)
+Ліфт застряг. Хтось панікує, а хтось уже заварив чай.
+А що завжди лежить у вашій сумці «про всяк випадок»?
+#гумор #ліфт #світло #сусіди #україна
+Музика: Local Forecast – Elevator, Porch Swing Days — Kevin MacLeod (incompetech.com), CC BY 4.0
+Коментар: Двері відчинились. Але ж чай.
+
+## «Не подорожчало» (real3d/platizh/platizh.mp4, cover_platizh.png)
+Світло не подорожчало. Газ не подорожчав. Далі не розгортайте.
+Який рядок у вашій квитанції найзагадковіший?
+#гумор #комуналка #квитанція #тарифи #україна
+Музика: Investigations, Fluffing a Duck, Gymnopédie No. 1 — Kevin MacLeod (incompetech.com), CC BY 4.0
+Коментар: Квитанція вигадана. Майже вся.
+
+## «Ялинка» (real3d/yalynka/yalynka.mp4, cover_yalynka.png)
+Прийшов по ялинку. Пішов із характером.
+Скільки цього року коштувала ваша ялинка?
+#гумор #ялинка #новийрік #свята #україна
+Музика: Oh Christmas Tree, Dance of the Tuba Plum Fairy — Kevin MacLeod (incompetech.com), CC BY 4.0
+Коментар: Кулька теж була не в комплекті.
+
+## «Безкоштовно» (real3d/bezkosht/bezkosht.mp4, cover_bezkosht.png)
+Зайшов погрітися на одну зупинку. Капці взяв про всяк випадок.
+Що б ви взяли з собою в безкоштовний автобус?
+#гумор #транспорт #зима #безкоштовно #україна
+Музика: Nouvelle Noel, Investigations — Kevin MacLeod (incompetech.com), CC BY 4.0
+Коментар: Кінцева. Ніхто не виходить.

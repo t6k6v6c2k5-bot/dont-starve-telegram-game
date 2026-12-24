@@ -211,9 +211,10 @@ def scene(t):
     if s=='f2':
         a=ss(11.45,11.7,t); b=ss(12.05,12.3,t); lk=V((-.52,.62,1.42)).lerp(V((0,-.35,.0)),a*(1-b)).lerp(V((.4,1.5,1.4)),b); hh=.5-.24*a*(1-b); D['blink']=.0; D.update(brow=.55,browO=.3*b,shrug=.8*b,frown=.55*b,press=.2)
     if s=='sl':      # дістає капці
-        a=ss(12.95,13.4,t); hp=did.r.location+V((.02,.33,1.16)); p=V((.12,-.40,.86)).lerp(hp,a); up=None; did.arm('R',p,(-.7,.3,-.6)); 
-        up=grip(did,'R',p,Ri(did,(-.70,.70,.05)),Ri(did,(.0,-.1,1)),.013,(.6,.3,-.8),50); 
-        for j,o in enumerate(SL): o.hide_render=False; eu=(math.radians(-24),0,math.pi+.12*(j*2-1)); o.rotation_euler=eu; o.location=p-Matrix.LocRotScale(None,__import__('mathutils').Euler(eu),None).to_3x3()@V((-.050*(j*2-1),.105,-.012))
+        a=ss(12.95,13.4,t); hp=did.r.location+V((.02,.33,1.16)); p=V((.0,-.36,.95)).lerp(hp,a); 
+        did.reset()
+        for j,(q,o) in enumerate(zip('RL',SL)):
+            g=1 if q=='R' else -1; c=p+V((g*.075,0,0)); grip(did,q,c,Ri(did,(-g*.55,.80,.12)),Ri(did,(-g*.1,-.15,1)),.016,(.55,.3,-.8),50); eu=(math.radians(-24),0,math.pi-g*.10); o.hide_render=False; o.rotation_euler=eu; o.location=c-Matrix.LocRotScale(None,__import__('mathutils').Euler(eu),None).to_3x3()@V((0,.105,.012))
         lk=p.lerp(V((.6,1.2,1.35)),ss(13.75,14.0,t)); hh=.5; D.update(brow=.3,smile=.75*ss(13.6,13.9,t),cheek=.45*ss(13.6,13.9,t),press=.2,frown=0)
     if s=='feet':
         for o in did.meshes:
