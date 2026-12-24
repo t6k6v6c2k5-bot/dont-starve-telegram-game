@@ -49,8 +49,10 @@ M.put(low(M.noise(16),500)*.02,32.2)
 for k,t in enumerate(np.arange(32.3,37.4,.5)):M.put(np.sin(2*np.pi*(2100 if k%2 else 1750)*T(.05))*np.exp(-T(.05)*130)*.30,t,pan=.4)
 for i in range(4):M.put(ding(62,2.2,.26),34.4+i*.75,pan=.4)
 for k in range(10):M.put(M.click(.16+.02*(k%3)),34.6+k*.26);M.put(saw(.13,.10),34.62+k*.26)
-def fw(g=.3):t=T(1.0);return low(M.noise(1.0),900)*np.exp(-t*7)*g+hi(M.noise(1.0),3500)*np.exp(-t*4)*g*.10
-for i,t in enumerate([35.2,36.0,36.9,38.1,39.0,43.3,44.4,45.2,45.9,46.4,47.0]):M.put(fw(.30 if t<43 else .42),t,pan=-.6)
+# бубонці замість салюту (жодних звуків, схожих на вибухи)
+def jing(t0,g):
+    for f in(3100,3720,4480,5230):t=T(.32);M.put(np.sin(2*np.pi*f*t)*np.exp(-t*15)*(.6+.4*np.sin(2*np.pi*38*t))*g*.25,t0,pan=.2)
+for k in range(9):jing(44.9+k*.32,.30 if k%2==0 else .17)
 # Заратустра: до — соль — до … ми → мі-бемоль
 def tutti(ms,t,d,g):
     for m in ms:M.m(M.reed(m,d,3600,.05,.003),t,g);M.m(M.brass(m,min(d,1.4)),t,g*1.3,.15);
