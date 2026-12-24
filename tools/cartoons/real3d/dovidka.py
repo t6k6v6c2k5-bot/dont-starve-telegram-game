@@ -82,7 +82,7 @@ def _scene(t):
     for o,_,_,_ in stk: o.location.y=9
     if t>=23.7:
         for i,(o,a,b_,r) in enumerate(stk): o.location=(.37+a,-.42+b_,ZC+.001+i*SH); o.rotation_euler=(0,0,math.pi+r)
-    stp.hide_render=True; lunch.hide_render=not(26.1<=t<32.3); scene.miss=scene.flex=0
+    stp.hide_render=True; lunch.hide_render=not(26.1<=t<32.5); scene.miss=scene.flex=0
     # годинник: хвилини від 0:00
     m=lerp(9*60+5,11*60+40,ss(0,1,k)) if s=='ck1' else lerp(11*60+40,12*60+57,ss(0,1,k)) if s=='ck2' else (12*60+59+(1 if u>.45 else 0)+(.18*math.exp(-(u-.45)*9)*math.sin((u-.45)*50) if u>.45 else 0)) if s=='ck3' else 545 if t<10.2 else 700 if t<17.5 else 777 if t<25 else 780+(t-25)*.05
     mh.rotation_euler=(0,-(m%60)/60*TAU,0); hh.rotation_euler=(0,-(m/720)*TAU,0)
@@ -148,11 +148,11 @@ def _scene(t):
     elif s in('st1','st2'): shot((-.22,-.42,1.38),(-.02,-.83,ZC+.045),42,(-.03,-.80,ZC+.03),4.5); vis.update(w=False,g=False,d=False)
     elif s=='lunch': shot((.12,.62,1.60),(0,YW,1.55),38,(0,YW,1.5),4.5); vis['d']=False
     elif s=='z4': shot((.05,-.10,1.52),(0,-.425,ZC),lerp(40,44,k),(0,-.43,ZC),5.6); vis['d']=False
-    if s=='lunch' or 26.1<=t<32.3: vis['k']=False
+    if s=='lunch' or 26.1<=t<32.5: vis['k']=False
     for o in g_wall: o.visible_camera=vis['w']
     for o in g_glass: o.visible_camera=vis['g']
     for o in did.meshes: o.visible_camera=bool(vis['d'])
-    for o in kas.meshes: o.visible_camera=vis['k']; o.hide_render=26.1<=t<32.3
+    for o in kas.meshes: o.visible_camera=vis['k']; o.hide_render=26.1<=t<32.5
     bpy.context.view_layer.update(); return s
 class _S:
     miss=flex=0
