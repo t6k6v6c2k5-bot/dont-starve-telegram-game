@@ -1,5 +1,5 @@
 #!/bin/bash
-# Реалістичні люди: Blender (bpy) + MPFB (MakeHuman). Моделі, шкіра, волосся, одяг: CC0. Обличчя faceunits01: перевірити ліцензію.
+# Реалістичні люди: Blender (bpy) + MPFB (MakeHuman). Моделі, шкіра, волосся, одяг: CC0. Міміка faceunits01: теж CC0.
 # S=робоча тека поза репозиторієм (~2 ГБ). Потім: BLENDER_USER_RESOURCES=$S/ext S=$S $S/v/bin/python make_body.py && … dress.py && … act.py
 set -e; : "${S:?}"; H=$(cd "$(dirname "$0")"; pwd); mkdir -p $S/{dl/data,dl/env,test,ext/extensions/user_default/mpfb}
 python3.13 -m venv $S/v; $S/v/bin/pip -q install bpy==5.3.1 numpy pillow
