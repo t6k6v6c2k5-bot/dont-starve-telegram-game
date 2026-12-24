@@ -94,7 +94,7 @@ def _scene(t):
     elif s=='kf1':
         DOC['z1'].location=(0,-.84,ZC+.004); r=ss(4.9,5.3,t); kl=V((0,-.84,ZC)).lerp(DE,r); p=ss(5.5,6.1,t); K.update(brow=.7*r*(1-p*.4),browD=.3*(1-r),browO=.5*r,squint=.35*r,press=.25,frown=.3,down=.05*r)
         if p>0:
-            kas.arm('L',RL.lerp(V((-.27,-1.00,KE.z-.13)),p),(.8,.3,-.7)); kas.hand('L',V((.1,-.2,-1)).lerp(V((.95,-.32,.0)),p),V((.0,-1,.1)).lerp(V((-.1,.1,1)),p),42); kas.curl('L',{2:(2,3,2),3:(64*p,76*p,32*p),4:(66*p,78*p,32*p),5:(66*p,78*p,32*p)}); kas.thumb('L',.8*p); scene.miss=kas.miss; scene.flex=kas.flex
+            kas.arm('L',RL.lerp(V((-.36,-1.04,KE.z-.15)),p),(.8-.6*p,.3+.7*p,-.7+.2*p)); kas.hand('L',V((.1,-.2,-1)).lerp(V((.95,-.32,.0)),p),V((.0,-1,.1)).lerp(V((-.1,.1,1)),p),42); kas.curl('L',{2:(2,3,2),3:(64*p,76*p,32*p),4:(66*p,78*p,32*p),5:(66*p,78*p,32*p)}); kas.thumb('L',.8*p); scene.miss=kas.miss; scene.flex=kas.flex
             kl=kl.lerp(need,.75*ss(6.15,6.45,t))
     elif s=='df1': a=ss(8.9,9.0,t); dl=need.lerp(KE,ss(9.6,9.9,t)); D.update(brow=.9,browO=.2,browD=.35,squint=.25,jaw=.12+.06*math.sin(t*5),funnel=.2,frown=.25)
     elif s=='p2': y=lerp(-.33,-.60,ss(11.5,13.0,t)); DOC['z2'].location=(0,y,ZC+.004); push(did,.02,y+.055,t)
@@ -140,7 +140,7 @@ def _scene(t):
     if s=='wide': shot((lerp(.78,.72,k),lerp(1.02,.94,k),1.78),(-.10,-.62,1.44),31,(0,-.6,1.45),4.0)
     elif s in('p1','p2'): shot((.14,-.10,1.62),(.055,lerp(-.42,-.485,k),ZC),44,(0,-.47,ZC),5.6); vis['d']='hand'
     elif s=='p3': shot((.14,-.06,1.62),(.055,lerp(-.38,-.43,k),ZC),44,(0,-.44,ZC),5.6); vis['d']='hand'
-    elif s in('kf1','kf2','kf3','kf4'): shot((.30,-.42 if s!='kf1' else -.30,KE.z+.03),(0 if s!='kf1' else -.150,-1.14,KE.z-.045),lerp(44,49,k) if s!='kf1' else 33,kas.eyept(),2.4); vis.update(w=False,g=False,d=False)
+    elif s in('kf1','kf2','kf3','kf4'): shot((.30,-.42 if s!='kf1' else -.30,KE.z+.03),(0 if s!='kf1' else lerp(-.10,-.30,ss(5.5,6.2,t)),-1.14,KE.z-.045),lerp(44,49,k) if s!='kf1' else 30,kas.eyept(),2.4); vis.update(w=False,g=False,d=False)
     elif s in('df1','df2','df3','df4','df5','df6'): x=.30; q=s=='df4'; shot((x,-.98,1.56 if s!='df6' else 1.47),(-.0,-.13,1.575 if not q else 1.51),lerp(52,57,k) if not q else 43,did.eyept(),2.4); vis.update(w=False,g=False,k=False)
     elif s=='need': shot((-.70,.62,1.58),(-.80,YW,1.555),lerp(40,43,k),(-.80,YW,1.56),5.6); vis['d']=False
     elif s[:2]=='ck': shot((.80,.42,1.80),(.86,YW,1.80),lerp(45,50,k),CK,5.6); vis['d']=False
