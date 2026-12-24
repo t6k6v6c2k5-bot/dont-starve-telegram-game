@@ -15,15 +15,15 @@ for b,(r,mel) in enumerate([(48,[(0,76,1),(1,79,2)]),(43,[(0,77,1),(1,74,2)]),(4
         for h in(r+16,r+19):M.m(M.reed(h,B*.3,1400,.01),t+q*B*.78,.05)
     for x,m,d in mel:M.m(M.reed(m,d*B*.75,2600,.02,.005),t+x*B*.78,.12,.2)
 def tick(g,f):t=T(.05);return np.sin(2*np.pi*f*t)*np.exp(-t*130)*g
-for a,b in[(0,5.3),(7.6,9.4),(34.0,41.8)]:
+for a,b in[(0,5.3),(7.6,9.4),(22.6,24.0),(34.0,41.8)]:
     for k,t in enumerate(np.arange(a+.2,b,.5)):M.put(tick(.24,2100 if k%2 else 1750),t,pan=-.3)
 M.put(M.click(.6),1.72);M.put(hi(M.noise(.12),3000)*np.exp(-T(.12)*40)*.4,1.75);M.put(M.whoosh(.35,.10),2.7)
 M.put(M.click(.5),4.38);M.put(beep(1320,.12,.16),4.48);M.put(beep(1760,.20,.16),4.6)
 # --- тривога
 def siren(d,g):t=T(d);f=620+260*np.sign(np.sin(2*np.pi*1.9*t));f=np.convolve(f,np.ones(900)/900,'same');ph=2*np.pi*np.cumsum(f)/SR;return low(np.sign(np.sin(ph)),2600)*g*np.clip((d-t)/.1,0,1)
 for k,m in enumerate([72,76,79,84]):M.put(tone(hz(m),.5,.14,7),5.45+k*.11)
-for k in range(8):M.put(beep(2300,.05,.12),6.0+k*.18)
-M.put(M.clunk(.8,46),5.42)
+for k in range(3):M.put(tone(1319,.35,.10,11),6.1+k*.45)
+M.put(tone(1760,.5,.16,9),5.42);M.put(tone(2637,.6,.14,9),5.5)
 # --- шпигунська тема: мі-мінор, 116 bpm
 q=60/116
 RIFF=[40,43,45,46, 45,43,40,38]
@@ -75,7 +75,7 @@ for k in range(8):
 for x,m,d in[(0,58,1),(1,58,.75),(1.75,58,.25),(2,58,1),(3,61,.75),(3.75,60,.25),(4,60,.75),(4.75,58,.25),(5,58,.75),(5.75,57,.25),(6,58,2)]:
     M.m(M.brass(m+12,d*h+.1),29.15+x*h,.20,.1);M.m(M.reed(m+12,d*h,2000,.02),29.15+x*h,.12,-.1)
 for k in range(9):M.put(M.step(.36),30.2+k*.36,pan=(-.3 if k%2 else .3))
-M.put(M.clunk(.4,90),29.75);M.put(M.clunk(.7,70),33.85)
+M.put(M.clunk(.4,90),29.75);M.put(M.clunk(.35,150),33.85)
 # порожнеча, штора
 M.put(low(M.noise(8),400)*.02,33.9)
 def curtain(d,g):t=T(d);return (hi(M.noise(d),2200)*.5+band(M.noise(d),300,900)*.5)*np.sin(np.pi*t/d)**.6*g
