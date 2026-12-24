@@ -13,7 +13,13 @@ def frame(f):
     if p is None or q is None:return rd(q if p is None else p)
     A,B=rd(p),rd(q);u=(f-p)/(q-p);g=lambda x:cv2.cvtColor(x,cv2.COLOR_BGR2GRAY);F=dis.calc(g(A),g(B),None);G=dis.calc(g(B),g(A),None);h,w=A.shape[:2];X,Y=np.meshgrid(np.arange(w,dtype=np.float32),np.arange(h,dtype=np.float32))
     wa=cv2.remap(A,X-F[...,0]*u,Y-F[...,1]*u,cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE);wb=cv2.remap(B,X-G[...,0]*(1-u),Y-G[...,1]*(1-u),cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE)
-    return cv2.addWeighted(wa,1-u,wb,u,0)
+    o=cv2.addWeighted(wa,1-u,wb,u,0);pp=f'{src}p/{f:05d}.png'
+    if os.path.exists(pp):                                         # a really rendered talking head over the interpolated frame
+        import json
+        P=cv2.imread(pp);x0,y0,x1,y1=json.load(open(pp[:-4]+'.json'));k=w/P.shape[1];x0,y0,x1,y1=x0*k,y0*k,x1*k,y1*k;r=22.
+        e=lambda c,l,h_,n:np.minimum(np.where(l<=1,9e9,c-l-7),np.where(h_>=n-1,9e9,h_-7-c))
+        m=np.clip(np.minimum(e(X,x0,x1,w),e(Y,y0,y1,h))/r,0,1);m=(m*m*(3-2*m))[...,None];o=(o*(1-m)+P*m).round().astype(np.uint8)
+    return o
 def openness(t):
     if not getattr(__import__('tl'),'POV',True):return 1.
     o=S(0,.32,t)*.96+.04                                          # opens from the closing blink of the previous loop
