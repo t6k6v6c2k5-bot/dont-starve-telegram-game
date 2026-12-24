@@ -1,0 +1,7 @@
+frames/
+*.log
+mix.wav
+check/
+
+old/
+built
