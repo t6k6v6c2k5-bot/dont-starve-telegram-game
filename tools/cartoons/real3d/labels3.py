@@ -62,3 +62,9 @@ for i in range(7):
 for cy in(W_//2-30,H_-W_//2+30):
     for r,c in((230,(30,26,60)),(200,(212,176,110)),(178,(110,14,18)),(130,(212,176,110)),(112,(30,26,60)),(60,(212,176,110)),(38,(150,26,28))): d.polygon([(W_/2+r*(1 if i%2 else .72)*math.cos(i*math.pi/8),cy+r*(1 if i%2 else .72)*math.sin(i*math.pi/8)) for i in range(16)],fill=c)
 im.save(O+'/kylym.png')
+sign('tel',540,1100,(12,14,22),[(120,70,'23:58',(255,255,255)),(330,64,'КОМЕНДАНТСЬКА',(255,255,255)),(410,64,'ГОДИНА',(255,255,255)),(560,150,'00:00',(255,90,70)),(720,150,'05:00',(120,255,140)),(960,44,'Залишайтеся вдома',(150,155,170))])
+im=Image.new('RGB',(800,800),(246,243,232)); d=ImageDraw.Draw(im)
+for i in range(60):
+    a=i*math.pi/30; r=335 if i%5 else 305; d.line((400+355*math.sin(a),400-355*math.cos(a),400+r*math.sin(a),400-r*math.cos(a)),fill=(30,24,20),width=5 if i%5 else 14)
+for h in range(1,13): a=h*math.pi/6; d.text((400+246*math.sin(a),400-246*math.cos(a)),str(h),font=f(84),fill=(30,24,20),anchor='mm')
+im.save(O+'/clock.png')
