@@ -1,0 +1,96 @@
+// «Продам диван» — шпигунський трилер. t → кадр.
+import * as THREE from 'three';import {core} from '../hlib3d/core.js';import {world,SOFA} from './set.js';import {person} from '../hlib3d/people.js';import {cat} from '../hlib3d/cat.js';import {ss,mix,clamp} from '../hlib3d/sdf.js';
+import {PI,at,E,key,mono,gaze,mixG,blink,act} from '../hlib3d/act.js';import {STAND,WALK,SIT,lerpQ,norm,place,loc,reach,hand,mover,speed,turn} from '../hlib3d/rig.js';import {director} from '../hlib3d/room.js';
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const C=core({world,sd:[-.30,.50,-.80],sunCol:0xfff0d8,sunI:5.2,hemi:[0xdfe9f5,0x8a7458,.62],fog:[0xc8d4e0,.0045],sky:[[.80,.86,.93],[.42,.60,.86],.7,.5],env:[0,-1.4,-.6],envI:.55,ex:1.0,bloom:[.22,.55,1.5]});const {scene,cam,W:S}=C;window.C=C;C.setSun(0,0,6);
+const DUR=49,SX=SOFA[0],SZ=SOFA[1];
+const mk=o=>{const p=person({neck:-.05,...o});scene.add(p);return p};
+const ba=mk({key:'db',tone:0xe6b494,stub:0,hat:'hustka',hatCol:0xb8323a,hairCol:0xd8d4cc,brow:0xbcb6aa,eye:0x4a78a0,top:'floral',topCol:0x3a5a86,skirt:0x4a3a52,pantCol:0x4a3a40,jeans:false,shoeCol:0x8a4a3a,w:1.06,belly:.6,chub:1.12,nose:1.3,jaw:.95});ba.scale.setScalar(.90);
+const I1=mk({key:'d1',tone:0xe0a884,stub:.4,hat:'panama',hatCol:0x33363d,hairCol:0x2a2018,brow:0x2a2018,glasses:1,top:'suit',topCol:0x4a4d56,pantCol:0x3e4149,jeans:false,shoeCol:0x1a1a1c,w:.9,jaw:1.0,nose:1.45});I1.scale.setScalar(1.05);
+const I2=mk({key:'d2',tone:0xeab394,stub:.7,hat:'panama',hatCol:0x5a4a38,hairCol:0x7a4a28,top:'suit',topCol:0x7a6648,pantCol:0x6a583e,jeans:false,shoeCol:0x3a2418,w:1.18,belly:.8,chub:1.16,nose:1.0,must:1.1});I2.scale.setScalar(.96);
+const ALL=[ba,I1,I2],kot=cat({col:0xd8822e});scene.add(kot);
+const T={ph:2.8,hq:5.4,dr:7.6,peep:11.4,scan:14.6,calc:19.4,face:21.8,coin:24.0,bag:26.6,out:29.0,empty:34.0,cur:38.0,shot:41.8,end:44.6};
+const inRoom=t=>!(t>=T.hq&&t<T.dr)&&!(t>=T.peep&&t<T.scan);
+// винесення: диван уздовж x
+const carry=mono([[29.0,0],[30.5,0],[31.2,.35],[33.6,3.4],[34.6,4.6]]),liftK=t=>E(t,29.15,29.75);
+const sofaP=t=>{const k=liftK(t),c=carry(t),m=ss(0,1.6,c);return{x:SX+c,y:.27*k,z:mix(SZ,1.225,ss(29.65,32.5,t))}};
+const eyeC=()=>S.drone.localToWorld(V(0,-.045,.08));
+function put(p,Q,g,f){p.visible=true;act(p,Q,g,f)}
+function phoneAt(p,Q,i,pos,look){ // телефон у руці i: зап'ястя нижче
+ S.phone.position.copy(pos);S.phone.lookAt(look);S.phone.visible=true;S.phone.updateMatrixWorld(true);return reach(p,Q,i,S.phone.localToWorld(V(i?.055:-.055,-.085,-.045)),1,[-1.9,i?.25:-.25,0],0,[i?-1:1,-.8,-.2])}
+function update(t){const room=inRoom(t);S.room.visible=room;S.stair.visible=S.peep.visible=t>=T.peep&&t<T.scan;S.hq.visible=t>=T.hq&&t<T.dr;ALL.forEach(p=>p.visible=false);kot.visible=room;S.s1.visible=room&&t<T.empty;S.s2.visible=room;S.phone.visible=S.coin.visible=S.tw.visible=S.bag.visible=S.cup.visible=S.calc.visible=S.laser.visible=S.drone.visible=false;S.cases.forEach(c=>c.visible=false);S.flash.intensity=0;C.sun.visible=!S.hq.visible;
+ const s=sofaP(t),moved=t>=T.empty;S.s1.position.set(s.x,s.y,s.z);S.s1.rotation.set(0,0,0);S.tape.visible=t>=T.out;S.s1.pil.visible=true;S.mark.visible=S.dust.visible=t>=T.out;S.s2.position.set(-3.52,0,-.25);S.s2.rotation.y=PI/2;const ck=E(t,T.cur+.75,T.cur+2.0);if(S._c!==ck){S.setCur(ck);S._c=ck}
+ S.sb[0].position.set(s.x,.012,s.z);S.sb[0].material.opacity=.6*(1-.55*liftK(t));S.sb[0].visible=S.s1.visible;S.sb[1].visible=false;
+ S.prop.forEach((p,i)=>p.rotation.y=t*70+i);S.scan.visible=false;
+ // кіт: на дивані (їде разом із ним), потім — на підвіконні
+ {const on=t<T.empty;if(on){kot.position.set(s.x-.36,.475+s.y,s.z+.10);kot.rotation.set(0,-.25,0)}else{kot.position.set(-3.42,.475,.11);kot.rotation.set(0,PI/2-.25,0)}
+  let tg=V(SX,1.3,1.5),wide=0,lid=.25;if(t<T.ph){tg=V(SX+.1,1.4,.6);lid=.3}else if(t>=T.dr&&t<T.peep){tg=V(1.75,1.5,-2.7);wide=E(t,8.4,8.8);lid=.0}else if(t>=T.scan&&t<T.calc){tg=V(SX+.55*Math.cos((t-T.scan)*1.3),1.8,SZ+.42);wide=.8;lid=.0}else if(t>=T.coin&&t<T.out){tg=V(SX+.12,.75,SZ+.6);lid=.2}else if(t>=T.out&&t<T.empty){tg=V(s.x+3,1.0,s.z+1.4);lid=.55}else if(t>=T.empty){tg=t<T.shot?V(-2.0,1.3,.9):V(-1.35,1.3,-.1);lid=.25}
+  kot.updateMatrixWorld(true);const l=kot.worldToLocal(tg.clone()).sub(V(0,.33,.055)),y=Math.atan2(l.x,l.z),p=-Math.atan2(l.y,Math.hypot(l.x,l.z));kot.set({hy:clamp(y,-1.3,1.3)*.85,hx:clamp(p,-.5,.5)*.8,lx:clamp(y*.4,-1,1),ly:clamp(-p,-1,1),lid:Math.max(lid,blink(1,t)),wide,t,tail:t>T.out&&t<T.empty?.4:1})}
+ /* ---- 1. фото дивана ---- */
+ if(t<T.ph){place(ba,-.92,0,.25,PI-.35);let Q=STAND(1,t);Q.cr=[.12,0,0];const cp=V(-.92,1.30,.25).add(V(0,0,.40).applyAxisAngle(V(0,1,0),ba.rotation.y));Q=phoneAt(ba,Q,1,cp,V(-.92,1.44,.25));Q=reach(ba,Q,0,S.phone.localToWorld(V(-.055,-.085,-.045)),1,[-1.9,-.25,0],0,[1,-.8,-.2]);const fl=Math.exp(-Math.pow((t-1.75)/.07,2));S.drawPh(0,Math.abs(t-1.7)<.12?1:0);S.flash.position.set(cp.x,cp.y+.05,cp.z-.1);S.flash.intensity=26*fl;put(ba,Q,gaze(ba,cp,{eye:1.5}),{sm:.6,bl:blink(1,t),ba:.1})}
+ /* ---- 2. оголошення ---- */
+ if(t>=T.ph&&t<T.hq){const pr=E(t,T.ph+1.35,T.ph+1.55)*(1-E(t,T.ph+1.7,T.ph+1.95)),md=t>T.ph+1.62?2:1;const key_=md+(pr>.5?.1:0);if(S._p!==key_){S.drawPh(md,pr);S._p=key_}place(ba,1.35,0,-1.05,0);const Q=SIT(1,t,.49);S.phone.position.set(1.30,1.02,-.72);const eye=V(1.35,1.32,-.95);S.phone.lookAt(eye);S.phone.visible=true;S.phone.updateMatrixWorld(true);let q=reach(ba,Q,0,S.phone.localToWorld(V(-.05,-.10,-.05)),1,[-1.9,-.25,0],0,[1,-.7,-.3]);const tip=S.phone.localToWorld(V(0,-.052,mix(.05,.008,pr)));q=reach(ba,q,1,S.phone.localToWorld(V(.135,-.12,.035-.06*pr)),E(t,T.ph+1.0,T.ph+1.3),[0,0,0],0,[-1,-.5,-.3]);put(ba,q,gaze(ba,S.phone.position,{eye:1.15}),{sm:md===2?.9:.2,bl:0})}else S._p=0;
+ if(S.hq.visible)S.drawHQ(t-T.hq);
+ /* ---- 3. дрон за вікном ---- */
+ if(t>=T.dr&&t<T.peep){const up=E(t,T.dr+.5,T.dr+1.9);S.drone.visible=true;S.drone.position.set(2.02+.05*Math.sin(t*1.9),mix(.55,t>T.dr+2.9?1.76:1.62,up)+.02*Math.sin(t*3.1),-2.86);S.drone.rotation.set(.06*Math.sin(t*2.3),.05*Math.sin(t*1.4),.05*Math.sin(t*1.9+1));S.eye.rotation.y=.5*Math.sin((t-T.dr)*2.2)*(1-E(t,10,10.4));
+  const tn=E(t,T.dr+2.4,T.dr+2.85);place(ba,1.0,0,-.95,turn(.0,2.62,tn));let Q=STAND(1,t);const cp=V(1.0,1.10,-.95).add(V(-.06,.0,.24).applyAxisAngle(V(0,1,0),ba.rotation.y));const sp=E(t,T.dr+.4,T.dr+.9)*(1-E(t,T.dr+1.5,T.dr+1.9));cp.y+=.13*sp;S.cup.visible=true;S.cup.position.copy(cp);S.cup.rotation.set(-.5*sp,PI+ba.rotation.y,0,'YXZ');Q=reach(ba,Q,1,cp.clone().add(V(-.075,.055,-.02).applyAxisAngle(V(0,1,0),ba.rotation.y)),1,[-1.35,.5,0],1,[-1,-.5,-.3]);
+  const g=mixG(gaze(ba,V(-1.2,.9,.8),{eye:1.5}),gaze(ba,S.drone.position,{eye:1.5}),E(t,T.dr+2.1,T.dr+2.5));put(ba,Q,g,{bl:sp>.3?.8:blink(1,t),op:t>T.dr+2.9?.5:0,wide:E(t,T.dr+2.6,T.dr+2.9),bu:E(t,T.dr+2.6,T.dr+2.9),sm:t<T.dr+2.4?.5:-.2})}
+ /* ---- 4. вічко ---- */
+ if(S.stair.visible){const cp=V(40,1.48,-1.1);S.peep.position.copy(cp).add(V(0,0,.155));S.peep.rotation.set(0,PI,0);const lean=E(t,T.peep+1.5,T.peep+1.9)*(1-E(t,T.peep+2.5,T.peep+2.8)),id=E(t,T.peep+.5,T.peep+.85);
+  place(I1,39.72,0,.55-.28*lean,PI+.12);let Q=STAND(3,t);Q.cr=[.05+.28*lean,0,0];const h=V(39.60,1.42,.20);Q=reach(I1,Q,1,V(39.93,1.20,.20-.1*lean),id,[-1.6,0,0],1,[-1,-.5,-.3]);put(I1,Q,gaze(I1,V(40,1.48,-1.1),{eye:1.62}),{sm:-.3,ba:.3,bl:blink(3,t),wide:.5*lean});S.bag.visible=false;S.id=S.id||(()=>{const m=S.K.add(new THREE.BoxGeometry(.11,.075,.006),new THREE.MeshStandardMaterial({color:0x7a1a22,roughness:.5}));const t2=new THREE.Mesh(new THREE.PlaneGeometry(.10,.066),new THREE.MeshStandardMaterial({map:S.idT,roughness:.5}));t2.position.z=-.0035;t2.rotation.y=PI;m.add(t2);return m})();S.id.visible=true;I1.updateMatrixWorld(true);S.id.position.copy(hand(I1,1,V(0,-.06,.0))).add(V(0,.075,-.05));S.id.rotation.set(0,.0,0);
+  const iz=mono([[11.4,.08],[12.7,.08],[13.4,.74],[13.6,.78]]);place(I2,40.42,0,iz(t),PI-.15);let R=mover(5,t,u=>-iz(u));const kn=E(t,T.peep+.2,T.peep+.45)*(1-E(t,T.peep+1.0,T.peep+1.3));R=reach(I2,R,0,V(40.20,1.30,-.50+.05*Math.sin(t*26)*kn),kn,[-1.7,0,0],1,[1,-.5,-.3]);put(I2,R,mixG(gaze(I2,V(40,1.4,-1.1)),gaze(I2,V(39.72,1.6,.5)),E(t,T.peep+1.6,T.peep+1.9)*(1-E(t,T.peep+2.3,T.peep+2.6))),{sm:.5,bl:blink(5,t),bu:.3});
+  S.cases[1].visible=true;S.cases[1].position.copy(hand(I2,1,V(0,-.03,0)));S.cases[1].rotation.y=PI-.15;S.cases[0].visible=true;S.cases[0].position.copy(hand(I1,0,V(0,-.03,0)));S.cases[0].rotation.y=PI+.12}else if(S.id)S.id.visible=false;
+ /* ---- 5. замір ---- */
+ const caseFloor=()=>S.cases.forEach((c,i)=>{c.visible=true;c.position.set(1.25+i*.28,.36,.35+i*.1);c.rotation.set(0,.25+i*.2,0)});
+ if(t>=T.scan&&t<T.calc){caseFloor();const u=t-T.scan;place(I1,SX-1.62,0,SZ+.32,PI/2-.0);let Q=STAND(3,t);Q.hip=[0,.62,-.10];Q.hr=[.22,0,0];Q.cr=[.18,0,0];Q.feet=[{p:[.13,.09,.20],r:0,ku:.6},{p:[-.13,.11,-.24],r:.5,ku:.3}];const lp=V(SX-1.115,.66,SZ+.30);S.laser.visible=true;S.laser.position.copy(lp);S.laser.rotation.set(0,PI/2,.0);const L=mix(.05,2.24,E(u,.5,1.3));S.ray.scale.z=L;S.ray.visible=u>.45;Q=reach(I1,Q,1,lp.clone().add(V(-.10,.045,0)),1,[-1.35,0,0],1,[-1,-.6,-.3]);Q=reach(I1,Q,0,lp.clone().add(V(-.12,.02,-.07)),1,[-1.35,-.2,0],0,[1,-.6,-.3]);put(I1,Q,gaze(I1,V(SX+1.0,.62,SZ+.3)),{bl:.35,ba:.6,sm:-.3});
+  place(I2,SX+.80+.10*Math.sin(u*.9),0,SZ+.92,PI+.5);let R=STAND(5,t);R.hip=[0,.78,-.08];R.hr=[.38,0,0];R.cr=[.30,0,0];const nose=V(I2.position.x,.62,SZ+.30);R=reach(I2,R,1,V(I2.position.x+.17,.78,SZ+.48),1,[-1.2,0,0],1,[-1,-.4,-.3]);R=reach(I2,R,0,V(I2.position.x-.19,.60,SZ+.52),1,[-1.0,0,0],0,[1,-.4,-.3]);put(I2,R,gaze(I2,nose),{bl:.2,ba:.4,sm:0});
+  S.drone.visible=true;S.drone.position.set(SX+.55*Math.cos(u*1.3),1.86+.03*Math.sin(t*3),SZ+.42);S.drone.rotation.set(.05*Math.sin(t*2),PI*0,-.10*Math.sin(u*1.3));S.scan.visible=true;S.scan.scale.set(1,1.30,1);S.eye.rotation.set(1.1,0,0);
+  place(ba,1.35,0,-1.12,-.75);const B=SIT(1,t,.49);B.hands=[[.10,.62,.26],[-.10,.62,.26]];B.hq=[[-1.2,.5,0],[-1.2,-.5,0]];put(ba,B,mixG(gaze(ba,V(I2.position.x,.9,SZ+.7),{eye:1.15}),gaze(ba,S.drone.position,{eye:1.15}),E(u,1.6,1.9)*(1-E(u,3.3,3.6))),{op:.5,wide:.7,bu:.8,bl:blink(1,t),sm:-.2})}
+ S.eye.rotation.x=t>=T.scan&&t<T.calc?1.1:0;
+ /* ---- 6. калькулятор ---- */
+ if(t>=T.calc&&t<T.coin){caseFloor();const u=t-T.calc;place(I1,.62,0,-.45,2.31);let Q=STAND(3,t);Q.cr=[.10,0,0];const f=V(Math.sin(I1.rotation.y),0,Math.cos(I1.rotation.y)),r=V(f.z,0,-f.x);const cp=I1.position.clone().addScaledVector(f,.34).add(V(0,1.10,0));S.calc.visible=true;S.calc.position.copy(cp);S.calc.rotation.set(.55,I1.rotation.y+PI,0,'YXZ');const k=u<2.4?Math.min(3,Math.floor(u/.42)):3;S.cM.map=S.cM.emissiveMap=S.cT[k];const pk=Math.max(0,Math.sin(u*2*PI/.42))*(u<1.3?1:0);S.calc.updateMatrixWorld(true);Q=reach(I1,Q,0,S.calc.localToWorld(V(-.12,-.05,.10)),1,[0,0,0],0,[1,-.6,-.3]);Q=reach(I1,Q,1,S.calc.localToWorld(V(.05,.06-.025*pk,.17)),u<2.2?1:1-E(u,2.5,2.9),[0,0,0],1,[-1,-.6,-.3]);const nx=E(u,2.5,2.8);put(I1,Q,mixG(gaze(I1,cp),gaze(I1,V(1.35,1.15,-1.1)),nx),{sm:nx>.5?.9:-.2,bu:nx*.8,ba:.5*(1-nx),bl:blink(3,t),op:nx>.5&&Math.sin(t*16)>0?.25:0});
+  place(ba,1.35,0,-1.12,-.55);const B=SIT(1,t,.49);const thr=E(u,3.0,3.3);B.hands=[[mix(.10,.36,thr),mix(.62,1.05,thr),mix(.26,.22,thr)],[mix(-.10,-.36,thr),mix(.62,1.05,thr),mix(.26,.22,thr)]];B.hq=[[-1.2-.6*thr,.5,0],[-1.2-.6*thr,-.5,0]];put(ba,B,gaze(ba,V(.62,1.6,-.45),{eye:1.15}),{op:u>2.9?(Math.sin(t*17)>.1?.5:.25):0,wide:E(u,2.3,2.6),bu:E(u,2.3,2.6),sm:-.5});
+  place(I2,-1.75,0,-.35,.0+PI/2);put(I2,STAND(5,t),gaze(I2,V(.6,1.3,-.4)),{sm:.2,bl:blink(5,t)})}
+ /* ---- 7. доказ: 50 копійок ---- */
+ if(t>=T.coin&&t<T.out){caseFloor();const u=t-T.coin,b=t-T.bag;place(I2,SX+.10,0,SZ+.86,PI);const slit=V(SX+.02,.50,SZ+.22),pull=E(u,.7,1.5),rise=E(u,1.5,2.2);const co=slit.clone().lerp(V(SX+.02,.62,SZ+.34),pull).lerp(V(SX+.0,1.13,SZ+.50),rise);if(b>0){const k=E(b,.5,1.0);co.lerp(V(SX-.02,1.20,SZ+.52),E(b,.1,.5));co.y-=.13*k}
+  const inb=b>1.0;S.coin.visible=u>.55;S.coin.position.copy(co);S.coin.rotation.set(PI/2,0,.0);S.tw.visible=!inb;S.tw.position.copy(co).add(V(.0,.022,.068));S.tw.rotation.set(-.30,.0,0,'YXZ');S.tw.updateMatrixWorld(true);if(b>.95){const k=E(b,.95,1.4);S.tw.position.add(V(-.14*k,.10*k,.06*k));S.tw.visible=true}
+  let R=STAND(5,t);const ln=1-rise;R.hip=[0,mix(.845,.77,ln),-.07*ln];R.hr=[.42*ln,0,0];R.cr=[.06+.30*ln,0,0];S.tw.updateMatrixWorld(true);R=reach(I2,R,1,S.tw.localToWorld(V(0,0,.06)).add(V(.01,.0,.06)),1,[0,0,0],1,[-1,-.5,-.2]);
+  S.bag.visible=b>=0;const bp=V(SX-.02,1.04,SZ+.50);S.bag.position.copy(bp);S.bag.rotation.set(0,PI,0);if(inb){const k=E(b,1.2,1.6);S.coin.position.set(bp.x,bp.y-.055,bp.z)}R=reach(I2,R,0,b>=0?V(bp.x-.115,bp.y+.055,bp.z+.045):V(SX-.18,.60,SZ+.52),1,[-1.2,0,0],b>=0?1:0,[1,-.5,-.2]);const g2=gaze(I2,co);g2.rx*=.35;g2.ly=Math.min(g2.ly,-.5);put(I2,R,g2,{wide:.8*pull,op:u>1.4&&b<1.2?.25:0,bu:pull,sm:rise,bl:u<.8?.3:0});
+  place(I1,SX-1.35,0,SZ+.60,PI/2+.15);let Q=STAND(3,t);Q.hands=[[.09,1.0,.26],[-.09,1.0,.26]];Q.hq=[[-1.4,-.6,0],[-1.4,.6,0]];put(I1,Q,gaze(I1,co),{ba:.4,sm:rise>.5?.5:-.2,nod:b>1.3?.10*Math.max(0,Math.sin((b-1.3)*8)):0,bl:blink(3,t)});
+  place(ba,1.35,0,-1.12,-.75);const B=SIT(1,t,.49);B.hands=[[.10,.62,.26],[-.10,.62,.26]];B.hq=[[-1.2,.5,0],[-1.2,-.5,0]];put(ba,B,gaze(ba,co,{eye:1.15}),{op:.25,wide:.6,bu:.7,bl:blink(1,t),sm:-.4})}
+ /* ---- 8. винос ---- */
+ if(t>=T.out&&t<T.empty){const k=liftK(t),c=carry(t);const dn=1-E(t,29.0,29.75);
+  // I1 спереду (праворуч), іде задом; I2 ззаду
+  [[I1,1.42,-PI/2,3],[I2,-1.42,PI/2,5]].forEach(([p,dx,ry,sd],i)=>{place(p,s.x+dx,0,s.z,ry);const d=(i?c:-c)+(s.z-SZ)*.8;const v=Math.hypot(speed(carry,t),(sofaP(t+.04).z-sofaP(t-.04).z)/.08),mv=ss(.05,.5,v);let Q=lerpQ(STAND(sd,t),WALK(d/p.scale.x),mv);Q.hip=[Q.hip[0],Q.hip[1]-.20*dn-.06,Q.hip[2]-.10*dn];Q.hr=[.16+.32*dn,0,0];Q.cr=[.10+.22*dn,0,0];for(const j of[0,1]){const zz=(j?-1:1)*(ry>0?-1:1)*.25;Q=reach(p,Q,j,V(s.x+(i?-1:1)*1.10,s.y+.27,s.z+zz),1,[-.5,0,0],1,[(j?-1:1)*.8,-.3,-.9])}put(p,Q,i?gaze(p,V(s.x+4,1.4,s.z)):mixG(gaze(p,V(s.x,.9,s.z)),gaze(p,V(s.x+1.6,1.3,s.z+1.6)),E(t,30.6,31.0)),{ba:.5,sm:-.6,op:i?.25:0,bl:blink(sd,t)})});
+  const w=E(t,31.2,31.7);place(ba,2.02,0,-1.72,turn(-1.2,-.1,E(t,30.2,32.6)));let B=STAND(1,t);B.hands=[[.30,.86,.02],[-.30,.86,.02]];B.elb=[[1,.1,-.4],[-1,.1,-.4]];B.hq=[[0,0,.6],[0,0,-.6]];put(ba,B,gaze(ba,V(s.x,.9,s.z),{eye:1.5}),{sm:-.7,ba:.5,bu:0,bl:blink(1,t),op:0})}
+ /* ---- 9. порожньо → штора → другий диван ---- */
+ if(t>=T.empty&&t<T.cur){const u=t-T.empty;place(ba,SX+.75,0,-.55,PI+.35);let B=STAND(1,t);B.hands=[[.30,.86,.02],[-.30,.86,.02]];B.elb=[[1,.1,-.4],[-1,.1,-.4]];const tn=E(u,.9,1.8);place(ba,SX+.75,0,-.55,turn(PI*.92,-PI/2+.25,tn));const g=mixG(gaze(ba,V(SX,.55,-2.2),{eye:1.5}),gaze(ba,V(-2.96,1.4,-.2),{eye:1.5}),E(u,.7,1.1));put(ba,B,g,{sm:mix(-.4,.9,E(u,1.7,2.1)),bu:.7*E(u,2.0,2.3),bl:u>1.0&&u<1.2?1:blink(1,t)})}
+ if(t>=T.cur&&t<T.shot){const u=t-T.cur,wx=mono([[0,-1.55],[.6,-2.12],[.8,-2.2],[1.9,-2.2]]);const pl=E(u,.75,2.0);const bz=u=>mix(.45,1.35,E(u,T.cur+.75,T.cur+2.0));place(ba,-2.5,0,bz(t),-PI/2-.35);let B=lerpQ(STAND(1,t),WALK(bz(t)*1.3),ss(.05,.5,Math.abs(speed(bz,t))));const e=S.cur[0].userData;const zR=mix(-.25,1.03,pl)+.02;B=reach(ba,B,1,V(-2.92,1.32,zR),E(u,.2,.6)*(1-E(u,2.2,2.7)),[-1.2,.4,0],1,[-1,-.3,-.3]);put(ba,B,gaze(ba,V(-3.3,.8,-.25),{eye:1.5}),{sm:.9,bu:.6,bl:blink(1,t)});}
+ S.sb[1].visible=false;
+ if(t>=T.shot){const u=t-T.shot,look=E(t,T.end+1.35,T.end+1.8);place(ba,-1.35,0,-.10,-PI/2-.26*E(t,T.end+1.5,T.end+2.1));let Q=STAND(1,t);Q.cr=[.12*(1-look),0,0];const dn=E(t,T.end+.9,T.end+1.4);const o=V(.0,1.30-.30*dn,.36-.06*dn).applyAxisAngle(V(0,1,0),ba.rotation.y),cp=ba.position.clone().add(o);const face=ba.position.clone().add(V(0,1.44,.02));Q=phoneAt(ba,Q,1,cp,face);Q=reach(ba,Q,0,S.phone.localToWorld(V(-.055,-.085,-.045)),1,[-1.9,-.25,0],0,[1,-.8,-.2]);const fl=Math.exp(-Math.pow((t-T.shot-1.6)/.07,2));const kk=Math.abs(u-1.55)<.12?1:0;const md=t>43.7?2:0,qk=kk+10+md*100;if(S._q!==qk){S.drawPh(md,kk,1);S._q=qk}S.flash.position.copy(cp).add(V(-.1,.05,0));S.flash.intensity=26*fl;
+  put(ba,Q,mixG(gaze(ba,cp,{eye:1.5}),{ry:-.18,rx:.02,lx:-.75,ly:.05},look),{sm:mix(.8,-.8,look),wide:look,bu:look*.8,op:0,bl:look>.5?0:blink(1,t)});
+  if(t>=T.end){const up=E(t,T.end+.3,T.end+1.5);S.drone.visible=true;S.drone.position.set((t<46.5?2.28:2.12)+.03*Math.sin(t*1.9),mix(.45,1.66,up)+.02*Math.sin(t*3.1),-2.68);S.drone.rotation.set(.05*Math.sin(t*2.3),-.55*up,.05*Math.sin(t*1.9+1));S.eye.rotation.y=0}}
+ S.eyeM.emissiveIntensity=2.6+1.6*Math.sin(t*9);
+ ALL.forEach((p,i)=>{const b=S.blobs[i];b.visible=p.visible;b.position.set(p.position.x,.016,p.position.z)});S.blobs[3].visible=S.blobs[4].visible=S.blobs[5].visible=false}
+{const c=document.createElement('canvas');c.width=320;c.height=212;const g=c.getContext('2d');g.fillStyle='#f0ead8';g.fillRect(0,0,320,212);g.fillStyle='#1c2f5a';g.fillRect(0,0,320,46);g.fillStyle='#fff';g.font='900 30px Inter Display';g.textAlign='center';g.fillText('ПЕРЕВІРКА',160,34);g.fillStyle='#9aa4b4';g.fillRect(20,64,90,120);g.fillStyle='#e0b090';g.beginPath();g.arc(65,112,26,0,7);g.fill();g.fillStyle='#33363d';g.fillRect(34,82,62,14);g.fillStyle='#333';for(let i=0;i<5;i++)g.fillRect(130,72+i*24,i%2?120:165,10);S.idT=new THREE.CanvasTexture(c);S.idT.colorSpace=THREE.SRGBColorSpace}
+/* ---- камери ---- */
+const c=(p,l,f,foc,a=.004,fill=0)=>({p,l,f,foc,a,fill});
+const SH=[
+ [0,(t,u)=>c(V(.95-.08*u,1.50,1.95-.10*u),V(-.57,.98,-.12),60,3.2,.003,.4)],
+ [T.ph,(t,u)=>{const p=V(1.30,1.02,-.72),e=V(1.35,1.32,-.95),d=e.clone().sub(p).normalize();return c(p.clone().addScaledVector(d,.36-.03*u).add(V(-.02,.0,0)),p.clone().add(V(0,-.005,0)),30,.34,.006,.3)}],
+ [T.hq,(t,u)=>c(V(80,1.5,3.05-.10*u),V(80,1.5,0),50,3,0,0)],
+ [T.dr,(t,u)=>c(V(.92-.05*u,1.42,1.55-.10*u),V(1.34,1.36,-1.6),44,mix(2.4,4.2,ss(1.4,2.0,u)*(1-ss(2.6,3,u))),.006,.55)],
+ [T.dr+2.9,(t,u)=>c(V(2.2,1.34,-4.0+.10*u),V(1.42,1.52,-.9),50,3.1,.004,.7)],
+ [T.peep,(t,u)=>c(V(40,1.48,-1.1),V(40,1.40,.6),66,1.7,0,.5)],
+ [T.scan,(t,u)=>u<2.4?c(V(.35-.10*u,1.60,2.55-.08*u),V(-.78,1.02,-1.35),67,3.9,.003,.35):c(V(.78,1.35,.85),V(1.28,1.05,-1.2),46,2.1,.004,.5)],
+ [T.calc,(t,u)=>u<1.95?c(S.calc.localToWorld(V(-.02,.46,.10)),S.calc.localToWorld(V(0,0,-.005)),36,.46,.008,.3):c(V(2.2-.05*u,1.52,.58),V(1.10,1.18,-.80),58,1.8,.004,.5)],
+ [T.coin,(t,u)=>u<1.55?c(V(SX+.36,.84,SZ+.72),V(SX+.02,.55,SZ+.27),36,.62,.007,2.6):c(V(SX+.46,1.12,SZ-.10),V(SX+.02,1.27,SZ+.80),50,.85,.006,.6)],
+ [T.bag,(t,u)=>c(V(SX+.16,1.30,SZ-.14),V(SX-.0,1.21,SZ+.80),50,.66,.006,.6)],
+ [T.out,(t,u)=>{const a=mix(.20,.92,ss(1.0,3.7,u)),q=V(-1.15,1.50,2.45);return c(q,q.clone().add(V(Math.sin(a)*3,-.52,-Math.cos(a)*3)),58,mix(4.1,3.2,ss(1,3,u)),.003,.4)}],
+ [T.empty,(t,u)=>c(V(-.45,1.40,2.5-.12*u),V(-.30,1.05,-1.6),54,3.2,.003,.35)],
+ [T.cur,(t,u)=>c(V(1.6-.15*u,1.45,-.1),V(-2.9,1.02,.32),52,4.2,.002,.45)],
+ [T.shot,(t,u)=>c(V(.62-.08*u,1.45,.95),V(-2.6,.88,-.25),50,mix(2.1,3.7,.3),.003,.4)],
+ [43.7,(t,u)=>c(S.phone.localToWorld(V(0,.0,.24)),S.phone.position.clone(),42,.24,.004,.3)],
+ [45.1,(t,u)=>c(V(.9,1.42,1.1),V(1.95,1.45,-2.7),36,3.9,.004,.5)],
+ [46.5,(t,u)=>c(V(-2.72+.08*ss(0,4,u),1.50,.15),V(-.80,1.38,-.48),58,1.5,.005,.5)]].sort((a,b)=>a[0]-b[0]);
+director(C,SH,{update,dur:DUR,people:ALL});
