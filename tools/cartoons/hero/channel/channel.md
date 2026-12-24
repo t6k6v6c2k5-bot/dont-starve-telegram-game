@@ -62,3 +62,4 @@
 #гумор #довідка #черга #бюрократія #україна
 Музика: Investigations, Scheming Weasel, Merry Go — Kevin MacLeod (incompetech.com), CC BY 4.0
 Коментар: Довідка дійсна. Була. Вчора.
+Опубліковано 24.12: Гречка, media 18121573046122313
