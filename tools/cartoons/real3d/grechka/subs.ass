@@ -9,6 +9,6 @@ Style: C,Inter Display,80,&H00FFFFFF,&H00FFFFFF,&H00181410,&H78000000,-1,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:12.90,0:00:15.40,C,,0,0,0,,{\fad(60,120)\fs104\c&H1FD2FF&}НЕ КЛІПАТИ
-Dialogue: 0,0:00:25.70,0:00:28.80,C,,0,0,1640,,{\fad(100,100)}Ці тримають ціну {\c&H1FD2FF&}зранку
-Dialogue: 0,0:00:39.15,0:00:39.95,C,,0,0,330,,{\fad(60,0)}Ну таке…
+Dialogue: 0,0:00:13.10,0:00:15.60,C,,0,0,0,,{\fad(60,120)\fs104\c&H1FD2FF&}НЕ КЛІПАТИ
+Dialogue: 0,0:00:24.80,0:00:27.55,C,,0,0,1520,,{\fad(100,100)}Ці тримають ціну\N{\c&H1FD2FF&}з самого ранку
+Dialogue: 0,0:00:39.25,0:00:41.00,C,,0,0,330,,{\fad(60,0)}Ну таке…

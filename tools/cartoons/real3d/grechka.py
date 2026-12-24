@@ -145,22 +145,24 @@ world=bpy.data.worlds.new('w'); sc.world=world; world.use_nodes=True; BG=world.n
 did=Human('did',(0,0,0)); baba=Human('baba',(1.25,.02,0)); san=Human('santa',(2.5,.05,0)); ALL=[did,baba,san]
 tag=lambda k:V((TX[k],TY,TZ))
 heroPack.location.y+=.025; heroPack.rotation_euler=(0,0,0); PK=heroPack.location.copy()
-for h in ALL: h.hang(); h.keep()
+for h in ALL: h.hang(.215 if h is baba else .175); h.keep()
 # баба притискає сумку? — руки складені; мужик тримає пляшку
 eyeH={h.nm:h.W((h.P['eye.L'].head+h.P['eye.R'].head)/2) for h in ALL}
 # сльоза
-tear=obj(lathe('tear',[(0,-.0045),(.0022,-.004),(.0034,-.0018),(.0030,.0008),(.0016,.004),(0,.0075)],[mat('tear',(1,1,1),.02)],K=12)); tm=tear.data.materials[0].node_tree.nodes['Principled BSDF'].inputs; tm['Transmission Weight'].default_value=.9; tm['IOR'].default_value=1.33
+tear=obj(lathe('tear',[(0,-.0045),(.0022,-.004),(.0034,-.0018),(.0030,.0008),(.0016,.004),(0,.0075)],[mat('tear',(1,1,1),.02)],K=12)); tm=tear.data.materials[0].node_tree.nodes['Principled BSDF'].inputs; tm['Transmission Weight'].default_value=.9; tm['IOR'].default_value=1.33; tm['Emission Color'].default_value=(1,1,1,1); tm['Emission Strength'].default_value=.10
 eyem={h.nm:[n for m in M if m.name.startswith('Human') and any(m.name==x.name for o in h.meshes if 'high-poly' in o.name for x in o.data.materials) for n in m.node_tree.nodes if n.name=='EnhancedEye'] for h in ALL}
 C=bpy.data.cameras.new('c'); cam=obj(C); sc.camera=cam; C.dof.use_dof=True; C.sensor_fit='VERTICAL'; C.sensor_height=32; C.clip_start=.02
 def shot(loc,tg,lens,fd,fs=2.0,roll=0):
     loc,tg=V(loc),V(tg); cam.location=loc; cam.rotation_euler=(tg-loc).to_track_quat('-Z','Y').to_euler(); cam.rotation_euler.rotate_axis('Z',math.radians(roll)); C.lens=lens; C.dof.focus_distance=(V(fd)-loc).length; C.dof.aperture_fstop=fs
 def lerp(a,b,k): return a+(b-a)*k
 # ---------- СЦЕНАРІЙ ----------
-DUR=40.
-BL=[4.55,7.65,10.62,11.22]            # кліпання діда -> ціна стрибає
-SHOTS=[(0,'wide'),(2.3,'tag'),(3.7,'face'),(5.0,'tag'),(6.2,'face'),(8.05,'tag'),(9.3,'face'),(11.45,'tag'),(12.7,'ecu'),(17.6,'grab'),(21.6,'ecu2'),(24.3,'row'),(29.0,'baba'),(31.0,'row2'),(34.0,'tags2'),(35.2,'fd'),(35.95,'fb'),(36.7,'fs'),(37.5,'sign'),(39.1,'end')]
+DUR=41.
+CH=[5.42,7.72,11.86,12.24]          # ціна змінилась
+SH=[6.35,9.25,12.75]               # подив діда
+LID=[5.42,11.86,12.24]             # повіки «з очей» діда в плані цінника
+SHOTS=[(0,'wide'),(2.3,'tag'),(3.7,'face'),(4.9,'tag'),(6.3,'face'),(8.0,'tag'),(9.2,'face'),(11.4,'tag'),(12.9,'ecu'),(17.6,'grab'),(21.6,'ecu2'),(23.4,'row'),(27.6,'tagya'),(28.6,'baba'),(31.0,'row2'),(34.0,'tags2'),(34.6,'tagya'),(35.2,'fd'),(35.95,'fb'),(36.7,'fs'),(37.5,'sign'),(39.2,'end')]
 OFF,ON=31.9,33.3
-def price(t): return 5 if t>=ON-.15 else sum(t>=b+.05 for b in BL)
+def price(t): return 5 if t>=ON-.15 else sum(t>=b for b in CH)
 def scene(t):
     s=[n for a,n in SHOTS if a<=t][-1]; t0=[a for a,n in SHOTS if a<=t][-1]; u=t-t0
     for h in ALL: h.reset()
@@ -171,32 +173,31 @@ def scene(t):
     elif ON<=t<ON+.3: k=(0,1,.2,1)[min(3,int((t-ON)/.08))]
     for l,p in lamps: l.energy=p*k
     if k==0:
-        for f in fills: f.data.energy=1.1; f.data.color=(.35,.55,1)
+        for f in fills: f.data.energy=2.8; f.data.color=(.35,.55,1)
     else:
         for f in fills: f.data.color=(1,.96,.92)
-    BG[1].default_value=.12 if k else .035; M['ceil'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=.10*k; sign.hide_render=t<ON-.4
+    BG[1].default_value=.12 if k else .035; M['ceil'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=.10*k; sign.hide_render=t<ON
     for n,m in tags.items(): m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=.25 if k else .0
     # цінники
     g=price(t); d2=t>=ON-.15
     for (kk,i),o in tagO.items(): o.hide_render=(i!=g) if kk=='g' else (i!=int(d2))
     # --- дід
-    did.rot('spine03','X',2+.35*br); shock=max([math.exp(-(t-b-.55)*1.4)*ss(b+.35,b+.6,t) for b in BL]+[0]); hold=ss(12.4,13.1,t)*(1-ss(OFF+.2,OFF+.5,t)); fin=pop(ON+.35,ON+.9,t)
+    did.rot('spine03','X',2+.35*br); shock=max([math.exp(-max(0,t-b-.3)*1.5)*ss(b,b+.22,t) for b in SH]+[0]); hold=ss(12.7,13.3,t)*(1-ss(OFF+.2,OFF+.5,t)); fin=pop(ON+.35,ON+.9,t)
     lean=.10*ss(6.2,7,t)*(1-ss(17.2,18,t)); did.rot('spine02','X',60*lean+3*hold)
-    grab=ss(17.7,19.6,t); lift=ss(20.0,21.2,t)
+    grab=ss(17.7,19.6,t); lift=ss(20.4,21.3,t)
     rc=ss(17.7,18.6,t)*(1-lift); did.rot('spine02','Z',20*rc); did.rot('spine01','Z',14*rc); did.rot('spine03','X',14*rc)
     # погляд: до цінника; у фіналі — на табличку
     tgt=tag('g'); 
     if t<1.5: tgt=V((lerp(-.75,.02,ss(.3,1.2,t)),TY,lerp(1.35,TZ,ss(.6,1.3,t))))
-    if t>=37.3: tgt=V((.02,TY,lerp(TZ,1.80,ss(37.3,37.7,t))))
-    if t>=39.0: tgt=V((.02,TY,1.80))
+    if 37.3<=t<39.1: tgt=V((.02,TY,lerp(TZ,1.80,ss(37.3,37.7,t))))
     look_head=.5
     tr=hold*ss(14,17,t)*.35*math.sin(t*47)
     did.rot('head','Z',tr); did.look(tgt,look_head)
     # рука: навпомацки по пачку, очі не рухаються
-    if t>17.6 and t<37.5 or t>=39:
-        rest=V((-.27,-.10,.95)); pre=PK+V((-.13,.20,.08)); fum=V((.05*math.sin((t-18.6)*7),0,.025*math.sin((t-18.6)*11)))*ss(18.3,18.6,t)*(1-ss(19.3,19.6,t)); con=PK+V((-.088,.052,.045))
-        w=rest.lerp(pre,ss(17.7,18.5,t))+fum; w=w.lerp(con,ss(19.3,19.8,t)); held=V((-.22,-.34,1.17)); w=w.lerp(held,lift)
-        did.arm('R',w,(-.7,.35,-.8)); F=V((.05,-.5,-1)).lerp(V((.16,-.97,.02)),ss(17.7,18.5,t)).lerp(V((.42,-.90,.12)),lift); U=V((.3,-1,.1)).lerp(V((-.1,.1,1)),ss(17.7,18.5,t)); did.hand('R',F,U)
+    if t>17.6:
+        rest=V((-.345,-.05,.90)); pre=PK+V((-.13,.165,.07)); fum=V((.05*math.sin((t-18.6)*7),0,.025*math.sin((t-18.6)*11)))*ss(18.3,18.6,t)*(1-ss(19.3,19.6,t)); con=PK+V((-.088,.052,.045))
+        w=rest.lerp(pre,ss(17.7,18.5,t))+fum; w=w.lerp(con,ss(19.3,19.8,t)); held=V((-.22,-.34,1.17)); w=w.lerp(con+V((0,.17,.035)),ss(19.95,20.45,t)); w=w.lerp(held,lift)
+        did.arm('R',w,(-.7,.35,-.8)); F=V((.05,-.5,-1)).lerp(V((.16,-.90,.42)),ss(17.7,18.5,t)).lerp(V((.16,-.97,.12)),ss(19.2,19.7,t)).lerp(V((.42,-.90,.12)),lift); U=V((.3,-1,.1)).lerp(V((-.1,.1,1)),ss(17.7,18.5,t)); did.hand('R',F,U)
         cl=ss(19.5,19.9,t); did.curl('R',{1:(22*cl,14*cl,10*cl),2:(10+26*cl,10+40*cl,6+24*cl),3:(10+27*cl,10+41*cl,6+24*cl),4:(10+28*cl,10+42*cl,6+24*cl),5:(10+30*cl,10+42*cl,6+24*cl)})
         scene.miss=did.miss; scene.flex=did.flex
         if t>=19.85:
@@ -205,12 +206,12 @@ def scene(t):
             heroPack.matrix_world=m@scene.off
         else: heroPack.matrix_world=Matrix.Translation(PK)
     elif t<=17.6: heroPack.matrix_world=Matrix.Translation(PK)
-    b=max([pulse(t,x,.11) for x in BL]+[pulse(t,1.4,.09)]+[ss(32.0,32.1,t)*(1-ss(33.0,33.1,t)) if OFF<=t<ON+.2 else 0])
-    if t>=37.5: b=max(b,pulse(t,39.62,.12))
+    b=max([pulse(t,7.62,.17)*1.6]+[pulse(t,1.4,.12)]+[ss(32.0,32.1,t)*(1-ss(33.0,33.1,t)) if OFF<=t<ON+.2 else 0])
+    if t>=37.5: b=max(b,pulse(t,40.1,.22)*1.6)
     tremb=hold*ss(13.5,16.5,t)*.12*(math.sin(t*39)+math.sin(t*61))
-    sus=ss(6.4,7.0,t)*(1-hold)*(t<12.5)
-    F=dict(brow=.18+.75*shock+.95*hold+.95*fin,browO=.05+.95*shock+1.15*hold+1.2*fin,browD=.55*sus*(1-min(1,shock)),squint=.45*sus*(1-min(1,shock)),wide=1.1*shock+1.75*hold+tremb+1.6*fin,down=.30*(1-hold)*(1-min(1,shock))*(1-fin)*(t<37.3),jaw=.04+.30*shock+.10*hold*ss(14,16,t)+.55*fin*(1-ss(37.3,38,t)*.6),frown=.28,press=.55*hold*(1-ss(14,16,t)*.5),stretch=.45*hold*ss(14.5,17,t),blink=b)
-    if t>=39: F.update(brow=.5,browO=.15,wide=0,squint=.35,jaw=.03,press=.5,frown=.6,shrug=.4)
+    sus=ss(6.9,7.4,t)*(1-hold)*(t<12.7)
+    F=dict(brow=.18+.75*shock+.95*hold+.95*fin,browO=.05+.95*shock+1.15*hold+1.2*fin,browD=.55*sus*(1-min(1,shock)),squint=.28*sus*(1-min(1,shock)),wide=1.1*shock+1.75*hold+tremb+1.6*fin,down=.10*(1-hold)*(1-min(1,shock))*(1-fin)*(t<37.3),jaw=.03+.22*shock+.10*hold*ss(14,16,t)+.38*fin*(1-ss(37.3,38,t)*.6),frown=.28,press=.55*hold*(1-ss(14,16,t)*.5),stretch=.45*hold*ss(14.5,17,t),blink=b)
+    if t>=39.1: F.update(brow=.75,browO=.15,browD=0,wide=.15,squint=.12,down=.05,jaw=.03,press=.5,frown=.75,shrug=.35)
     did.face(**F)
     red=hold*ss(13,17,t)+.35*(t>ON)
     for n in eyem['did']: n.inputs['EyeWhiteColor'].default_value=(.80,lerp(.74,.42,red),lerp(.70,.38,red),1)
@@ -219,47 +220,48 @@ def scene(t):
         h.rot('spine03','X',3+.35*math.sin(t*1.7+ph)); tg=tag(kk); aside=0
         if h is baba and 24<t<31.4: aside=0
         h.rot('head','Z',.35*math.sin(t*41+ph)); h.look(tg,.5); q=pop(ON+.45+.12*ph,ON+1.0+.12*ph,t); dk=ss(OFF+.2,OFF+.4,t)*(1-ss(ON,ON+.1,t))
-        fc=dict(brow=.55+.35*q,browO=.7+.3*q,wide=1.55*(1-dk)+.1*q,stretch=.3,press=.35*(1-q),jaw=.05+.6*q*(1-ss(38,39,t)*.5),blink=dk,frown=.25)
+        fc=dict(brow=.55+(.35 if h is baba else 1.1)*q,browO=.7+.3*q,wide=1.55*(1-dk)+.1*q,stretch=.3,press=.35*(1-q),jaw=.03+(.42 if h is baba else .50)*q*(1-ss(38,39,t)*.5),blink=dk,frown=.25)
         h.face(**fc)
     # баба: палець до губ «Тссс», очей із яєць не зводить
-    if 24<=t<31.2:
+    if 27<=t<31.2:
         k=ss(29.0,29.6,t)*(1-ss(30.7,31.1,t))
         if k>0:
             mo=baba.W((baba.P['jaw'].tail)); lip=baba.W(baba.P['oris05'].head) if 'oris05' in baba.P else mo
             rw=V((1.0,-.09,.78)); w=rw.lerp(lip+V((-.03,-.03,-.17)),k); q0={h:baba.P[h].matrix_basis.copy() for h in ARMR}
             for it in range(3):
                 for h in ARMR: baba.P[h].matrix_basis=q0[h]
-                baba.up(); baba.arm('R',w,(-.7,.1,-1)); baba.hand('R',V((-.05,-.2,-1)).lerp(V((.10,.05,1)),k),V((.3,-1,0)).lerp(V((.10,.99,0)),k)); baba.curl('R',{2:(-6*k,-14*k,-8*k),3:(70*k,85*k,45*k),4:(74*k,88*k,45*k),5:(76*k,88*k,45*k),1:(20*k,35*k,35*k)})
+                baba.up(); baba.arm('R',w,(-.7,.1,-1)); baba.hand('R',V((-.05,-.2,-1)).lerp(V((.0,.08,1)),k),V((.3,-1,0)).lerp(V((.10,.99,0)),k)); baba.curl('R',{2:(-6*k,-14*k,-8*k),3:(66*k,76*k,32*k),4:(66*k,78*k,32*k),5:(66*k,78*k,32*k)}); baba.thumb('R',k); baba.curl('R',{1:(0,12*k,30*k)})
                 w+=(lip+V((0,-.010,-.012))-baba.W(baba.P['finger2-3.R'].tail))*ss(.6,1,k)
             scene.miss=baba.miss; scene.flex=baba.flex
             baba.face(brow=.55,browO=.75,browD=.25*k,wide=1.1,pucker=.75*k,press=.2,frown=.1)
     # сльоза по щоці діда
-    tear.hide_render=not(14.6<t<17.6 or 21.6<=t<24.3)
+    tear.hide_render=not(14.6<t<17.6 or 21.6<=t<23.4)
     if not tear.hide_render:
-        e=did.P['eye.R']; tt=(t-14.6) if t<17.6 else (t-21.0); z=.016+.018*tt**1.2; hm=did.P['head'].matrix; c=e.head; org=did.W(c+V((-.006,-.30,-z))); dg=bpy.context.evaluated_depsgraph_get(); eb=did.body.evaluated_get(dg); im=eb.matrix_world.inverted(); ok,p,nn,_=eb.ray_cast(im@org,(im.to_3x3()@did.r.matrix_world.to_3x3()@V((0,1,0))).normalized())
-        if ok: tear.location=eb.matrix_world@p; tear.scale=[min(1,tt*2)*.9]*3
+        e=did.P['eye.R']; tt=(t-14.6) if t<17.6 else (t-20.6); z=.016+.018*tt**1.2; hm=did.P['head'].matrix; c=e.head; org=did.W(c+V((-.006,-.30,-z))); dg=bpy.context.evaluated_depsgraph_get(); eb=did.body.evaluated_get(dg); im=eb.matrix_world.inverted(); ok,p,nn,_=eb.ray_cast(im@org,(im.to_3x3()@did.r.matrix_world.to_3x3()@V((0,1,0))).normalized())
+        if ok: tear.location=eb.matrix_world@p; tear.scale=[min(1,tt*2)*1.5]*3
     # --- камери
     nearvis=True; H=did.W(did.P['head'].head)
     E=V((0,-.10,1.62))
     if s=='wide': shot((lerp(-1.25,-1.05,u/2.3),-.30,1.62),(.12,-.28,1.30),30,(0,-.1,1.6),2.8)
-    elif s=='tag': shot((.05,lerp(-.22,-.25,u/1.3),1.52),(.03,yf,1.50),42,tag('g'),5.6)
-    elif s=='face': shot((.36,-1.08,1.50),(0,-.05,1.575),58,(.02,-.14,1.62),2.4); nearvis=False
-    elif s=='ecu': shot((lerp(.20,.15,u/5),lerp(-.90,-.76,u/5),1.57),(-.005,-.13,1.575),56,(.0,-.14,1.62),2.4); nearvis=False
-    elif s=='grab': shot((1.05,-.36,1.60),(-.02,-.33,1.47),30,(.03,-.25,1.55),4.5)
-    elif s=='ecu2': shot((-.17,-.78,1.57),(.005,-.13,1.575),56,(0,-.14,1.62),2.4); nearvis=False
+    elif s=='tag': shot((.05,lerp(-.22,-.25,u/1.3),1.52),(.012,yf,1.50),42,tag('g'),5.6)
+    elif s=='face': shot((.36,-1.08,1.50),(0,-.05,1.575),58,did.eyept(),2.4); nearvis=False
+    elif s=='ecu': shot((lerp(.36,.31,u/5),lerp(-.90,-.76,u/5),1.57),(-.005,-.13,1.575),56,did.eyept(),2.4); nearvis=False
+    elif s=='grab': shot((1.05,-.36,1.60),(-.02,-.33,1.47),30,did.eyept(),4.5)
+    elif s=='ecu2': shot((-.17,-.78,1.57),(.005,-.13,1.575),56,did.eyept(),2.4); nearvis=False
     elif s in('row','row2','row3'):
-        k=ss(24.5,28.4,t); x=lerp(-.62,-1.05,k); shot((x,-.50,1.64),(lerp(.05,1.25,k),lerp(-.05,-.17,k),1.47),lerp(40,36,k),(lerp(0,1.1,ss(25.2,27,t)),-.12,1.55),lerp(2.4,6,k))
-    elif s=='fd': shot((.30,-.98,1.56),(-.005,-.13,1.575),lerp(52,60,ss(0,.7,u)),(0,-.14,1.62),2.4); nearvis=False
-    elif s=='fb': e=eyeH['baba']; shot((1.02,-.96,e.z-.04),(1.25,-.12,e.z-.055),lerp(52,60,ss(0,.7,u)),(1.25,-.12,e.z),2.4); nearvis=False
-    elif s=='fs': e=eyeH['santa']; shot((2.72,-.98,e.z-.06),(2.5,-.10,e.z-.045),lerp(48,56,ss(0,.7,u)),(2.5,-.10,e.z),2.4); nearvis=False
-    elif s=='baba': shot((1.62,-.98,1.36),(1.25,-.05,1.37),52,(1.25,-.12,1.42),2.8); nearvis=False
-    elif s=='tags2': shot((lerp(.02,.06,u),-.24,1.52),(lerp(.035,.045,u),yf,1.50),40,tag('g'),5.6)
-    elif s=='sign': shot((.03,lerp(.28,.18,u/1.6),1.72),(.02,yf,1.735),44,(.02,yf,1.80),5.6)
-    elif s=='end': shot((.30,-1.02,1.54),(0,-.05,1.595),58,(.02,-.14,1.62),2.4); nearvis=False
+        k=ss(23.7,27.0,t); x=lerp(-.62,-1.05,k); shot((x,-.50,1.64),(lerp(.05,1.25,k),lerp(-.05,-.17,k),1.47),lerp(40,36,k),(lerp(0,1.1,ss(24.3,26,t)),-.12,1.55),lerp(2.4,6,k))
+    elif s=='fd': shot((.30,-.98,1.56),(-.005,-.13,1.575),lerp(52,60,ss(0,.7,u)),did.eyept(),2.4); nearvis=False
+    elif s=='fb': e=eyeH['baba']; shot((.86,-.90,e.z+.0),(1.25,-.12,e.z-.055),lerp(52,60,ss(0,.7,u)),baba.eyept(),2.4); nearvis=False
+    elif s=='fs': e=eyeH['santa']; shot((2.72,-.98,e.z-.06),(2.5,-.10,e.z-.045),lerp(48,56,ss(0,.7,u)),san.eyept(),2.4); nearvis=False
+    elif s=='baba': shot((1.62,-.98,1.36),(1.25,-.05,1.37),52,baba.eyept(),2.8); nearvis=False
+    elif s=='tagya': shot((1.30,lerp(-.20,-.23,u),1.53),(1.245,yf,1.505),38,tag('ya'),5.6)
+    elif s=='tags2': shot((lerp(.02,.06,u),-.24,1.52),(.016,yf,1.50),40,tag('g'),5.6)
+    elif s=='sign': shot((.03,lerp(.40,.35,u/1.7),1.70),(.02,yf,1.715),44,(.02,yf,1.80),5.6)
+    elif s=='end': shot((.30,-1.02,1.54),(0,-.05,1.595),58,did.eyept(),2.4); nearvis=False
     # знімаємо крізь ближню полицю: ховаємо її від камери, світло й відбиття лишаються
     for o in near+[heroPack,sign]+list(tagO.values()): o.visible_camera=nearvis or (o is heroPack and t>=19.85)
     if s=='sign': did.r.hide_render=False
-    ppl=s not in('tag','tags2','sign')
+    ppl=s not in('tag','tags2','tagya','sign')
     for h in ALL:
         for o in h.meshes: o.visible_camera=ppl
     key.location=(cam.location.x-.9,-.95,2.45) if s in('face','ecu','ecu2','end','fd','fb','fs','baba') else (-.9,-.95,2.45)
@@ -268,6 +270,13 @@ ARMR=[b.name for b in baba.P if b.name.endswith('.R') and any(b.name.startswith(
 scene.pk=None; scene.miss=scene.flex=0; scene.off=Matrix()
 # зачеплення пачки: запам'ятати її положення відносно кисті в мить хвату
 scene(19.84); scene.off=(did.r.matrix_world@did.P['wrist.R'].matrix).inverted()@Matrix.Translation(PK)
+def lids(fn,t,s):   # повіки змикаються «з очей» героя
+    if s!='tag': return
+    a=max([max(0,1-max(0,abs(t-c)-.045)/.12) for c in LID]+[0])
+    if a<=0: return
+    from PIL import Image,ImageDraw,ImageFilter
+    im=Image.open(fn).convert('RGB'); w,h=im.size; m=Image.new('L',(w,h),255); d=ImageDraw.Draw(m); g=(1-a)*h*.62; o=w*.55; d.ellipse((-o,h/2-g,w+o,h/2+g),fill=0) if g>2 else None; m=m.filter(ImageFilter.GaussianBlur(w*.03)) if g>2 else m
+    im.paste((10,5,4),(0,0),m); im.save(fn)
 if __name__=='__main__':
     sc.render.engine='CYCLES'; c=sc.cycles; c.device='CPU'; c.samples=smp; c.use_denoising=True; c.max_bounces=5; c.diffuse_bounces=2; c.glossy_bounces=2; c.transmission_bounces=4; c.use_adaptive_sampling=True; c.adaptive_threshold=.05; c.caustics_reflective=False; c.caustics_refractive=True; c.sample_clamp_indirect=4
     sc.render.use_persistent_data=True; sc.render.resolution_x,sc.render.resolution_y=W,HH; v=sc.view_settings; v.view_transform='AgX'; v.look='AgX - Medium High Contrast'; v.exposure=float(os.environ.get('EXP',.3))
@@ -275,4 +284,4 @@ if __name__=='__main__':
     for t in ts:
         fn=out+'%04d.png'%round(t*24)
         if os.path.exists(fn): continue
-        q=time.time(); s=scene(t); sc.render.filepath=fn; bpy.ops.render.render(write_still=True); print('RENDER',round(t,2),s,round(time.time()-q,1),'miss',round(scene.miss,3),'flex',round(scene.flex),flush=True)
+        q=time.time(); s=scene(t); sc.render.filepath=fn; bpy.ops.render.render(write_still=True); lids(fn,t,s); print('RENDER',round(t,2),s,round(time.time()-q,1),'miss',round(scene.miss,3),'flex',round(scene.flex),flush=True)

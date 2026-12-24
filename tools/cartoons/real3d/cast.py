@@ -40,7 +40,7 @@ def build(nm):
     H.set_character_skin(D+'skins/%s/%s.mhmat'%(s['skin'],s['skin']),b,skin_type='ENHANCED_SSS')
     A={}
     def add(p,t,mt='MAKESKIN'): A[p.split('/')[-1]]=o=H.add_mhclo_asset(glob.glob(D+p+'/*.mhclo')[0],b,asset_type=t,subdiv_levels=1,material_type=mt); o.name=nm+'.'+p.split('/')[-1]; return o
-    e=add('eyes/high-poly','Eyes','PROCEDURAL_EYES'); br=add('eyebrows/'+s['brow'],'Eyebrows'); add('eyelashes/eyelashes01','Eyelashes'); add('teeth/teeth_base','Teeth'); ha=add('hair/'+s['hair'],'Hair')
+    e=add('eyes/high-poly','Eyes','PROCEDURAL_EYES'); br=add('eyebrows/'+s['brow'],'Eyebrows'); add('eyelashes/eyelashes01','Eyelashes'); te=add('teeth/teeth_base','Teeth'); add(glob.glob(D+'tongue/*')[0][len(D):],'Tongue'); ha=add('hair/'+s['hair'],'Hair')
     for w in s['wear']: add('clothes/'+w,'Clothes')
     g=[m for m in b.data.materials][0].node_tree.nodes
     g=[n for n in g if n.bl_idname=='ShaderNodeGroup'][0].inputs
@@ -48,6 +48,11 @@ def build(nm):
         for m in b.data.materials:
             for n in m.node_tree.nodes:
                 if n.bl_idname=='ShaderNodeGroup' and k in n.inputs: n.inputs[k].default_value=v
+    for m in te.data.materials:
+        for q in list(m.node_tree.nodes):
+            if q.bl_idname=='ShaderNodeBsdfPrincipled':
+                l=q.inputs['Base Color'].links
+                if l: m.node_tree.links.new(l[0].from_socket,q.inputs['Emission Color']); q.inputs['Emission Strength'].default_value=.16
     y=e.data.materials[0].node_tree.nodes['EnhancedEye'].inputs; a,c=s['iris']
     y['IrisMajorColor'].default_value=a+(1,); y['IrisMinorColor'].default_value=c+(1,); y['IrisSection4Color'].default_value=(.02,.025,.03,1); y['EyeWhiteColor'].default_value=(.80,.74,.70,1); y['PupilSize'].default_value=.36
     if s['grey']:

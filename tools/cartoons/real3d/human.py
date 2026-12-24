@@ -37,16 +37,20 @@ class Human:
         for fi,dg in d.items():
             f,u,N=s.frame(sd); ax=f.cross(N)
             for j,g in enumerate(dg): s.rot('finger%d-%d.%s'%(fi,j+1,sd),ax,g)
-    def hang(s):               # руки вздовж тіла
+    def thumb(s,sd,k,a=.75,b=.55):   # великий палець притиснути до долоні
+        f,u,N=s.frame(sd); p=s.P['finger1-1.'+sd]; d=(s.P['finger1-3.'+sd].tail-p.head).normalized(); t=(f*a+N*b+u*.12).normalized(); q=d.rotation_difference(t); s.rq('finger1-1.'+sd,Matrix.Rotation(q.angle*k,3,q.axis))
+    def eyept(s): return s.W((s.P['eye.L'].tail+s.P['eye.R'].tail)/2)
+    def hang(s,out=.17):               # руки вздовж тіла
         for sd,q in(('L',1),('R',-1)):
-            sh=s.P['upperarm01.'+sd].head.copy(); w=s.W(sh+V((.10*q,-.06,-.50))); s.arm(sd,w,(q*.6,.8,0)); s.hand(sd,(-.08*q,-.12,-1),(-.25*q,-1,0)); s.curl(sd,{2:(10,12,8),3:(14,14,8),4:(17,16,9),5:(20,17,9)})
+            sh=s.P['upperarm01.'+sd].head.copy(); w=s.W(sh+V((out*q,-.05,-.49))); s.arm(sd,w,(q*.6,.8,0)); s.hand(sd,(-.08*q,-.12,-1),(-.25*q,-1,0)); s.curl(sd,{2:(10,12,8),3:(14,14,8),4:(17,16,9),5:(20,17,9)})
+            for fi,g in((2,5),(4,-6),(5,-13)): s.rot('finger%d-1.%s'%(fi,sd),s.frame(sd)[2],g*(1 if sd=='R' else -1))
     def look(s,pt,head=.55,lim=30):   # повернути голову частково, решту — очима
         c=(s.P['eye.L'].head+s.P['eye.R'].head)/2; d=(s.L(pt)-c); yaw=math.degrees(math.atan2(d.x,-d.y)); pit=math.degrees(math.atan2(-d.z,math.hypot(d.x,d.y)))
         # d.x>0 => поворот довкола Z додатний (обличчя дивиться в -Y)
         s.rot('neck02','Z',yaw*head*.4); s.rot('head','Z',yaw*head*.6); s.rot('neck02','X',pit*head*.4); s.rot('head','X',pit*head*.6)
         s.eyes(pt,lim)
     def eyes(s,pt,lim=30):
-        p=s.L(pt); s.eye=[]
+        c=(s.P['eye.L'].head+s.P['eye.R'].head)/2; p=c+(s.L(pt)-c)*2.6; s.eye=[]   # без косоокості
         for e in('eye.L','eye.R'):
             b=s.P[e]; q=(b.tail-b.head).rotation_difference(p-b.head); a=math.degrees(q.angle); s.eye.append(a); s.rq(e,Matrix.Rotation(math.radians(min(a,lim)),3,q.axis) if a>.01 else Matrix.Identity(3))
     def face(s,**k):
