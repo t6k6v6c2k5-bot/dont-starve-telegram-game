@@ -150,7 +150,8 @@ def scene(t):
             steam(c1.location+V((0,0,.06)),t,0,4,1-si2); steam(c2.location+V((0,0,.06)),t+.4,4,4,1-sip)
             a=ss(16.5,16.75,t)
             if s=='tea':
-                hh=.55-.4*sip; hlk=c2.location.lerp(SE,ss(16.0,16.25,t)*0+ss(14.2,14.4,t)*(1-ss(14.6,14.8,t))).lerp(V((0,-.5,2.1)),a); sulk=HE.lerp(V((0,-.5,2.1)),a); D.update(brow=.15+.6*a,smile=.75*(1-a)*(1-sip),cheek=.5*(1-a),frown=0,press=.1,squint=.35*a); G.update(smile=.7*(1-.7*a),cheek=.5,brow=.2,squint=.4*a,frown=0,press=.05)
+                hh=sh=lerp(.55,.8,a); hh-=.4*sip; bh=max(bh,ss(14.75,14.95,t)*(1-ss(16.0,16.2,t)))
+                hlk=c2.location.lerp(SE,ss(16.0,16.25,t)*0+ss(14.2,14.4,t)*(1-ss(14.6,14.8,t))).lerp(V((0,-1.0,1.92)),a); sulk=HE.lerp(V((0,-1.0,1.92)),a); D.update(brow=.15+.6*a,smile=.75*(1-a)*(1-sip),cheek=.5*(1-a),frown=0,press=.1,squint=.35*a); G.update(smile=.7*(1-.7*a),cheek=.5,brow=.2,squint=.4*a,frown=0,press=.05)
             else:
                 o_=V((1.1,-2.8,1.45)); g=ss(19.6,19.95,t); hlk=o_.lerp(SE,g); sulk=o_.lerp(HE,g); b=ss(19.8,20.05,t)*(1-ss(21.3,21.7,t)); hlk=hlk.lerp(V((X,-.42,1.2)),b); D.update(brow=.35*(1-g),smile=.55*g,cheek=.4*g,frown=0,press=.15); G.update(smile=.6*g,cheek=.45*g,brow=.15,frown=0,press=.1+.2*si2)
                 if b>0: hl.arm('L',hl.rest_l,(.5,.7,-.5)); tp=V((X-.0335+.004*pulse(t,20.55,.16)-.022*(1-pulse(t,20.55,.16)),-.42,1.36)); hlk=o_.lerp(SE,g).lerp(tp,b); poke(tp,b)

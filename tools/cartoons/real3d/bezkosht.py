@@ -253,7 +253,7 @@ def scene(t):
     for o in MY: o.hide_render=t<14.4
     SN[0].hide_render=s!='in'
     if s=='in': b_=(t*.55)%1; steam(DE_+V((0,.12,-.10)),t*1.3,6,3,1.3*max(0,math.sin(t*4.2)),.01)
-    did.look(lk,hh); D['blink']=bd; did.face(**D); bab.look(bl_,bh); G['blink']=bb; bab.face(**G); san.look(sl_,sh); N_['blink']=bs; san.face(**N_); kas.look(kl,kh); K['blink']=bk; kas.face(**K)
+    did.look(lk,hh); D['blink']=max(bd,ss(.25,.6,sp_) if END else 0); did.face(**D); bab.look(bl_,bh); G['blink']=bb; bab.face(**G); san.look(sl_,sh); N_['blink']=max(bs,ss(.25,.6,sip)); san.face(**N_); kas.look(kl,kh); K['blink']=bk; kas.face(**K)
     POM().hide_render=s in('val','sign')
     # --- камери
     if s=='in': shot((.16,lerp(1.02,.95,k),1.76),(-.02,-.7,1.42),32,did.eyept(),2.8)
