@@ -1,4 +1,4 @@
-# «Ціна на гречку»: python grechka/mix.py <тека з mp3 Kevin MacLeod>. Музика: Sneaky Snitch, Hidden Agenda, Funeral March for Brass (CC BY 4.0)
+# «Ціна на гречку»: python grechka/mix.py <тека з mp3 Kevin MacLeod>. Музика: Sneaky Snitch, Hidden Agenda, Fluffing a Duck (CC BY 4.0)
 import sys,os;H=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,H+'/../../work')
 from synth import *
 D=sys.argv[1];M=Mix(41.,77)
