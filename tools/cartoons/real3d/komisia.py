@@ -65,22 +65,24 @@ tubm=mat('tubm',(.05,.10,.20),.35); PV=obj(quad('pv',.21,.297,mat('pvm',im='obh3
 # світло
 for x in(-.9,.9): area((x,-.5,2.66),(x,-.3,0),.9,.35,36,(1,.98,.94),True)
 area((-1.6,-2.6,2.1),(-.3,0,1.3),.9,.8,26,(1,.96,.90)); area((1.7,-1.9,1.9),(.5,.4,1.1),.7,.7,16,(.88,.94,1)); area((-2.1,.3,2.0),(SX,SY,1.4),.5,.6,9,(1,.94,.86)); Z.BG[0].default_value=(.8,.9,1,1); Z.BG[1].default_value=.06
+PEN=obj(lathe('pen',[(0,0),(.0012,.004),(.0040,.018),(.0044,.12),(.0036,.138),(0,.139)],[mat('penm',(.03,.10,.45),.3)],K=16)); _b=obj(box('stb',.078,.030,.016,STP.data.materials[0])); _b.parent=STP
 SHOTS=[(0,'a'),(2.7,'s0'),(3.9,'nod'),(5.5,'b'),(8.0,'s1'),(9.0,'c'),(11.6,'s2'),(12.6,'read'),(15.3,'turn'),(17.2,'skull'),(18.8,'two')]
 def hammer(z,dok,p):   # рука лікаря зі штампом
     up=grip(dok,'R',V((p[0],p[1],z+.060)),(.55,-.80,-.05),(0,-.02,1),.012,(.6,.4,-.7),48,None,(1,.6,.7,.0)); STP.location=V((p[0],p[1],z)); STP.hide_render=False
 def scene(t):
     s,u,k,i=seg(SHOTS,t,DUR); Z.miss=Z.flex=0; dn=0 if t<5.5 else 1 if t<9 else 2; dok=D3[dn]
     left=t>=12.6; fall=max(0,t-6.75) if s=='b' else 0
-    pos=(-.26,.10,72) if not left else (-.42,-.05,10); 
+    pos=(-.26 if s!='c' else -.21,.10,72) if not left else (-.42,-.05,10); 
     if s in('two','turn','skull'): pos=(-.55,.18,14)
+    yw_=14-22*(ss(15.9,16.5,t) if s=='turn' else 1-ss(20.25,20.65,t) if s=='two' else 0); pos=(pos[0],pos[1],yw_) if s in('two','turn') else pos
     if s=='nod': pos=(-.60,.28,-124)
     sg_=1 if t<2.7 else 0
-    hl.r.location=(pos[0],pos[1],-1.9*min(1,(fall/.42)**2) if s=='b' else 0); hl.r.rotation_euler=(math.radians(0),math.radians(-20*min(1,fall/.4)) if s=='b' else 0,math.radians(pos[2])); bpy.context.view_layer.update()
+    hl.r.location=(pos[0],pos[1],0); hl.r.rotation_euler=(math.radians(-88*min(1,(fall/.55)**2)) if s=='b' else 0,0,math.radians(pos[2])); bpy.context.view_layer.update()
     for h in [hl,dok]: h.reset()
     sw=math.sin(t*2.1); hl.rot('spine03','X',7+.6*sw); hl.rot('spine03','Y',1.2*math.sin(t*1.3)); dok.rot('spine03','X',10+.3*math.sin(t*1.5))
     # милиці й руки
     for (e,rs_),q,g in((CR[0],'R',-1),(CR[1],'L',1)):
-        sh=hl.P['upperarm01.'+q].head; top=V((sh.x*1.02,sh.y+.005,sh.z-.155)); bot=V((sh.x*1.35+g*.05,sh.y-.20,-hl.r.location.z*0+.0)); d=(top-bot); H_=1.215; dirn=d.normalized(); bot=top-dirn*H_; m_=Matrix.Translation(bot)@V((0,0,1)).rotation_difference(dirn).to_matrix().to_4x4(); e.matrix_world=hl.r.matrix_world@m_; hc=hl.r.matrix_world@(m_@V((0,0,.80)))
+        sh=hl.P['upperarm01.'+q].head; top=V((sh.x*1.02,sh.y+.005,sh.z-.155)); bot=V((sh.x*1.35+g*.12,sh.y-.23,.0)); d=(top-bot); H_=d.length; dirn=d.normalized(); bot=top-dirn*H_; m_=Matrix.Translation(bot)@V((0,0,1)).rotation_difference(dirn).to_matrix().to_4x4()@Matrix.Diagonal((1,1,H_/1.215,1)); e.matrix_world=hl.r.matrix_world@m_; hc=hl.r.matrix_world@(m_@V((0,0,.80)))
         free=(s in('two',) and False)
         if not free: grip(hl,q,hc,V((-g*.10,-.12,-1)),V((-g*.05,-1,.05)),.013,(.55,.75,-.2),40)
     hl.rot('head','X',0)
@@ -89,16 +91,23 @@ def scene(t):
         for o in d_.meshes: o.hide_render=d_ is not dok or s in('read','list','turn','skull')
     for j,o in enumerate(SG): o.hide_render=j!=dn or left
     for o in OB: o.location.y=9
-    STP.hide_render=True; STB.hide_render=SDK.hide_render=True
+    PEN.hide_render=True; STP.hide_render=True; STB.hide_render=SDK.hide_render=True
     dk=V((.62,.05,TZ)); DD=dict(down=.3,press=.25,frown=.25,brow=.0,browD=.15); dl=V((.60,-.02,TZ)); n_st=dn
     if s in('a','b','c','nod'):
         w=V((.70,.10,TZ+.045))+V((.014*math.sin(t*11),.006*math.sin(t*17),0)); hit_={'a':2.45,'b':7.72,'c':11.35}.get(s)
         dok.arm('L',V((.98,.12,TZ+.035)),(.8,.4,-.5)); dok.hand('L',(-.55,-.80,-.12),(-.6,.3,.35),45); dok.curl('L',{2:(10,14,8),3:(12,16,8),4:(14,18,9),5:(16,20,10)})
         if hit_ and t>hit_-.45: z=lerp(TZ+.22,TZ+.003,min(1,max(0,(t-hit_+.10)/.10))**2) if t<hit_+.05 else TZ+.003; hammer(z,dok,(.60,.02))
-        else: p_=w; u_=grip(dok,'R',p_+V((0,0,.035)),(-.35,-.90,-.10),(.25,-.15,.95),.005,(.6,.4,-.7),45,None,(1,.75,.45,.0)); 
+        else:
+            p_=w; pu=V((.25,-.15,.95)).normalized(); PEN.hide_render=s=='nod'; PEN.location=V((p_.x,p_.y,TZ+.003)); PEN.rotation_mode='QUATERNION'; PEN.rotation_quaternion=V((0,0,1)).rotation_difference(pu)
+            if not(s=='c' and 9.3<t<11.0): u_=grip(dok,'R',PEN.location+pu*.045,(-.35,-.90,-.10),(.25,-.15,.95),.005,(.6,.4,-.7),45,None,(1,.75,.45,.0)); 
         OB[dn].location=(.62,.06,TZ+.002)
     if s=='c':    # терапевт «слухає» милицю, не підводячи очей
-        a=ss(9.3,9.8,t)*(1-ss(10.75,11.0,t)); cp=CR[1][0].matrix_world@V((0,-.02,.98)); hp=V((.98,.12,TZ+.05)).lerp(cp+V((.035,.0,0)),a); dok.arm('L',hp+V((.10,.05,-.02)),(.7,.3,-.7)); dok.hand('L',V((-1,-.25,.05)),V((0,-.1,1)),50); dok.curl('L',{2:(10,14,10),3:(14,18,12),4:(24,28,16),5:(30,34,18)}); dok.thumb('L',.9,.8,.45,0)
+        a=ss(9.3,9.8,t)*(1-ss(10.75,11.0,t)); cp=CR[1][0].matrix_world@V((0,0,.76)); dok.rot('spine05','Y',-14*a); dok.rot('spine03','Y',-10*a); hp=V((.60,.10,TZ+.06)).lerp(cp+V((.026,0,0)),a)
+        PEN.hide_render=PEN.hide_render or a>.02; w_=hp+V((.10,.05,.02)); q0={x.name:x.matrix_basis.copy() for x in dok.P}
+        for _ in range(3 if a>.02 else 0):
+          for x in dok.P: x.matrix_basis=q0[x.name]
+          dok.up(); dok.arm('R',w_,(-.5,.6,-.6)); dok.hand('R',V((-1,-.30,-.05)),V((0,-.1,1)),50); dok.curl('R',{2:(10,14,10),3:(14,18,12),4:(24,28,16),5:(30,34,18)}); dok.thumb('R',.9,.8,.45,0); tp_=dok.W((dok.P['finger2-3.R'].tail+dok.P['finger1-3.R'].tail)/2); w_=w_+(hp-tp_)
+        if a>.02: hp=dok.W((dok.P['finger2-3.R'].tail+dok.P['finger1-3.R'].tail)/2).lerp(cp+V((.026,0,0)),.0); pass
         SDK.hide_render=STB.hide_render=False; SDK.location=hp+V((-.012,0,0)); SDK.rotation_euler=(0,math.pi/2,0)
         nk=dok.W(dok.P['neck02'].head); A_=hp+V((.012,0,0)); P_=[A_,A_+V((.06,.02,-.05)),nk+V((-.05,-.20,-.34)),nk+V((-.055,-.14,-.12)),nk+V((-.06,-.04,.0))]; Q_=[]
         for i_ in range(len(P_)-1):
@@ -118,7 +127,7 @@ def scene(t):
     if s=='c': q=ss(9.9,10.2,t); lk=V((.70,.55,1.25)).lerp(CR[1][0].matrix_world@V((0,0,.98)),q); F.update(brow=1.0,browO=.5*q,frown=.5,jaw=.08*q)
     lh=V((-.42,-.60,1.10))
     if s=='read': q=ss(13.7,14.0,t); lk=lh.lerp(V((.4,-2.4,1.62)),q); F.update(brow=.9,frown=.7*q,puff=.8*pulse(t,14.6,.3),shrug=.5*q)
-    if s=='turn': q=ss(15.7,16.4,t); lk=V((.4,-2.4,1.62)).lerp(SK,q); hh=.5+.12*q; F.update(brow=.7+.6*q,wide=1.2*ss(16.45,16.6,t),jaw=.22*ss(16.45,16.6,t))
+    if s=='turn': q=ss(15.95,16.5,t); lk=V((.4,-2.4,1.62)).lerp(SK,q); hh=.5+.12*q; F.update(brow=.7+.6*q,wide=1.2*ss(16.45,16.6,t),jaw=.22*ss(16.45,16.6,t))
     if s=='two':
         lk=SK.lerp(V((.3,-2.3,1.55)),ss(20.3,20.6,t)); hh=.62-.2*ss(20.3,20.6,t); w_=ss(21.12,21.2,t); F.update(brow=1.1,wide=.8*(1-w_),jaw=.16*ss(19.7,19.8,t)*(1-ss(20.3,20.6,t)),frown=.9*w_,shrug=.6*w_,press=.3*w_); bl=max(bl,pulse(t,21.22,.16)*1.2,pulse(t,22.2,.12))
     hl.look(lk,hh); F['blink']=bl; hl.face(**F)
@@ -138,8 +147,9 @@ def scene(t):
         for o in dk_.meshes: o.hide_render=False
     else:
         STP.rotation_mode='XYZ'; STP.rotation_euler=(0,0,0); D3[1].r.location=(.71,.62,DZ[1]); D3[1].r.rotation_euler=(0,0,0)
-    bpy.context.view_layer.update(); mo=hl.W((hl.P['oris05'].head+hl.P['oris01'].head)/2); R3_=hl.r.matrix_world.to_3x3()@hl.P['head'].matrix.to_3x3()@hl.P['head'].bone.matrix_local.to_3x3().inverted(); fd=R3_@V((0,-1,0)); fd.z=0; fd.normalize(); ff=max(0,t-16.5); PV.hide_render=not(s in('read','turn') or s=='two' and False)
+    bpy.context.view_layer.update(); mo=hl.W((hl.P['oris05'].head+hl.P['oris01'].head)/2); R3_=hl.r.matrix_world.to_3x3()@hl.P['head'].matrix.to_3x3()@hl.P['head'].bone.matrix_local.to_3x3().inverted(); fd=R3_@V((0,-1,0)); fd.z=0; fd.normalize(); ff=max(0,t-15.45); PV.hide_render=not(s in('read','turn') or s=='two' and False)
     PV.location=mo+fd*.020+V((.05*ff,0,-.142-3.2*ff*ff)); PV.rotation_euler=(math.radians(4+3*math.sin(t*2.3)+60*ff),0,math.atan2(fd.x,-fd.y)+math.pi)
+    _b.hide_render=STP.hide_render
     # камери
     if s in('a','b','c'): shot((lerp(.02,.05,k),lerp(-2.95,-2.80,k),1.42),(.12,.1,1.06),30,(0,.2,1.2),4.5)
     elif s in('s0','s1','s2'): shot((.60,-.42,1.34),(.61,.045,TZ),40,(.6,.03,TZ),6)
@@ -148,7 +158,7 @@ def scene(t):
     elif s=='turn': shot((.18,-.86,1.60),HE+V((-.02,0,-.03)),lerp(46,50,k),hl.eyept(),2.6)
     elif s=='skull': f3=root.matrix_world.to_3x3()@V((.10,-1,0)); c=skh.matrix_world@V((0,-.04,.085)); shot(c+f3*lerp(.95,.60,ss(0,.8,k))+V((0,0,.02)),c,48,c+f3*.05,3.2)
     else: shot((.06,-1.62,1.56),(-.80,.42,1.40),lerp(41,43,k),(-.6,.15,1.6),4)
-    for o in hl.meshes+[BND,cast,ft]+CR[0][1]+CR[1][1]: o.hide_render=s in('s0','s1','s2','skull') or (s=='b' and fall>.6)
+    for o in hl.meshes+[BND,cast,ft]+CR[0][1]+CR[1][1]: o.hide_render=s in('s0','s1','s2','skull')
     if HDC and s!='two': HDC.hide_render=True
 lb_,fb_=hl.P['lowerleg01.L'],hl.P['foot.L']; hl.reset(); CM=lb_.bone.matrix_local@lb_.matrix.inverted()@gm; FM=fb_.bone.matrix_local@fb_.matrix.inverted()@fm_; DZ=[h.r.location.z for h in D3]
 if __name__=='__main__': run(scene,SHOTS,DUR)

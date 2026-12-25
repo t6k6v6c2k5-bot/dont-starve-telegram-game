@@ -101,7 +101,7 @@ def scene(t):
     s,u,k,i=seg(SHOTS,t,DUR); Z.miss=Z.flex=0; ins=ss(14.5,17.4,t) if t<18 else 1
     place(myk,-.40,.10,8); place(pol,-.22,-.98 if s!='beard' else -.70,172)
     # ельф: задкує до мішка, залазить і тоне в ньому
-    st1=ss(14.45,15.1,t); up_=ss(15.1,15.5,t)*(1-ss(15.6,17.2,t)); dwn=ss(15.6,17.2,t); ez=.10*up_-1.52*dwn if t>=14.2 else 0
+    st1=ss(14.62,14.98,t); hop=max(0,1-((t-14.80)/.33)**2) if 14.47<t<15.13 else 0; dwn=ss(15.7,17.2,t); ez=1.12*hop**.6-1.52*dwn if t>=14.2 else 0
     if t>=18: ez=-1.60
     place(elf,lerp(.42,SKP[0],st1) if t>=14.2 else .42,lerp(.18,SKP[1],st1) if t>=14.2 else .18,-8,ez); elf.r.scale=(1-.30*dwn,1-.25*dwn,1) if t>=14.2 else (1,1,1); bpy.context.view_layer.update()
     for h in ALL: h.reset()
@@ -142,7 +142,7 @@ def scene(t):
         if s=='myk': b=ss(13.0,13.25,t); c=ss(13.65,13.9,t); ml=PE.lerp(EE,b).lerp(V((-1.6,-1.2,2.5)),c); F.update(brow=.7,pucker=1.0*c,funnel=.5*c,smile=0,press=0); mh=.55
     if s in('sack',):
         el=PE; E.update(smile=.7*(1-dwn),stretch=.7,brow=1.2,wide=.8,press=0); ml=EE.lerp(V((-1.6,-1.2,2.4)),ss(15.4,15.8,t)); F.update(brow=.8,pucker=.9*ss(15.6,15.9,t),funnel=.4*ss(15.6,15.9,t)); pl=EE if t<16.8 else V((SKP[0],SKP[1],1.0)); ph=.6
-        a_=ss(15.0,15.4,t)*(1-ss(16.8,17.1,t))
+        elf_tuck=hop; [(elf.rot('upperleg01.'+q,'X',-70*hop),elf.rot('lowerleg01.'+q,'X',95*hop)) for q in 'LR']; a_=ss(15.15,15.4,t)*(1-ss(15.55,15.75,t))
         for q,g in(('R',-1),('L',1)): r_=V((SKP[0]-g*.0+g*-.0,0,0)); w=V((SKP[0]+g*.30,SKP[1]-.12,1.02)); elf.arm(q,elf.W(elf.P['wrist.'+q].head).lerp(w,a_*(1-dwn*.6)),(g*.8,.3,-.2)); Z.miss=0
     if s in('pol2','end'):
         pl=V((SKP[0],SKP[1],1.0)); ph=.6; P.update(browD=.5,squint=.35,frown=.4); ml=V((-1.6,-1.2,2.4)); F.update(brow=.8,pucker=.9,funnel=.4)
@@ -152,7 +152,7 @@ def scene(t):
     elif s=='sack': cl=ss(17.25,17.6,t); put_sack(SKP,lerp(1.02,1.10,cl),cl,.4*ss(15.6,15.9,t)*(1-ss(17.6,17.9,t)),t)
     else: put_sack(SKP,1.10,1-.5*(ss(20.3,20.5,t) if s=='end' else 0),(.9*(math.sin(t*2.6)>.2) if t<20.2 else .3),t)
     if s=='end' and t>20.3:      # рука з мандаринкою з мішка
-        a=ss(20.4,20.85,t); elf.r.scale=(.80,.80,1); place(elf,SKP[0]+.08,SKP[1]+.02,-8,-.60); elf.reset(); elf.arm('L',elf.W(V((.02,-.16,1.05))),(.3,.6,-1)); c=V((SKP[0]-.03,SKP[1]-.06,lerp(.95,1.40,a))); elf.arm('R',c+V((-.02,.05,-.09)),(.3,.6,-1)); elf.hand('R',Ri(elf,(-.05,-.25,1)),Ri(elf,(-1,0,0)),50); elf.curl('R',{2:(26,34,20),3:(28,36,20),4:(30,38,22),5:(32,38,22)}); elf.thumb('R',1,.75,.55,.1); f_,u_,N_=elf.frame('R'); a0=(elf.P['finger3-1.R'].head+elf.P['finger4-1.R'].head)/2+f_*.026+N_*.040; mand.location=elf.W(a0); mand.hide_render=lf_.hide_render=False
+        a=ss(20.4,20.85,t); elf.r.scale=(.80,.80,1); place(elf,SKP[0]+.08,SKP[1]+.02,-8,-.60); elf.reset(); elf.arm('L',elf.W(V((.02,-.16,1.05))),(.3,.6,-1)); c=V((SKP[0]-.03,SKP[1]-.06,lerp(.95,1.40,a))); elf.arm('R',c+V((-.02,.05,-.09)),(.3,.6,-1)); elf.hand('R',Ri(elf,(-.05,-.25,1)),Ri(elf,(-1,0,0)),50); elf.curl('R',{2:(14,24,14),3:(16,26,14),4:(18,28,16),5:(20,28,16)}); elf.thumb('R',1,.62,.55,.45); mand.scale=(1.25,)*3; f_,u_,N_=elf.frame('R'); a0=(elf.P['finger3-1.R'].head+elf.P['finger4-1.R'].head)/2+f_*.026+N_*.040; mand.location=elf.W(a0); mand.hide_render=lf_.hide_render=False
     for h,l_,hh_,Fc,bk in((myk,ml,mh,F,bm),(elf,el,eh_,E,be),(pol,pl,ph,P,bp)): h.look(l_,hh_); Fc['blink']=min(1,bk); h.face(**Fc)
     # борода тягнеться
     bpy.context.view_layer.update(); bs=1+.55*max(-.3,pull); BDM(bs)
@@ -172,13 +172,14 @@ def scene(t):
     elif s=='elf': shot((.16,-.72,1.52),EE+V((0,-.02,-.05)),lerp(45,51,k),elf.eyept(),2.4)
     elif s=='myk': shot((-.12,-.86,1.62),ME+V((0,-.02,-.06)),lerp(45,48,k),myk.eyept(),2.4)
     elif s=='sack': shot((.62,-2.35,1.48),(.52,.4,1.02),31,(.5,.7,1.2),4)
+    elif 20.3<=t<21.7: shot((lerp(.62,.64,ss(20.3,21.7,t)),-.62,1.50),(SKP[0]-.03,SKP[1]-.04,1.30),50,(SKP[0],SKP[1]-.06,1.4),4)
     else: shot((lerp(1.25,1.18,k),lerp(-3.05,-2.90,k),1.60),(.20,.30,1.12),29,(.6,.8,1.3),4.5)
     cl_=Z.cam.location; cm=Matrix.LocRotScale(None,Z.cam.rotation_euler,None).to_3x3(); fw=cm@V((0,0,-1)); fw.z=0; fw.normalize(); rt=fw.cross(V((0,0,1)))
     for o,x,d,z,sp_,p_,sz in FL: zz=((z-t*sp_)%3.2)-.1; o.location=V((cl_.x,cl_.y,0))+rt*(x*d*.5+.05*math.sin(t*1.3+p_))+fw*(d*.9+.1)+V((0,0,zz)); o.scale=(sz,)*3
 # розтягування бороди: окремий ключ форми
 if not bd.data.shape_keys: bd.shape_key_add(name='Basis')
 _k=bd.shape_key_add(name='pull',from_mix=False)
-for i,v in enumerate(bd.data.vertices): q=max(0,(zt-v.co.z)/(zt-zb)-.30); _k.data[i].co=v.co+V((-v.co.x*.35*min(1,q),-.055*q,-.10*q))
+for i,v in enumerate(bd.data.vertices): q=max(0,(zt-v.co.z)/(zt-zb)-.52)*1.45; _k.data[i].co=v.co+V((-v.co.x*.35*min(1,q),-.055*q,-.10*q))
 _k.slider_min=-1; _k.slider_max=2
 def BDM(s_): _k.value=(s_-1)/.55
 place(pol,-.22,-.98,172); pol.reset(); pol.rest_r=pol.W(pol.P['wrist.R'].head)
