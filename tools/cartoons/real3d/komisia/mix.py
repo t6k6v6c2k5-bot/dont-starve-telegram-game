@@ -1,0 +1,26 @@
+# «Комісія»: python komisia/mix.py <тека з mp3>. Музика: Spy Glass, Scheming Weasel (faster), Sneaky Snitch (CC BY 4.0)
+import sys,os; H=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,H+'/..')
+from mixlib import *
+s=Snd(sys.argv[1],23.); M=s.M; s.amb(180,1200,.007)
+def stamp(t,g=1.5): s.thump(t,g); s.click(t+.01,.6); s.hiss(t+.35,.12,.06,800,3000)
+def pen(a,b):
+    t=a
+    while t<b: s.paper(t,.10,.045); t+=.17
+s.mus('Scheming_Weasel_faster',0,0,2.68,.8,.01,.02); pen(.2,2.2); stamp(2.74)
+s.mus('Scheming_Weasel_faster',2.7,2.95,2.5,.65,.03,.05); q=T(.1)
+for t in(4.42,4.62,4.82): s.click(t,.12)
+pen(5.6,6.3); s.hiss(6.42,.35,.12,400,2200); s.put(M.gasp(.22,.5),6.5)
+for t in(6.95,7.02,7.12): s.click(t,.7,-.3)
+s.thump(7.05,1.1); s.hiss(7.1,.25,.12,600,2500); stamp(8.04)
+s.mus('Scheming_Weasel_faster',8.1,8.2,3.3,.65,.03,.03); s.click(9.85,.35)
+for t in(10.0,10.35,10.7): s.click(t,.30); s.click(t+.09,.18)
+stamp(11.64)
+s.paper(12.7,.5,.14); s.mus('Sneaky_Snitch',0,12.7,4.35,.8,.03,.03); s.hiss(14.55,.35,.10,500,2000); s.stop(16.35,.5); s.put(M.gasp(.18,.4),16.45); s.paper(16.6,.6,.10)
+s.bell(1318,1.2,17.25,.10); s.bell(932,1.3,17.42,.10); s.mus('Spy_Glass',0,17.2,3.6,.7,.02,.05)
+for i in range(6): s.click(18.98+.065*i,.32,-.3)
+for t in(19.62,19.70,19.77): s.click(t,.40,-.3)
+s.put(M.gasp(.16,.5),19.75)
+for t in(20.55,20.75,20.93): s.thump(t,.35)
+stamp(21.22,1.9)
+s.bell(1568,.8,21.5,.10); s.mus('Scheming_Weasel_faster',0,21.45,1.55,.9,.02,.25)
+s.done(H+'/mix.wav')
