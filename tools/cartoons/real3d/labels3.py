@@ -68,3 +68,26 @@ for i in range(60):
     a=i*math.pi/30; r=335 if i%5 else 305; d.line((400+355*math.sin(a),400-355*math.cos(a),400+r*math.sin(a),400-r*math.cos(a)),fill=(30,24,20),width=5 if i%5 else 14)
 for h in range(1,13): a=h*math.pi/6; d.text((400+246*math.sin(a),400-246*math.cos(a)),str(h),font=f(84),fill=(30,24,20),anchor='mm')
 im.save(O+'/clock.png')
+# --- комісія
+def shtamp(n,t='ПРИДАТНИЙ',c=(196,24,30),W=900,H=300,a=0):
+    im=Image.new('RGBA',(W,H),c+(0,)); d=ImageDraw.Draw(im); d.rounded_rectangle((12,12,W-13,H-13),30,outline=c+(235,),width=16); q=fit(d,t,170,W-90); d.text((W/2,H/2),t,font=q,fill=c+(235,),anchor='mm'); random.seed(3)
+    px=im.load()
+    for _ in range(5200):
+        x,y=random.randrange(W),random.randrange(H); r=random.choice((1,1,2,3))
+        for i in range(-r,r):
+            for j in range(-r,r):
+                if 0<=x+i<W and 0<=y+j<H: p=px[x+i,y+j]; px[x+i,y+j]=p[:3]+(int(p[3]*.45),)
+    if a: im=im.rotate(a,resample=Image.BICUBIC,expand=True)
+    if n: im.save(O+'/%s.png'%n)
+    return im
+shtamp('stmp')
+for k in range(4):
+    im=Image.new('RGB',(1000,1414),(248,246,240)); d=ImageDraw.Draw(im); d.text((500,120),'ОБХІДНИЙ ЛИСТ',font=fit(d,'ОБХІДНИЙ ЛИСТ',104,900),fill=K,anchor='mm'); d.line((60,210,940,210),fill=K,width=6)
+    for i,t in enumerate(('ОКУЛІСТ','ХІРУРГ','ТЕРАПЕВТ')):
+        y=270+i*360; d.rectangle((60,y,940,y+320),outline=(120,120,120),width=4); d.text((90,y+18),t,font=f(66),fill=(60,60,64))
+        if i<k: q=shtamp(None,W=760,H=210,a=(4,-5,6)[i]); im.paste(q,(120,y+88),q)
+    im.save(O+'/obh%d.png'%k)
+for i,t in enumerate(('ОКУЛІСТ','ХІРУРГ','ТЕРАПЕВТ')): sign('lk%d'%i,900,240,(20,84,120),[(50,130,t,(255,255,255))],(255,255,255))
+im=Image.new('RGB',(700,1000),(250,250,246)); d=ImageDraw.Draw(im); y=60
+for r,s in(('Ш Б',150),('М Н К',120),('Ы М Б Ш'.replace('Ы','И'),92),('Б И Н К М',70),('И Н Ш М К',52),('Н Ш И И К Б',38),('Ш И Н Б К И',28)): d.text((350,y+s/2),r,font=f(s),fill=K,anchor='mm'); y+=int(s*1.25)+22
+im.save(O+'/okul.png')

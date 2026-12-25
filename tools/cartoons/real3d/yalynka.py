@@ -97,7 +97,7 @@ def scene(t):
         D.update(brow=.35+.5*dn,browO=.3*(1-dn)+.6*pulse(t,19.5,.4),smile=.75*(1-dn)+.0,cheek=.45*(1-dn),press=.35,frown=.5*dn,shrug=.2,jaw=0)
         ta.rot('neck02','X',-6*(1-dn))
     else:
-        a4=ss(0,.42,u) if s=='t4' else 1; c=V((CX+.08,1.12+.30*(1-a4),.887-.22*(1-a4)**2+.05*math.sin(a4*math.pi))); potO.location=c-V((0,0,.052)); B_=.42
+        a4=lerp(.42,1,ss(0,.35,u)) if s=='t4' else 1; c=V((CX+.08,1.12+.30*(1-a4),.887-.22*(1-a4)**2+.05*math.sin(a4*math.pi))); potO.location=c-V((0,0,.052)); B_=.42
     if s=='t4': b4=ss(.75,1.15,u); R4=pr.r.matrix_world.to_3x3().inverted(); grip(pr,'R',c+V((0,0,-.012)).lerp(V((-.10,.12,.10)),b4),R4@V((.12,-1,-.1)),(0,.1,1),.053,(.6,.5,-.6),50,16,(1,.97,-.02,.22))
     show=W or s=='t4'
     for o in(potO,tw,ball,thr): o.hide_render=not show
@@ -110,6 +110,7 @@ def scene(t):
         if W and t>=20.9: q_=t-20.9; ball.location=Z.b0+V((.05*q_,-.10*q_,-4.9*q_*q_)); thr.hide_render=True
         elif W: Z.b0=V(bp_)
         fk_=ss(17.9,18.68,t); hf.hide_render=not(W and 17.9<t<20.9); hf.location=tip+V((.10*(1-fk_)*math.sin(t*5),-.03,.42*(1-fk_)+.006))
+    ta.auto=s=='f3'; pr.auto=s=='sel'; hh=max(hh,.42) if s=='f3' else hh
     ta.look(lk,hh); D['blink']=bl; ta.face(**D); pr.look(pk,ph_); G['blink']=bp; pr.face(**G)
     pom.matrix_world=pr.r.matrix_world@pr.P['head'].matrix@Matrix.Translation(POM); pom.hide_render=s in('t1','t2','t3')
     # камери

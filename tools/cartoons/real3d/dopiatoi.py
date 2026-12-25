@@ -70,7 +70,7 @@ GL=[glass() for _ in ALL]
 def relax(h,o=.12):
     h.legs(6); h.hang(o)
     for q in 'LR': h.curl(q,{2:(5,8,6),3:(7,10,7),4:(9,12,8),5:(10,12,8)}); h.thumb(q,1,.92,.22,.30)
-for h in ALL: relax(h); h.keep()
+for h in ALL: relax(h); h.keep(); h.auto=True
 def place(h,x,y,yaw): h.r.location=(x,y,0); h.r.rotation_euler=(0,0,math.radians(yaw)); bpy.context.view_layer.update()
 Ri=lambda h,v:h.r.matrix_world.to_3x3().inverted()@V(v)
 def mid(h,b): return h.W(h.P[b].head)

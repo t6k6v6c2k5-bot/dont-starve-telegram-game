@@ -27,6 +27,12 @@ SP=dict(
    wear=['male_casualsuit05','shoes02','jujube_newsboy_cap'],hat='jujube_newsboy_cap',hatcol=(.02,.03,.055),tint=('male_casualsuit05',(.45,.75,1.7))),
  prod=dict(m=dict(gender=0.,age=.84,muscle=.4,weight=.86,height=.45,proportions=.42),skin='middleage_caucasian_female',brow='eyebrow007',hair='rehmanpolanski_hair_bun_brown',grey=None,iris=((.10,.16,.07),(.05,.07,.02)),
    wear=['male_casualsuit05','shoes02','aethelraed_unraed_cloche_hat'],hat='aethelraed_unraed_cloche_hat',hatcol=(.05,.13,.07),tint=('male_casualsuit05',(2.6,.55,.42))),
+ lik1=dict(m=dict(gender=0.,age=.74,muscle=.4,weight=.86,height=.45,proportions=.45),skin='middleage_caucasian_female',brow='eyebrow007',hair='rehmanpolanski_hair_bun_brown',grey=None,iris=((.10,.16,.07),(.05,.07,.02)),
+   wear=['female_elegantsuit01','spamrakuen_tbm_glasses_frames_01'],hat=None,hatcol=None,tint=('female_elegantsuit01',(3.2,3.25,3.3))),
+ lik2=dict(m=dict(gender=1.,age=.90,muscle=.4,weight=.8,height=.5,proportions=.45),skin='old_caucasian_male',brow='eyebrow008',hair='short02',grey=(2.2,4.0),iris=((.12,.17,.22),(.05,.07,.09)),
+   wear=['rehmanpolanski_moustache_viking','male_elegantsuit01','frankyaye_glasses_library_male'],hat=None,hatcol=None,tint=('male_elegantsuit01',(4.6,4.65,4.7))),
+ lik3=dict(m=dict(gender=0.,age=.90,muscle=.35,weight=.92,height=.42,proportions=.4),skin='old_caucasian_female',brow='eyebrow005',hair='toigo_curled_under_bob',grey=(1.0,3.0),iris=((.16,.10,.05),(.07,.04,.02)),
+   wear=['female_elegantsuit01','kwnet_at_optical_glasses'],hat=None,hatcol=None,tint=('female_elegantsuit01',(3.2,3.25,3.3))),
  santa=dict(m=dict(gender=1.,age=.80,muscle=.45,weight=1.0,height=.56,proportions=.45),skin='middleage_caucasian_male',brow='eyebrow008',hair='short04',grey=None,iris=((.13,.07,.03),(.05,.03,.015)),
    wear=['male_casualsuit01','shoes02','joepal_xmas_cap'],hat='joepal_xmas_cap',hatcol=None))
 def pixels(o,fn):
@@ -73,11 +79,12 @@ def build(nm):
     if s['grey']:
         pixels(ha,grey(s['grey'][0])); pixels(br,grey(s['grey'][1]))
         if nm=='did2': pixels(A['rehmanpolanski_beard_viking'],grey(1.7))
-        if nm in('did','didh'): pixels(A['rehmanpolanski_moustache_viking'],grey(1.7))
+        if nm in('did','didh','lik2'): pixels(A['rehmanpolanski_moustache_viking'],grey(1.7))
     if s.get('tint'):
         def tn(a,m=s['tint'][1]):
             g=a[:,:3].mean(1); k=(a[:,2]<a[:,0]*1.12) if 'suit05' in s['tint'][0] else (g<.30) if 'male_elegant' in s['tint'][0] and nm=='did2' else np.ones(len(a),bool)
             if nm=='did2': n_=len(a); g=g.copy(); g[:int(n_*.53)]*=.72   # штани темніші за піджак, сорочка біла   # джинси лишити синіми
+            if nm[:3]=='lik': g=.20+g*.12 if nm!='lik2' else np.clip(.19+g*.10,0,.29)   # білий халат
             for i in range(3): a[k,i]=np.clip(g[k]*m[i]*1.15,0,1)
         pixels(A[s['tint'][0]],tn)
     if nm=='hlop':   # футболка без емблеми

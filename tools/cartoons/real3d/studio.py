@@ -68,6 +68,17 @@ def pompon(h,hat,m,seed=1):   # помпон, що їде за головою; �
     o=obj(mesh('pom',vs,fs,[m])); P=h.P['head'].bone.matrix_local.inverted()@h.L(top+V((0,0,.018)))
     def pom(): o.matrix_world=h.r.matrix_world@h.P['head'].matrix@Matrix.Translation(P); return o
     return pom
+def bvh(objs):
+    from mathutils.bvhtree import BVHTree
+    bpy.context.view_layer.update(); dg=bpy.context.evaluated_depsgraph_get(); vs=[];fs=[]
+    for o in objs: e=o.evaluated_get(dg); me=e.to_mesh(); n=len(vs); vs+=[e.matrix_world@v.co for v in me.vertices]; fs+=[tuple(n+i for i in p.vertices) for p in me.polygons]; e.to_mesh_clear()
+    return BVHTree.FromPolygons(vs,fs)
+def decal(bv,c,d,up,w,h,im,name='dec',off=.0018,N=12):   # наклейка/штамп на криву поверхню: з точки c у напрямку d
+    c,d,up=V(c),V(d).normalized(),V(up); x=d.cross(up).normalized(); up=x.cross(d); vs=[]
+    for j in range(N+1):
+        for i in range(N+1): p=c+x*((i/N-.5)*w)+up*((j/N-.5)*h); hit=bv.ray_cast(p,d,.6); vs.append((hit[0] if hit[0] else p+d*.1)-d*off)
+    m=mat(name,(1,1,1),.6,im=im); t=m.node_tree; q=[n for n in t.nodes if n.bl_idname=='ShaderNodeTexImage'][0]; t.links.new(q.outputs[1],t.nodes['Principled BSDF'].inputs['Alpha'])
+    return obj(mesh(name,vs,[(j*(N+1)+i,j*(N+1)+i+1,(j+1)*(N+1)+i+1,(j+1)*(N+1)+i) for j in range(N) for i in range(N)],[m],uv=[[(i/N,j/N),((i+1)/N,j/N),((i+1)/N,(j+1)/N),(i/N,(j+1)/N)] for j in range(N) for i in range(N)],sm=True))
 def bbox(objs):   # рамка рухомих об'єктів у кадрі (0..1), None — поза кадром
     sc,cam=Z.sc,Z.cam; dg=bpy.context.evaluated_depsgraph_get(); xs=[];ys=[]
     for o in objs:

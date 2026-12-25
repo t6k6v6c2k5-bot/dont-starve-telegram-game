@@ -82,7 +82,7 @@
 Прийшов по ялинку. Пішов із характером.
 Скільки цього року коштувала ваша ялинка?
 #гумор #ялинка #новийрік #свята #україна
-Музика: Oh Christmas Tree, Dance of the Tuba Plum Fairy — Kevin MacLeod (incompetech.com), CC BY 4.0
+Музика: Oh, Christmas Tree, Dance of the Tuba Plum Fairy — Kevin MacLeod (incompetech.com), CC BY 4.0
 Коментар: Кулька теж була не в комплекті.
 
 ## «Безкоштовно» (real3d/bezkosht/bezkosht.mp4, cover_bezkosht.png)

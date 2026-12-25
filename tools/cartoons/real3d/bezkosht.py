@@ -122,7 +122,7 @@ relax(did); did.keep(); STAND={b.name:b.matrix_basis.copy() for b in did.P}
 did.reset(); did.legs(-1); did.hang(.14); sit(did,.47,5); SITP={b.name:b.matrix_basis.copy() for b in did.P}; SITZ=did.r.location.z; did.r.location.z=0
 for h in(bab,san): h.hang(.14); sit(h,.47,3 if h is san else 6); h.keep()
 relax(kas,.14); kas.keep()
-for h in ALL: h.up()
+for h in ALL: h.up(); h.auto=True
 # ковдра на колінах бабусі
 def lap(h,m,yo=0,w=.30):
     c=h.W((h.P['upperleg01.L'].head+h.P['upperleg01.R'].head)/2); k=h.W((h.P['lowerleg01.L'].head+h.P['lowerleg01.R'].head)/2); vs=[];N=26;K=34

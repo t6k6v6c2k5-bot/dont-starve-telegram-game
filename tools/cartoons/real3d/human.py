@@ -7,6 +7,7 @@ def pop(a,b,x): u=max(0,min(1,(x-a)/(b-a))); return 1-math.cos(u*math.pi*1.5)*ma
 def pulse(t,c,w=.09): return max(0,1-abs(t-c)/w)
 ALIAS=dict(brow=('browInnerUp',),browO=('browOuterUpLeft','browOuterUpRight'),browD=('browDownLeft','browDownRight'),wide=('eyeWideLeft','eyeWideRight'),squint=('eyeSquintLeft','eyeSquintRight'),down=('eyeLookDownLeft','eyeLookDownRight'),blink=('eyeBlinkLeft','eyeBlinkRight'),jaw=('jawOpen',),frown=('mouthFrownLeft','mouthFrownRight'),smile=('mouthSmileLeft','mouthSmileRight'),press=('mouthPressLeft','mouthPressRight'),stretch=('mouthStretchLeft','mouthStretchRight'),sneer=('noseSneerLeft','noseSneerRight'),cheek=('cheekSquintLeft','cheekSquintRight'),puff=('cheekPuff',),funnel=('mouthFunnel',),pucker=('mouthPucker',),shrug=('mouthShrugLower','mouthShrugUpper'))
 class Human:
+    auto=False; dn=0      # auto: очі не далі 17°, повіки йдуть за поглядом униз (без «білих очей»)
     def __init__(s,nm,loc=(0,0,0),yaw=0):
         s.r=bpy.data.objects[nm]; s.nm=nm; s.r.location=loc; s.r.rotation_mode='XYZ'; s.r.rotation_euler=(0,0,math.radians(yaw)); s.P=s.r.pose.bones
         s.body=bpy.data.objects[nm+'.body']; s.meshes=[o for o in bpy.data.objects if o.name.startswith(nm+'.') and o.type=='MESH']
@@ -53,12 +54,16 @@ class Human:
         s.eyes(pt,lim)
     def eyes(s,pt,lim=30):
         c=(s.P['eye.L'].head+s.P['eye.R'].head)/2; p=c+(s.L(pt)-c)*2.6; s.eye=[]   # без косоокості
+        if s.auto: lim=min(lim,17)
+        d_=(p-c).normalized(); f_=((s.P['eye.L'].tail-s.P['eye.L'].head)+(s.P['eye.R'].tail-s.P['eye.R'].head)).normalized(); s.dn=max(0,min(lim,math.degrees(math.asin(max(-1,min(1,f_.z)))-math.asin(max(-1,min(1,d_.z))))))
         for e in('eye.L','eye.R'):
             b=s.P[e]; q=(b.tail-b.head).rotation_difference(p-b.head); a=math.degrees(q.angle); s.eye.append(a); s.rq(e,Matrix.Rotation(math.radians(min(a,lim)),3,q.axis) if a>.01 else Matrix.Identity(3))
     def face(s,**k):
         v={}
         for a,x in k.items():
             for n in ALIAS.get(a,(a,)): v[n]=max(0,min(1.8,v.get(n,0)+x))
+        if s.auto:
+            for n in('eyeBlinkLeft','eyeBlinkRight'): v[n]=max(v.get(n,0),s.dn*.027)
         b=max(v.get('eyeBlinkLeft',0),0)
         if b>0:
             for n in('eyeWideLeft','eyeWideRight','eyeLookDownLeft','eyeLookDownRight'): v[n]=v.get(n,0)*(1-min(1,b))
