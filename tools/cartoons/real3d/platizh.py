@@ -177,6 +177,6 @@ def scene(t):
     elif s=='w2': shot((.42,-2.9,1.12),(-.02,-.1,.93),35,(0,-.25,1.2),4)
     elif s=='pan':
         a=ss(0,.80,k); a=lerp(a,min(1,k/.80),.55); Z.key='end' if k>=.80 else None; m=lambda f:V((0,)+tuple(sum(cur[max(0,min(NS,int(f*NS)+q))][x] for q in range(-3,4))/7 for x in(0,1))); f_=lerp(.11,.955,a); c=m(f_); d1=(m(f_+.05)-m(f_-.05)).normalized(); nr=V((0,-d1.z,d1.y)); cp=c+nr*.40+V((0,.03,.015)); shot(cp,c,25,c,7); LP.data.energy=2.0; LP.location=cp+V((.16,.03,.12)); LP.rotation_euler=(c-LP.location).to_track_quat('-Z','Y').to_euler(); vis=f_<.36; Z.C.clip_start=.27 if vis else .02
-    for o in did.meshes: o.visible_camera=bool(vis); o.hide_render=s=='pan' and not vis
+    for o in did.meshes: o.visible_camera=bool(vis); o.hide_render=s=='pan' and not vis; o.visible_shadow=o.visible_diffuse=s!='pan'   # без стрибка світла на папері
 did.reset(); did.up(); scarf()
 if __name__=='__main__': run(scene,SHOTS,DUR)

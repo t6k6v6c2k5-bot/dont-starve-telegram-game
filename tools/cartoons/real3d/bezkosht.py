@@ -211,7 +211,7 @@ def scene(t):
     # --- гра
     D=dict(brow=.1,frown=.1,press=.1); G=dict(down=.05,press=.15,smile=.15); N_=dict(smile=.3,press=.1); K=dict(press=.15); lk=V((0,3,1.5)); bl_=KN; sl_=V((-.5,-1.2,1.3)); kl=V((-.12,RY,1.8)); hh=.55; bh=.35; sh=.45; kh=.4
     bd=max(pulse(t,1.1,.1),pulse(t,4.0,.1),pulse(t,11.5,.1),pulse(t,12.3,.22)*1.2,pulse(t,17.2,.1),pulse(t,19.5,.1),pulse(t,21.6,.25)*1.2); bb=max(pulse(t,8.5,.1),pulse(t,18.4,.1)); bs=max(pulse(t,6.2,.1),pulse(t,18.9,.1)); bk=pulse(t,6.9,.1)
-    for o in(card,st_,ch_,c2,SCE,*SL): o.hide_render=True
+    for o in(card,st_,ch_,c2,SCE,*SL,*smk[6:]): o.hide_render=True
     if s=='in':      # змерз: тре долоні
         sv=math.sin(t*15)*.5+math.sin(t*22)*.4; D.update(brow=.6,browD=.35,squint=.5,stretch=.45,press=.45,frown=.35); lk=V((.40,-.54,1.24)).lerp(V((.2,2.,1.5)),1-ss(1.5,1.8,t)); did.rot('spine03','Y',.5*sv)
         for q,g in(('R',1),('L',-1)): rb=.022*math.sin(t*13)*g; c=did.r.location+V((0,.300+rb,1.18)); open_(did,q); did.arm(q,c+V((g*.070,-.085,-.045)),(-.8 if q=='R' else .8,.2,-.55)); did.hand(q,V((g*.10,-.80,.62)),V((0,.62,.80)),50); did.thumb(q,1,.95,.10,.25); Z.miss=max(Z.miss,did.miss); Z.flex=max(Z.flex,did.flex)
