@@ -105,12 +105,7 @@ def scene(t):
         a=ss(-.2,.35,t)*(1-ss(2.0,2.5,t)); c=pol.rest_r.lerp(PE+V((.20,.27,-.02)),a); ax=V((.15,.1,1)); u_=grip(pol,'R',c,Ri(pol,V((0,0,-1)).lerp(V((.5,.8,.1)),a)),Ri(pol,V((.3,.4,-.6)).lerp(ax,a)),.015,(.6,.3,-.8),50); hold(bat,c,u_); pl=V((0,CR.location.y,1.0)); bd=u_
     elif s=='tap':
         squat(pol,26); pol.rot('spine05','X',12); pol.rot('spine03','X',14)
-        kn=max(pulse(t,3.35,.12),pulse(t,3.72,.12)); tip=V((.555,CY-.055+.0,.70)); c=tip+V((.15,-.16,.27+.07*(1-kn)*ss(2.6,3.2,t))); q0={x.name:x.matrix_basis.copy() for x in pol.P}; c0=c.copy()
-        for _ in range(4):
-            for x in pol.P: x.matrix_basis=q0[x.name]
-            Z.miss=0; u_=grip(pol,'R',c,Ri(pol,(-.55,.55,-.35)),Ri(pol,tip-c),.015,(.6,.3,-.8),55); c=tip+V((.0,-.02,.0))+(c0-tip)*(.16*(1-kn))-u_*.36
-        for x in pol.P: x.matrix_basis=q0[x.name]
-        u_=grip(pol,'R',c,Ri(pol,(-.55,.55,-.35)),Ri(pol,tip-c),.015,(.6,.3,-.8),55); hold(bat,c,u_); bd=u_; pl=V((.55,CY,.65)); ph=.7; pass
+        kn=max(pulse(t,3.35,.12),pulse(t,3.72,.12)); tip=V((.555,CY-.055+.0,.70)); c=tip+V((.15,-.16,.27+.07*(1-kn)*ss(2.6,3.2,t))); ax=(tip+V((0,0,.05*(1-kn)))-c).normalized(); u_=grip(pol,'R',c,Ri(pol,(-.75,-.10,.28)),Ri(pol,ax),.015,(.6,.3,-.8),60); Z.ang=math.degrees(u_.angle(ax)); hold(bat,c+u_*.0,ax); bd=u_; pl=V((.55,CY,.65)); ph=.7; pass
     elif s in('drv','lamps','cop'):
         w=pol.rest_r; hold(bat,w,(0,0,-1)); bat.hide_render=True
         if s=='drv':
@@ -123,7 +118,7 @@ def scene(t):
         a=ss(11.45,12.35,t) if s=='lean' else 1; squat(pol,44*a); pol.rot('spine05','X',16*a); pol.rot('spine03','X',16*a); pol.rot('spine01','X',6*a); c=HP+V((-.05,-.42,.10)); c=(mid(pol)+V((.26,.20,-.30))).lerp(c,a); n=V((-.15,.55,.80)).lerp(V((-.30,.45,.84)),a); wr_=1 if s in('lean','t1','drv2') or t<18.5 else 0; pgi=(0 if t<13.2 else 1) if s!='t2' and s!='fin' else 2
         x,n,up=notepad(c,n,V((.9,.35,0)),pgi); ed=c-up*.055; side=pol.r.matrix_world.to_3x3()@V((1,0,0)); q=1 if x.dot(side)>0 else -1; pinch(pol,'L',c+x*q*.050-up*.045,n,None,(2,3),(.55,.25,-.8),50)
         if s in('off',) and t>18.9 or s in('t2','fin'):
-            hip=pol.r.location+V((.10,-.30,.62)); c2=hip.lerp(c+V((-.04,-.24,.10)),ss(18.9,19.2,t)) if s!='t2' else c+V((-.12,.0,.22)); u_=grip(pol,'R',c2,Ri(pol,(.5,.4,-.2)),Ri(pol,(.45,.35,.35)),.015,(.6,.3,-.8),50); hold(bat,c2,u_); bd=u_
+            hip=pol.r.location+V((.10,-.30,.62)); c2=hip.lerp(c+V((-.02,-.28,.0)),ss(18.9,19.2,t)) if s!='t2' else c+V((-.12,.0,.22)); u_=grip(pol,'R',c2,Ri(pol,(.5,.4,-.2)),Ri(pol,(.45,.35,.35)),.015,(.6,.3,-.8),50); hold(bat,c2,u_); bd=u_
         else:
             j_=(math.sin(t*13),math.sin(t*19)) if t<14.9 else (0,0); dw=ss(18.45,18.85,t) if s=='off' else 0; pn=c+n*.008-up*(.045+.006*j_[1])+x*(.016*j_[0])-x*q*.01; u_=(n*.75-up*.5-x*q*.35).normalized(); pn=pn.lerp(pol.r.location+V((.10,-.30,.62)),dw); gp=pn+u_*.045; grip(pol,'R',gp,Ri(pol,-n*.6+up*.6),Ri(pol,u_),.005,(.6,.4,-.7),45,None,(1,.75,.45,0)); hold(pen,pn,u_); pen.hide_render=False; bat.hide_render=True
         pl=c; ph=.35; F.update(smile=.35 if t>12.6 and t<17.6 else 0,browD=.2,press=.3)
