@@ -213,11 +213,11 @@ def scene(t):
     bd=max(pulse(t,1.1,.1),pulse(t,4.0,.1),pulse(t,11.5,.1),pulse(t,12.3,.22)*1.2,pulse(t,17.2,.1),pulse(t,19.5,.1),pulse(t,21.6,.25)*1.2); bb=max(pulse(t,8.5,.1),pulse(t,18.4,.1)); bs=max(pulse(t,6.2,.1),pulse(t,18.9,.1)); bk=pulse(t,6.9,.1)
     for o in(card,st_,ch_,c2,SCE,*SL,*smk[6:]): o.hide_render=True
     if s=='in':      # змерз: тре долоні
-        sv=math.sin(t*15)*.5+math.sin(t*22)*.4; D.update(brow=.6,browD=.35,squint=.5,stretch=.45,press=.45,frown=.35); lk=V((.40,-.54,1.24)).lerp(V((.2,2.,1.5)),1-ss(1.5,1.8,t)); did.rot('spine03','Y',.5*sv)
+        sv=math.sin(t*15)*.5+math.sin(t*22)*.4; D.update(brow=.6,browD=.35,squint=.5,stretch=.45,press=.45,frown=.35); lk=V((.2,2.,1.5)); did.rot('spine03','Y',.5*sv)
         for q,g in(('R',1),('L',-1)): rb=.022*math.sin(t*13)*g; c=did.r.location+V((0,.300+rb,1.18)); open_(did,q); did.arm(q,c+V((g*.070,-.085,-.045)),(-.8 if q=='R' else .8,.2,-.55)); did.hand(q,V((g*.10,-.80,.62)),V((0,.62,.80)),50); did.thumb(q,1,.95,.10,.25); Z.miss=max(Z.miss,did.miss); Z.flex=max(Z.flex,did.flex)
     if s=='val':
-        a=ss(2.3,2.75,t)*(1-ss(3.25,3.6,t)); p=V((.385,lerp(-.40,-.510,a),1.105)); card.hide_render=False
-        pn=V((0,.97,-.22)).normalized(); card.location=p; card.rotation_euler=(-.223,0,0); pinch(did,'R',p+V((-.030,0,.0)),pn,F=(.93,-.10,.12),fs=(2,3),pole=(.8,.5,-.5),lim=50,fk=.0,nk=.027)
+        a=ss(2.3,2.75,t)*(1-ss(3.25,3.6,t)); p=V((.385,lerp(-.40,-.510,a),1.105)); did.r.location.y-=max(0,.11*a-.045); did.up(); card.hide_render=False
+        pn=V((0,.97,-.22)).normalized(); card.location=p; card.rotation_euler=(-.223,0,0); pinch(did,'R',p+V((-.030,0,.0)),pn,F=(.93,-.10,.12),fs=(2,3),pole=(.8,.5,-.5),lim=50,fk=.0,nk=.027,once=True)
         ok=2.78<t<3.4; vl.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=14 if ok else .2; bpy.data.materials['vsm'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=1.6 if ok and int(t*12)%4<2 else .5; st_.hide_render=ch_.hide_render=False; lk=p
     if s=='f1':
         a=ss(4.35,4.6,t); D.update(brow=.15+1.2*a,browO=.95*a,wide=1.2*a,smile=.75*(1-a),cheek=.45*(1-a),jaw=.03+.10*a,press=0,frown=0); lk=V((.40,-.54,1.24)).lerp(V((.1,2.2,1.45)),ss(4.1,4.35,t)); lk+=V((.5*math.sin((t-4.6)*3)*ss(4.7,4.9,t),0,0))
@@ -233,7 +233,7 @@ def scene(t):
             if q=='L': continue
             c=p+V((-.02,0,0)); u_=grip(did,'R',c,Ri(did,(-.75,.62,.10)),Ri(did,(-.05,-.05,1)),.017,(.55,.3,-.8),50)
             t_=V((-.93,.33,-.02)).normalized(); n_=V((.18,.42,.88)); n_=(n_-t_*n_.dot(t_)).normalized(); x_=(-t_).cross(n_); R2=Matrix((x_,-t_,n_)).transposed()
-            for j2,o2 in enumerate(SL): o2.hide_render=False; o2.rotation_euler=R2.to_euler(); o2.location=c-R2@V((.054*(j2*2-1),.108,.012))
+            for j2,o2 in enumerate(SL): o2.hide_render=False; o2.rotation_euler=R2.to_euler(); o2.location=c-R2@V((.047*(j2*2-1),.080,.012))
         lk=(p+V((0,.25,.18))).lerp(V((.7,1.6,1.62)),ss(13.6,13.85,t)); hh=.5; D.update(brow=.5,smile=.85*ss(13.6,13.9,t),cheek=.45*ss(13.6,13.9,t),press=.2,frown=0)
     if s=='feet':
         for o in did.meshes:
@@ -270,6 +270,7 @@ def scene(t):
     for o in did.meshes:
         o.hide_render=s in('kn','sign','see') or ('shoes' in o.name and not sh_vis)
         if s=='feet' and not any(x in o.name for x in('suit','body')): o.hide_render=True
+    Z.C.clip_start=.58 if s=='val' else .02     # корпус діда між камерою й карткою не малюємо
     sh_.hide_render=s=='door'
     for o in(vpo,vb,vs_,vlo): o.hide_render=s in('see','end','kn')
     for h in(bab,san,kas):
