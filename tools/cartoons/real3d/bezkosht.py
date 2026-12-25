@@ -265,7 +265,7 @@ def scene(t):
     elif s=='f2': shot((-.18,.32,1.60),DE_+V((.0,.05,-.05)),lerp(47,51,k),did.eyept(),2.4)
     elif s=='sl': shot((.12,.84,1.80),(-.02,-.6,1.43),32,did.eyept(),3.2)
     elif s=='feet': shot((-.36,-1.05,.62),(-.42,.14,.10),36,(-.4,.1,.1),5)
-    elif s=='door': shot((.42,lerp(.72,.62,k),1.52),(-1.26,-.86,1.02),30,(-1.26,-.86,1.0),5.6)
+    elif s=='door': shot((.42,lerp(.72,.68,k),1.52),(-1.26,-.86,1.02),30,(-1.26,-.86,1.0),5.6)
     else: shot((lerp(.20,.12,k),lerp(-1.52,-1.40,k),1.60),(-.20,1.3,1.02),24,(-.5,1.0,1.1),5.6)
     for o in did.meshes:
         o.hide_render=s in('kn','sign','see') or ('shoes' in o.name and not sh_vis)
