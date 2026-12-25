@@ -270,7 +270,7 @@ def scene(t):
     for o in did.meshes:
         o.hide_render=s in('kn','sign','see') or ('shoes' in o.name and not sh_vis)
         if s=='feet' and not any(x in o.name for x in('suit','body')): o.hide_render=True
-    Z.C.clip_start=.58 if s=='val' else .02     # корпус діда між камерою й карткою не малюємо
+    Z.C.clip_start=.58 if s=='val' and t>2.46 else .02     # корпус діда між камерою й карткою не малюємо
     sh_.hide_render=s=='door'
     for o in(vpo,vb,vs_,vlo): o.hide_render=s in('see','end','kn')
     for h in(bab,san,kas):
