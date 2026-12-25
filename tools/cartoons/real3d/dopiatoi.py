@@ -130,7 +130,7 @@ def scene(t):
             fk0=V((-.17,TY+.31,TZ+.012)); q=ss(20.05,20.4,t); e=ss(20.45,20.85,t); mo=ss(21.15,21.65,t); dn_=V((-.15,-.45,-.88)).normalized(); up_=V((-.12,.80,.55)).normalized()
             tat.rot('spine05','X',(16*q)*(1-.6*mo)); tat.rot('spine03','X',14*q*(1-.4*mo)); tat.look(V((0,TY,TZ+.08)),.5)
             MO=tat.W((tat.P['oris05'].head+tat.P['oris01'].head)/2); ax=dn_.lerp(up_,mo).normalized(); a0=fk0+V((0,0,.035)); c=a0.lerp(V((.04,TY+.10,TZ+.20)),e).lerp(MO-ax*.135+V((0,-.012,0)),mo)
-            if q>0: grip(tat,'R',tat.rest_r.lerp(c,q),Ri(tat,V((0,-.3,-1)).lerp(V((.45,-.85,-.15)),q).lerp(V((.75,.35,.15)),mo)),Ri(tat,(.2,-.2,1)),.006,(.6,.3,-.8),50)
+            tat.rest_r=tat.W((tat.P['finger3-1.R'].head+tat.P['finger4-1.R'].head)/2)
             if q<1: fork.location=fk0; fork.rotation_euler=(math.pi/2-.05,0,.3); fork.rotation_mode='XYZ'
             else: fork.location=c; fork.rotation_mode='QUATERNION'; fork.rotation_quaternion=V((0,0,1)).rotation_difference(ax)
             tat.reset(); walk(t); tat.rot('spine05','X',(16*q)*(1-.6*mo)); tat.rot('spine03','X',14*q*(1-.4*mo))
@@ -158,8 +158,8 @@ def scene(t):
     for o in WD: o.hide_render=s in('row','sf','cry')
     for o in sls: o.hide_render=s!='cry' or t<17.9
     if s=='cry':
-        for j,o in enumerate(sls): e=sus.P['eye.'+'LR'[j]].tail; uu=min(1,max(0,(t-17.9-.12*j)/1.1)); o.location=sus.W(e+V((0,-.010+.006*uu,-.016-.050*uu)))
+        for j,o in enumerate(sls): e=sus.P['eye.'+'LR'[j]].tail; uu=min(1,max(0,(t-17.9-.12*j)/1.1)); o.scale=(.7,.7,.9); o.location=sus.W(e+V((.010 if j==0 else -.004,-.006+.006*uu,-.018-.030*uu)))
 fork=obj(lathe('fork',[(0,-.06),(.0035,-.055),(.0025,.05),(.007,.075),(.0085,.11),(.004,.13),(0,.13)],[met],K=10)); fork.scale=(1,.4,1)
-tr=mat('tear',(.85,.93,1),.02); tr.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value=.6; sls=[obj(lathe('tr',[(0,-.005),(.0035,-.002),(.003,.002),(0,.008)],[tr],K=12)) for _ in(0,1)]
+tr=mat('tear',(.85,.93,1),.02); tr.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value=.35; sls=[obj(lathe('tr',[(0,-.005),(.0035,-.002),(.003,.002),(0,.008)],[tr],K=12)) for _ in(0,1)]
 LR=area((1.0,2.1,2.0),(.9,.4,1.2),.8,.5,0,(1,.88,.74)); tat.rest_r=V((.2,.2,.8))
 if __name__=='__main__': run(scene,SHOTS,DUR)
