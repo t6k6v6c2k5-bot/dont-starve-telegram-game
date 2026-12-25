@@ -5,7 +5,7 @@ s=Snd(sys.argv[1],23.); M=s.M; s.amb(300,1400,.010)
 def whistle(t0,notes):      # Миколай невинно насвистує
     for f,a,d in notes:
         q=T(d); s.put(np.sin(2*np.pi*f*q+3*np.sin(2*np.pi*5.5*q))*np.sin(np.pi*q/d)**.4*.055+band(M.noise(d),f*.9,f*1.1)[:len(q)]*.03,t0+a)
-s.mus('Nouvelle_Noel',0,0,2.95,.85,.01,.05); s.click(.12,.35)
+s.mus('Nouvelle_Noel',.5,0,2.95,.85,.01,.05); s.click(.12,.35)
 for t in(.35,.6): s.hiss(t,.16,.10,700,3000)
 s.hiss(2.75,.2,.10,900,4000); s.hiss(3.02,.6,.12,900,3500); s.thump(3.68,.8); q=T(.7); s.put(np.sin(2*np.pi*(190+60*np.exp(-q*6))*q+2.5*np.sin(2*np.pi*19*q))*np.exp(-q*6)*.22,3.68); s.put(M.gasp(.18,.5),3.05)
 s.mus('Hidden_Agenda',0,4.3,3.55,.75,.03,.05); s.paper(4.6,.4,.12)
@@ -15,7 +15,7 @@ s.thump(8.02,.9); s.click(8.03,.45); s.bell(1318,.9,8.06,.09); s.bell(1760,1.1,8
 s.mus('Hidden_Agenda',4,9.65,3.2,.8,.02,.06); s.hiss(9.95,.45,.08,500,2200)
 s.bell(2637,.5,11.3,.09); s.bell(3136,.6,11.36,.06)
 whistle(13.85,((1568,0,.16),))
-s.mus('Tuba_Plum_Fairy',0,14.2,4.0,.95,.02,.08)
+s.mus('Tuba_Plum_Fairy',1.8,14.2,4.0,.95,.02,.08)
 s.paper(14.2,.4,.2); s.hiss(14.3,.25,.14,500,2400)
 for t in(15.3,15.75,16.2,16.65): s.paper(t,.35,.13); s.hiss(t,.3,.08,250,1100)
 s.hiss(17.25,.35,.16,500,2600); s.click(17.6,.3)

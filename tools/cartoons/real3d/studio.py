@@ -31,6 +31,21 @@ def grip(h,sd,c,F,U,r,pole=(0,.4,-.8),lim=50,a1=None,th=(1,.35,.92,0),n=4):   # 
         if i<n-1: w+=e
     h.curl(sd,{2:(a1,a2,a3),3:(a1,a2,a3),4:(a1,a2,a3),5:(a1+3,a2,a3)}); h.thumb(sd,*th); h.curl(sd,{1:(0,-22,-30)}); Z.miss=max(Z.miss,h.miss,e.length); Z.flex=max(Z.flex,h.flex)
     u=h.frame(sd)[1]; return (h.r.matrix_world.to_3x3()@u).normalized()
+def tripod(h,sd,tip,F,N,o,pole=(.6,.4,-.7),lim=45,ln=.034):    # тримати ручку трьома пальцями: F — куди пальці, N — куди долоня (світ); o — ручка (вістря в нулі, вісь Z); положення ручки береться з руки, тож вона завжди в пальцях
+    RI=h.r.matrix_world.to_3x3().inverted(); F=(RI@V(F)).normalized(); N=RI@V(N); N=(N-F*N.dot(F)).normalized(); U=F.cross(N)*(1 if sd=='R' else -1); q0={b.name:b.matrix_basis.copy() for b in h.P}; w=V(tip)-(h.r.matrix_world.to_3x3()@F)*.15
+    for i in range(6):
+        for b in h.P: b.matrix_basis=q0[b.name]
+        for b in h.P:
+            if b.name.startswith('finger') and b.name.endswith(sd): b.matrix_basis.identity()
+        h.up(); h.arm(sd,w,((1 if sd=='L' else -1)*pole[0],pole[1],pole[2])); h.hand(sd,F,U,lim)
+        for fi,g in((2,2),(4,-6),(5,-14)): h.rot('finger%d-1.%s'%(fi,sd),h.frame(sd)[2],g*(1 if sd=='R' else -1))
+        h.curl(sd,{2:(42,38,18),3:(50,52,26),4:(56,64,34),5:(58,68,36)}); f,u,n_=h.frame(sd); it=h.P['finger2-3.'+sd].tail; g=it+n_*.012-u*-.004
+        p=h.P['finger1-1.'+sd]; d=(h.P['finger1-3.'+sd].tail-p.head).normalized(); t=(g+n_*.006-p.head).normalized(); rq=d.rotation_difference(t); h.rq('finger1-1.'+sd,Matrix.Rotation(rq.angle,3,rq.axis))
+        A=(it+h.P['finger1-3.'+sd].tail)/2+u*.002; B=h.P['finger2-1.'+sd].head+u*.017+n_*.002; ax=(B-A).normalized(); T_=A-ax*ln; e=V(tip)-h.W(T_)
+        if e.length<.0008: break
+        if i<5: w+=e
+    X=(h.r.matrix_world.to_3x3()@ax).normalized(); o.location=h.W(T_); o.rotation_mode='QUATERNION'; o.rotation_quaternion=V((0,0,1)).rotation_difference(X); o.hide_render=False; Z.miss=max(Z.miss,h.miss,e.length); Z.flex=max(Z.flex,h.flex)
+    return (h.P['finger1-3.'+sd].tail-it).length
 def pinch(did,sd,c,pn,F=None,fs=(2,3,4,5),pole=(.55,.25,-.8),lim=45,fk=-.004,nk=.029,once=False):    # once: F повертаємо в систему тіла один раз (правильно; «Безкоштовно» знято зі старою поведінкою); край паперу: чотири пальці ззовні, великий — з боку діда; кожен кінчик доведено до площини паперу
     q=-1 if sd=='R' else 1; w=V(c); F_=F is not None; Fw=F; pn=V(pn).normalized(); RI=did.r.matrix_world.to_3x3().inverted(); pl=RI@pn
     for b in did.P:

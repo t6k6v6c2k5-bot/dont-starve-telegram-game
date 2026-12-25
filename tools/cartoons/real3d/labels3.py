@@ -93,7 +93,7 @@ for r,s in(('Ш Б',150),('М Н К',120),('Ы М Б Ш'.replace('Ы','И'),92),
 im.save(O+'/okul.png')
 # --- блокпост
 im=Image.new('RGB',(1000,630),(214,228,240)); d=ImageDraw.Draw(im); d.rectangle((0,0,1000,110),fill=(28,84,160)); d.text((500,56),'ПОСВІДЧЕННЯ',font=f(72),fill=(255,255,255),anchor='mm'); d.rectangle((40,150,330,540),fill=(240,240,236),outline=(80,90,110),width=5); d.ellipse((115,205,255,365),fill=(236,196,170)); d.polygon([(100,262),(185,150),(275,262)],fill=(190,24,30)); d.rectangle((95,250,275,282),fill=(250,250,250)); d.ellipse((95,300,275,500),fill=(248,248,248)); d.ellipse((150,290,168,308),fill=(40,60,90)); d.ellipse((205,290,223,308),fill=(40,60,90)); d.rectangle((60,480,310,535),fill=(190,24,30))
-for y,a,b_,s in((165,'Ім’я','МИКОЛАЙ',84),(305,'Рік народження','270',120),(470,'Професія','водій саней',58)): d.text((370,y),a,font=f(34,0),fill=(90,100,120)); d.text((370,y+36),b_,font=f(s),fill=(20,24,34))
+for y,a,b_,s in((165,'Ім’я','МИКОЛАЙ',84),(305,'Рік народження','270',120),(470,'Професія','водій саней',58)): d.text((370,y-10),a,font=f(48),fill=(60,70,95)); d.text((370,y+42),b_,font=f(s),fill=(20,24,34))
 im.save(O+'/pos.png')
 im=Image.new('RGBA',(900,260),(0,0,0,0)); d=ImageDraw.Draw(im); d.text((450,130),'ПОЛІЦІЯ',font=fit(d,'ПОЛІЦІЯ',190,860),fill=(14,18,34,255),anchor='mm'); im.save(O+'/polis.png')
 im=Image.new('RGBA',(900,260),(235,238,244,0)); d=ImageDraw.Draw(im); d.text((450,130),'ПОЛІЦІЯ',font=fit(d,'ПОЛІЦІЯ',190,860),fill=(235,238,244,255),anchor='mm'); im.save(O+'/polisw.png')
@@ -102,9 +102,9 @@ sign('kpp',1200,300,(24,30,44),[(70,150,'ПЕРЕВІРКА ДОКУМЕНТІВ
 # --- штраф
 for n_,a_,b_ in (('sht1','не працює 1 фара','340 ₴'),('sht2','не працюють 2 фари','680 ₴')):
     im=Image.new('RGB',(800,1100),(250,247,236)); d=ImageDraw.Draw(im); d.rectangle((0,0,800,210),fill=(24,34,70)); d.text((400,106),'ШТРАФ',font=f(150),fill=(255,255,255),anchor='mm')
-    for y in range(300,1080,110): d.line((50,y,750,y),fill=(176,190,214),width=3)
+    for y in(330,480,800,900): d.line((50,y,750,y),fill=(176,190,214),width=3)
     q=fit(d,a_,96,700); d.text((400,400),a_,font=q,fill=(24,40,150),anchor='mm'); q=f(230); d.text((400,660),b_,font=q,fill=(24,40,150),anchor='mm'); d.text((60,1010),'Підпис',font=f(46,0),fill=(90,90,100),anchor='ls')
     for i in range(60): x=330+i*5; d.line((x,990+34*math.sin(i*.55)*(1-i/75),x+5,990+34*math.sin((i+1)*.55)*(1-i/75)),fill=(24,40,150),width=7)
     im.save(O+'/%s.png'%n_)
 sign('nomer',1040,220,(248,248,246),[],K)
-im=Image.open(O+'/nomer.png'); d=ImageDraw.Draw(im); d.rectangle((8,8,90,110),fill=(28,90,190)); d.rectangle((8,110,90,211),fill=(255,214,50)); d.text((565,110),'АА 2027 НТ',font=f(134),fill=K,anchor='mm'); im.save(O+'/nomer.png')
+im=Image.open(O+'/nomer.png'); d=ImageDraw.Draw(im); d.rectangle((8,8,90,110),fill=(28,90,190)); d.rectangle((8,110,90,211),fill=(255,214,50)); d.text((565,110),'НУ ТАКЕ',font=f(134),fill=K,anchor='mm'); im.save(O+'/nomer.png')

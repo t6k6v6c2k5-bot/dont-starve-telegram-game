@@ -81,16 +81,16 @@ def squat(h,a):      # присісти: таз над стопами, колі�
 Ri=lambda h,v:h.r.matrix_world.to_3x3().inverted()@V(v)
 mid=lambda h:h.W((h.P['eye.L'].head+h.P['eye.R'].head)/2)
 def hold(o,c,ax,off=0): o.location=V(c)-V(ax).normalized()*off; o.rotation_mode='QUATERNION'; o.rotation_quaternion=V((0,0,1)).rotation_difference(V(ax).normalized())
-SHOTS=[(0,'wide'),(2.6,'tap'),(4.5,'drv'),(6.2,'lamps'),(8.0,'cop'),(9.6,'dark'),(11.3,'lean'),(14.2,'t1'),(16.0,'drv2'),(18.2,'off'),(19.8,'t2'),(21.2,'fin')]
+SHOTS=[(0,'wide'),(2.6,'tap'),(4.5,'drv'),(6.2,'lamps'),(8.0,'cop'),(9.6,'dark'),(11.3,'lean'),(14.2,'t1'),(16.0,'drv2'),(18.2,'off'),(18.95,'off2'),(19.8,'t2'),(21.2,'fin')]
 HP=V((-.515,CY-.04,.65))
 def scene(t):
     s,u,k,i=seg(SHOTS,t,DUR); Z.miss=Z.flex=0
     CR.location=(0,CY+(9.5*(1-ss(-1.2,1.75,t)) if t<1.75 else 0),0); on=t<17.62; lamp=0
     if s=='lamps': lamp=(.9*(math.sin(t*47)>.1)*(6.95<t<7.12)+1.0*(7.12<=t<7.40)+(.7*(math.sin(t*60)>0))*(7.40<=t<7.50))
     setm(lon,9*lamp); LL.energy=520*lamp; setm(CH[-1],16 if on else 0); HL.energy=(260 if s not in('t1',) else 60) if on else 0; setm(CH[1],0)
-    red=1 if (t<4.5 or t>=18.95) else 0
+    red=1 if (t<4.5 or t>=19.05) else 0
     # місця
-    P0=dict(wide=(-1.35,-.35,128),tap=(1.00,-.12,212),drv=(-.35,-.75,150),lamps=(-.35,-.75,150),cop=(-.35,-.75,150),dark=(-.35,-.75,150)); p=P0.get(s,(-.98,.00,98)); place(pol,*p); place(vod,1.68 if s=='tap' else 1.40 if s=='drv' else 1.30,1.75,-32 if s not in('drv2','off','t2','fin') else -20)
+    P0=dict(wide=(-1.35,-.35,128),tap=(1.00,-.12,212),drv=(-.35,-.75,150),lamps=(-.35,-.75,150),cop=(-.35,-.75,150),dark=(-.35,-.75,150)); p=P0.get(s,(-.98,.00,98)); place(pol,*p); place(vod,1.68 if s=='tap' else 1.40 if s=='drv' else 1.30,1.75,-32 if s not in('drv2','off','off2','t2','fin') else -20)
     for h in ALL: h.rest_r=h.W(h.lr)
     for h in ALL: h.reset(); h.rot('spine03','X',1.5+.35*math.sin(t*1.6+(h is vod)))
     PE,VE=mid(pol),mid(vod); F=dict(press=.35,frown=.2,browD=.2); G=dict(brow=.4,press=.1); pl,vl=VE,PE; ph=vh=.5
@@ -105,31 +105,32 @@ def scene(t):
         a=ss(-.2,.35,t)*(1-ss(2.0,2.5,t)); c=pol.rest_r.lerp(PE+V((.20,.27,-.02)),a); ax=V((.15,.1,1)); u_=grip(pol,'R',c,Ri(pol,V((0,0,-1)).lerp(V((.5,.8,.1)),a)),Ri(pol,V((.3,.4,-.6)).lerp(ax,a)),.015,(.6,.3,-.8),50); hold(bat,c,u_); pl=V((0,CR.location.y,1.0)); bd=u_
     elif s=='tap':
         squat(pol,26); pol.rot('spine05','X',12); pol.rot('spine03','X',14)
-        kn=max(pulse(t,3.35,.12),pulse(t,3.72,.12)); tip=V((.555,CY-.055+.0,.70)); c=tip+V((.15,-.16,.27+.07*(1-kn)*ss(2.6,3.2,t))); ax=(tip+V((0,0,.05*(1-kn)))-c).normalized(); u_=grip(pol,'R',c,Ri(pol,(-.75,-.10,.28)),Ri(pol,ax),.015,(.6,.3,-.8),60); Z.ang=math.degrees(u_.angle(ax)); hold(bat,c+u_*.0,ax); bd=u_; pl=V((.55,CY,.65)); ph=.7; pass
+        kn=max(pulse(t,3.35,.12),pulse(t,3.72,.12)); tip=V((.555,CY-.055+.0,.665)); c=tip+V((.15,-.16,.27+.07*(1-kn)*ss(2.6,3.2,t))); ax=(tip+V((0,0,.05*(1-kn)))-c).normalized(); u_=grip(pol,'R',c,Ri(pol,(-.75,-.10,.28)),Ri(pol,ax),.015,(.6,.3,-.8),60); Z.ang=math.degrees(u_.angle(ax)); hold(bat,c+u_*.0,ax); bd=u_; pl=V((.55,CY,.65)); ph=.7; pass
     elif s in('drv','lamps','cop'):
         w=pol.rest_r; hold(bat,w,(0,0,-1)); bat.hide_render=True
         if s=='drv':
-            a=ss(4.95,5.35,t); up=V((-1.6,7,6.2)); c=VE+V((-.30,-.16,.12)); vod.arm('R',vod.rest_r.lerp(c,a),(-.6,.4,-.7)); vod.hand('R',Ri(vod,V((0,0,-1)).lerp(V((-.35,.25,.9)),a)),Ri(vod,V((-.2,-1,0)).lerp(V((-.6,-.6,.0)),a)),40); vod.curl('R',{2:(-6*a,-8*a,-4*a),3:(58*a,70*a,40*a),4:(62*a,72*a,40*a),5:(64*a,72*a,40*a)}); vod.thumb('R',a,.6,.7,0); Z.miss=max(Z.miss,vod.miss)
-            vl=PE.lerp(V((-2.2,3.5,6)),ss(5.2,5.6,t)); G.update(brow=1.0,browO=.4*a,frown=.5,jaw=.08+.10*max(0,math.sin(t*9))*(t<5.2),shrug=.5*a); vh=.5
-        if s=='cop': q=ss(8.75,9.1,t); pl=V((-2.1,2.6,6.0)).lerp(VE,q); ph=.55; F.update(brow=.6*(1-q),browD=.35*q,squint=.3*q,press=.7,frown=.4,puff=.35*pulse(t,9.35,.25)); vl=PE
+            a=ss(4.95,5.35,t); up=V((-1.6,7,6.2)); c=VE+V((-.30,-.16,.12)); vod.arm('R',vod.rest_r.lerp(c,a),(-.6,.4,-.7)); vod.hand('R',Ri(vod,V((0,0,-1)).lerp(V((-.35,.25,.9)),a)),Ri(vod,V((-.2,-1,0)).lerp(V((-.6,-.6,.0)),a)),40); vod.curl('R',{2:(-14*a,-16*a,-12*a),3:(58*a,70*a,40*a),4:(62*a,72*a,40*a),5:(64*a,72*a,40*a)}); vod.thumb('R',a,.6,.7,0); Z.miss=max(Z.miss,vod.miss)
+            vl=PE.lerp(V((-2.2,3.5,6)),ss(5.05,5.75,t)); G.update(brow=1.0,browO=.4*a,frown=.5,jaw=.08+.10*max(0,math.sin(t*9))*(t<5.2),shrug=.5*a); vh=.5
+        if s=='cop': q=ss(8.6,9.2,t); pl=V((-2.1,2.6,6.0)).lerp(VE,q); ph=.55; F.update(brow=.6*(1-q),browD=.35*q,squint=.3*q,press=.7,frown=.4,puff=.35*pulse(t,9.35,.25)); vl=PE
     elif s=='dark':
-        near=ss(10.05,10.55,t); fd=pol.r.matrix_world.to_3x3()@V((0,-1,0)); c=PE+fd*(.31-.12*near)+V((0,0,-.36+.11*near)); x,n,up=notepad(c,(PE-c),(0,0,1),0); pinch(pol,'L',c-up*.045+x*(.050 if x.dot(pol.r.matrix_world.to_3x3()@V((1,0,0)))>0 else -.050),n,None,(2,3),(.55,.25,-.8),45); pn=c+n*.008+V((.01*math.sin(t*9),0,.01)); u_=(n*.8+V((0,0,.5))+x*-.2).normalized(); gp=pn+u_*.045; grip(pol,'R',gp,-n+V((0,0,.25)) if 0 else Ri(pol,-n+V((0,0,.25))),Ri(pol,u_),.005,(.6,.4,-.7),45,None,(1,.75,.45,0)); hold(pen,pn,u_); pen.hide_render=False; pl=c; ph=.6; F.update(squint=1.0*near,browD=.6,jaw=.05,press=.2); bat.hide_render=True
-    if s in('lean','t1','drv2','off','t2','fin'):      # нахилився до справної фари
+        near=ss(10.05,10.55,t); fd=pol.r.matrix_world.to_3x3()@V((0,-1,0)); c=PE+fd*(.33-.05*near)+V((0,0,-.36+.09*near)); x,n,up=notepad(c,(PE-c),(0,0,1),0); pinch(pol,'L',c-up*.045+x*(.050 if x.dot(pol.r.matrix_world.to_3x3()@V((1,0,0)))>0 else -.050),n,None,(2,3),(.55,.25,-.8),45); rr=up.cross(n); pn=c+n*.0075-up*(.02+.006*math.sin(t*17))+rr*(.012*math.sin(t*5)); tripod(pol,'R',pn,up*.55-rr*.40-n*.60,-rr*.55-n*.75,pen); pl=c; ph=.42; F.update(squint=1.0*near,browD=.6,jaw=.05,press=.2); bat.hide_render=True
+    if s in('lean','t1','drv2','off','off2','t2','fin'):      # нахилився до справної фари
         a=ss(11.45,12.35,t) if s=='lean' else 1; squat(pol,44*a); pol.rot('spine05','X',16*a); pol.rot('spine03','X',16*a); pol.rot('spine01','X',6*a); c=HP+V((-.05,-.42,.10)); c=(mid(pol)+V((.26,.20,-.30))).lerp(c,a); n=V((-.15,.55,.80)).lerp(V((-.30,.45,.84)),a); wr_=1 if s in('lean','t1','drv2') or t<18.5 else 0; pgi=(0 if t<13.2 else 1) if s!='t2' and s!='fin' else 2
-        x,n,up=notepad(c,n,V((.9,.35,0)),pgi); ed=c-up*.055; side=pol.r.matrix_world.to_3x3()@V((1,0,0)); q=1 if x.dot(side)>0 else -1; pinch(pol,'L',c+x*q*.050-up*.045,n,None,(2,3),(.55,.25,-.8),50)
-        if s in('off',) and t>18.9 or s in('t2','fin'):
-            hip=pol.r.location+V((.10,-.30,.62)); c2=hip.lerp(c+V((-.02,-.28,.0)),ss(18.9,19.2,t)) if s!='t2' else c+V((-.12,.0,.22)); u_=grip(pol,'R',c2,Ri(pol,(.5,.4,-.2)),Ri(pol,(.45,.35,.35)),.015,(.6,.3,-.8),50); hold(bat,c2,u_); bd=u_
+        c=c+V((.0012*math.sin(t*3.1),.001*math.sin(t*2.3),.0015*math.sin(t*4.7))); x,n,up=notepad(c,n,V((.9,.35,0)),pgi); ed=c-up*.055; side=pol.r.matrix_world.to_3x3()@V((1,0,0)); q=1 if x.dot(side)>0 else -1; pinch(pol,'L',c+x*q*.040-up*.045,n,None,(2,3),(.55,.25,-.8),50)
+        rr=up.cross(n)
+        if s in('off2','t2','fin'):      # жезл присвічує: вогник попереду блокнота, далі від підборіддя
+            c2=c+(V((.02,-.27,-.06)) if s!='t2' else V((-.12,.0,.22))); u_=grip(pol,'R',c2,Ri(pol,(.45,.55,-.10)),Ri(pol,(.62,-.05,.62)),.015,(.6,.3,-.8),50); hold(bat,c2,u_); bd=u_
         else:
-            j_=(math.sin(t*13),math.sin(t*19)) if t<14.9 else (0,0); dw=ss(18.45,18.85,t) if s=='off' else 0; pn=c+n*.008-up*(.045+.006*j_[1])+x*(.016*j_[0])-x*q*.01; u_=(n*.75-up*.5-x*q*.35).normalized(); pn=pn.lerp(pol.r.location+V((.10,-.30,.62)),dw); gp=pn+u_*.045; grip(pol,'R',gp,Ri(pol,-n*.6+up*.6),Ri(pol,u_),.005,(.6,.4,-.7),45,None,(1,.75,.45,0)); hold(pen,pn,u_); pen.hide_render=False; bat.hide_render=True
+            en=ss(14.2,14.55,t) if t>=14.2 else .5+.5*math.sin(t*9); aw=ss(14.62,15.05,t); pn=c+n*(.0075+.03*aw)-up*(.055+.004*math.sin(t*23)*(t<14.5)+.03*aw)+rr*(lerp(-.006,.030,en)+.05*aw); tripod(pol,'R',pn,up*.55-rr*.40-n*.60,-rr*.55-n*.75,pen); bat.hide_render=True
         pl=c; ph=.35; F.update(smile=.35 if t>12.6 and t<17.6 else 0,browD=.2,press=.3)
-        if s=='off': pl=c.lerp(VE,ss(19.0,19.3,t)); F.update(wide=.5*(t<18.9),brow=.5)
+        if s in('off','off2'): pl=c.lerp(V((.4,1.4,.7)),ss(18.35,18.6,t)) if s=='off' else c.lerp(VE,ss(19.05,19.35,t)*(1-ss(19.5,19.7,t))); F.update(wide=.5*(s=='off'),brow=.5)
         if s=='fin': pl=VE
         vl=PE.lerp(c,.6)
-        if s=='drv2':
-            a=ss(16.75,17.15,t); g=V((.70,1.62,.985+.20*ss(17.15,17.4,t)*(1-ss(17.50,17.62,t)))); w=vod.rest_r.lerp(g,a); vod.arm('R',w,(-.5,.5,-.7)); vod.hand('R',Ri(vod,V((0,0,-1)).lerp(V((-1,-.15,-.1)),a)),Ri(vod,V((-.2,-1,0)).lerp(V((0,-.4,1)),a)),45); Z.miss=max(Z.miss,vod.miss); vl=c.lerp(V((.2,-3.2,1.55)),ss(16.4,16.65,t)*(1-ss(17.0,17.2,t))).lerp(PE,ss(17.1,17.4,t)); G.update(brow=.9,frown=.6*(1-a),smile=.55*a,press=.4,shrug=.3)
-        if s in('off','t2','fin'): G.update(brow=.6+.5*(t>19),wide=.6*(t>19),smile=.25*(t<19),jaw=.12*(t>21.2),frown=.5*(t>21.2)); vl=PE if s!='fin' else V((.0,-2.6,1.5)) if t>21.6 else c
+        if s in('drv2','off'):
+            a=ss(16.75,17.15,t)*(1-ss(18.3,18.75,t)); g=V((.70,1.62,.985+.20*ss(17.15,17.4,t)*(1-ss(17.50,17.62,t)))); w=vod.rest_r.lerp(g,a); vod.arm('R',w,(-.5,.5,-.7)); vod.hand('R',Ri(vod,V((0,0,-1)).lerp(V((-1,-.15,-.1)),a)),Ri(vod,V((-.2,-1,0)).lerp(V((0,-.4,1)),a)),45); Z.miss=max(Z.miss,vod.miss); vl=c.lerp(V((.2,-3.2,1.55)),ss(16.4,16.65,t)*(1-ss(17.0,17.2,t))).lerp(PE,ss(17.1,17.4,t)); G.update(brow=.9,frown=.6*(1-a),smile=.55*a,press=.4,shrug=.3)
+        if s in('off','off2','t2','fin'): G.update(brow=.6+.5*(t>19),wide=.6*(t>19),smile=.25*(t<19),jaw=.12*(t>21.2),frown=.5*(t>21.2)); vl=PE if s!='fin' else c.lerp(V((.0,-2.6,1.5)),ss(21.45,21.95,t))
     if s=='wide' or s=='tap': G.update(smile=.3)
-    setm(gm,(2.2 if red else .0)); BL.energy=((26 if s=='t2' else 4.5 if s=='off' else 9) if red and not bat.hide_render else 0)
+    setm(gm,(2.2 if red else .0)); BL.energy=((26 if s=='t2' else 7 if s=='off2' else 9) if red and not bat.hide_render else 0)
     for h,l_,hh_,Fc,bk in((pol,pl,ph,F,bp),(vod,vl,vh,G,bv)): h.look(l_,hh_); Fc['blink']=min(1,bk); h.face(**Fc)
     bpy.context.view_layer.update(); BLO.location=bat.matrix_world@V((0,0,.21)) if not bat.hide_render else (0,0,-9); BLO.location=V(BLO.location)+V((0,-.03,.03))
     CAP()
@@ -146,8 +147,9 @@ def scene(t):
     elif s=='dark': shot((.30,.45,1.56),PE+V((0,-.05,-.14)),36,pol.eyept(),3)
     elif s=='lean': shot((lerp(1.02,.95,k),lerp(-2.75,-2.60,k),1.12),(-.42,.05,.86),30,(-.6,-.1,1),4.5)
     elif s=='t1': shot(c+n*.42+V((0,-.03,.02)),c,50,c,7)
-    elif s=='drv2': shot((.58,-.25,1.46),VE+V((-.12,0,-.16)),34,vod.eyept(),3)
-    elif s=='off': shot((.70,-2.85,1.20),(-.18,.35,.98),26,(-.4,0,1),5)
+    elif s=='drv2': shot((.58,-.25,1.46),VE+V((-.22,0,-.20)),29,vod.eyept(),3)
+    elif s=='off2': shot((lerp(.62,.56,k),-1.55,1.18),(-.52,.06,.98),34,pol.eyept(),4)
+    elif s=='off': shot((.95,-2.75,1.32),(-.18,.35,.98),26,(-.4,0,1),5)
     elif s=='t2': shot(c+n*.42+V((0,-.03,.02)),c,46,c,7)
     else: shot((.45,.10,1.50),VE+V((0,0,-.04)),lerp(44,48,k),vod.eyept(),2.6)
     if s in('t1','t2'): Z.cam.rotation_euler=Matrix((up.cross(n),up,n)).transposed().to_euler(); Z.cam.location=c+n*.34; Z.C.lens=42; Z.C.dof.focus_distance=.34
