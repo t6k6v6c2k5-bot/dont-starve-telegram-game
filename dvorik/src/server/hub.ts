@@ -1,9 +1,9 @@
 import { DurableObject } from 'cloudflare:workers'; import { type Env, newId, room, isRoomId, hmac, hex } from './env';
 import { type AnyRules, type Cat, CATS, catOf, isCards, type Me, type Seat, type SeekInfo, type Stat, type TC, FLAGS } from '../shared';
-import { cleanRules, rulesKey, Game, type Rules } from '../engine/game'; import { cardKey, cleanCards, type CardRules } from '../engine/cards'; import { BOTS } from '../engine/bots'; import { api, setupBot, notify, type TgUser } from './tg';
+import { cleanRules, rulesKey, Game, type Rules } from '../engine/game'; import { cleanT, tKey } from '../engine/table'; import { BOTS } from '../engine/bots'; import { api, setupBot, notify, type TgUser } from './tg';
 export interface Finish { id: string; rules: AnyRules; players: { uid: string; score: number }[]; rated: boolean; plies: number; start: number; moves: string[]; white: string; black: string; wname: string; bname: string; winner: number; reason: string }
 const month = () => new Date().toISOString().slice(0, 7), day = () => new Date().toISOString().slice(0, 10);
-export const cleanAny = (r: any): AnyRules | null => cleanRules(r) ?? cleanCards(r);
+export const cleanAny = (r: any): AnyRules | null => cleanRules(r) ?? cleanT(r);
 export const cleanTC = (t: any): TC => (Array.isArray(t) && [1, 3, 5, 10, 15].includes(t[0]) && [0, 2, 3, 5, 10].includes(t[1]) ? [t[0], t[1]] : null);
 const cleanName = (s: any) => (typeof s === 'string' ? s : '').replace(/[\p{C}\p{Zl}\p{Zp}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
 interface At { uid: string; seek?: { id: string; rules: AnyRules; tc: TC; key: string; r: number; at: number } ; n?: number; w?: number; at?: number; away?: boolean }
@@ -115,7 +115,7 @@ export class Hub extends DurableObject<Env> {
     if (d.t === 'seek') {
       // связь пропала, пока подбирали соперника: он уже сидит за столом, второй раз искать не нужно
       if (d.ms > 0) { const x = this.q.exec('SELECT id,info FROM active WHERE uid=? AND at>? ORDER BY at DESC', a.uid, now - Math.min(d.ms, 36e5)).toArray().find((x: any) => JSON.parse(x.info).rated); if (x) return ws.send(JSON.stringify({ t: 'match', id: x.id })); }
-      const rules = cleanAny(d.rules); if (!rules) return; if (isCards(rules)) rules.players = 2; const tc = isCards(rules) ? null : cleanTC(d.tc) ?? [5, 3], cat = catOf(rules), key = (isCards(rules) ? cardKey(rules) : rulesKey(rules)) + '|' + tc, r = this.stat(a.uid, cat).r;
+      const rules = cleanAny(d.rules); if (!rules) return; if (isCards(rules)) rules.players = 2; const tc = isCards(rules) ? null : cleanTC(d.tc) ?? [5, 3], cat = catOf(rules), key = (isCards(rules) ? tKey(rules) : rulesKey(rules)) + '|' + tc, r = this.stat(a.uid, cat).r;
       for (const s of this.socks()) if (s.ws !== ws && s.a.uid === a.uid && s.a.seek) { delete s.a.seek; s.ws.serializeAttachment(s.a); try { s.ws.send('{"t":"unseek"}'); } catch {} }
       const c = this.socks().filter((x) => x.a.seek?.key === key && x.a.uid !== a.uid && this.awake(x.ws, x.a)).sort((x, y) => Math.abs(x.a.seek!.r - r) - Math.abs(y.a.seek!.r - r))[0]; if (c) return this.pair(ws, a, c.ws, c.a, rules, tc);
       a.seek = { id: newId(), rules, tc, key, r, at: now }; ws.serializeAttachment(a); return this.soon();
@@ -129,4 +129,4 @@ export class Hub extends DurableObject<Env> {
   webSocketClose(ws: WebSocket) { try { ws.close(); } catch {} this.soon(); }
   webSocketError() { this.soon(); }
 }
-void isRoomId; void (0 as any as CardRules);
+void isRoomId;
