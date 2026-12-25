@@ -146,7 +146,7 @@ def scene(t):
     for h in ALL: h.reset()
     did.rot('spine03','X',2+.4*math.sin(t*1.7)); bill.hide_render=False
     bl=max(pulse(t,1.0,.1),pulse(t,4.2,.1),pulse(t,5.75,.10),pulse(t,9.3,.1),pulse(t,16.4,.1),pulse(t,16.7,.1),pulse(t,17.6,.25)*1.3,pulse(t,19.9,.12),pulse(t,22.2,.1))
-    TOP=V((0,-.47,1.375)); g=ss(5.2,5.6,t)*(1-ss(8.6,8.8,t)); TOP.z+=.03*g; til_=34
+    TOP=V((0,-.47,1.375)); g=ss(5.2,5.6,t)*(1-ss(8.6,8.8,t)); TOP.z+=.03*g-(.045 if s=='pan' else 0); til_=34
     D=dict(brow=.2,frown=.1,press=.1); lk=TOP+V((0,0,-.05)); hh=.36
     if s=='w1': D.update(brow=.7,browD=.35,frown=.55,stretch=.2,press=.2)
     if s=='f1':
