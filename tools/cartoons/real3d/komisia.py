@@ -1,6 +1,7 @@
 # «Комісія», 23 с. S=… FR=a,b STEP=2 python komisia.py <тека> семпли ширина висота
 import os,sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from studio import *
+import bmesh
 from mathutils import Matrix
 import bones
 sc,M=start('cast7'); rnd=random.Random(2); DUR=23.
@@ -39,24 +40,31 @@ hl.legs(4); hl.hang(.13); hl.rot('upperleg01.L','X',10); hl.rot('lowerleg01.L','
 # гіпс на лівій нозі, пов'язка на голові
 k_,a_=hl.P['lowerleg01.L'].head.copy(),hl.P['foot.L'].head.copy(); ax=(a_-k_).normalized(); L_=(a_-k_).length; cast=obj(lathe('gyps',[(.076,.02),(.082,.03),(.080,.12),(.082,.22),(.070,L_-.06),(.066,L_-.01),(.070,L_+.05),(.055,L_+.085),(0,L_+.09)],[gyp],K=26)); cast.modifiers.new('s','SOLIDIFY').thickness=.006
 gm=Matrix.Translation(k_)@V((0,0,1)).rotation_difference(ax).to_matrix().to_4x4(); ft=obj(lathe('gst',[(0,-.05),(.040,-.03),(.050,.03),(.046,.10),(.030,.145),(0,.155)],[gyp],K=22)); fm_=Matrix.Translation(a_+V((0,-.01,-.045)))@Matrix.Rotation(math.radians(92),4,'X')
+toe_=hl.P['toe2-1.L'].head.copy(); fd_=toe_-a_; fd_.z*=.6; fd_.normalize(); fm_=Matrix.Translation(a_+V((0,0,-.030))+fd_*.005)@V((0,0,1)).rotation_difference(fd_).to_matrix().to_4x4()
+bpy.data.objects.remove(ft); ft=obj(lathe('gst',[(0,-.075),(.045,-.062),(.058,-.02),(.058,.04),(.052,.10),(.040,.150),(.022,.172),(0,.178)],[gyp],K=26))
+for o in hl.meshes:
+    if 'shoes' in o.name: b_=bmesh.new(); b_.from_mesh(o.data); bmesh.ops.delete(b_,geom=[v for v in b_.verts if v.co.x>0],context='VERTS'); b_.to_mesh(o.data); b_.free()
 hd_=hl.P['head']; eL=(hl.P['eye.L'].tail+hl.P['eye.R'].tail)/2
 def ring(z0,z1,rx,ry,cy,m,n='rg',K=44,lean=0):
     vs=[];Q_=5
     for i in range(K):
         a=TAU*i/K
-        for j in range(Q_): u=j/(Q_-1); b=.0035*math.sin(u*math.pi*3+i*.4); vs.append((math.sin(a)*(rx-.010*u+b),cy-math.cos(a)*(ry-.008*u+b),lerp(z0,z1,u)+lean*math.cos(a)))
+        for j in range(Q_): u=j/(Q_-1); b=.0015*math.sin(u*math.pi*3+i*.4); vs.append((math.sin(a)*(rx-.010*u+b),cy-math.cos(a)*(ry-.008*u+b),lerp(z0,z1,u)+lean*math.cos(a)))
     return obj(mesh(n,vs,[(i*Q_+j,((i+1)%K)*Q_+j,((i+1)%K)*Q_+j+1,i*Q_+j+1) for i in range(K) for j in range(Q_-1)],[m],sm=True))
 hv=bvh([o for o in hl.meshes if any(x in o.name for x in('body','short01'))]); c0=hl.W(V((0,eL.y+.085,eL.z+.062))); rr=[(hv.ray_cast(c0+hl.r.matrix_world.to_3x3()@V((math.sin(a)*.3,-math.cos(a)*.3,0)),-(hl.r.matrix_world.to_3x3()@V((math.sin(a),-math.cos(a),0))))[3] or .2) for a in(0,math.pi/2,math.pi,-math.pi/2)]; rf,rs,rb,rs2=[.3-x for x in rr]; print('head',rf,rs,rb,rs2)
-BND=ring(eL.z+.036,eL.z+.088,max(rs,rs2)+.021,(rf+rb)/2+.017,eL.y+.085-(rf-rb)/2,gyp); hb=hd_.bone.matrix_local.inverted(); BND_L=hb.copy()
-RX,RY,CY=max(rs,rs2)+.021,(rf+rb)/2+.017,eL.y+.085-(rf-rb)/2
+BND=ring(eL.z+.036,eL.z+.088,max(rs,rs2)+.013,(rf+rb)/2+.012,eL.y+.085-(rf-rb)/2,gyp); hb=hd_.bone.matrix_local.inverted(); BND_L=hb.copy()
+RX,RY,CY=max(rs,rs2)+.013,(rf+rb)/2+.012,eL.y+.085-(rf-rb)/2
 for o in hl.meshes:
     if 'short01' in o.name:
         mi=hl.r.matrix_world.inverted()@o.matrix_world; mb=mi.inverted(); nh=0
         for v in o.data.vertices:
             q=mi@v.co
-            if eL.z+.012<q.z<eL.z+.118:
-                e=math.hypot(q.x/(RX-.024),(q.y-CY)/(RY-.022))
-                if e>1: v.co=mb@V((q.x/e,CY+(q.y-CY)/e,q.z)); nh+=1
+            if eL.z+.028<q.z<eL.z+.100:
+                e=math.hypot(q.x/(RX-.009),(q.y-CY)/(RY-.008))
+                if e>1:
+                    d_=mb@V((q.x/e,CY+(q.y-CY)/e,q.z))-v.co; v.co=v.co+d_; nh+=1
+                    if o.data.shape_keys:
+                        for kb in o.data.shape_keys.key_blocks: kb.data[v.index].co=kb.data[v.index].co+d_
         print('hair',nh)
 for m_ in {m for o in D3[2].meshes for m in o.data.materials if m and 'toigo' in (o.name+m.name)}:
     for n_ in m_.node_tree.nodes:
@@ -80,14 +88,14 @@ tubm=mat('tubm',(.05,.10,.20),.35); PV=obj(quad('pv',.21,.297,mat('pvm',im='obh3
 # світло
 for x in(-.9,.9): area((x,-.5,2.66),(x,-.3,0),.9,.35,36,(1,.98,.94),True)
 area((-1.6,-2.6,2.1),(-.3,0,1.3),.9,.8,26,(1,.96,.90)); area((1.7,-1.9,1.9),(.5,.4,1.1),.7,.7,16,(.88,.94,1)); area((-2.1,.3,2.0),(SX,SY,1.4),.5,.6,9,(1,.94,.86)); Z.BG[0].default_value=(.8,.9,1,1); Z.BG[1].default_value=.06
-PEN=obj(lathe('pen',[(0,0),(.0012,.004),(.0040,.018),(.0044,.12),(.0036,.138),(0,.139)],[mat('penm',(.03,.10,.45),.3)],K=16)); _b=obj(box('stb',.078,.030,.016,STP.data.materials[0])); _b.parent=STP
+PEN=obj(lathe('pen',[(0,0),(.0012,.004),(.0040,.018),(.0044,.12),(.0036,.138),(0,.139)],[mat('penm',(.03,.10,.45),.3)],K=16)); _b=obj(box('stb',.118,.046,.018,STP.data.materials[0])); _b.parent=STP
 LIFT=.085
 SHOTS=[(0,'a'),(2.7,'s0'),(3.9,'nod'),(5.5,'b'),(8.0,'s1'),(9.0,'c'),(11.6,'s2'),(12.6,'read'),(15.3,'turn'),(17.2,'skull'),(18.8,'two')]
 ST0=V((.44,.10,TZ))   # де штамп стоїть до удару
 def az(a,b,q):   # погляд по дузі навколо голови, а не навпростець крізь неї
     c=hl.W((hl.P['eye.L'].head+hl.P['eye.R'].head)/2); a,b=a-c,b-c; A,B_=[math.atan2(v.x,-v.y) for v in(a,b)]; g=lerp(A,B_,q); l=lerp(math.hypot(a.x,a.y),math.hypot(b.x,b.y),q); return c+V((math.sin(g)*l,-math.cos(g)*l,lerp(a.z,b.z,q)))
-def lay(t0,t):   # ручка лежить праворуч від аркуша
-    PEN.hide_render=False; PEN.rotation_mode='QUATERNION'; PEN.location=(.745,.085,TZ+.005); PEN.rotation_quaternion=V((0,0,1)).rotation_difference(V((.95,-.30,.0)).normalized())
+def lay(t0,t):   # кладе ручку праворуч від аркуша за чверть секунди
+    q=ss(t0,t0+.25,t); PEN.hide_render=False; PEN.rotation_mode='QUATERNION'; PEN.location=V((.70,.10,TZ+.003)).lerp(V((.745,.085,TZ+.005)),q)+V((0,0,.02*math.sin(math.pi*q))); PEN.rotation_quaternion=V((0,0,1)).rotation_difference(UP.normalized()).slerp(V((0,0,1)).rotation_difference(V((.95,-.30,.0)).normalized()),q)
 FS,US=V((.55,-.80,-.05)),V((0,-.02,1)); FP,UP=V((-.35,-.90,-.10)),V((.25,-.15,.95))
 def hammer(z,dok,p):   # рука лікаря зі штампом
     up=grip(dok,'R',V((p[0],p[1],z+.060)),FS,US,.012,(.6,.4,-.7),48,None,(1,.6,.7,.0)); STP.location=V((p[0],p[1],z)); STP.hide_render=False
@@ -98,22 +106,25 @@ def scene(t):
     if s in('two','turn','skull'): pos=(-.55,.18,14)
     yw_=14-56*(ss(15.95,16.75,t) if s=='turn' else 1-ss(20.1,20.75,t) if s=='two' else 0); pos=(pos[0],pos[1],yw_) if s in('two','turn') else pos
     if s=='nod': pos=(-.60,.28,-106)
+    hop_=.018*abs(math.sin(math.pi*2*(t-20.1)/.65)) if s=='two' and 20.1<t<20.75 else 0
     sg_=1 if t<2.7 else 0
     fa=lambda f:-86*min(1,(f/.55)**2)+(5*math.sin(math.pi*(f-.55)/.22) if .55<f<.77 else 0)
     def rootm(f): hl.r.location=(pos[0],pos[1],LIFT*min(1,(f/.55)**2)); hl.r.rotation_euler=(math.radians(fa(f)),0,math.radians(pos[2])); bpy.context.view_layer.update()
-    rootm(fall)
+    rootm(fall); hl.r.location.z+=hop_
     for h in [hl,dok]: h.reset()
     sw=math.sin(t*2.1); hl.rot('spine03','X',7+.6*sw); hl.rot('spine03','Y',1.2*math.sin(t*1.3)); dok.rot('spine03','X',10+.3*math.sin(t*1.5))
     if fall>0:   # падіння: нога в гіпсі пряма, від удару ноги підскакують
         g_=ss(0,.25,fall); kb=(math.sin(math.pi*(fall-.55)/.38) if .55<fall<.93 else 0); hl.rot('upperleg01.L','X',-10*g_-4*g_-9*kb); hl.rot('lowerleg01.L','X',-15*g_); hl.rot('upperleg01.R','X',-10*g_*(1-ss(.35,.55,fall))+1*g_-20*kb); hl.rot('lowerleg01.R','X',14*g_*(1-ss(.35,.55,fall))+24*kb); hl.rot('spine03','X',14*g_); hl.up()
+    if s=='b': hl.rot('spine03','Y',.8*ss(6.35,6.7,t))
     # милиці й руки
     for (e,rs_),q,g in((CR[0],'R',-1),(CR[1],'L',1)):
         fr=s in('a','b','c') and q=='L'
         sh=hl.P['upperarm01.'+q].head; top=V((sh.x-g*.030,sh.y+.005,sh.z-.128)); bot=V((sh.x+g*(.07 if fr else .15),sh.y-(.13 if fr else .23),.0)); H_=(top-bot).length; dirn=(top-bot).normalized(); m_=Matrix.Translation(bot)@V((0,0,1)).rotation_difference(dirn).to_matrix().to_4x4()@Matrix.Diagonal((1,1,H_/1.215,1)); FR=.26
         if fall>FR:   # випустив: милиця летить і лягає на підлогу
-            rootm(FR); M1=hl.r.matrix_world@m_; rootm(fall); k1=min(1,(fall-FR)/.30); d1=M1.to_3x3()@V((0,0,1)); d1.normalize(); d2=V((d1.x,d1.y,0)).normalized(); d2=Matrix.Rotation(math.radians(-8*g),3,'Z')@d2; h0=M1@V((0,0,.6)); h2=V((h0.x,h0.y,0))-V((d2.x,d2.y,0))*(.42 if g>0 else .10); bn=.05*math.sin(math.pi*(fall-FR-.30)/.16) if .30<fall-FR<.46 else 0
+            rootm(FR); M1=hl.r.matrix_world@m_; rootm(fall); k1=min(1,(fall-FR)/.30); d1=M1.to_3x3()@V((0,0,1)); d1.normalize(); d2=V((d1.x,d1.y,0)).normalized(); d2=Matrix.Rotation(math.radians(-8*g if g<0 else -70),3,'Z')@d2; h0=M1@V((0,0,.6)); h2=V((h0.x,h0.y,0))-V((d2.x,d2.y,0))*.10 if g<0 else V((-.17,.90,0)); bn=.05*math.sin(math.pi*(fall-FR-.30)/.16) if .30<fall-FR<.46 else 0
             q1=M1.to_3x3().normalized().to_quaternion(); z_=d2; y_=V((-d2.y,d2.x,0)); q2=Matrix((y_.cross(z_),y_,z_)).transposed().to_quaternion(); q2=q2 if q1.dot(q2)>=q1.dot(Matrix((-y_.cross(z_),-y_,z_)).transposed().to_quaternion()) else Matrix((-y_.cross(z_),-y_,z_)).transposed().to_quaternion()
-            c_=h0.lerp(h2+V((0,0,.024)),k1); c_.z=lerp(h0.z,.024,k1*k1)+bn; e.matrix_world=Matrix.Translation(c_)@q1.slerp(q2,k1**1.4).to_matrix().to_4x4()@Matrix.Translation((0,0,-.6))
+            c_=h0.lerp(h2+V((0,0,.024)),k1); c_.z=lerp(h0.z,.024,k1*k1)+bn; e.matrix_world=Matrix.Translation(c_)@q1.slerp(q2,k1**1.4).to_matrix().to_4x4()@Matrix.Translation((0,0,-.6)); tx_=max((e.matrix_world@V((0,y0_,z0_))).x for y0_,z0_ in((-.02,0),(.02,0),(.06,.7),(-.06,.7),(.08,1.2),(-.08,1.2)))-.055; e.matrix_world=Matrix.Translation((-max(0,tx_) if g>0 else 0,0,0))@e.matrix_world
+
             a_=ss(FR,FR+.22,fall); l0=m_@V((0,0,.80)); l1=V((sh.x+g*.34,sh.y-.02-.16*(1-a_)-.10*pulse(fall,.66,.12),sh.z-.22)); hl.arm(q,hl.W(l0.lerp(l1,a_)),(g*.5,.6,-.4)); hl.hand(q,V((g*.55,-.25,-.8)).normalized(),V((0,-1,.1)),35); hl.curl(q,{2:(14,16,10),3:(18,20,12),4:(22,22,12),5:(26,24,12)}); continue
         e.matrix_world=hl.r.matrix_world@m_; hc=hl.r.matrix_world@(m_@V((0,0,.80)))
         grip(hl,q,hc,V((-g*.10,-.12,-1)),V((-g*.05,-1,.05)),.0145,(.75,.60,-.2),40)
@@ -132,17 +143,18 @@ def scene(t):
         if not hit_: STP.hide_render=True
         elif t<T1 or (ste and t<T1):
             STP.hide_render=False; STP.location=ST0
-            if ste: lay(0,t)
+            if ste: lay(9.25,t)
             else:
                 PEN.hide_render=False; PEN.location=V((w.x,w.y,TZ+.003)); PEN.rotation_mode='QUATERNION'; PEN.rotation_quaternion=V((0,0,1)).rotation_difference(pu); grip(dok,'R',PEN.location+pu*.045,FP,UP,.005,(.6,.4,-.7),45,None,(1,.75,.45,.0))
         elif t<T2:    # поклав ручку, потягнувся до штампа
-            lay(0,t); STP.hide_render=False; STP.location=ST0; a=ss(T1,T2-.08,t); c0_=(V((.44,.23,TZ+.05)) if s=='c' else V((w.x,w.y,TZ+.003))+pu*.045); c_=c0_.lerp(ST0+V((0,0,.060)),a)+V((0,0,.05*math.sin(math.pi*a))); grip(dok,'R',c_,FP.lerp(FS,a),UP.lerp(US,a),lerp(.010,.012,a) if a>.97 else .022,(.6,.4,-.7),48,None,(1,.6,.6,.0))
+            lay(9.25 if s=='c' else T1,t); STP.hide_render=False; STP.location=ST0; a=ss(T1+(0 if s=='c' else .10),T2-.05,t); c0_=(V((.44,.23,TZ+.05)) if s=='c' else V((w.x,w.y,TZ+.003))+pu*.045); c_=c0_.lerp(ST0+V((0,0,.060)),a)+V((0,0,.05*math.sin(math.pi*a))); grip(dok,'R',c_,FP.lerp(FS,a),UP.lerp(US,a),lerp(.010,.012,a) if a>.97 else .022,(.6,.4,-.7),48,None,(1,.6,.6,.0))
         else:         # підняв і повів до аркуша; удар — уже в крупному плані
             lay(0,t); a=ss(T2,TE-.22,t); z=TZ+.17*ss(T2,T2+.25,t)-.05*ss(TE-.16,TE,t); hammer(z,dok,(lerp(ST0.x,.60,a),lerp(ST0.y,.085,a)))
         if s=='nod': PEN.hide_render=True; STP.hide_render=True
         OB[dn].location=(.62,.06,TZ+.002)
     if s in('c','s2'):    # терапевт «слухає» милицю, не підводячи очей; потім стетоскоп лежить на столі
         T0=V((.44,.24,TZ+.018)); a=ss(9.5,9.95,t)*(1-ss(10.38,10.62,t)) if s=='c' else 0; use=s=='c' and 9.25<=t<10.62; cp=CR[1][0].matrix_world@V((0,-.052,.70)); cp=cp+V((.0095,0,0)); dok.rot('spine05','Y',-14*a); dok.rot('spine03','Y',-10*a) if s=='c' else None
+        dok.arm('L',V((.98,.12,TZ+.035)),(.8,.4,-.5)); dok.hand('L',(-.55,-.80,-.12),(-.6,.3,.35),45)
         hp=T0.lerp(cp+V((.012,0,0)),a)+V((0,0,.05*math.sin(math.pi*a)*(a<1)))
         if use:
             ap=ss(9.25,9.45,t); hq=(V((.70,.10,TZ+.05)).lerp(T0,ap)+V((0,0,.03*math.sin(math.pi*ap)))) if ap<1 else hp; w_=hq+V((.06,.08,.05)); q0={x.name:x.matrix_basis.copy() for x in dok.P}
@@ -165,13 +177,13 @@ def scene(t):
     HE=hl.W((hl.P['eye.L'].head+hl.P['eye.R'].head)/2); SK=skh.matrix_world@V((0,-.08,.09)); F=dict(brow=.6,frown=.2,press=.1); lk=V((.70,.55,1.25)); hh=.55; bl=max(pulse(t,1.2,.1),pulse(t,4.2,.1),pulse(t,6.1,.1),pulse(t,9.6,.1),pulse(t,13.2,.1),pulse(t,16.9,.1),pulse(t,19.6,.1))
     if s=='a': lk=V((-1.2,.72,1.6)) if t<0 else V((.70,.55,1.25)); F.update(smile=.45,brow=.8,jaw=.06+.10*max(0,math.sin(t*10))*(.5<t<1.9))
     if s=='nod': lk=SK; F.update(smile=.9,cheek=.5,brow=.8); hl.rot('head','X',10*max(0,math.sin((t-4.3)*8))*(4.3<t<5.1))
-    if s=='b': F.update(wide=1.2*ss(6.4,6.6,t),jaw=.05+.3*ss(6.45,6.65,t),brow=1.0); hl.rot('spine03','Y',9*ss(6.35,6.7,t))
+    if s=='b': F.update(wide=1.2*ss(6.4,6.6,t),jaw=.05+.3*ss(6.45,6.65,t),brow=1.0)
     if s=='c': q=ss(9.9,10.2,t); lk=V((.70,.55,1.25)).lerp(CR[1][0].matrix_world@V((0,0,.98)),q); F.update(brow=1.0,browO=.5*q,frown=.5,jaw=.08*q)
     lh=V((-.42,-.60,1.10))
-    if s=='read': q=ss(13.7,14.0,t); lk=lh.lerp(V((.4,-2.4,1.62)),q); F.update(brow=.9,frown=.7*q,puff=.8*pulse(t,14.6,.3),shrug=.5*q)
-    if s=='turn': q=ss(15.95,16.5,t); lk=az(V((.4,-2.4,1.62)),SK,ss(15.85,16.6,t)); hh=lerp(.5,.74,q); F.update(brow=.7+.6*q,wide=1.2*ss(16.45,16.6,t),jaw=.22*ss(16.45,16.6,t))
+    if s=='read': q=ss(13.7,14.0,t); lk=lh.lerp(V((.4,-2.4,1.46)),q); F.update(brow=.9,frown=.7*q,puff=.8*pulse(t,14.6,.3),shrug=.5*q)
+    if s=='turn': q=ss(15.95,16.5,t); lk=az(V((.4,-2.4,1.46)),SK,ss(15.85,16.6,t)); hh=lerp(.5,.74,q); F.update(brow=.7+.6*q,wide=1.2*ss(16.45,16.6,t),jaw=.22*ss(16.45,16.6,t))
     if s=='two':
-        lk=az(SK,V((.0,-2.3,1.55)),ss(20.05,20.7,t)); hh=lerp(.74,.42,ss(20.05,20.7,t)); w_=ss(21.12,21.2,t); F.update(brow=1.1,wide=.8*(1-w_),jaw=.16*ss(19.7,19.8,t)*(1-ss(20.3,20.6,t)),frown=.9*w_,shrug=.6*w_,press=.3*w_); bl=max(bl,pulse(t,21.22,.16)*1.2,pulse(t,22.2,.12))
+        lk=az(SK,V((.0,-2.3,1.42)),ss(20.05,20.7,t)); hh=lerp(.74,.42,ss(20.05,20.7,t)); w_=ss(21.12,21.2,t); F.update(brow=1.1,wide=.8*(1-w_),jaw=.16*ss(19.7,19.8,t)*(1-ss(20.3,20.6,t)),frown=.9*w_,shrug=.6*w_,press=.3*w_); bl=max(bl,pulse(t,21.22,.16)*1.2,pulse(t,22.2,.12))
     hl.look(lk,hh); F['blink']=bl; hl.face(**F)
     dok.look(dl,.55); DD['blink']=pulse(t,1.6,.1)+pulse(t,7.0,.1)+pulse(t,10.3,.1); dok.face(**DD)
     # скелет
@@ -182,10 +194,10 @@ def scene(t):
     SKD.hide_render=t<15.3
     HDC.hide_render=not(s=='two' and t>=21.2)
     if s=='two' and 20.3<t<22.5:    # рука зі штампом з-за кадру
-        ex=1.0*(1-ss(20.3,20.85,t))+1.0*ss(21.75,22.5,t); n__=V((HDC.matrix_world.to_3x3()@V((0,0,0)))); c=BND.matrix_world@V((0,eL.y-.098,eL.z+.063)); fw=(BND.matrix_world.to_3x3()@V((0,-1,0))).normalized(); a=ss(20.72,21.2,t)*(1-ss(21.32,21.95,t)); p=c+fw*.004; far=c+fw*.12+V((.42+ex,-.06,-.30)); q_=far.lerp(p,a); STP.hide_render=False; STP.location=q_; STP.rotation_mode='QUATERNION'; STP.rotation_quaternion=V((0,0,1)).rotation_difference(fw)
-        dk_=D3[1]; dk_.r.location=(-.15+ex-.07*a,-.09-.03*a,.012*abs(math.sin(t*9))*(ex>.02)); dk_.r.rotation_euler=(0,0,math.radians(-95+36*a)); bpy.context.view_layer.update(); dk_.P['root'].bone; 
+        ex=1.0*(1-ss(20.3,20.85,t))+1.0*ss(21.75,22.5,t); n__=V((HDC.matrix_world.to_3x3()@V((0,0,0)))); c=BND.matrix_world@V((0,eL.y-.098,eL.z+.063)); fw=(BND.matrix_world.to_3x3()@V((0,-1,0))).normalized(); a=ss(20.72,21.2,t)*(1-ss(21.32,21.95,t)); p=c+fw*.004; far=c+fw*.14+V((.42+ex,-.04,-.22)); q_=far.lerp(p,a); STP.hide_render=False; STP.location=q_; STP.rotation_mode='QUATERNION'; STP.rotation_quaternion=V((0,0,1)).rotation_difference(fw)
+        dk_=D3[1]; dk_.r.location=(.05+ex-.11*a,-.24,.012*abs(math.sin(t*9))*(ex>.02)); dk_.r.rotation_euler=(0,0,math.radians(-98+16*a)); bpy.context.view_layer.update(); dk_.P['root'].bone; 
         for b in dk_.P: b.matrix_basis=Matrix()
-        dk_.up(); dk_.hang(.12); dk_.rot('spine03','X',3+5*a); dk_.rot('head','X',8); dk_.rot('head','Z',-30*a); gp=q_+fw*.062; grip(dk_,'R',gp,Ri(dk_,V((-1,.05,.12))),Ri(dk_,fw),.012,(.7,.2,-.6),60,None,(1,.6,.7,0))
+        dk_.up(); dk_.hang(.12); dk_.rot('spine03','X',3+5*a); dk_.rot('head','X',8); gp=q_+fw*.062; grip(dk_,'R',gp,Ri(dk_,V((-1,.05,.12))),Ri(dk_,fw),.012,(.7,.2,-.6),60,None,(1,.6,.7,0))
         for o in dk_.meshes: o.hide_render=False
     else:
         STP.rotation_mode='XYZ'; STP.rotation_euler=(0,0,0); D3[1].r.location=(.71,.62,DZ[1]); D3[1].r.rotation_euler=(0,0,0)
