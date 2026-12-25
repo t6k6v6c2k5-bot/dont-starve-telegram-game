@@ -37,7 +37,7 @@ SP=dict(
    wear=['female_elegantsuit01','spamrakuen_tbm_glasses_frames_01'],hat=None,hatcol=None,tint=('female_elegantsuit01',(3.2,3.25,3.3))),
  lik2=dict(m=dict(gender=1.,age=.90,muscle=.4,weight=.8,height=.5,proportions=.45),skin='old_caucasian_male',brow='eyebrow008',hair='short02',grey=(2.2,4.0),iris=((.12,.17,.22),(.05,.07,.09)),
    wear=['rehmanpolanski_moustache_viking','male_elegantsuit01','frankyaye_glasses_library_male'],hat=None,hatcol=None,tint=('male_elegantsuit01',(4.6,4.65,4.7))),
- lik3=dict(m=dict(gender=0.,age=.90,muscle=.35,weight=.92,height=.42,proportions=.4),skin='old_caucasian_female',brow='eyebrow005',hair='toigo_curled_under_bob',grey=(1.0,3.0),iris=((.16,.10,.05),(.07,.04,.02)),
+ lik3=dict(m=dict(gender=0.,age=.90,muscle=.35,weight=.92,height=.42,proportions=.4),skin='old_caucasian_female',brow='eyebrow005',hair='rehmanpolanski_hair_bun_brown',grey=(2.2,3.0),iris=((.16,.10,.05),(.07,.04,.02)),
    wear=['female_elegantsuit01','kwnet_at_optical_glasses'],hat=None,hatcol=None,tint=('female_elegantsuit01',(3.2,3.25,3.3))),
  serg=dict(m=dict(gender=1.,age=.82,muscle=.45,weight=.98,height=.50,proportions=.42),skin='middleage_caucasian_male',brow='eyebrow008',hair='short04',grey=None,iris=((.12,.18,.24),(.05,.07,.10)),
    wear=['male_casualsuit05','shoes02','rehmanpolanski_moustache_viking','aethelraed_unraed_cloche_hat'],hat='aethelraed_unraed_cloche_hat',hatcol=(.012,.014,.022),tint=('male_casualsuit05',(1.75,2.35,.16))),

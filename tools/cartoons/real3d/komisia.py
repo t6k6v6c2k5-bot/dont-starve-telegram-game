@@ -4,7 +4,7 @@ from studio import *
 import bmesh
 from mathutils import Matrix
 import bones
-sc,M=start('cast7'); rnd=random.Random(2); DUR=23.
+sc,M=start('cast7b'); rnd=random.Random(2); DUR=23.
 wal=mat('wal',(.74,.76,.70),.85); grn=mat('grn',(.32,.52,.44),.45,coat=.2); wh=mat('wh',(.82,.83,.81),.4); wood=mat('wd',(.32,.18,.09),.45,coat=.2); fl=mat('flo',r=.35,im='floor',uv=.7); met=mat('met',(.62,.63,.65),.3,met=.85); blk=mat('blk',(.025,.025,.03),.5); rub=mat('rub',(.05,.05,.055),.8); gyp=mat('gyp',(.86,.85,.81),.9); red=mat('red',(.55,.04,.04),.4); lea=mat('lea',(.18,.09,.05),.5)
 t=gyp.node_tree; n_=t.nodes.new('ShaderNodeTexNoise'); n_.inputs['Scale'].default_value=60; b_=t.nodes.new('ShaderNodeBump'); b_.inputs['Distance'].default_value=.003; tc=t.nodes.new('ShaderNodeTexCoord'); t.links.new(tc.outputs['Object'],n_.inputs[0]); t.links.new(n_.outputs[0],b_.inputs['Height']); t.links.new(b_.outputs[0],t.nodes['Principled BSDF'].inputs['Normal'])
 def B(x0,x1,y0,y1,z0,z1,m,bv=0):
@@ -94,8 +94,8 @@ SHOTS=[(0,'a'),(2.7,'s0'),(3.9,'nod'),(5.5,'b'),(8.0,'s1'),(9.0,'c'),(11.6,'s2')
 ST0=V((.44,.10,TZ))   # де штамп стоїть до удару
 def az(a,b,q):   # погляд по дузі навколо голови, а не навпростець крізь неї
     c=hl.W((hl.P['eye.L'].head+hl.P['eye.R'].head)/2); a,b=a-c,b-c; A,B_=[math.atan2(v.x,-v.y) for v in(a,b)]; g=lerp(A,B_,q); l=lerp(math.hypot(a.x,a.y),math.hypot(b.x,b.y),q); return c+V((math.sin(g)*l,-math.cos(g)*l,lerp(a.z,b.z,q)))
-def lay(t0,t):   # кладе ручку праворуч від аркуша за чверть секунди
-    q=ss(t0,t0+.25,t); PEN.hide_render=False; PEN.rotation_mode='QUATERNION'; PEN.location=V((.70,.10,TZ+.003)).lerp(V((.745,.085,TZ+.005)),q)+V((0,0,.02*math.sin(math.pi*q))); PEN.rotation_quaternion=V((0,0,1)).rotation_difference(UP.normalized()).slerp(V((0,0,1)).rotation_difference(V((.95,-.30,.0)).normalized()),q)
+def lay(t0,t):   # кладе ручку праворуч від аркуша за ~0,1 с
+    q=ss(t0,t0+.10,t); PEN.hide_render=False; PEN.rotation_mode='QUATERNION'; PEN.location=V((.70,.10,TZ+.003)).lerp(V((.745,.085,TZ+.005)),q)+V((0,0,.02*math.sin(math.pi*q))); PEN.rotation_quaternion=V((0,0,1)).rotation_difference(UP.normalized()).slerp(V((0,0,1)).rotation_difference(V((.95,-.30,.0)).normalized()),q)
 FS,US=V((.55,-.80,-.05)),V((0,-.02,1)); FP,UP=V((-.35,-.90,-.10)),V((.25,-.15,.95))
 def hammer(z,dok,p):   # рука лікаря зі штампом
     up=grip(dok,'R',V((p[0],p[1],z+.060)),FS,US,.012,(.6,.4,-.7),48,None,(1,.6,.7,.0)); STP.location=V((p[0],p[1],z)); STP.hide_render=False
@@ -171,7 +171,7 @@ def scene(t):
         Q_.append(P_[-1]); old=STB.data; new=bones.tube(Q_,.0042,tubm,'stb2'); STB.data=new.data; bpy.data.objects.remove(new); STB.matrix_world=Matrix(); bpy.data.meshes.remove(old) if old.users==0 else None
         if s=='c': DD.update(frown=.5,brow=.3*a,squint=.3*a); dok.rot('head','X',5*max(0,math.sin((t-10.0)*9))*ss(9.95,10.0,t)*(1-ss(10.35,10.42,t)))
     if s in('s0','s1','s2'):
-        z=TZ+.003+(.12*(1-min(1,u/.10)**2) if u<.10 else 0)+.20*ss(.42,.85,u); lay(0,t); hammer(z,dok,(.60,.085)); OB[dn if u<.10 else dn+1].location=(.62,.06+.076*dn,TZ+.002); 
+        z=TZ+.003+(.12*(1-min(1,u/.10)**2) if u<.10 else 0)+.20*ss(.42,.85,u); lay(0,t); hammer(z,dok,(.62,.085)); OB[dn if u<.10 else dn+1].location=(.62,.06+.076*dn,TZ+.002); 
         dok.arm('L',V((.98,.12,TZ+.035)),(.8,.4,-.5))
     # герой
     HE=hl.W((hl.P['eye.L'].head+hl.P['eye.R'].head)/2); SK=skh.matrix_world@V((0,-.08,.09)); F=dict(brow=.6,frown=.2,press=.1); lk=V((.70,.55,1.25)); hh=.55; bl=max(pulse(t,1.2,.1),pulse(t,4.2,.1),pulse(t,6.1,.1),pulse(t,9.6,.1),pulse(t,13.2,.1),pulse(t,16.9,.1),pulse(t,19.6,.1))
@@ -203,7 +203,7 @@ def scene(t):
         STP.rotation_mode='XYZ'; STP.rotation_euler=(0,0,0); D3[1].r.location=(.71,.62,DZ[1]); D3[1].r.rotation_euler=(0,0,0)
     bpy.context.view_layer.update(); mo=hl.W((hl.P['oris05'].head+hl.P['oris01'].head)/2); R3_=hl.r.matrix_world.to_3x3()@hl.P['head'].matrix.to_3x3()@hl.P['head'].bone.matrix_local.to_3x3().inverted(); fd=R3_@V((0,-1,0)); fd.z=0; fd.normalize(); ff=max(0,t-15.45); PV.hide_render=not(s in('read','turn') or s=='two' and False)
     PV.location=mo+fd*.027+V((.05*ff,0,-.142-3.2*ff*ff)); PV.rotation_euler=(math.radians(4+3*math.sin(t*2.3)+60*ff),0,math.atan2(fd.x,-fd.y)+math.pi)
-    _b.hide_render=STP.hide_render
+    _b.hide_render=STP.hide_render; _b.scale=(1.34,1.42,1) if s in('s0','s1','s2') else (1,1,1)   # колодка не вужча за відбиток
     # камери
     if s in('a','b','c'): shot((lerp(.02,.05,k),lerp(-2.95,-2.80,k),1.42),(.12,.1,1.06),30,(0,.2,1.2),4.5)
     elif s in('s0','s1','s2'): shot((.60,-.42,1.34),(.61,.045,TZ),40,(.6,.03,TZ),6)
