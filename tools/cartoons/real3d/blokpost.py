@@ -74,7 +74,7 @@ for q in(-1,1):
     fs=[(j*Kk+i,j*Kk+(i+1)%Kk,(j+1)*Kk+(i+1)%Kk,(j+1)*Kk+i) for j in range(7) for i in range(Kk)]; o=obj(mesh('ear',vs,fs,[mat('earm',(.72,.42,.32),.5)],sm=True)); ear.append((o,elf.P['head'].bone.matrix_local.inverted()@Matrix.Translation(V((q*.070,(elf.P['eye.L'].tail.y)+.105,elf.P['eye.L'].tail.z-.030)))))
 # напис на спині/грудях поліцейського й світловідбивні смуги
 place=lambda h,x,y,yaw,z=0:(setattr(h.r,'location',(x,y,z)),setattr(h.r,'rotation_euler',(0,0,math.radians(yaw))),bpy.context.view_layer.update())
-place(pol,0,0,0); pol.reset(); pol.up(); jv=bvh([o for o in pol.meshes if 'suit05' in o.name]); PD=[]
+place(pol,0,0,0); pol.reset(); pol.up(); CAP=capsign(pol,hp_); jv=bvh([o for o in pol.meshes if 'suit05' in o.name]); PD=[]
 for d,z,w,h,im,n in((V((0,1,0)),1.30,.17,.050,'polis','pb1'),(V((0,-1,0)),1.33,.30,.087,'polis','pb2')): o=decal(jv,V((.105 if d.y>0 else 0,-d.y*.6,z)),d,V((0,0,1)),w,h,im,n,.004); PD.append(o)
 sm_=mat('refl',(.80,.82,.84),.25,e=.12)
 for z in(1.02,1.12):
@@ -112,7 +112,7 @@ def scene(t):
     # ліхтарик у лівій руці поліцейського — весь час
     tg=ME+V((0,0,-.25)) if t<9.9 else ME.lerp(EE,ss(9.9,10.5,t)) if t<14.2 else EE+V((0,0,-.05)) if t<18 else V((SKP[0],SKP[1],.75))
     if s!='sal' or True:
-        hp=pol.r.location+V((.30,.27,1.12)); hp=V((.05,-.76,1.10)) if s!='beard' else V((.10,-.50,1.10)); d=(tg-hp).normalized(); grip(pol,'L',hp,Ri(pol,(-.75,.62,.0)),Ri(pol,d),.015,(.6,.3,-.8),50); torch.hide_render=SPO.hide_render=False; torch.location=hp-d*.045; torch.rotation_mode='QUATERNION'; torch.rotation_quaternion=V((0,0,1)).rotation_difference(d); SPO.location=hp+d*.112; SPO.rotation_mode='QUATERNION'; SPO.rotation_quaternion=V((0,0,-1)).rotation_difference(d); spl.energy=22
+        hp=pol.r.location+V((.30,.27,1.12)); hp=V((-.50,-.70,1.14)) if s!='beard' else V((-.52,-.44,1.14)); d=(tg-hp).normalized(); grip(pol,'L',hp,Ri(pol,(-.75,.62,.0)),Ri(pol,d),.015,(.6,.3,-.8),50); torch.hide_render=SPO.hide_render=False; torch.location=hp-d*.045; torch.rotation_mode='QUATERNION'; torch.rotation_quaternion=V((0,0,1)).rotation_difference(d); SPO.location=hp+d*.112; SPO.rotation_mode='QUATERNION'; SPO.rotation_quaternion=V((0,0,-1)).rotation_difference(d); spl.energy=22
     pull=0
     if s=='wide':
         a=ss(.2,.7,t)*(1-ss(1.7,2.2,t)); w=pol.rest_r.lerp(V((-.42,-.55,1.36)),a) if a>0 else pol.rest_r
@@ -124,7 +124,7 @@ def scene(t):
         hurt=ss(3.0,3.2,t)*(1-ss(3.9,4.2,t)); F.update(brow=1.2*hurt+.4,squint=.8*hurt,jaw=.22*hurt,stretch=.5*hurt,wide=.0); myk.rot('head','X',8*max(0,pull)*(t<3.66)); bm=max(bm,.35*hurt); E.update(wide=.8*hurt,brow=.9,jaw=.06); el=ME; P.update(brow=.8*ss(3.7,3.9,t),browD=.0,wide=.6*ss(3.7,3.9,t)); mh=.35
     if s in('pas','calc'):
         hp2=V((-.20,-.60,1.30)); up2=grip(pol,'R',hp2+V((-.050,0,-.010)),Ri(pol,(.42,.88,.15)),Ri(pol,(-.35,-.05,1)),.006,(.6,.3,-.8),50) if False else None
-        c=V((-.30,-.64,1.27)); pol.arm('R',c+V((-.05,-.10,-.10)),(-.6,.3,-.8)); pinch(pol,'R',c+V((.050,0,.0)),(.04,-.75,.66),F=(-.75,.50,.42),fs=(2,3),pole=(.6,.35,-.75),lim=50,fk=.004,nk=.027); pas.hide_render=pf.hide_render=False; pas.location=c+V((0,.026,-.030)); pas.rotation_euler=(.72,0,math.pi-.05)
+        c=V((-.17,-.62,1.27)); pol.arm('R',c+V((-.05,-.10,-.10)),(-.6,.3,-.8)); pinch(pol,"R",c+V((.060,0,.0)),(.04,-.75,.66),F=(-.75,.50,.42),fs=(2,3),pole=(.6,.35,-.75),lim=50,fk=.004,nk=.027,once=True); pas.hide_render=pf.hide_render=False; pas.location=c+V((0,-.026,-.030)); pas.rotation_euler=(.72,0,math.pi-.05)
         pl=c if s=='pas' or t<6.4 else c.lerp(V((-.9,.6,2.4)),ss(6.4,6.65,t)*(1-ss(7.0,7.15,t))); ph=.45; P.update(brow=.3+.9*ss(7.1,7.3,t),wide=1.1*ss(7.1,7.3,t),browD=.4*(t<7.0),jaw=.10+.18*ss(7.1,7.3,t) if t>6 else .02,press=.0,puckerX=0); P.pop('puckerX')
         for q,g in(('R',-1),): pass
         F.update(smile=.35); ml=PE
@@ -157,6 +157,7 @@ def scene(t):
     # борода тягнеться
     bpy.context.view_layer.update(); bs=1+.55*max(-.3,pull); BDM(bs)
     for (o,L_) in ear: o.matrix_world=elf.r.matrix_world@elf.P['head'].matrix@L_
+    CAP()
     for o,L_ in zip(PD,PDL): o.matrix_world=pol.r.matrix_world@sp3.matrix@L_
     hid=(s in('pol2',) or s=='end')
     for o in elf.meshes: o.hide_render=hid and not(s=='end' and t>20.3 and ('body' in o.name or 'suit05' in o.name)) or t>17.4 and not hid
@@ -164,7 +165,7 @@ def scene(t):
     # камери
     if s=='wide': shot((lerp(1.55,1.45,k),lerp(-3.05,-2.95,k),1.58),(-.02,.1,1.10),29,(0,0,1.4),4.5)
     elif s=='beard': shot((.55,-.86,1.56),(-.38,-.16,1.50),38,ME,3.2)
-    elif s=='pas': shot((-.23,-.79,1.58),(-.30,-.62,1.262),30,(-.3,-.64,1.27),7)
+    elif s=='pas': shot((-.14,-.77,1.58),(-.155,-.60,1.262),30,(-.17,-.62,1.27),7)
     elif s=='calc': shot((.05,-.02,1.62),PE+V((0,.03,-.10)),lerp(44,48,k),pol.eyept(),2.6)
     elif s=='sal': shot((-1.00,.62,1.66),(-.18,-.95,1.42),36,pol.eyept(),4)
     elif s in('pe','pol2'): shot((.02,.06,1.60),PE+V((0,.03,-.05)),lerp(48,53,k),pol.eyept(),2.4)

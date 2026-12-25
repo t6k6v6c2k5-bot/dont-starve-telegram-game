@@ -42,7 +42,7 @@ SP=dict(
  serg=dict(m=dict(gender=1.,age=.82,muscle=.45,weight=.98,height=.50,proportions=.42),skin='middleage_caucasian_male',brow='eyebrow008',hair='short04',grey=None,iris=((.12,.18,.24),(.05,.07,.10)),
    wear=['male_casualsuit05','shoes02','rehmanpolanski_moustache_viking','aethelraed_unraed_cloche_hat'],hat='aethelraed_unraed_cloche_hat',hatcol=(.012,.014,.022),tint=('male_casualsuit05',(1.75,2.35,.16))),
  vod=dict(m=dict(gender=1.,age=.62,muscle=.42,weight=.46,height=.60,proportions=.5),skin='young_caucasian_male2',brow='eyebrow010',hair='cortu_short_messy_hair',grey=None,iris=((.10,.16,.07),(.05,.07,.02)),
-   wear=['male_casualsuit06','shoes02'],hat=None,hatcol=None),
+   wear=['male_casualsuit05','shoes02'],hat=None,hatcol=None,tint=('male_casualsuit05',(1.55,1.0,.55))),
  santa=dict(m=dict(gender=1.,age=.80,muscle=.45,weight=1.0,height=.56,proportions=.45),skin='middleage_caucasian_male',brow='eyebrow008',hair='short04',grey=None,iris=((.13,.07,.03),(.05,.03,.015)),
    wear=['male_casualsuit01','shoes02','joepal_xmas_cap'],hat='joepal_xmas_cap',hatcol=None))
 def pixels(o,fn):

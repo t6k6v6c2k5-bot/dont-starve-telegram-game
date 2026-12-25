@@ -82,8 +82,8 @@ def scene(t):
     mh_.rotation_euler=(0,(m%60)/60*TAU,0); hh_.rotation_euler=(0,(m/720)*TAU,0)
     if A: place(sus,.10,.34,-2); place(did,-.44,.32,6); place(tat,.62,.32,-10); place(pro,-.98,.26,14)
     else: place(sus,.50,.98,150); place(tat,1.02,.84,180); place(did,.70,.10,174); place(pro,1.34,.14,186)
-    if s=='back': place(tat,lerp(1.02,.02,ss(19.3,20.25,t)),lerp(.84,.30,ss(19.75,20.4,t)),lerp(180,360,ss(19.15,19.75,t)))
-    if s=='tel': place(tat,.52,.50,-6)
+    if s=='back': place(tat,lerp(1.02,.02,ss(19.3,20.25,t)),lerp(.84,.20,ss(19.75,20.4,t)),lerp(180,360,ss(19.15,19.75,t)))
+    if s=='tel': place(tat,.14,.34,-4)
     for h in ALL: h.reset()
     op=ss(15.95,16.6,t) if not A else 0; door.rotation_euler=(0,0,math.radians(-96*op)); LD.data.energy=26*op; LR.data.energy=0 if A or s=='back' else 16
     for h in(did,tat,pro):
@@ -121,20 +121,21 @@ def scene(t):
         if s!='back': kn=V((DX0+.085,YB-.045,1.05)).lerp(V((.42,1.36,1.02)),op); sus.arm('L',kn+V((-.05,-.115,.01)),(.6,.4,-.7)); sus.hand('L',Ri(sus,(.45,.89,.0)),Ri(sus,(0,0,1)),50); cu_=1-.6*op; sus.curl('L',{2:(38*cu_,48*cu_,28*cu_),3:(40*cu_,50*cu_,28*cu_),4:(42*cu_,50*cu_,28*cu_),5:(44*cu_,50*cu_,28*cu_)}); sus.thumb('L',1,.6,.7*cu_,0); Z.miss=max(Z.miss,sus.miss)
         if s=='back':
             place(sus,.50,1.02,-14-14*ss(20.2,20.6,t)); sus.reset(); d1=ss(20.3,20.7,t); lk['sus']=V((.3,.2,1.4)); F['sus'].update(smile=1.0*(1-d1),cheek=.6*(1-d1),brow=1.0,frown=1.0*d1,jaw=.05+.12*d1,shrug=.6*d1); bk['sus']=pulse(t,20.0,.1)+pulse(t,21.6,.3)*1.2; hd['sus']=.45
-            e=ss(20.4,20.8,t); c=V((.10,-.12,1.02)).lerp(V((.02,TY+.20,TZ+.19)),ss(20.5,20.9,t)*(1-ss(21.2,21.6,t))); q=ss(20.2,20.5,t); 
+            e=ss(20.4,20.8,t); c=V((.10,-.12,1.02)).lerp(V((.02,TY+.09,TZ+.185)),ss(20.5,20.9,t)*(1-ss(21.2,21.6,t))); q=ss(20.2,20.5,t); 
+            tat.rot('spine05','X',14*q); tat.rot('spine03','X',12*q)
             if q>0: u_=grip(tat,'R',tat.rest_r.lerp(c,q),Ri(tat,V((0,-.3,-1)).lerp(V((.45,-.85,-.15)),q)),Ri(tat,(.2,-.2,1)),.006,(.6,.3,-.8),48); fork.hide_render=False; dd=V((.15,-.55,-.80)).normalized(); fork.location=tat.rest_r.lerp(c,q); fork.rotation_mode='QUATERNION'; fork.rotation_quaternion=V((0,0,1)).rotation_difference(-dd)
             lk['tato']=V((.8,-.6,1.55)).lerp(V((0,TY,TZ+.08)),ss(19.4,19.9,t)); F['tato'].update(brow=.7,browO=.3,smile=.8*ss(19.9,20.3,t),cheek=.4,jaw=.10*(math.sin(t*14)>0)*(t>21.6)); bk['tato']=pulse(t,19.15,.12)+pulse(t,19.45,.1); hd['tato']=.5
             sus.rot('clavicle.L','Y',0)
     fork.hide_render=s!='back' or t<20.2
     if s=='tel':
-        c=V((.12,TY+.36,1.14)); u_=grip(tat,'R',c,Ri(tat,(.80,-.55,.15)),Ri(tat,(-.05,.12,1)),.022,(.6,.3,-.8),50); tel.location=c+V((0,-.012,-.075)); tel.rotation_euler=(.12,0,math.pi*0+.12)
+        c=V((.03,-.08,1.26)); u_=grip(tat,'R',c,Ri(tat,(.80,-.55,.15)),Ri(tat,(-.05,-.25,1)),.022,(.6,.3,-.8),50)
         for o in(tel,ts): o.hide_render=False
-        tel.rotation_euler=(-.25,0,math.pi+.10); tel.location=c+V((0,.012,-.075))
+        tel.rotation_euler=(-.25,0,math.pi+.10); tel.location=c+V((-.020,.012,-.026))
     for h in ALL: h.look(lk[h.nm],hd[h.nm]); F[h.nm]['blink']=min(1,bk[h.nm]); h.face(**F[h.nm])
     POM().hide_render=A
     if s in('toast','tired','sit'): shot((lerp(-.10,-.05,k),lerp(-3.25,-3.10,k),1.50),(-.14,0,1.22),32,(0,.2,1.4),4)
     elif s[:2]=='ck': shot((.80,.42,2.24),CK,lerp(45,50,k),CK,5.6)
-    elif s=='tel': shot((.02,.46,1.42),(.10,TY+.36,1.14),38,(.12,TY+.36,1.15),4)
+    elif s=='tel': shot((.07,.20,1.52),(.045,-.10,1.27),34,(.03,-.08,1.27),4)
     elif s=='row': shot((lerp(.92,.88,k),lerp(2.75,2.62,k),1.52),(.84,.5,1.24),30,(.7,.86,1.5),4.5)
     elif s=='sf': shot((.86,1.62,1.42),mid(sus,'head')+V((0,.02,.03)),lerp(40,45,k),sus.eyept(),2.6)
     elif s=='open': shot((.80,lerp(3.55,3.35,k),1.46),(.84,.9,1.20),34,(.7,.9,1.5),4.5)

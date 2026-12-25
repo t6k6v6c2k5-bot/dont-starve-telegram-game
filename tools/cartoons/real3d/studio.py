@@ -31,8 +31,8 @@ def grip(h,sd,c,F,U,r,pole=(0,.4,-.8),lim=50,a1=None,th=(1,.35,.92,0),n=4):   # 
         if i<n-1: w+=e
     h.curl(sd,{2:(a1,a2,a3),3:(a1,a2,a3),4:(a1,a2,a3),5:(a1+3,a2,a3)}); h.thumb(sd,*th); h.curl(sd,{1:(0,-22,-30)}); Z.miss=max(Z.miss,h.miss,e.length); Z.flex=max(Z.flex,h.flex)
     u=h.frame(sd)[1]; return (h.r.matrix_world.to_3x3()@u).normalized()
-def pinch(did,sd,c,pn,F=None,fs=(2,3,4,5),pole=(.55,.25,-.8),lim=45,fk=-.004,nk=.029):    # край паперу: чотири пальці ззовні, великий — з боку діда; кожен кінчик доведено до площини паперу
-    q=-1 if sd=='R' else 1; w=V(c); F_=F is not None; pn=V(pn).normalized(); RI=did.r.matrix_world.to_3x3().inverted(); pl=RI@pn
+def pinch(did,sd,c,pn,F=None,fs=(2,3,4,5),pole=(.55,.25,-.8),lim=45,fk=-.004,nk=.029,once=False):    # once: F повертаємо в систему тіла один раз (правильно; «Безкоштовно» знято зі старою поведінкою); край паперу: чотири пальці ззовні, великий — з боку діда; кожен кінчик доведено до площини паперу
+    q=-1 if sd=='R' else 1; w=V(c); F_=F is not None; Fw=F; pn=V(pn).normalized(); RI=did.r.matrix_world.to_3x3().inverted(); pl=RI@pn
     for b in did.P:
         if b.name.startswith('finger') and b.name.endswith(sd): b.matrix_basis.identity()
     did.up()
@@ -40,7 +40,7 @@ def pinch(did,sd,c,pn,F=None,fs=(2,3,4,5),pole=(.55,.25,-.8),lim=45,fk=-.004,nk=
     q0={b.name:b.matrix_basis.copy() for b in did.P}
     for i in range(4):
         for b in did.P: b.matrix_basis=q0[b.name]
-        did.up(); did.arm(sd,w,(q*pole[0],pole[1],pole[2])); F=V(F or (-q*.74,-.50,.30)); F=RI@F if F_ else F; F=F-pl*F.dot(pl); did.hand(sd,F,F.cross(pl)*(1 if sd=='R' else -1),lim); f,u,N=did.frame(sd); a=(did.P['finger2-1.'+sd].head+did.P['finger3-1.'+sd].head)/2+f*fk+N*nk; e=V(c)-did.W(a)
+        did.up(); did.arm(sd,w,(q*pole[0],pole[1],pole[2])); F=V((Fw if once else F) or (-q*.74,-.50,.30)); F=RI@F if F_ else F; F=F-pl*F.dot(pl); did.hand(sd,F,F.cross(pl)*(1 if sd=='R' else -1),lim); f,u,N=did.frame(sd); a=(did.P['finger2-1.'+sd].head+did.P['finger3-1.'+sd].head)/2+f*fk+N*nk; e=V(c)-did.W(a)
         if e.length<.0015: break
         if i<3: w+=e
     dist=lambda fi:(did.W(did.P['finger%d-3.%s'%(fi,sd)].tail)-V(c)).dot(pn)
@@ -79,6 +79,10 @@ def decal(bv,c,d,up,w,h,im,name='dec',off=.0018,N=12):   # наклейка/шт
         for i in range(N+1): p=c+x*((i/N-.5)*w)+up*((j/N-.5)*h); hit=bv.ray_cast(p,d,.6); vs.append((hit[0] if hit[0] else p+d*.1)-d*off)
     m=mat(name,(1,1,1),.6,im=im); t=m.node_tree; q=[n for n in t.nodes if n.bl_idname=='ShaderNodeTexImage'][0]; t.links.new(q.outputs[1],t.nodes['Principled BSDF'].inputs['Alpha'])
     return obj(mesh(name,vs,[(j*(N+1)+i,j*(N+1)+i+1,(j+1)*(N+1)+i+1,(j+1)*(N+1)+i) for j in range(N) for i in range(N)],[m],uv=[[(i/N,j/N),((i+1)/N,j/N),((i+1)/N,(j+1)/N),(i/N,(j+1)/N)] for j in range(N) for i in range(N)],sm=True))
+def capsign(h,hat,im='polisw',w=.085,hh=.0246,dz=.036):   # напис на шапці, їде за головою; викликати щокадру
+    h.reset(); h.up(); vs=[hat.matrix_world@v.co for v in hat.data.vertices]; z=min(v.z for v in vs)+dz; x=sum(v.x for v in vs)/len(vs); y=sum(v.y for v in vs)/len(vs); bv=bvh([hat]); o=decal(bv,(x,y-.35,z),(0,1,0),(0,0,1),w,hh,im,'cap',.0025,10); L=(h.r.matrix_world@h.P['head'].matrix).inverted()@o.matrix_world
+    def go(): o.matrix_world=h.r.matrix_world@h.P['head'].matrix@L; o.hide_render=hat.hide_render
+    return go
 def bbox(objs):   # рамка рухомих об'єктів у кадрі (0..1), None — поза кадром
     sc,cam=Z.sc,Z.cam; dg=bpy.context.evaluated_depsgraph_get(); xs=[];ys=[]
     for o in objs:
