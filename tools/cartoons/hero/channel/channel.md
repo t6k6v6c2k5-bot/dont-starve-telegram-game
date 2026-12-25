@@ -114,12 +114,12 @@
 Зір — придатний. Нога — придатна. Далі дивіться самі.
 Скільки кабінетів ви пройшли за один ранок?
 #гумор #комісія #лікарня #черга #україна
-Музика: Scheming Weasel (faster), Sneaky Snitch, Spy Glass — Kevin MacLeod (incompetech.com), CC BY 4.0
+Музика: Scheming Weasel (faster version), Sneaky Snitch, Spy Glass — Kevin MacLeod (incompetech.com), CC BY 4.0
 Коментар: Скелет теж пройшов усіх трьох лікарів. Швидше за нас.
 
 ## «Штраф» (real3d/shtraf/shtraf.mp4, cover_shtraf.png)
 На вулиці не світить жоден ліхтар. Винна, звісно, фара.
 Скільки ліхтарів працює на вашій вулиці?
 #гумор #поліція #штраф #дорога #україна
-Музика: Hidden Agenda, Sneaky Snitch, Scheming Weasel (faster) — Kevin MacLeod (incompetech.com), CC BY 4.0
+Музика: Hidden Agenda, Sneaky Snitch, Scheming Weasel (faster version) — Kevin MacLeod (incompetech.com), CC BY 4.0
 Коментар: Штраф виписано при світлі порушення.

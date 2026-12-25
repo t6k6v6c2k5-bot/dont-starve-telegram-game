@@ -118,7 +118,7 @@ def scene(t):
     if s in('pas','calc'):
         hp2=V((-.20,-.60,1.30)); up2=grip(pol,'R',hp2+V((-.050,0,-.010)),Ri(pol,(.42,.88,.15)),Ri(pol,(-.35,-.05,1)),.006,(.6,.3,-.8),50) if False else None
         c=V((-.17+.004*math.sin(t*2.1),-.62,1.27+.005*math.sin(t*1.6))); pol.arm('R',c+V((-.05,-.10,-.10)),(-.6,.3,-.8)); pinch(pol,"R",c+V((.060,0,.0)),(.04,-.75,.66),F=(-.75,.50,.42),fs=(2,3),pole=(.6,.35,-.75),lim=50,fk=.004,nk=.027,once=True); pas.hide_render=pf.hide_render=False; pas.location=c+V((0,-.026,-.030)); pas.rotation_euler=(.72,0,math.pi-.05)
-        pl=c if s=='pas' or t<6.4 else c.lerp(V((-.9,.6,2.4)),ss(6.3,6.72,t)*(1-ss(6.92,7.3,t))); ph=.45; P.update(brow=.3+.9*ss(7.2,7.4,t),wide=1.1*ss(7.2,7.4,t),browD=.4*(t<7.0),jaw=.10+.18*ss(7.2,7.4,t) if t>6 else .02,press=.0,puckerX=0); P.pop('puckerX')
+        pl=c if s=='pas' or t<6.15 else c.lerp(V((-.9,.6,2.4)),ss(6.15,6.75,t)*(1-ss(6.85,7.42,t))); ph=.45; P.update(brow=.3+.9*ss(7.2,7.4,t),wide=1.1*ss(7.2,7.4,t),browD=.4*(t<7.0),jaw=.10+.18*ss(7.2,7.4,t) if t>6 else .02,press=.0,puckerX=0); P.pop('puckerX')
         for q,g in(('R',-1),): pass
         F.update(smile=.35); ml=PE
     if s=='sal':
@@ -131,30 +131,30 @@ def scene(t):
             if e_.length<.002: break
         Z.miss=max(Z.miss,pol.miss); P.update(brow=.5,browD=0,press=.6,frown=0,wide=.3); F.update(smile=.95*a,cheek=.6*a,brow=.8); E.update(smile=.8*a,cheek=.4*a); el=PE
     if s in('pe','elf','myk'): 
-        q=ss(9.9,10.5,t); pl=ME.lerp(EE,q); ph=.62; P.update(browD=.5*q,squint=.45*q,press=.5,frown=.35*q); a=ss(11.1,11.3,t); E.update(smile=.9*a,stretch=.8*a,jaw=.05*a,brow=1.2*a,wide=.9*a,press=0); el=PE.lerp(ME,ss(12.1,12.3,t)*(1-ss(12.6,12.75,t))); eh_=.4
-        if s=='myk': b=ss(12.95,13.35,t); c=ss(13.55,14.05,t); ml=arc(ME,arc(ME,PE,EE,b),V((-1.5,-1.3,1.95)),c); F.update(brow=.7,pucker=1.0*c,funnel=.5*c,smile=0,press=0); mh=.55
+        q=ss(9.9,10.5,t); pl=ME.lerp(EE,q); ph=.62; P.update(browD=.5*q,squint=.45*q,press=.5,frown=.35*q); a=ss(11.1,11.3,t); E.update(smile=.9*a,stretch=.8*a,jaw=.05*a,brow=1.2*a,wide=.9*a,press=0); el=PE.lerp(ME,ss(11.98,12.36,t)*(1-ss(12.5,12.88,t))); eh_=.4
+        if s=='myk': b=ss(12.95,13.35,t); c=ss(13.42,14.18,t); ml=arc(ME,arc(ME,PE,EE,.75*b),V((-1.5,-1.3,1.95)),c); ml=ml+V((0,0,-.22*(1-c))); F.update(brow=.7,pucker=1.0*c,funnel=.5*c,smile=0,press=0); mh=.55
     if s in('sack',):
         el=PE; E.update(smile=.7*(1-dwn),stretch=.7,brow=1.2,wide=.8,press=0); ml=arc(ME,EE,V((-1.5,-1.3,1.95)),ss(15.3,15.8,t)); F.update(brow=.8,pucker=.9*ss(15.6,15.9,t),funnel=.4*ss(15.6,15.9,t)); pl=EE if t<16.8 else V((SKP[0],SKP[1],1.0)); ph=.6
-        a_=ss(14.35,14.65,t); rl=ss(15.72,16.0,t)
+        a_=ss(14.24,14.5,t); fl=1.105+.20*(1-ss(14.5,14.74,t)); rl=ss(15.72,16.0,t)
         for q,g in(('R',-1),('L',1)):
-            w=V((SKP[0]+g*.275,SKP[1]-.10,1.105)).lerp(V((SKP[0]+g*.10,SKP[1]-.14,1.10-1.35*dwn)),rl); elf.arm(q,elf.W(elf.P['wrist.'+q].head).lerp(w,a_),V((g*.8,.4,.25)).lerp(V((g*.05,-.25,-1)),rl)); k_=a_*(1-rl); elf.hand(q,V((0,-.3,-1)).lerp(V((g*.80,-.25,-.28)),a_),V((-g*.2,-1,0)).lerp(V((-g*.25,-1,.0)),a_),55); elf.curl(q,{f_:(30*k_,34*k_,22*k_) for f_ in(2,3,4,5)}); elf.thumb(q,a_,.75,.45,.45); Z.miss=max(Z.miss,elf.miss*a_*(1-rl))
+            w=V((SKP[0]+g*.275,SKP[1]-.10,1.105)).lerp(V((SKP[0]+g*.10,SKP[1]-.14,1.10-1.35*dwn)),rl); w0=elf.W(elf.P['wrist.'+q].head).lerp(w,a_); w0.z=max(w0.z,fl) if rl==0 else w0.z; elf.arm(q,w0,V((g*.8,.4,.25)).lerp(V((g*.05,-.25,-1)),rl)); k_=a_*(1-rl); elf.hand(q,V((0,-.3,-1)).lerp(V((g*.80,-.25,-.28)),a_),V((-g*.2,-1,0)).lerp(V((-g*.25,-1,.0)),a_),55); elf.curl(q,{f_:(30*k_,34*k_,22*k_) for f_ in(2,3,4,5)}); elf.thumb(q,a_,.75,.45,.45); Z.miss=max(Z.miss,elf.miss*a_*(1-rl))
     if s in('pol2','end'):
         pl=V((SKP[0],SKP[1],1.0)); ph=.6; P.update(browD=.5,squint=.35,frown=.4); ml=V((-1.5,-1.3,1.95)); F.update(brow=.8,pucker=.9,funnel=.4)
         if s=='end': b=ss(20.4,20.7,t); hq=ss(21.4,21.8,t); P.update(brow=1.1*b,browO=.5*b,browD=.5*(1-b),squint=0,wide=.7*b,frown=.4*(1-b),smile=.7*hq,cheek=.4*hq); ml=arc(ME,V((-1.5,-1.3,1.95)),V((SKP[0],SKP[1],1.2)),ss(20.45,20.95,t)); F.update(pucker=.9*(1-b),funnel=.4*(1-b),smile=.8*hq)
     # мішок
     if t<14.2: put_sack(SKP,1.02,0,0,t)
     elif s=='sack': cl=ss(17.25,17.6,t); put_sack(SKP,lerp(1.02,1.10,cl),cl,.4*ss(15.6,15.9,t)*(1-ss(17.6,17.9,t)),t)
-    else: put_sack(SKP,1.10,1-.5*(ss(20.3,20.42,t) if s=='end' else 0),(.9*(math.sin(t*2.6)>.2) if t<20.2 else .3),t)
-    if s=='end' and t>20.41:      # рука з мандаринкою з мішка
-        a=ss(20.41,20.85,t); elf.r.scale=(.80,.80,1); place(elf,SKP[0]+.08,SKP[1]+.02,-8,-.60); elf.reset(); elf.arm('L',elf.W(V((.02,-.16,1.05))),(.3,.6,-1)); c=V((SKP[0]-.03,SKP[1]-.06,lerp(.95,1.40,a))); elf.arm('R',c+V((-.02,.05,-.09)),(.3,.6,-1)); elf.hand('R',Ri(elf,(-.05,.10,1)),Ri(elf,(1,.15,0)),50); elf.curl('R',{2:(20,52,40),3:(18,52,40),4:(20,54,40),5:(26,56,40)}); elf.thumb('R',1,.75,.75,.15); mand.scale=(1.02,)*3; f_,u_,N_=elf.frame('R'); a0=(elf.P['finger3-1.R'].head+elf.P['finger4-1.R'].head)/2+f_*.000+N_*.042; mand.location=elf.W(a0); mand.hide_render=lf_.hide_render=False
+    else: put_sack(SKP,1.10,1-.5*(ss(20.3,20.58,t) if s=='end' else 0),(.9*(math.sin(t*2.6)>.2) if t<20.2 else .3),t)
+    if s=='end' and t>20.49:      # рука з мандаринкою з мішка
+        a=ss(20.45,20.9,t); elf.r.scale=(.80,.80,1); place(elf,SKP[0]+.08,SKP[1]+.02,-8,-.60); elf.reset(); elf.arm('L',elf.W(V((.02,-.16,1.05))),(.3,.6,-1)); c=V((SKP[0]-.03,SKP[1]-.06,lerp(.95,1.40,a))); elf.arm('R',c+V((-.02,.05,-.09)),(.3,.6,-1)); elf.hand('R',Ri(elf,(-.05,.10,1)),Ri(elf,(1,.15,0)),50); elf.curl('R',{2:(20,52,40),3:(18,52,40),4:(20,54,40),5:(26,56,40)}); elf.thumb('R',1,.75,.75,.15); mand.scale=(1.02,)*3; f_,u_,N_=elf.frame('R'); a0=(elf.P['finger3-1.R'].head+elf.P['finger4-1.R'].head)/2+f_*.000+N_*.042; mand.location=elf.W(a0); mand.hide_render=lf_.hide_render=False
     for h,l_,hh_,Fc,bk in((myk,ml,mh,F,bm),(elf,el,eh_,E,be),(pol,pl,ph,P,bp)): h.look(l_,hh_); Fc['blink']=min(1,bk); h.face(**Fc)
     # борода тягнеться
-    bpy.context.view_layer.update(); bs=1+.55*max(-.3,pull); BDM(bs); BDP()
+    bpy.context.view_layer.update(); bs=1+.55*max(-.3,pull); bdo.data.shape_keys.key_blocks['fwd'].value=1 if s=='myk' else 0; BDM(bs); BDP()
     CAP()
     for o,L_ in zip(PD,PDL): o.matrix_world=pol.r.matrix_world@sp3.matrix@L_
     if s=='end': elf.P['head'].scale=elf.P['neck02'].scale=(.02,)*3; elf.up()
     hid=(s in('pol2',) or s=='end')
-    for o in elf.meshes: o.hide_render=hid and not(s=='end' and t>20.41 and ('body' in o.name or 'suit05' in o.name)) or t>17.4 and not hid
+    for o in elf.meshes: o.hide_render=hid and not(s=='end' and t>20.49 and ('body' in o.name or 'suit05' in o.name)) or t>17.4 and not hid
     # камери
     if s=='wide': shot((lerp(1.55,1.45,k),lerp(-3.05,-2.95,k),1.58),(-.02,.1,1.10),29,(0,0,1.4),4.5)
     elif s=='beard': shot((.55,-.86,1.56),(-.38,-.16,1.50),38,ME,3.2)

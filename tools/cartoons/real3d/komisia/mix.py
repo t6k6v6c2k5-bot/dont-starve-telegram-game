@@ -1,4 +1,4 @@
-# «Комісія»: python komisia/mix.py <тека з mp3>. Музика: Spy Glass, Scheming Weasel (faster), Sneaky Snitch (CC BY 4.0)
+# «Комісія»: python komisia/mix.py <тека з mp3>. Музика: Spy Glass, Scheming Weasel (faster version), Sneaky Snitch (CC BY 4.0)
 import sys,os; H=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,H+'/..')
 from mixlib import *
 s=Snd(sys.argv[1],23.); M=s.M; s.amb(180,1200,.007)

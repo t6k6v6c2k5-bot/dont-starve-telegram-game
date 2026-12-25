@@ -39,6 +39,8 @@ def beard(h,nm,m,L=.17,n=5200,seed=3,wash=.0):
         cnt+=1
     o=obj(mesh(nm,[tuple(v) for v in vs],fs,[m],sm=True)); o.shape_key_add(name='Basis'); k=o.shape_key_add(name='pull',from_mix=False); k.slider_min=-1; k.slider_max=2
     for i,v in enumerate(o.data.vertices): w=wt[i]; k.data[i].co=v.co+V((-v.co.x*.45*w,-.05*w,-.085*w))
+    f=o.shape_key_add(name='fwd',from_mix=False)
+    for i,v in enumerate(o.data.vertices): f.data[i].co=v.co+V((0,-.075*wt[i]**.7,0))
     RL=h.P['head'].bone.matrix_local.inverted(); print('BEARD пасом',cnt)
     return o,k,(lambda:setattr(o,'matrix_world',h.r.matrix_world@h.P['head'].matrix@RL))
 def elf_ears(h,up=.042,out=.020,back=.012):      # витягнути верх власних вух у вістря
