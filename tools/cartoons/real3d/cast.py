@@ -27,6 +27,12 @@ SP=dict(
    wear=['male_casualsuit05','shoes02','jujube_newsboy_cap'],hat='jujube_newsboy_cap',hatcol=(.02,.03,.055),tint=('male_casualsuit05',(.45,.75,1.7))),
  prod=dict(m=dict(gender=0.,age=.84,muscle=.4,weight=.86,height=.45,proportions=.42),skin='middleage_caucasian_female',brow='eyebrow007',hair='rehmanpolanski_hair_bun_brown',grey=None,iris=((.10,.16,.07),(.05,.07,.02)),
    wear=['male_casualsuit05','shoes02','aethelraed_unraed_cloche_hat'],hat='aethelraed_unraed_cloche_hat',hatcol=(.05,.13,.07),tint=('male_casualsuit05',(2.6,.55,.42))),
+ mykola=dict(m=dict(gender=1.,age=.95,muscle=.4,weight=.95,height=.56,proportions=.45),skin='old_caucasian_male',brow='eyebrow008',hair='short02',grey=(2.8,4.6),iris=((.14,.24,.34),(.05,.09,.13)),
+   wear=['rehmanpolanski_beard_viking','male_casualsuit05','shoes02','joepal_xmas_cap'],hat='joepal_xmas_cap',hatcol=None,tint=('male_casualsuit05',(2.3,.22,.20))),
+ elf=dict(m=dict(gender=1.,age=.46,muscle=.42,weight=.42,height=.44,proportions=.55),skin='young_caucasian_male',brow='eyebrow009',hair='short04',grey=None,iris=((.08,.20,.07),(.03,.07,.02)),
+   wear=['male_casualsuit05','shoes02','joepal_xmas_cap'],hat='joepal_xmas_cap',hatcol=None,tint=('male_casualsuit05',(.30,1.35,.34))),
+ pol=dict(m=dict(gender=1.,age=.70,muscle=.6,weight=.72,height=.58,proportions=.5),skin='middleage_caucasian_male',brow='eyebrow009',hair='short04',grey=None,iris=((.10,.055,.025),(.04,.022,.01)),
+   wear=['male_casualsuit05','shoes02','aethelraed_unraed_cloche_hat'],hat='aethelraed_unraed_cloche_hat',hatcol=(.012,.014,.022),tint=('male_casualsuit05',(1.75,2.35,.16))),
  lik1=dict(m=dict(gender=0.,age=.74,muscle=.4,weight=.86,height=.45,proportions=.45),skin='middleage_caucasian_female',brow='eyebrow007',hair='rehmanpolanski_hair_bun_brown',grey=None,iris=((.10,.16,.07),(.05,.07,.02)),
    wear=['female_elegantsuit01','spamrakuen_tbm_glasses_frames_01'],hat=None,hatcol=None,tint=('female_elegantsuit01',(3.2,3.25,3.3))),
  lik2=dict(m=dict(gender=1.,age=.90,muscle=.4,weight=.8,height=.5,proportions=.45),skin='old_caucasian_male',brow='eyebrow008',hair='short02',grey=(2.2,4.0),iris=((.12,.17,.22),(.05,.07,.09)),
@@ -78,7 +84,7 @@ def build(nm):
     y['IrisMajorColor'].default_value=a+(1,); y['IrisMinorColor'].default_value=c+(1,); y['IrisSection4Color'].default_value=(.02,.025,.03,1); y['EyeWhiteColor'].default_value=(.80,.74,.70,1); y['PupilSize'].default_value=.36
     if s['grey']:
         pixels(ha,grey(s['grey'][0])); pixels(br,grey(s['grey'][1]))
-        if nm=='did2': pixels(A['rehmanpolanski_beard_viking'],grey(1.7))
+        if nm in('did2','mykola'): pixels(A['rehmanpolanski_beard_viking'],grey(1.7))
         if nm in('did','didh','lik2'): pixels(A['rehmanpolanski_moustache_viking'],grey(1.7))
     if s.get('tint'):
         def tn(a,m=s['tint'][1]):
