@@ -134,7 +134,7 @@ def scarf():
     for j in range(1,len(rows)): ls.append(ls[-1]+(.25 if j==n1 else (rows[j-1][2]-rows[j][2]).length))
     vv=[x/ls[-1] for x in ls]; flip=rows[0][0].x>rows[0][-1].x; U=lambda i:(1-i/(NP-1)) if flip else i/(NP-1); n=len(rows)
     F=[(j*NP+i,j*NP+i+1,(j+1)*NP+i+1,(j+1)*NP+i) for j in range(n-1) if j!=n1-1 for i in range(NP-1)]
-    uv=[[(U(i),vv[j]),(U(i+1),vv[j]),(U(i+1),vv[j+1]),(U(i),vv[j+1])] for j in range(n-1) if j!=n1-1 for i in range(NP-1)]
+    U_=lambda i,j:U(i) if j<n1 else 1-U(i); uv=[[(U_(i,j),vv[j]),(U_(i+1,j),vv[j]),(U_(i+1,j),vv[j+1]),(U_(i,j),vv[j+1])] for j in range(n-1) if j!=n1-1 for i in range(NP-1)]
     SC=obj(mesh('scarf',[p for r_ in rows for p in r_],F,[SM],uv=uv,sm=True)); m=SC.modifiers.new('s','SUBSURF'); m.levels=1; m.render_levels=2; RG.parent=SC; SC['e']=1; return SC
 SHOTS=[(0,'w1'),(1.8,'p1'),(3.6,'f1'),(6.4,'w2'),(8.8,'f2'),(10.0,'pan'),(15.6,'f3'),(18.2,'w3'),(20.5,'ins'),(21.3,'w3')]
 def L_of(t):
@@ -152,19 +152,20 @@ def scene(t):
     if s=='f1':
         a=ss(4.1,4.45,t); b=ss(4.65,5.1,t); D.update(brow=.7*(1-a)+1.2*a,browO=.9*a,browD=.4*(1-a),frown=.5*(1-a),wide=1.1*a*(1-.55*b),smile=1.55*b,cheek=.75*b,press=.2*(1-a),jaw=.12*a+.10*b); lk=TOP.lerp(V((.15,-1.3,1.68)),ss(4.5,4.9,t)); hh=.36+.3*b
     if s=='w2': a=ss(7.0,7.35,t); D.update(smile=1.0*(1-a),cheek=.6*(1-a),brow=.9*a+.3,browO=.5*a,wide=.9*a,jaw=.12*a,frown=.1*a); lk=V((.15,-1.3,1.66)).lerp(V((0,-.45,.75)),ss(6.85,7.1,t)).lerp(V((0,-.45,.05)),ss(7.7,8.2,t)); hh=.6
-    if s=='f2': hh=.36; D.update(brow=.9,browO=.4,wide=.6,jaw=.12,frown=.3,smile=.0,press=0); lk=V((0,-.50,1.2)).lerp(V((0,-.6,.65)),ss(8.8,9.9,t)); hh=.36
+    if s=='f2': hh=.36; D.update(brow=.9,browO=.4,wide=.2,jaw=.12,frown=.3,smile=.0,press=0); lk=V((0,-.50,1.2)).lerp(V((0,-.6,.98)),ss(8.8,9.9,t)); hh=.36
     if s=='f3':
         a=ss(15.9,16.2,t); b=ss(17.2,17.7,t); lk=V((0,-.5,.3)).lerp(V((.55,-1.6,1.60)),a); tw=.8*(math.sin(t*34)>.2)*ss(16.75,16.8,t)*(1-ss(17.2,17.3,t)); D.update(brow=.15+.8*b,browO=.5*b,wide=.35*(1-b),press=.7*(1-b),frown=.35+.4*b,shrug=.7*b); D['eyeSquintRight']=tw; D['cheekSquintRight']=tw
     L=L_of(t); cur=hang_curve(TOP,til_,L,t,True); sw=.02*math.sin(t*2.1)*(0 if t<6.7 else 1); put_bill(P_of(cur,0,sw))
     if SC: SC.hide_render=SC.children[0].hide_render=s not in('w3','ins')
     cupo.location=(-.60,-.12,.762); cupo.rotation_mode='QUATERNION'; cupo.rotation_quaternion=(1,0,0,0)
     if s in('w3','ins'):
-        bill.hide_render=True; q=ss(18.9,19.4,t)*(1-ss(20.0,20.4,t)); sh=pulse(t,22.0,.4); did.rot('clavicle.L','Y',-6*sh); did.rot('clavicle.R','Y',6*sh)
+        bill.hide_render=True; q=ss(18.6,19.3,t)*(1-ss(19.8,20.45,t)); sh=pulse(t,22.0,.4); did.rot('clavicle.L','Y',-6*sh); did.rot('clavicle.R','Y',6*sh)
         m_=did.W((did.P['oris05'].head+did.P['oris01'].head)/2)+V((0,-.056,-.052)); p_=V((-.15,-.33,1.12)).lerp(m_,q); up=grip(did,'R',p_,(.74,-.66,.02),(0,-.02+.60*q,1),.034,(.6,.3,-.8),45); cupo.location=p_-up*.031; cupo.rotation_quaternion=V((0,0,1)).rotation_difference(up)
-        dn=ss(20.6,20.9,t)*(1-ss(21.55,21.8,t)); lk=V((.75,-1.5,1.62)).lerp(V((.09,-.25,1.0)),dn); hh=.55-.4*q; e_=ss(21.7,22.0,t); D.update(brow=.3+.8*e_,browO=.3*e_,smile=.35*(1-q)*(1-e_),frown=.5*e_,press=.1,shrug=.8*e_)
+        dn=ss(20.6,20.9,t)*(1-ss(21.55,21.8,t)); lk=V((.75,-1.5,1.62)).lerp(V((.10,-.62,1.30)),dn); hh=.55-.4*q-.33*dn; e_=ss(21.7,22.0,t); D.update(brow=.3+.8*e_,browO=.3*e_,smile=.35*(1-q)*(1-e_),frown=.5*e_,press=.1,shrug=.8*e_)
     else:
         ta_=math.radians(til_-3); y=TOP.y+math.sin(ta_)*.044; z=TOP.z-.044*math.cos(ta_); pn=(0,math.cos(ta_),math.sin(ta_))
         pinch('R',V((-PW/2+.002,y,z)),pn); pinch('L',V((PW/2-.002,y,z)),pn)
+    did.auto=s in('f2','w3')
     did.look(lk,hh); D['blink']=bl; did.face(**D)
     vis=True; Z.C.clip_start=.02; LP.data.energy=0
     if s=='w1': shot((lerp(.36,.30,k),lerp(-2.05,-1.95,k),1.42),(-.03,0,1.27),36,(0,-.1,1.5),3.2)
