@@ -107,7 +107,7 @@
 Гості на Новий рік: прийшли на вечерю, пішли з першим автобусом.
 О котрій у вас розходяться гості?
 #гумор #новийрік #комендантськагодина #гості #україна
-Музика: Deck the Halls B, Porch Swing Days (slower), Merry Go — Kevin MacLeod (incompetech.com), CC BY 4.0
+Музика: Deck the Halls B, Porch Swing Days - slower, Merry Go — Kevin MacLeod (incompetech.com), CC BY 4.0
 Коментар: Олів'є доїдали стоячи. Уже в куртках.
 
 ## «Комісія» (real3d/komisia/komisia.mp4, cover_komisia.png)
