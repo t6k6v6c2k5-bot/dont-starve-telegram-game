@@ -91,3 +91,31 @@
 #гумор #транспорт #зима #безкоштовно #україна
 Музика: Nouvelle Noel, Investigations — Kevin MacLeod (incompetech.com), CC BY 4.0
 Коментар: Кінцева. Ніхто не виходить.
+
+## «Блокпост» (real3d/blokpost/blokpost.mp4, cover_blokpost.png)
+Рік народження: 270. Вільний. А от помічник молодший…
+Хто у вашій компанії перший лізе в мішок?
+#гумор #миколай #блокпост #свята #україна
+Музика: Nouvelle Noel, Hidden Agenda, Tuba Plum Fairy — Kevin MacLeod (incompetech.com), CC BY 4.0
+Коментар: Подарунок загорнувся сам. Не питайте.
+
+## «До п'ятої» (real3d/dopiatoi/dopiatoi.mp4, cover_dopiatoi.png)
+Гості на Новий рік: прийшли на вечерю, пішли з першим автобусом.
+О котрій у вас розходяться гості?
+#гумор #новийрік #комендантськагодина #гості #україна
+Музика: Deck the Halls B, Porch Swing Days (slower), Merry Go — Kevin MacLeod (incompetech.com), CC BY 4.0
+Коментар: Олів'є доїдали стоячи. Уже в куртках.
+
+## «Комісія» (real3d/komisia/komisia.mp4, cover_komisia.png)
+Зір — придатний. Нога — придатна. Скелет у кутку теж придатний.
+Скільки кабінетів ви пройшли за один ранок?
+#гумор #комісія #лікарня #черга #україна
+Музика: Scheming Weasel (faster), Sneaky Snitch, Spy Glass — Kevin MacLeod (incompetech.com), CC BY 4.0
+Коментар: Скелет стоїть тут із минулої комісії.
+
+## «Штраф» (real3d/shtraf/shtraf.mp4, cover_shtraf.png)
+На вулиці не світить жоден ліхтар. Винна, звісно, фара.
+Скільки ліхтарів працює на вашій вулиці?
+#гумор #поліція #штраф #дорога #україна
+Музика: Hidden Agenda, Sneaky Snitch, Scheming Weasel (faster) — Kevin MacLeod (incompetech.com), CC BY 4.0
+Коментар: Штраф виписано при світлі порушення.

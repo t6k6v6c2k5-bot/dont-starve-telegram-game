@@ -39,6 +39,10 @@ SP=dict(
    wear=['rehmanpolanski_moustache_viking','male_elegantsuit01','frankyaye_glasses_library_male'],hat=None,hatcol=None,tint=('male_elegantsuit01',(4.6,4.65,4.7))),
  lik3=dict(m=dict(gender=0.,age=.90,muscle=.35,weight=.92,height=.42,proportions=.4),skin='old_caucasian_female',brow='eyebrow005',hair='toigo_curled_under_bob',grey=(1.0,3.0),iris=((.16,.10,.05),(.07,.04,.02)),
    wear=['female_elegantsuit01','kwnet_at_optical_glasses'],hat=None,hatcol=None,tint=('female_elegantsuit01',(3.2,3.25,3.3))),
+ serg=dict(m=dict(gender=1.,age=.82,muscle=.45,weight=.98,height=.50,proportions=.42),skin='middleage_caucasian_male',brow='eyebrow008',hair='short04',grey=None,iris=((.12,.18,.24),(.05,.07,.10)),
+   wear=['male_casualsuit05','shoes02','rehmanpolanski_moustache_viking','aethelraed_unraed_cloche_hat'],hat='aethelraed_unraed_cloche_hat',hatcol=(.012,.014,.022),tint=('male_casualsuit05',(1.75,2.35,.16))),
+ vod=dict(m=dict(gender=1.,age=.62,muscle=.42,weight=.46,height=.60,proportions=.5),skin='young_caucasian_male2',brow='eyebrow010',hair='cortu_short_messy_hair',grey=None,iris=((.10,.16,.07),(.05,.07,.02)),
+   wear=['male_casualsuit06','shoes02'],hat=None,hatcol=None),
  santa=dict(m=dict(gender=1.,age=.80,muscle=.45,weight=1.0,height=.56,proportions=.45),skin='middleage_caucasian_male',brow='eyebrow008',hair='short04',grey=None,iris=((.13,.07,.03),(.05,.03,.015)),
    wear=['male_casualsuit01','shoes02','joepal_xmas_cap'],hat='joepal_xmas_cap',hatcol=None))
 def pixels(o,fn):

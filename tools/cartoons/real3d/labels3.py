@@ -98,3 +98,12 @@ im.save(O+'/pos.png')
 im=Image.new('RGBA',(900,260),(0,0,0,0)); d=ImageDraw.Draw(im); d.text((450,130),'ПОЛІЦІЯ',font=fit(d,'ПОЛІЦІЯ',190,860),fill=(14,18,34,255),anchor='mm'); im.save(O+'/polis.png')
 sign('stop',600,600,(190,20,24),[(180,210,'СТОП',(255,255,255))],(255,255,255))
 sign('kpp',1200,300,(24,30,44),[(70,150,'ПЕРЕВІРКА ДОКУМЕНТІВ',(255,255,255))],(255,214,90))
+# --- штраф
+for n_,a_,b_ in (('sht1','не працює 1 фара','340 ₴'),('sht2','не працюють 2 фари','680 ₴')):
+    im=Image.new('RGB',(800,1100),(250,247,236)); d=ImageDraw.Draw(im); d.rectangle((0,0,800,210),fill=(24,34,70)); d.text((400,106),'ШТРАФ',font=f(150),fill=(255,255,255),anchor='mm')
+    for y in range(300,1080,110): d.line((50,y,750,y),fill=(176,190,214),width=3)
+    q=fit(d,a_,96,700); d.text((400,400),a_,font=q,fill=(24,40,150),anchor='mm'); q=f(230); d.text((400,660),b_,font=q,fill=(24,40,150),anchor='mm'); d.text((60,1010),'Підпис',font=f(46,0),fill=(90,90,100),anchor='ls')
+    for i in range(60): x=330+i*5; d.line((x,990+34*math.sin(i*.55)*(1-i/75),x+5,990+34*math.sin((i+1)*.55)*(1-i/75)),fill=(24,40,150),width=7)
+    im.save(O+'/%s.png'%n_)
+sign('nomer',1040,220,(248,248,246),[(28,170,'АА 2027 НТ',K)],K)
+im=Image.open(O+'/nomer.png'); d=ImageDraw.Draw(im); d.rectangle((8,8,90,110),fill=(28,90,190)); d.rectangle((8,110,90,211),fill=(255,214,50)); im.save(O+'/nomer.png')
