@@ -131,8 +131,8 @@ def scene(t):
     SKD.hide_render=t<15.3
     HDC.hide_render=not(s=='two' and t>=21.2)
     if s=='two' and 20.35<t<22.4:    # рука зі штампом з-за кадру
-        n__=V((HDC.matrix_world.to_3x3()@V((0,0,0)))); c=BND.matrix_world@V((0,eL.y-.098,eL.z+.063)); fw=(BND.matrix_world.to_3x3()@V((0,-1,0))).normalized(); a=ss(20.9,21.2,t)*(1-ss(21.32,21.7,t)); p=c+fw*.004; far=c+fw*.12+V((.42+ex,-.06,-.30)); q_=far.lerp(p,a**.7 if t<21.25 else a); STP.hide_render=False; STP.location=q_; STP.rotation_mode='QUATERNION'; STP.rotation_quaternion=V((0,0,1)).rotation_difference(fw)
-        dk_=D3[1]; ex=1.0*(1-ss(20.4,20.95,t))+1.0*ss(21.65,22.3,t); dk_.r.location=(-.075+ex,-.17,.012*abs(math.sin(t*9))*(ex>.02)); dk_.r.rotation_euler=(0,0,math.radians(-100)); bpy.context.view_layer.update(); dk_.P['root'].bone; 
+        ex=1.0*(1-ss(20.4,20.95,t))+1.0*ss(21.65,22.3,t); n__=V((HDC.matrix_world.to_3x3()@V((0,0,0)))); c=BND.matrix_world@V((0,eL.y-.098,eL.z+.063)); fw=(BND.matrix_world.to_3x3()@V((0,-1,0))).normalized(); a=ss(20.9,21.2,t)*(1-ss(21.32,21.7,t)); p=c+fw*.004; far=c+fw*.12+V((.42+ex,-.06,-.30)); q_=far.lerp(p,a**.7 if t<21.25 else a); STP.hide_render=False; STP.location=q_; STP.rotation_mode='QUATERNION'; STP.rotation_quaternion=V((0,0,1)).rotation_difference(fw)
+        dk_=D3[1]; dk_.r.location=(-.075+ex,-.17,.012*abs(math.sin(t*9))*(ex>.02)); dk_.r.rotation_euler=(0,0,math.radians(-100)); bpy.context.view_layer.update(); dk_.P['root'].bone; 
         for b in dk_.P: b.matrix_basis=Matrix()
         dk_.up(); dk_.hang(.12); dk_.rot('spine03','X',9); gp=q_+fw*.062; grip(dk_,'R',gp,Ri(dk_,V((-1,.05,.12))),Ri(dk_,fw),.012,(.7,.2,-.6),60,None,(1,.6,.7,0))
         for o in dk_.meshes: o.hide_render=False

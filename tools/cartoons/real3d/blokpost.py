@@ -152,7 +152,7 @@ def scene(t):
     elif s=='sack': cl=ss(17.25,17.6,t); put_sack(SKP,lerp(1.02,1.10,cl),cl,.4*ss(15.6,15.9,t)*(1-ss(17.6,17.9,t)),t)
     else: put_sack(SKP,1.10,1-.5*(ss(20.3,20.5,t) if s=='end' else 0),(.9*(math.sin(t*2.6)>.2) if t<20.2 else .3),t)
     if s=='end' and t>20.3:      # рука з мандаринкою з мішка
-        a=ss(20.4,20.85,t); elf.r.scale=(1,1,1); place(elf,SKP[0]+.10,SKP[1]+.06,-8,-.46); elf.reset(); c=V((SKP[0]-.03,SKP[1]-.06,lerp(1.0,1.56,a))); elf.arm('R',c+V((-.02,.05,-.09)),(.3,.6,-1)); elf.hand('R',Ri(elf,(-.05,-.25,1)),Ri(elf,(-1,0,0)),50); elf.curl('R',{2:(26,34,20),3:(28,36,20),4:(30,38,22),5:(32,38,22)}); elf.thumb('R',1,.75,.55,.1); f_,u_,N_=elf.frame('R'); a0=(elf.P['finger3-1.R'].head+elf.P['finger4-1.R'].head)/2+f_*.026+N_*.040; mand.location=elf.W(a0); mand.hide_render=lf_.hide_render=False
+        a=ss(20.4,20.85,t); elf.r.scale=(.80,.80,1); place(elf,SKP[0]+.08,SKP[1]+.02,-8,-.60); elf.reset(); elf.arm('L',elf.W(V((.02,-.16,1.05))),(.3,.6,-1)); c=V((SKP[0]-.03,SKP[1]-.06,lerp(.95,1.40,a))); elf.arm('R',c+V((-.02,.05,-.09)),(.3,.6,-1)); elf.hand('R',Ri(elf,(-.05,-.25,1)),Ri(elf,(-1,0,0)),50); elf.curl('R',{2:(26,34,20),3:(28,36,20),4:(30,38,22),5:(32,38,22)}); elf.thumb('R',1,.75,.55,.1); f_,u_,N_=elf.frame('R'); a0=(elf.P['finger3-1.R'].head+elf.P['finger4-1.R'].head)/2+f_*.026+N_*.040; mand.location=elf.W(a0); mand.hide_render=lf_.hide_render=False
     for h,l_,hh_,Fc,bk in((myk,ml,mh,F,bm),(elf,el,eh_,E,be),(pol,pl,ph,P,bp)): h.look(l_,hh_); Fc['blink']=min(1,bk); h.face(**Fc)
     # борода тягнеться
     bpy.context.view_layer.update(); bs=1+.55*max(-.3,pull); BDM(bs)
@@ -172,7 +172,7 @@ def scene(t):
     elif s=='elf': shot((.16,-.72,1.52),EE+V((0,-.02,-.05)),lerp(45,51,k),elf.eyept(),2.4)
     elif s=='myk': shot((-.12,-.86,1.62),ME+V((0,-.02,-.06)),lerp(45,48,k),myk.eyept(),2.4)
     elif s=='sack': shot((.62,-2.35,1.48),(.52,.4,1.02),31,(.5,.7,1.2),4)
-    else: shot((lerp(.95,.88,k),lerp(-2.05,-1.90,k),1.55),(.46,.40,1.16),33,(.6,.8,1.3),4)
+    else: shot((lerp(1.25,1.18,k),lerp(-3.05,-2.90,k),1.60),(.20,.30,1.12),29,(.6,.8,1.3),4.5)
     cl_=Z.cam.location; cm=Matrix.LocRotScale(None,Z.cam.rotation_euler,None).to_3x3(); fw=cm@V((0,0,-1)); fw.z=0; fw.normalize(); rt=fw.cross(V((0,0,1)))
     for o,x,d,z,sp_,p_,sz in FL: zz=((z-t*sp_)%3.2)-.1; o.location=V((cl_.x,cl_.y,0))+rt*(x*d*.5+.05*math.sin(t*1.3+p_))+fw*(d*.9+.1)+V((0,0,zz)); o.scale=(sz,)*3
 # розтягування бороди: окремий ключ форми
